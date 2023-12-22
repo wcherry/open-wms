@@ -1,0 +1,6 @@
+--
+-- This is the primary database bootstrap file. It is run in order after 
+-- the script the builds the database. This file contains required data
+-- for the application to function. The data in this file should be static
+-- and not changed by the application.
+--
