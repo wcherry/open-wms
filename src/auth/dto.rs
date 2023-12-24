@@ -1,4 +1,4 @@
-#[allow(non_snake_case)]
+#![allow(non_snake_case)]
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
