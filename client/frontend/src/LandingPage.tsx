@@ -1,16 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import axios from 'axios';
-import NavBar from './NavBar';
-import { BaseProps, AuthUser } from './schema';
-import CreateCompanyModal from './CreateCompanyModal';
-import { Button, TableContainer, TableHead, Table, TableCell, TableRow, TableBody, Paper } from '@material-ui/core';
+import React, { useEffect } from 'react';
+import { AuthUser } from './schema';
 import { useNavigate } from "react-router-dom";
 
 export default function LandingPage({user} : {user: AuthUser|null}) {
-  const location = useNavigate();
+  const nav = useNavigate();
   useEffect(() => {
     if (user == null) {
-      location("/login");
+      nav("/login");
     }
   
   }, [user]);

@@ -10,7 +10,7 @@ function NavBar() {
         <h1>OpenWMS</h1>
         <Link to="/exceptions" component={NavLink}>Exceptions</Link>
         <Link to="/inventory" component={NavLink}>Inventory</Link>
-        <Link to="/shipRecv" component={NavLink}>Shipping & Receiving</Link>
+        <Link to="/ship-receive" component={NavLink}>Shipping & Receiving</Link>
         <Link to="/reports" component={NavLink}>Reports & Printables</Link>
         <Link to="/maintenance" component={NavLink}>Maintenance Issues</Link>
         <Link to="/settings" component={NavLink}>Warehouse Settings</Link>

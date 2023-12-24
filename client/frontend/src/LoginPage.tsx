@@ -63,10 +63,6 @@ const LoginPage : React.FC<LoginPageProps> = (props) => {
         }
     }, [props.logout]);
 
-    const handleCloseError = () => {
-        setError('');
-    };
-
     return (
         <Grid container justifyContent="center" alignItems="center" style={{ 
             minHeight: '100vh', 
@@ -84,6 +80,7 @@ const LoginPage : React.FC<LoginPageProps> = (props) => {
                         onChange={handleUsernameChange}
                         fullWidth
                         margin="normal"
+                        inputProps={{ 'data-testid': 'username' }}
                     />
                     <TextField
                         label="Password"
@@ -92,9 +89,10 @@ const LoginPage : React.FC<LoginPageProps> = (props) => {
                         onChange={handlePasswordChange}
                         fullWidth
                         margin="normal"
+                        inputProps={{ 'data-testid': 'password' }}
                     />
                     <div style={{height: '20px'}} />
-                    <Button variant="contained" color="primary" onClick={handleLogin}>
+                    <Button variant="contained" color="primary" onClick={handleLogin} data-test-id="submit">
                         Submit
                     </Button>
                 </CardContent>

@@ -65,10 +65,6 @@ export default function ExceptionsPage(props : BaseProps) {
     setShowDetailsModal(false);
   };
 
-  // const handleShowCreateModal = () => {
-  //   setShowUserModal(true);
-  // };
-
   const handleWarehouseChange = (event: any) => {
     setSelectedWarehouse(() => event.target.value);
   }
@@ -93,29 +89,31 @@ export default function ExceptionsPage(props : BaseProps) {
         <ExceptionsDetailsModal value={selectedException} show={showDetailsModal} onSubmit={handleExceptionResolved} onCancel={handleCloseDetailsModal} setNotification={props.setNotification}/>
         <div style={{backgroundColor: 'white', padding:"8px", marginBottom: "8px", marginTop: "20px"}}>
           <FormControl style={{width: "45%"}}>
-            <InputLabel id="demo-simple-select-label">Warehouse</InputLabel>
+            <InputLabel id="warehouse-select-label">Warehouse</InputLabel>
             <Select
-              labelId="demo-simple-select-label"
-              id="demo-simple-select"
+              labelId="warehouse-select-label"
+              id="warehouse-select"
               value={selectedWarehouse}
               label="All"
               onChange={handleWarehouseChange}
+              data-test-id="warehouse-select"
             >
-                      <MenuItem value={0}>All</MenuItem>
-              {warehouses.map(it => <MenuItem value={it.id}>{it.name}</MenuItem>)}
+              <MenuItem value={0}>All</MenuItem>
+              {warehouses.map(it => <MenuItem key={it.id} value={it.id}>{it.name}</MenuItem>)}
             </Select>
           </FormControl>
           <FormControl style={{paddingLeft: "24px", paddingRight: "24px", paddingTop: "18px"}}>
             <TextField placeholder={"search"}></TextField>
           </FormControl>
           <FormControl>
-            <InputLabel id="demo-simple-time-label">Timeframe</InputLabel>
+            <InputLabel id="timeframe-select-label">Timeframe</InputLabel>
             <Select
-              labelId="demo-simple-time-label"
-              id="demo-time-select"
+              labelId="timeframe-select-label"
+              id="timeframe-select"
               value={selectedTimeframe}
               label="All"
               onChange={handleTimeframeChange}
+              data-test-id="timeframe-select"
             >
                       <MenuItem value={0}>All</MenuItem>
                       <MenuItem value={1}>Last Day</MenuItem>

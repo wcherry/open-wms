@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import NavBar from './NavBar';
-import CreateLoadModal from './ExceptionDetailsModal';
-import { Button, TableContainer, TableHead, Table, TableCell, TableRow, TableBody, Paper, Fab } from '@material-ui/core';
+import { TableContainer, TableHead, Table, TableCell, TableRow, TableBody, Paper, Fab } from '@material-ui/core';
 import { BaseProps, Load } from './schema';
 import {formatShortDate, formatShortTime} from './helper';
 
@@ -10,6 +9,8 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
   const [incomingLoads, setIncomingLoads] = useState<Load[]>([]);
   const [outgoingLoads, setOutgoingLoads] = useState<Load[]>([]);
   const [refreshWhen, setRefreshWhen] = useState<Date>(new Date());
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [selectedLoad, setSelectedLoad] = useState<Load | undefined>(undefined);
 
   const getLoads = async () => {
     const loads = await (await axios.get('/api/loads')).data;
@@ -25,39 +26,8 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
     return () => clearInterval(id);
   }, []);
 
-  const [selectedLoad, setSelectedLoad] = useState<Load | undefined>(undefined);
-
-  const createLoad = async (name: string) => {
-    try {
-      await (
-        await axios.post('/api/load', { name, active: true })
-      ).data;
-      setNotification('Successfully created load');
-    } catch (e: any) {
-      console.log(e);
-      setNotification(e.message);
-    }
-  };
-
-
-  const [showCreateModal, setShowCreateModal] = useState(false);
-
-  const handleCreateLoad = async (text: string) => {
-    setShowCreateModal(false);
-    await createLoad(text);
-    await getLoads();
-  };
-  
   const handleEdit = (p: Load) => {
     setSelectedLoad(p);
-    setShowCreateModal(true);
-  };
-
-  const handleCancelCreate = () => {
-    setShowCreateModal(false);
-  };
-
-  const handleShowCreateModal = () => {
     setShowCreateModal(true);
   };
 

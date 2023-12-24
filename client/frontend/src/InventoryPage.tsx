@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {Button, FormControl, FormLabel, IconButton, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@material-ui/core';
-import axios from 'axios';
+import { FormControl, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@material-ui/core';
+import axios, { AxiosError } from 'axios';
 import InventoryDetailsModal from './InventoryDetailsModal';
-import { BaseProps, Inventory, Exception, Warehouse, ResolveAction} from './schema';
+import { BaseProps, Inventory, Warehouse } from './schema';
 import NavBar from './NavBar';
 import Fab from '@material-ui/core/Fab';
 import { formatShortDate } from './helper';
-
+import { useNavigate } from "react-router-dom";
 
 export default function InventoryPage(props : BaseProps) {
   const [selectedWarehouse, setSelectedWarehouse] = useState<number>(0);
@@ -15,31 +15,34 @@ export default function InventoryPage(props : BaseProps) {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [selectedInventory, setSelectedInventory] = useState<Inventory|null>(null);
-
+  const nav = useNavigate();
+  
   const getWarehouses = async () => {
-    const warehouses = await (await axios.get('/api/warehouses')).data;
-    setWarehouses(warehouses);
+    try{
+      const warehouses = await (await axios.get('/api/warehouses')).data;
+      setWarehouses(warehouses);
+    } catch(error){
+      console.log(error);
+    }
   };
 
   const getInventory = async () => {
+    try {
     const exceptions = await (await axios.get('/api/inventory', { params: {warehouseId: selectedWarehouse, timeframeId: selectedTimeframe}})).data;
     setInventory(exceptions);
+    } catch(error) {
+      console.log("Failed to load")
+      if (error instanceof AxiosError && error.response && error.response.status === 401) {
+        // Redirect to login page
+        nav('/login');
+      } else {
+        console.log(error);
+      }
+    }
   };
 
   useEffect(()=>{getInventory()},
   [selectedWarehouse, selectedTimeframe])
-
-  const resolveException = async (exception: Exception, resolveAction: ResolveAction) => {
-    try {
-      await (
-        await axios.put('/api/exception', {exception, resolveAction: {actionId: resolveAction.actionId, refId: resolveAction.refId}})
-      ).data;
-      props.setNotification('Successfully resolved exception');
-    } catch (e: any) {
-      console.log(e);
-      props.setNotification(e.message);
-    }
-  };
 
   useEffect(() => {
     console.log('Loading...');

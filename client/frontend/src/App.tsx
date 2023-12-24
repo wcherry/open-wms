@@ -42,12 +42,8 @@ function App() {
       element: <InventoryPage setNotification={applyNotification}/>,
     },
     {
-      path: '/shipRecv',
+      path: '/ship-receive ',
       element: <ShipRecvPage setNotification={applyNotification}/>,
-    },
-    {
-      path: '/role/:id',
-      element: <RolePage />,
     },
     {
       path: '/logout',
@@ -57,10 +53,6 @@ function App() {
       path: '/login',
       element: <LoginPage setUser={setAuthUser} setNotification={applyNotification}/>,
     },
-    {
-      path: '/companies',
-      element: <CompaniesPage setNotification={applyNotification}/>,
-    }
   ]);
 
   return (<div>
