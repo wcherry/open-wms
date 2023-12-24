@@ -1,0 +1,41 @@
+use chrono::{Utc, Duration};
+
+use super::inventory::find_all_inventory;
+use crate::exceptions::add_unique_exception;
+use crate::model::*;
+use crate::common::{AppState, DbError};
+use log::info;
+
+enum Level {
+    Critical, Important, 
+}
+
+async fn inventory_best_buy_date_near_or_past(app_state: &AppState) -> Result<(), DbError> {
+    info!("....Running inventory_best_buy_date_near_or_past Rule");
+    let current = Utc::now();
+    let near = current + Duration::days(7); // TODO: Add n days
+    let inventory = find_all_inventory(&app_state).await?;
+    let exceptions: Vec<Exception> = inventory.into_iter().filter_map(|it| 
+        if it.item_best_by_date.is_some() && it.item_best_by_date.unwrap() <= current {
+            Some(Exception::new(format!("Item {} ({}) has expired on {}", it.name, it.item_code, it.item_best_by_date.unwrap().format("%Y-%m-%d")), it.warehouse_id.unwrap_or(0), 0, 1, it.item_code))
+        } else if it.item_best_by_date.is_some() && it.item_best_by_date.unwrap() <= near {
+            Some(Exception::new(format!("Item {} ({}) is close to expiring on {}", it.name, it.item_code, it.item_best_by_date.unwrap().format("%Y-%m-%d")), it.warehouse_id.unwrap_or(0), 1, 1, it.item_code))
+        } else {
+            None
+        }).collect();
+    
+    let mut new_exceptions_count = 0;
+    for ex in exceptions {
+        if add_unique_exception(ex, &app_state).await? {new_exceptions_count+=1;} 
+    }
+    // if new_exceptions_count > 0 {
+        info!("......Added {new_exceptions_count} new exceptions");
+    // }
+    Ok(())
+}
+
+pub async fn inventory_rules(app_state: &AppState) -> Result<(), DbError>{
+    info!("..Running Inventory Rules");
+    inventory_best_buy_date_near_or_past(&app_state).await?;
+    Ok(())
+}

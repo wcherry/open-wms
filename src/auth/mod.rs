@@ -85,11 +85,7 @@ async fn login_user_handler(
     web::Json(body): web::Json<LoginRequestDto>,
 ) -> Result<HttpResponse, Error> {
     let secret = app.config.jwt_secret.clone();
-    let mut user = web::block(move || {
-        let mut conn = app.pool.get()?;
-        find_user(&mut conn, body.username)
-    })
-    .await?
+    let mut user = find_user(&app.pool, body.username).await
     .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
     let parsed_hash = PasswordHash::new(&user.password).unwrap();
@@ -120,7 +116,7 @@ async fn login_user_handler(
 
     let cookie = Cookie::build("token", token.to_owned())
         .path("/")
-        .max_age(ActixWebDuration::new(60 * 60, 0))
+        .max_age(ActixWebDuration::new(24 * 60 * 60, 0))
         // .http_only(true)
         .finish();
     user.password = "".to_string();

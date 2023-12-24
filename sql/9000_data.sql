@@ -11,14 +11,14 @@ INSERT INTO warehouses (id, name) VALUES
   (2,'Bakersfield'), 
   (3,'San Jose');
 
-INSERT INTO exceptions (status, warehouse_id, message) VALUES
-  ('NEW', 1, 'Load [123-4567] has no aviable dock to deliver to on 2023-01-12 14:45'),
-  ('NEW', 1, 'Item requires temperature range [0°F-30°F] but no avilable locations...'),
-  ('NEW', 2, 'Load [123-4567] has no aviable dock to deliver to'),
-  ('NEW', 2, 'Load [123-4567] has no aviable dock to deliver to'),
-  ('NEW', 3, 'Warehouse transfer of load [123-4567] from [San Jose] to [Fresno] requires...');
+INSERT INTO exceptions (status, warehouse_id, level, code, message) VALUES
+  ('NEW', 1, 1, 9, 'Load [123-4567] has no aviable dock to deliver to on 2023-01-12 14:45'),
+  ('NEW', 1, 1, 9, 'Item requires temperature range [0°F-30°F] but no avilable locations...'),
+  ('NEW', 2, 1, 9, 'Load [123-4567] has no aviable dock to deliver to'),
+  ('NEW', 2, 1, 9, 'Load [123-4567] has no aviable dock to deliver to'),
+  ('NEW', 3, 1, 9, 'Warehouse transfer of load [123-4567] from [San Jose] to [Fresno] requires...');
   
-INSERT INTO loads (type, status, warehouse_id, customer_address_id, dock, reference_number, expected_delivery) VALUES
+INSERT INTO loads (load_type, status, warehouse_id, customer_address_id, dock, reference_number, expected_delivery) VALUES
   ('SHIPPING' , 'TRANSIT', 1, 0, '1', 'BIGLOAD#1', '2023-12-25 12:00:00'),
   ('SHIPPING' , 'TRANSIT', 1, 0, '2', 'BIGLOAD#2', '2023-12-25 12:00:00'),
   ('SHIPPING' , 'LOADING', 1, 0, '3', 'BIGLOAD#3', '2023-12-25 12:00:00'),
@@ -29,7 +29,19 @@ INSERT INTO loads (type, status, warehouse_id, customer_address_id, dock, refere
   ('RECEIVING' , 'DOCK', 1, 0, '4', 'OUT GOING#1', '2023-12-25 12:00:00');
 
 INSERT INTO pallets (id, scan_code) VALUES
-  (1,'123123-132123'),(2,'123123-132124'),(3,'123123-132125'),(4,'123123-132126');
+  (1,'123123-132123'),(2,'123123-132124'),(3,'123123-132125'),(4,'123123-132126'), (5,'123125-132126');
 
 INSERT INTO load_pallets (load_id, pallet_id) VALUES
-  (1,1), (2,2), (3,3), (4,4);
+  (1,1), (2,2), (3,3), (3,4), (1,5);
+
+INSERT INTO items (id,prefered_warehouse_id,sku,name,default_uom) VALUES
+  (1,1,'1000-1000-01','Strawberries 10lb','Case'),
+  (2,1,'1000-1000-02','Strawberries Lrg','Case'),
+  (3,1,'1000-1000-03','Strawberries Small','Case'),
+  (4,1,'1000-1002-01','Blueberries','Case');
+
+INSERT INTO lots (warehouse_id,item_code,item_best_by_date,item_qty,pallet_id) VALUES
+  (1,1,'2023-12-25',100,1),
+  (1,2,'2023-12-27',100,2),
+  (1,3,'2024-01-02',100,3),
+  (1,4,'2023-01-30',100,4);

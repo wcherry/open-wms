@@ -1,13 +1,10 @@
 use actix_web::{HttpResponse, ResponseError};
 use derive_more::Display;
-use diesel::{
-    prelude::*,
-    r2d2::{self, ConnectionManager},
-};
+use sqlx::{MySql, Pool};
 use crate::config::Config;
 
 /// Useful types for dealing with database pooled connections and errors
-pub type DbPool = r2d2::Pool<ConnectionManager<MysqlConnection>>;
+pub type DbPool = Pool<MySql>;
 pub type DbError = Box<dyn std::error::Error + Send + Sync>;
 
 /// The Application state that is injected into every API service handlers

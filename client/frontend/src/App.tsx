@@ -1,7 +1,7 @@
 import React,{useState, useEffect}  from 'react';
 import { createBrowserRouter, RouterProvider} from 'react-router-dom';
 import ExceptionsPage from './ExceptionsPage';
-import RolesPage from './RolesPage';
+import InventoryPage from './InventoryPage';
 import RolePage from './RolePage';
 import { AuthUser } from './schema';
 import ShipRecvPage from './ShipRecvPage';
@@ -38,8 +38,8 @@ function App() {
       element: <ExceptionsPage setNotification={applyNotification}/>,
     },
     {
-      path: '/roles',
-      element: <RolesPage setNotification={applyNotification}/>,
+      path: '/inventory',
+      element: <InventoryPage setNotification={applyNotification}/>,
     },
     {
       path: '/shipRecv',

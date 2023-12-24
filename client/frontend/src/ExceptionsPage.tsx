@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {Button, FormControl, FormLabel, IconButton, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@material-ui/core';
 import axios from 'axios';
-import CreateUserModal from './CreateUserModal';
-import { BaseProps, Exception, Warehouse } from './schema';
+import ExceptionsDetailsModal from './ExceptionDetailsModal';
+import { BaseProps, Exception, Warehouse, ResolveAction} from './schema';
 import NavBar from './NavBar';
 import Fab from '@material-ui/core/Fab';
-// import {AddIcon} from '@material-ui/system';
 
 
 export default function ExceptionsPage(props : BaseProps) {
@@ -13,6 +12,8 @@ export default function ExceptionsPage(props : BaseProps) {
   const [selectedTimeframe, setSelectedTimeframe] = useState<number>(0);
   const [exceptions, setExceptions] = useState<Exception[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [selectedException, setSelectedException] = useState<Exception|null>(null);
 
   const getWarehouses = async () => {
     const warehouses = await (await axios.get('/api/warehouses')).data;
@@ -27,12 +28,12 @@ export default function ExceptionsPage(props : BaseProps) {
   useEffect(()=>{getExceptions()},
   [selectedWarehouse, selectedTimeframe])
 
-  const updateException = async (exception: Exception) => {
+  const resolveException = async (exception: Exception, resolveAction: ResolveAction) => {
     try {
       await (
-        await axios.put('/api/exception', exception)
+        await axios.put('/api/exception', {exception, resolveAction: {actionId: resolveAction.actionId, refId: resolveAction.refId}})
       ).data;
-      props.setNotification('Successfully updated exception');
+      props.setNotification('Successfully resolved exception');
     } catch (e: any) {
       console.log(e);
       props.setNotification(e.message);
@@ -45,24 +46,24 @@ export default function ExceptionsPage(props : BaseProps) {
     getExceptions();
   }, []);
 
-  // const [showUserModal, setShowUserModal] = useState(false);
-  
-  // const [selectedUser, setSelectedUser] = useState<User | undefined>(undefined);  
-
-  // const handleCreateUser = async (user: User) => {
-  //   setShowUserModal(false);
-  //   await createUser(user);
-  //   await getUsers();
-  // };
-
-  const handleEditException = (u: Exception) => {
-    // setSelectedE(u);
-    // setShowUserModal(true);
+  const handleExceptionResolved = async (action: ResolveAction) => {
+    setShowDetailsModal(false);
+    if(selectedException){
+      await resolveException(selectedException, action);
+      await getExceptions();
+    } else {
+      props.setNotification('Unable to resolve exception, please refresh page and try again');
+    }
   };
 
-  // const handleCancelCreateUser = () => {
-  //   setShowUserModal(false);
-  // };
+  const handleEditException = (ex: Exception) => {
+    setSelectedException(ex);
+    setShowDetailsModal(true);
+  };
+
+  const handleCloseDetailsModal = () => {
+    setShowDetailsModal(false);
+  };
 
   // const handleShowCreateModal = () => {
   //   setShowUserModal(true);
@@ -70,18 +71,15 @@ export default function ExceptionsPage(props : BaseProps) {
 
   const handleWarehouseChange = (event: any) => {
     setSelectedWarehouse(() => event.target.value);
-    //getExceptions();
   }
 
   const handleTimeframeChange = (event: any) => {
     setSelectedTimeframe(event.target.value);
-    //getExceptions();
   }
 
   const handleHelp = () => {
     console.log("Help clicked")
   }
-
 
   return (
     <div style={{ display: 'flex', flexDirection: 'row' }}>
@@ -92,7 +90,7 @@ export default function ExceptionsPage(props : BaseProps) {
       </div>
       <NavBar />
       <div style={{ display: 'flex', flexDirection: 'column', width: "65%" }}>
-        {/* <CreateUserModal value={selectedUser} show={showUserModal} onSubmit={handleCreateUser} onCancel={handleCancelCreateUser} setNotification={props.setNotification}/> */}
+        <ExceptionsDetailsModal value={selectedException} show={showDetailsModal} onSubmit={handleExceptionResolved} onCancel={handleCloseDetailsModal} setNotification={props.setNotification}/>
         <div style={{backgroundColor: 'white', padding:"8px", marginBottom: "8px", marginTop: "20px"}}>
           <FormControl style={{width: "45%"}}>
             <InputLabel id="demo-simple-select-label">Warehouse</InputLabel>

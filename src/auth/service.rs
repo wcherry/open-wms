@@ -1,10 +1,9 @@
 use crate::common::DbError;
 use crate::model::AuthUser;
-use diesel::sql_types::VarChar;
-use diesel::{prelude::*, sql_query, MysqlConnection};
+use sqlx::{MySqlPool, query, query_as};
 
-pub fn find_user(conn: &mut MysqlConnection, username: String) -> Result<AuthUser, DbError> {
-    let user = sql_query(
+pub async fn find_user(pool: &MySqlPool, username: String) -> Result<AuthUser, DbError> {
+    let user = query_as(
         "SELECT 
     u.id,
     u.name,
@@ -18,8 +17,8 @@ pub fn find_user(conn: &mut MysqlConnection, username: String) -> Result<AuthUse
 FROM auth_users u 
 WHERE name = ?",
     )
-    .bind::<VarChar, _>(username)
-    .get_result::<AuthUser>(conn)?;
+    .bind(username)
+    .fetch_one(pool).await?;
     Ok(user)
 }
 

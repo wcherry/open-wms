@@ -1,6 +1,6 @@
 //! A Rust project template that utilizes the following crates:
 //! - actix-web - the framework for web requests
-//! - diesel - the library used to connect to the database
+//! - sqlx - the library used to connect to the database
 //! - argon2 - is the authentication and authorization library
 //! - utoipa - provides swagger [`documentation`] for the project
 //!
@@ -9,29 +9,27 @@
 mod common;
 mod exceptions;
 mod warehouses;
-mod schema;
+mod loads;
 mod auth;
 mod config;
 mod model;
 mod swagger;
-mod dto;
-
-#[macro_use]
-extern crate diesel;
+mod inventory;
+mod rules;
 
 use actix_files::NamedFile;
 use actix_web::{web, App, HttpRequest, HttpServer, Result, http::header, get, Responder};
-use diesel::{
-    r2d2::{self, ConnectionManager},
-    MysqlConnection,
-};
 use actix_web::middleware::Logger;
+use rules::RulesEngine;
+use std::time::Duration;
 use std::{io, path::PathBuf};
 use config::Config;
 use actix_cors::Cors;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
+use sqlx::mysql::MySqlPoolOptions;
 use log::info;
+use tokio::time::sleep;
 
 const CLIENT_PATH: &str = "./client/frontend/build/";
 
@@ -60,13 +58,20 @@ async fn main() -> io::Result<()> {
     let config = Config::init();
 
     // set up database connection pool
-    let conn_spec = config.database_url.clone();
-    info!("{}", conn_spec);
-    let manager = ConnectionManager::<MysqlConnection>::new(conn_spec);
-    // Create connection pool
-    let pool = r2d2::Pool::builder()
-        .build(manager)
-        .expect("Failed to create pool.");
+    let pool = MySqlPoolOptions::new()
+        .max_connections(200)
+        .connect(&config.database_url)
+        .await.expect("Invalid Database connection string");
+
+    let rules_engine = RulesEngine{app_state: common::AppState {pool: pool.clone(), config: config.clone() }};
+    tokio::spawn(async move {
+        loop {
+            rules_engine.run_perodic_rules().await;
+            //sleep(Duration::from_secs(24 * 60 * 60)).await;
+            sleep(Duration::from_secs(60)).await;
+        }
+    });
+
 
     // Start HTTP server
     HttpServer::new(move || {
@@ -96,11 +101,11 @@ async fn main() -> io::Result<()> {
                     // .service(roles::get_all_roles)
                     .service(exceptions::get_all_exceptions)
                     .service(warehouses::get_all_warehouses)
-                    // .service(exceptions::create_sample)
-                    // .service(permissions::get_permissions_for_roles)
-                    // .service(permissions::save_permissions_for_roles)
-                    // .service(users::create_user)
-                    // .service(auth::register_user_handler)
+                    .service(loads::get_all_loads)
+                    .service(loads::create_load)
+                    .service(exceptions::get_resolve_actions)
+                    .service(inventory::get_inventory)
+                    .service(inventory::get_inventory_for_item)
                     .service(auth::login_user_handler)
                     .service(auth::logout_handler)
                     // .service(permissions::create_permission)

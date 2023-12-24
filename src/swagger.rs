@@ -3,8 +3,9 @@ use utoipa::OpenApi;
 use crate::auth;
 use crate::exceptions;
 use crate::warehouses;
-use crate::dto::*;
+use crate::loads;
 use crate::auth::dto::*;
+use crate::model::*;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -13,22 +14,24 @@ use crate::auth::dto::*;
         // auth::register_user_handler, 
         auth::login_user_handler,
         auth::logout_handler,
-    // Samples
+    // Warehouse
         // exceptions::create_exception,
         // exceptions::update_exception,
         exceptions::get_all_exceptions,
         warehouses::get_all_warehouses,
+        loads::get_all_loads,
     ),
     components(
         schemas(
             RegisterUserDto, 
             LoginRequestDto, 
             LoginResponseDto,
-            UserDto,
-            ExceptionDto,
-            crate::model::AuthUser,
-            crate::model::Exception,
-            crate::model::Warehouse
+            // UserDto,
+            // ExceptionDto,
+            AuthUser,
+            Exception,
+            Warehouse,
+            Load,
         ),
     ),
     security(

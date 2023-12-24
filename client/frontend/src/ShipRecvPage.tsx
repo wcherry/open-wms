@@ -1,36 +1,38 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import NavBar from './NavBar';
-import CreatePermissionModal from './CreatePermissonModal';
+import CreateLoadModal from './ExceptionDetailsModal';
 import { Button, TableContainer, TableHead, Table, TableCell, TableRow, TableBody, Paper, Fab } from '@material-ui/core';
-import { BaseProps } from './schema';
-
-type Permission = {
-  id: number;
-  name: string;
-  active: boolean;
-};
+import { BaseProps, Load } from './schema';
+import {formatShortDate, formatShortTime} from './helper';
 
 export default function ShipRecvPage({setNotification}: BaseProps) {
-  const getPermissions = async () => {
-    const permissions = await (await axios.get('/api/permissions')).data;
-    setPermissions(permissions);
-  };
-  const empty_permissions: Permission[] = [];
+  const [incomingLoads, setIncomingLoads] = useState<Load[]>([]);
+  const [outgoingLoads, setOutgoingLoads] = useState<Load[]>([]);
+  const [refreshWhen, setRefreshWhen] = useState<Date>(new Date());
 
-  const [permissions, setPermissions] = useState<Permission[]>(empty_permissions);
+  const getLoads = async () => {
+    const loads = await (await axios.get('/api/loads')).data;
+    setIncomingLoads(loads.filter((it:Load)=>it.type==='RECEIVING'));
+    setOutgoingLoads(loads.filter((it:Load)=>it.type==='SHIPPING'));
+  };
+
   useEffect(() => {
-    getPermissions();
+    refreshData();
+    const id = setInterval(function() {
+      refreshData();
+    }, 30*1000);  
+    return () => clearInterval(id);
   }, []);
 
-  const [selectedPermission, setSelectedPermission] = useState<Permission | undefined>(undefined);
+  const [selectedLoad, setSelectedLoad] = useState<Load | undefined>(undefined);
 
-  const createPermission = async (name: string) => {
+  const createLoad = async (name: string) => {
     try {
       await (
-        await axios.post('/api/permission', { name, active: true })
+        await axios.post('/api/load', { name, active: true })
       ).data;
-      setNotification('Successfully created permission');
+      setNotification('Successfully created load');
     } catch (e: any) {
       console.log(e);
       setNotification(e.message);
@@ -40,14 +42,14 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
 
   const [showCreateModal, setShowCreateModal] = useState(false);
 
-  const handleCreatePermission = async (text: string) => {
+  const handleCreateLoad = async (text: string) => {
     setShowCreateModal(false);
-    await createPermission(text);
-    await getPermissions();
+    await createLoad(text);
+    await getLoads();
   };
   
-  const handleEdit = (p: Permission) => {
-    setSelectedPermission(p);
+  const handleEdit = (p: Load) => {
+    setSelectedLoad(p);
     setShowCreateModal(true);
   };
 
@@ -61,6 +63,11 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
 
   const handleHelp = () => {
     console.log("Help clicked")
+  }
+
+  const refreshData = async () =>{
+    await getLoads();
+    setRefreshWhen(new Date());
   }
 
   return (
@@ -77,30 +84,30 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
         <Table style={{ minWidth: 650 }}>
           <TableHead>
             <TableRow>
-              <TableCell width={"20%"}>Date</TableCell>
-              <TableCell width={"10%"}>Time</TableCell>
-              <TableCell width={"10%"}>Dock</TableCell>
-              <TableCell width={"10%"}>Pallets</TableCell>
-              <TableCell width={"50%"}>Notes</TableCell>              
+              <TableCell width={"10%"}>Load#</TableCell>
+              <TableCell width={"22%"}>Date</TableCell>
+              <TableCell width={"8%"}>Time</TableCell>
+              <TableCell width={"8%"}>Dock</TableCell>
+              <TableCell width={"8%"}>Pallets</TableCell>
+              <TableCell width={"44%"}>Notes</TableCell>              
             </TableRow>
           </TableHead>
           <TableBody>
-            <TableRow role="checkbox" tabIndex={-1} key={0} style={{ cursor: 'pointer' }}>
-              <TableCell>2023-12-31</TableCell>
-              <TableCell>11:15</TableCell>
-              <TableCell>7</TableCell>
-              <TableCell>22</TableCell>
-              <TableCell>Extra special delivery</TableCell>
-            </TableRow>
-            {permissions.map((it) => (
+            {incomingLoads.map((it) => (
               <TableRow role="checkbox" tabIndex={-1} key={it.id} onClick={() => handleEdit(it)} style={{ cursor: 'pointer' }}>
-                <TableCell component="th" scope="row">{it.id}</TableCell>
-                <TableCell>{it.name}</TableCell>
-                <TableCell>{it.active.toString()}</TableCell>
+                <TableCell component="th" scope="row">{it.id.toString().padStart(6,'0')}</TableCell>
+                <TableCell>{formatShortDate(it.expectedDelivery)}</TableCell>
+                <TableCell>{formatShortTime(it.expectedDelivery)}</TableCell>
+                <TableCell>{it.dock}</TableCell>
+                <TableCell>{it.numberOfPallets}</TableCell>
+                <TableCell>{it.referenceNumber ? `Ref #${it.referenceNumber}` :''}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
+        <span>
+        Last Updated: {refreshWhen.toLocaleTimeString()}
+        </span>
       </TableContainer>
       <div style={{minWidth: "24px", height: "100vh"}}></div>
       <TableContainer component={Paper} style={{width: "100%"}}>
@@ -108,30 +115,30 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
         <Table style={{ minWidth: 650 }}>
           <TableHead>
             <TableRow>
-              <TableCell width={"20%"}>Date</TableCell>
-              <TableCell width={"10%"}>Time</TableCell>
-              <TableCell width={"10%"}>Dock</TableCell>
-              <TableCell width={"10%"}>Pallets</TableCell>
-              <TableCell width={"50%"}>Notes</TableCell>              
+              <TableCell width={"10%"}>Load#</TableCell>
+              <TableCell width={"22%"}>Date</TableCell>
+              <TableCell width={"8%"}>Time</TableCell>
+              <TableCell width={"8%"}>Dock</TableCell>
+              <TableCell width={"8%"}>Pallets</TableCell>
+              <TableCell width={"44%"}>Notes</TableCell>              
             </TableRow>
           </TableHead>
           <TableBody>
-            <TableRow role="checkbox" tabIndex={-1} key={0} style={{ cursor: 'pointer' }}>
-              <TableCell>2023-12-31</TableCell>
-              <TableCell>11:15</TableCell>
-              <TableCell>7</TableCell>
-              <TableCell>22</TableCell>
-              <TableCell>Extra special delivery</TableCell>
-            </TableRow>
-            {permissions.map((it) => (
+          {outgoingLoads.map((it) => (
               <TableRow role="checkbox" tabIndex={-1} key={it.id} onClick={() => handleEdit(it)} style={{ cursor: 'pointer' }}>
-                <TableCell component="th" scope="row">{it.id}</TableCell>
-                <TableCell>{it.name}</TableCell>
-                <TableCell>{it.active.toString()}</TableCell>
+                <TableCell component="th" scope="row">{it.id.toString().padStart(6,'0')}</TableCell>
+                <TableCell>{formatShortDate(it.expectedDelivery)}</TableCell>
+                <TableCell>{formatShortTime(it.expectedDelivery)}</TableCell>
+                <TableCell>{it.dock}</TableCell>
+                <TableCell>{it.numberOfPallets}</TableCell>
+                <TableCell>{it.referenceNumber ? `Ref #${it.referenceNumber}` :''}</TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
+        <span>
+        Last Updated: {refreshWhen.toLocaleTimeString()}
+        </span>
       </TableContainer>
     </div>
   </div>
