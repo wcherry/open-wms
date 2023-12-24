@@ -6,28 +6,28 @@
 //!
 //! [`documentation`]: http://localhost:8080/swagger-ui/
 
-mod common;
-mod exceptions;
-mod warehouses;
-mod loads;
 mod auth;
+mod common;
 mod config;
-mod model;
-mod swagger;
+mod exceptions;
 mod inventory;
+mod loads;
+mod model;
 mod rules;
+mod swagger;
+mod warehouses;
 
+use actix_cors::Cors;
 use actix_files::NamedFile;
-use actix_web::{web, App, HttpRequest, HttpServer, Result, http::header, get, Responder};
 use actix_web::middleware::Logger;
+use actix_web::{get, http::header, web, App, HttpRequest, HttpServer, Responder, Result};
+use config::Config;
 use rules::RulesEngine;
+use sqlx::mysql::MySqlPoolOptions;
 use std::time::Duration;
 use std::{io, path::PathBuf};
-use config::Config;
-use actix_cors::Cors;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
-use sqlx::mysql::MySqlPoolOptions;
 
 use tokio::time::sleep;
 
@@ -61,9 +61,15 @@ async fn main() -> io::Result<()> {
     let pool = MySqlPoolOptions::new()
         .max_connections(200)
         .connect(&config.database_url)
-        .await.expect("Invalid Database connection string");
+        .await
+        .expect("Invalid Database connection string");
 
-    let rules_engine = RulesEngine{app_state: common::AppState {pool: pool.clone(), config: config.clone() }};
+    let rules_engine = RulesEngine {
+        app_state: common::AppState {
+            pool: pool.clone(),
+            config: config.clone(),
+        },
+    };
     tokio::spawn(async move {
         loop {
             rules_engine.run_perodic_rules().await;
@@ -72,18 +78,17 @@ async fn main() -> io::Result<()> {
         }
     });
 
-
     // Start HTTP server
     HttpServer::new(move || {
         let cors = Cors::default()
-        .allowed_origin("http://localhost:8080")
-        .allowed_methods(vec!["GET", "PUT", "POST"])
-        .allowed_headers(vec![
-            header::CONTENT_TYPE,
-            header::AUTHORIZATION,
-            header::ACCEPT,
-        ])
-        .supports_credentials();
+            .allowed_origin("http://localhost:8080")
+            .allowed_methods(vec!["GET", "PUT", "POST"])
+            .allowed_headers(vec![
+                header::CONTENT_TYPE,
+                header::AUTHORIZATION,
+                header::ACCEPT,
+            ])
+            .supports_credentials();
         App::new()
             .app_data(web::Data::new(common::AppState {
                 pool: pool.clone(),
@@ -107,8 +112,7 @@ async fn main() -> io::Result<()> {
                     .service(inventory::get_inventory)
                     .service(inventory::get_inventory_for_item)
                     .service(auth::login_user_handler)
-                    .service(auth::logout_handler)
-                    // .service(permissions::create_permission)
+                    .service(auth::logout_handler), // .service(permissions::create_permission)
             )
             .service(health_check)
             .service(

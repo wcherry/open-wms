@@ -1,13 +1,13 @@
 use core::fmt;
 use std::future::{ready, Ready};
 
+use super::dto::TokenClaims;
+use crate::common::AppState;
 use actix_web::error::ErrorUnauthorized;
 use actix_web::{dev::Payload, Error as ActixWebError};
 use actix_web::{http, web, FromRequest, HttpMessage, HttpRequest};
 use jsonwebtoken::{decode, DecodingKey, Validation};
 use serde::Serialize;
-use crate::common::AppState;
-use super::dto::TokenClaims;
 
 #[derive(Debug, Serialize)]
 struct ErrorResponse {

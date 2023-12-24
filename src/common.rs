@@ -1,7 +1,7 @@
+use crate::config::Config;
 use actix_web::{HttpResponse, ResponseError};
 use derive_more::Display;
 use sqlx::{MySql, Pool};
-use crate::config::Config;
 
 /// Useful types for dealing with database pooled connections and errors
 pub type DbPool = Pool<MySql>;

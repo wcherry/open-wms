@@ -1,6 +1,6 @@
 use crate::common::DbError;
 use crate::model::AuthUser;
-use sqlx::{MySqlPool, query_as};
+use sqlx::{query_as, MySqlPool};
 
 pub async fn find_user(pool: &MySqlPool, username: String) -> Result<AuthUser, DbError> {
     let user = query_as(
@@ -18,14 +18,15 @@ FROM auth_users u
 WHERE name = ?",
     )
     .bind(username)
-    .fetch_one(pool).await?;
+    .fetch_one(pool)
+    .await?;
     Ok(user)
 }
 
 ////
 //// Create a new user given a username, email, and password (unhashed)
 //// returns a user object
-//// 
+////
 // pub fn create_user(
 //     conn: &mut MysqlConnection,
 //     username: String,

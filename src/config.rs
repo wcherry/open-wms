@@ -1,7 +1,7 @@
 #[derive(Debug, Clone)]
 
-/// The configuration file, reads the environment to specify enviornment spcific 
-/// settings. Add addtional settings as required. 
+/// The configuration file, reads the environment to specify enviornment spcific
+/// settings. Add addtional settings as required.
 pub struct Config {
     pub database_url: String,
     pub jwt_secret: String,

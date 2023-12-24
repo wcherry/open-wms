@@ -1,11 +1,11 @@
 use utoipa::OpenApi;
 
 use crate::auth;
-use crate::exceptions;
-use crate::warehouses;
-use crate::loads;
 use crate::auth::dto::*;
+use crate::exceptions;
+use crate::loads;
 use crate::model::*;
+use crate::warehouses;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -23,8 +23,8 @@ use crate::model::*;
     ),
     components(
         schemas(
-            RegisterUserDto, 
-            LoginRequestDto, 
+            RegisterUserDto,
+            LoginRequestDto,
             LoginResponseDto,
             // UserDto,
             // ExceptionDto,

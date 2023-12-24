@@ -1,11 +1,10 @@
-use crate::common::{DbError, ServiceError, AppState};
-use crate::inventory::add_to_inventory;
-use crate::model::{Load, CreateLoad, CreateLoadResp, Pallet};
-use actix_web::{get, post, web, Error, HttpResponse};
-use sqlx::{MySqlPool, query_as, query};
 use crate::auth::jwt_auth;
+use crate::common::{AppState, DbError, ServiceError};
+use crate::inventory::add_to_inventory;
+use crate::model::{CreateLoad, CreateLoadResp, Load, Pallet};
+use actix_web::{get, post, web, Error, HttpResponse};
 use log::info;
-
+use sqlx::{query, query_as, MySqlPool};
 
 async fn find_all_loads(pool: &MySqlPool) -> Result<Vec<Load>, DbError> {
     let loads = query_as("SELECT loads.*, IFNULL(cnt.pallets, 0) number_of_pallets FROM loads LEFT JOIN 
@@ -25,7 +24,7 @@ async fn insert_load(conn: &mut sqlx::MySqlConnection, load: &Load) -> Result<u6
         .bind(&load.reference_number)
         .bind(load.expected_delivery)
         .execute(conn).await?;
-    
+
     Ok(result.last_insert_id())
 }
 
@@ -33,8 +32,9 @@ async fn insert_pallet(conn: &mut sqlx::MySqlConnection, pallet: &Pallet) -> Res
     let result = query("INSERT INTO pallets (scan_code, warehouse_id) VALUES (?,?)")
         .bind(&pallet.scan_code)
         .bind(pallet.warehouse_id)
-        .execute(conn).await?;
-    
+        .execute(conn)
+        .await?;
+
     Ok(result.last_insert_id())
 }
 
@@ -73,7 +73,10 @@ async fn save_load(create: CreateLoad, pool: &MySqlPool) -> Result<u64, DbError>
     ),
 )]
 #[get("/loads")]
-pub async fn get_all_loads(app_state: web::Data<AppState>,_jwt: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, Error> {
+pub async fn get_all_loads(
+    app_state: web::Data<AppState>,
+    _jwt: jwt_auth::AuthenticatedUser,
+) -> Result<HttpResponse, Error> {
     let all_loads = find_all_loads(&app_state.pool)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
@@ -86,7 +89,7 @@ pub async fn get_all_loads(app_state: web::Data<AppState>,_jwt: jwt_auth::Authen
     post,
     tag = "Load",
     path = "/api/load",
-    request_body = CreateLoad,    
+    request_body = CreateLoad,
     responses(
         (status = 200, description = "Successfully created a load")
     ),
@@ -100,8 +103,12 @@ pub async fn create_load(
     _jwt: jwt_auth::AuthenticatedUser,
     web::Json(body): web::Json<CreateLoad>,
 ) -> Result<HttpResponse, Error> {
-    let id = save_load(body, &app_state.pool).await
+    let id = save_load(body, &app_state.pool)
+        .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
-    Ok(HttpResponse::Ok().json(CreateLoadResp{id, message: String::from("Created new load")}))
+    Ok(HttpResponse::Ok().json(CreateLoadResp {
+        id,
+        message: String::from("Created new load"),
+    }))
 }

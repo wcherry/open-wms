@@ -1,6 +1,6 @@
+pub mod dto;
 pub mod jwt_auth;
 pub mod service;
-pub mod dto;
 
 use actix_web::{
     cookie::{time::Duration as ActixWebDuration, Cookie},
@@ -17,8 +17,8 @@ use serde_json::json;
 
 // use dto::RegisterUserDto;
 
+use crate::common::{AppState, ServiceError};
 use dto::{LoginRequestDto, LoginResponseDto, TokenClaims};
-use crate::common::{ServiceError, AppState};
 use service::find_user;
 
 ///
@@ -85,8 +85,9 @@ async fn login_user_handler(
     web::Json(body): web::Json<LoginRequestDto>,
 ) -> Result<HttpResponse, Error> {
     let secret = app.config.jwt_secret.clone();
-    let mut user = find_user(&app.pool, body.username).await
-    .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
+    let mut user = find_user(&app.pool, body.username)
+        .await
+        .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
     let parsed_hash = PasswordHash::new(&user.password).unwrap();
     let is_valid = Argon2::default()
