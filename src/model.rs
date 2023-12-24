@@ -1,4 +1,4 @@
-use argon2::password_hash::Decimal;
+
 use serde::{Deserialize, Serialize};
 use sqlx::prelude::FromRow;
 use utoipa::ToSchema;

@@ -24,7 +24,7 @@ async fn find_all_warehouses(conn: &MySqlPool) -> Result<Vec<Warehouse>, DbError
     ),
 )]
 #[get("/warehouses")]
-pub async fn get_all_warehouses(app_state: web::Data<AppState>,jwt: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, Error> {
+pub async fn get_all_warehouses(app_state: web::Data<AppState>,_jwt: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, Error> {
     let all_warehouses = find_all_warehouses(&app_state.pool)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;

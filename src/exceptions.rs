@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::vec;
 
 use crate::common::{DbError, ServiceError, AppState};
 use crate::model::{Exception, ResolveAction};
@@ -51,11 +52,7 @@ async fn update_exception(conn: &MySqlPool, exception: Exception) -> Result<u64,
 }
 
 async fn compute_resolve_actions(_conn: &MySqlPool, _id :u64) -> Result<Vec<ResolveAction>, DbError> {
-    let mut actions = Vec::<ResolveAction>::new();
-
-
-
-    actions.push(ResolveAction{text: String::from("Manually resolved, not further action required"), action_id: 0, ref_id: 0});
+    let actions =  vec![ResolveAction{text: String::from("Manually resolved, not further action required"), action_id: 0, ref_id: 0}];
     Ok(actions)
 }
 
@@ -71,7 +68,7 @@ async fn compute_resolve_actions(_conn: &MySqlPool, _id :u64) -> Result<Vec<Reso
     ),
 )]
 #[get("/exceptions")]
-pub async fn get_all_exceptions(web::Query(query): web::Query<HashMap<String, String>>,app_state: web::Data<AppState>,jwt: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, Error> {
+pub async fn get_all_exceptions(web::Query(query): web::Query<HashMap<String, String>>,app_state: web::Data<AppState>,_jwt: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, Error> {
     const DEFAULT_WAREHOUSE: u64 = 0;
     const DEFAULT_TIMEFRAME: u64 = 0;
     // const _auth_id = jwt.user_id;
@@ -103,7 +100,7 @@ pub async fn get_all_exceptions(web::Query(query): web::Query<HashMap<String, St
     ),
 )]
 #[get("/exception/{id}/actions")]
-pub async fn get_resolve_actions(path: web::Path<u64> ,app_state: web::Data<AppState>,jwt: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, Error> {
+pub async fn get_resolve_actions(path: web::Path<u64> ,app_state: web::Data<AppState>,_jwt: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, Error> {
     let id = path.into_inner();
 
     let all_actions = compute_resolve_actions(&app_state.pool,id).await
@@ -133,9 +130,9 @@ pub async fn create_sample(
     web::Json(body): web::Json<Exception>,
 ) -> Result<HttpResponse, Error> {
     let resp = if body.id.is_none() {
-            insert_exception(&app_state.pool, body.into()).await
+            insert_exception(&app_state.pool, body).await
         } else {
-            update_exception(&app_state.pool, body.into()).await
+            update_exception(&app_state.pool, body).await
         };
     resp.map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 

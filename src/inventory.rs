@@ -54,7 +54,7 @@ pub async fn inventory_summary(app_state: &AppState) -> Result<Vec<ItemSummary>,
     ),
 )]
 #[get("/inventory")]
-pub async fn get_inventory(app_state: web::Data<AppState>,jwt: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, Error> {
+pub async fn get_inventory(app_state: web::Data<AppState>,_jwt: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, Error> {
     let inventory = inventory_summary(&app_state)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
@@ -74,7 +74,7 @@ pub async fn get_inventory(app_state: web::Data<AppState>,jwt: jwt_auth::Authent
     ),
 )]
 #[get("/inventory/{id}/lots")]
-pub async fn get_inventory_for_item(path: web::Path<u64>, app_state: web::Data<AppState>,jwt: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, Error> {
+pub async fn get_inventory_for_item(path: web::Path<u64>, app_state: web::Data<AppState>,_jwt: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, Error> {
     let id = path.into_inner();
     let lots = find_inventory_by_item_code(id, &app_state)
         .await

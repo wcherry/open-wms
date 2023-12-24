@@ -28,7 +28,7 @@ use actix_cors::Cors;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 use sqlx::mysql::MySqlPoolOptions;
-use log::info;
+
 use tokio::time::sleep;
 
 const CLIENT_PATH: &str = "./client/frontend/build/";

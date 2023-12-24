@@ -28,7 +28,7 @@ pub enum ServiceError {
     _Unauthorized,
 
     #[display(fmt = r#"{{"error":"{} not Found"}}"#, _0)]
-    NotFound(String),
+    _NotFound(String),
 }
 
 // Format the response as JSON instead of the default text
@@ -54,7 +54,7 @@ impl ResponseError for ServiceError {
             ServiceError::_Unauthorized => HttpResponse::Unauthorized()
                 .content_type("application/json")
                 .body(self.to_string()),
-            ServiceError::NotFound(ref _message) => HttpResponse::NotFound()
+            ServiceError::_NotFound(ref _message) => HttpResponse::NotFound()
                 .content_type("application/json")
                 .body(self.to_string()),
         }

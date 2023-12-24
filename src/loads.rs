@@ -19,11 +19,11 @@ async fn insert_load(conn: &mut sqlx::MySqlConnection, load: &Load) -> Result<u6
     let result = query("INSERT INTO loads (load_type, status, warehouse_id, customer_address_id, dock, reference_number, expected_delivery) VALUES (?,?,?,?,?,?,?)")
         .bind(&load.load_type)
         .bind(&load.status)
-        .bind(&load.warehouse_id)
-        .bind(&load.customer_address_id)
+        .bind(load.warehouse_id)
+        .bind(load.customer_address_id)
         .bind(&load.dock)
         .bind(&load.reference_number)
-        .bind(&load.expected_delivery)
+        .bind(load.expected_delivery)
         .execute(conn).await?;
     
     Ok(result.last_insert_id())
@@ -32,7 +32,7 @@ async fn insert_load(conn: &mut sqlx::MySqlConnection, load: &Load) -> Result<u6
 async fn insert_pallet(conn: &mut sqlx::MySqlConnection, pallet: &Pallet) -> Result<u64, DbError> {
     let result = query("INSERT INTO pallets (scan_code, warehouse_id) VALUES (?,?)")
         .bind(&pallet.scan_code)
-        .bind(&pallet.warehouse_id)
+        .bind(pallet.warehouse_id)
         .execute(conn).await?;
     
     Ok(result.last_insert_id())
@@ -41,7 +41,7 @@ async fn insert_pallet(conn: &mut sqlx::MySqlConnection, pallet: &Pallet) -> Res
 async fn save_load(create: CreateLoad, pool: &MySqlPool) -> Result<u64, DbError> {
     let load = create.load;
     let mut trans: sqlx::Transaction<'_, sqlx::MySql> = pool.begin().await?;
-    let conn: &mut sqlx::MySqlConnection = &mut *trans;
+    let conn: &mut sqlx::MySqlConnection = &mut trans;
 
     let load_id = insert_load(conn, &load).await?;
 
@@ -73,7 +73,7 @@ async fn save_load(create: CreateLoad, pool: &MySqlPool) -> Result<u64, DbError>
     ),
 )]
 #[get("/loads")]
-pub async fn get_all_loads(app_state: web::Data<AppState>,jwt: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, Error> {
+pub async fn get_all_loads(app_state: web::Data<AppState>,_jwt: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, Error> {
     let all_loads = find_all_loads(&app_state.pool)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
