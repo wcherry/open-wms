@@ -1,8 +1,9 @@
-# Rust Actix-Web MySQL Project Template
+# Open-WMS
 
 ## Installation
 
 Requires Rust edition 2021 or later
+
 
 ### Build
 

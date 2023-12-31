@@ -1,17 +1,39 @@
-use crate::config::Config;
+use std::collections::HashMap;
+
+use crate::{config::Config, model::Setting};
 use actix_web::{HttpResponse, ResponseError};
 use derive_more::Display;
 use sqlx::{MySql, Pool};
 
 /// Useful types for dealing with database pooled connections and errors
 pub type DbPool = Pool<MySql>;
-pub type DbError = Box<dyn std::error::Error + Send + Sync>;
+pub type DbError = sqlx::error::BoxDynError;// Box<dyn std::error::Error + Send + Sync>;
 
 /// The Application state that is injected into every API service handlers
 /// parameters. Add addtional state here as required.
+#[derive(Clone)]
 pub struct AppState {
     pub pool: DbPool,
     pub config: Config,
+    pub settings: HashMap<String, Setting>,
+}
+
+impl AppState {
+    pub fn get_setting_as_string_or_default(&self, key: &str, default: &str) -> String {
+        let value = self.settings.get(key);
+        match value {
+            Some(v) => v.value.clone(),
+            None => default.to_string(),
+        }
+    }
+
+    pub fn get_setting_as_i64_or_default(&self, key: &str, default: i64) -> i64 {
+        let value = self.settings.get(key);
+        match value {
+            Some(v) => v.value.parse::<i64>().unwrap_or(default),
+            None => default,
+        }
+    }
 }
 
 /// The supported error types, each supported error is formatted and then
@@ -59,4 +81,15 @@ impl ResponseError for ServiceError {
                 .body(self.to_string()),
         }
     }
+}
+
+pub async fn load_settings(pool: &DbPool) -> Result<HashMap<String, Setting>, DbError> {
+    let settings = sqlx::query_as::<_, Setting>("SELECT * FROM settings")
+        .fetch_all(pool)
+        .await?;
+    let settings = settings
+        .into_iter()
+        .map(|it| (it.name.clone(), it))
+        .collect::<HashMap<String, Setting>>();
+    Ok(settings)
 }

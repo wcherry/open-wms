@@ -62,7 +62,7 @@ async fn compute_resolve_actions(
     _id: u64,
 ) -> Result<Vec<ResolveAction>, DbError> {
     let actions = vec![ResolveAction {
-        text: String::from("Manually resolved, not further action required"),
+        text: String::from("Manually resolved, no further action required"),
         action_id: 0,
         ref_id: 0,
     }];

@@ -1,21 +1,20 @@
 
 import React, { useEffect, useState } from 'react';
 import { TextField, Button, Card, CardContent, Grid, CardHeader, CardActionArea, Divider } from '@material-ui/core';
-import axios from 'axios';
 import { AuthUser, BaseProps } from './schema';
 import { useNavigate } from 'react-router';
+import { create } from './service';
 
 interface LoginPageProps extends BaseProps {
     setUser: (authUser: AuthUser|null) => void;
     logout?: Boolean
 }
 
-const LoginPage : React.FC<LoginPageProps> = (props) => {
+export default function LoginPage(props : LoginPageProps) {
     const nav = useNavigate();
 
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
-    const [error, setError] = useState<string>('');
 
     const handleUsernameChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         setUsername(event.target.value);
@@ -25,37 +24,30 @@ const LoginPage : React.FC<LoginPageProps> = (props) => {
         setPassword(event.target.value);
     };
 
-    const handleLogin = () => {
-        axios.post('/api/login', { username, password })
-            .then((response) => {
-                // Handle successful login
-                console.log(response.data);
-                const authUser: AuthUser = response.data; // Fix: Assign response.data to authUser
-                props.setUser(authUser); // Fix: Pass authUser to setUser
-                localStorage.setItem('user', JSON.stringify(authUser));
-                nav("/exceptions")
-            })
-            .catch((error) => {
-                // Handle login error
-                console.error(error);
-                setError(`An error occurred during login. ${error}`);
-            });
+    const handleLogin = async () => {
+        const authUser: AuthUser = await create('/api/login', { username, password })
+        props.setUser(authUser); // Fix: Pass authUser to setUser
+        localStorage.setItem('user', JSON.stringify(authUser));
+        nav("/exceptions")
     };
 
-    const handleLogout = () => {
-        axios.get('/api/logout')
-            .then((response) => {
-                // Handle successful logout
-                console.log(response.data);
-                props.setUser(null);
-                window.location.href = '/'; // Fix: Redirect to root URL
-            })
-            .catch((error) => {
-                // Handle logout error
-                console.error(error);
-                setError(`An error occurred during logout. ${error}`);
-            });
-    };
+    const handleLogout = async () => {
+        try {
+            props.setUser(null);
+            localStorage.removeItem('user');
+            try{
+                let response = await fetch('/api/logout');
+                console.log(response);
+            } catch(error) {
+                console.error("This error is ok:", error);
+            }
+            window.location.href = '/'; // Fix: Redirect to root URL
+        } catch(error) {
+            // Handle logout error
+            console.error(error);
+            props.setNotification(`An error occurred during logout. Please try again.`);
+        }
+    }
 
     useEffect(() => {
         if(props.logout){
@@ -100,5 +92,3 @@ const LoginPage : React.FC<LoginPageProps> = (props) => {
         </Grid>
     );
 };
-
-export default LoginPage;

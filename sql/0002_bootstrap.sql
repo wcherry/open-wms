@@ -4,3 +4,15 @@
 -- for the application to function. The data in this file should be static
 -- and not changed by the application.
 --
+INSERT INTO settings (name, value) VALUES
+  ('shift_1_start_time', '08:00'),
+  ('shift_1_end_time', '16:00'),
+  ('shift_2_start_time', '16:00'),
+  ('shift_2_end_time', '24:00'),
+  ('shift_3_start_time', '24:00'),
+  ('shift_3_end_time', '08:00'),
+  ('pallet_unload_time_min', '10'),
+  ('pallet_load_time_min', '10'),
+  ('max_load_unload_time_min', '240'),
+  ('max_load_load_time_min', '240'),
+  ('time_zone', 'PST');

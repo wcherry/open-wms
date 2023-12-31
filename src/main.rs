@@ -9,11 +9,13 @@
 mod auth;
 mod common;
 mod config;
+mod dtos;
 mod exceptions;
 mod inventory;
 mod loads;
 mod model;
 mod rules;
+mod settings;
 mod swagger;
 mod warehouses;
 
@@ -28,8 +30,10 @@ use std::time::Duration;
 use std::{io, path::PathBuf};
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
+use log::info;
 
 use tokio::time::sleep;
+use common::load_settings;
 
 const CLIENT_PATH: &str = "./client/frontend/build/";
 
@@ -58,17 +62,23 @@ async fn main() -> io::Result<()> {
     let config = Config::init();
 
     // set up database connection pool
+    info!("Connecting to database at {}", config.database_url);
     let pool = MySqlPoolOptions::new()
         .max_connections(200)
         .connect(&config.database_url)
         .await
         .expect("Invalid Database connection string");
 
+    let settings = load_settings(&pool).await.unwrap();
+
+    let app_state = common::AppState {
+        pool,
+        config,
+        settings,
+    };
+
     let rules_engine = RulesEngine {
-        app_state: common::AppState {
-            pool: pool.clone(),
-            config: config.clone(),
-        },
+        app_state: app_state.clone()
     };
     tokio::spawn(async move {
         loop {
@@ -81,19 +91,12 @@ async fn main() -> io::Result<()> {
     // Start HTTP server
     HttpServer::new(move || {
         let cors = Cors::default()
-            .allowed_origin("http://localhost:8080")
-            .allowed_methods(vec!["GET", "PUT", "POST"])
-            .allowed_headers(vec![
-                header::CONTENT_TYPE,
-                header::AUTHORIZATION,
-                header::ACCEPT,
-            ])
+            .allow_any_origin()
+            .allow_any_method()
+            .allow_any_header()
             .supports_credentials();
         App::new()
-            .app_data(web::Data::new(common::AppState {
-                pool: pool.clone(),
-                config: config.clone(),
-            }))
+            .app_data(web::Data::new(app_state.clone()))
             .wrap(cors)
             .wrap(Logger::default())
             .service(
@@ -102,8 +105,8 @@ async fn main() -> io::Result<()> {
                     // .service(users::get_users)
                     // .service(permissions::get_permissions)
                     // .service(permissions::get_permissions_for_user_and_company)
-                    // .service(roles::get_role)
-                    // .service(roles::get_all_roles)
+                    .service(loads::scan_pallet_for_load)
+                    .service(inventory::create_item)
                     .service(exceptions::get_all_exceptions)
                     .service(warehouses::get_all_warehouses)
                     .service(loads::get_all_loads)
@@ -112,7 +115,8 @@ async fn main() -> io::Result<()> {
                     .service(inventory::get_inventory)
                     .service(inventory::get_inventory_for_item)
                     .service(auth::login_user_handler)
-                    .service(auth::logout_handler), // .service(permissions::create_permission)
+                    .service(auth::logout_handler) 
+                    .service(settings::get_all_settings),
             )
             .service(health_check)
             .service(
@@ -121,7 +125,7 @@ async fn main() -> io::Result<()> {
             )
             .route("/{filename:.*}", web::get().to(index))
     })
-    .bind(("127.0.0.1", 8080))?
+    .bind(("0.0.0.0", 8080))?
     .run()
     .await
 }

@@ -1,10 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import {Button, FormControl, FormLabel, IconButton, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@material-ui/core';
-import axios from 'axios';
+import React, { useEffect, useState } from 'react';
+import {FormControl, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@material-ui/core';
 import ExceptionsDetailsModal from './ExceptionDetailsModal';
 import { BaseProps, Exception, Warehouse, ResolveAction} from './schema';
-import NavBar from './NavBar';
-import Fab from '@material-ui/core/Fab';
+import { fetchAll, update } from './service';
 
 
 export default function ExceptionsPage(props : BaseProps) {
@@ -16,12 +14,12 @@ export default function ExceptionsPage(props : BaseProps) {
   const [selectedException, setSelectedException] = useState<Exception|null>(null);
 
   const getWarehouses = async () => {
-    const warehouses = await (await axios.get('/api/warehouses')).data;
+    const warehouses = await fetchAll('/api/warehouses');
     setWarehouses(warehouses);
   };
 
   const getExceptions = async () => {
-    const exceptions = await (await axios.get('/api/exceptions', { params: {warehouseId: selectedWarehouse, timeframeId: selectedTimeframe}})).data;
+    const exceptions = await fetchAll('/api/exceptions', { params: {warehouseId: selectedWarehouse, timeframeId: selectedTimeframe}});
     setExceptions(exceptions);
   };
 
@@ -29,15 +27,8 @@ export default function ExceptionsPage(props : BaseProps) {
   [selectedWarehouse, selectedTimeframe])
 
   const resolveException = async (exception: Exception, resolveAction: ResolveAction) => {
-    try {
-      await (
-        await axios.put('/api/exception', {exception, resolveAction: {actionId: resolveAction.actionId, refId: resolveAction.refId}})
-      ).data;
-      props.setNotification('Successfully resolved exception');
-    } catch (e: any) {
-      console.log(e);
-      props.setNotification(e.message);
-    }
+    const response = await update('/api/exception', {exception, resolveAction: {actionId: resolveAction.actionId, refId: resolveAction.refId}})
+    if(response.status == 'OK') props.setNotification('Successfully resolved exception');
   };
 
   useEffect(() => {
@@ -73,18 +64,7 @@ export default function ExceptionsPage(props : BaseProps) {
     setSelectedTimeframe(event.target.value);
   }
 
-  const handleHelp = () => {
-    console.log("Help clicked")
-  }
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'row' }}>
-      <div style={{position: "fixed", right: "24px", top: "24px"}}>
-        <Fab color="primary" aria-label="help" onClick={handleHelp}>
-          <h1>?</h1>
-        </Fab>
-      </div>
-      <NavBar />
       <div style={{ display: 'flex', flexDirection: 'column', width: "65%" }}>
         <ExceptionsDetailsModal value={selectedException} show={showDetailsModal} onSubmit={handleExceptionResolved} onCancel={handleCloseDetailsModal} setNotification={props.setNotification}/>
         <div style={{backgroundColor: 'white', padding:"8px", marginBottom: "8px", marginTop: "20px"}}>
@@ -145,6 +125,5 @@ export default function ExceptionsPage(props : BaseProps) {
           </Table>
         </TableContainer>
       </div>
-    </div>
   );
 }

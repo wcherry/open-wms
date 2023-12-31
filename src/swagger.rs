@@ -4,6 +4,7 @@ use crate::auth;
 use crate::auth::dto::*;
 use crate::exceptions;
 use crate::loads;
+use crate::inventory;
 use crate::model::*;
 use crate::warehouses;
 
@@ -20,6 +21,12 @@ use crate::warehouses;
         exceptions::get_all_exceptions,
         warehouses::get_all_warehouses,
         loads::get_all_loads,
+        loads::scan_pallet_for_load,
+        inventory::get_inventory,
+        inventory::get_inventory_for_item,
+        loads::create_load,
+        exceptions::get_resolve_actions,
+        inventory::create_item,
     ),
     components(
         schemas(
@@ -28,7 +35,7 @@ use crate::warehouses;
             LoginResponseDto,
             // UserDto,
             // ExceptionDto,
-            AuthUser,
+            User,
             Exception,
             Warehouse,
             Load,

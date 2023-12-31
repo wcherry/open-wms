@@ -19,17 +19,24 @@
 --
 -- Security and Authentication Section
 --
-CREATE TABLE auth_users(
+CREATE TABLE users(
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
     name VARCHAR(256) NOT NULL UNIQUE,
     email_address VARCHAR(256) NOT NULL UNIQUE,
+    phone_number VARCHAR(64),
+    address_id BIGINT UNSIGNED,
+    default_shift_number INTEGER,
+    default_warehouse_id BIGINT UNSIGNED,
+    default_role VARCHAR(64),
+    skills VARCHAR(256),
     password VARCHAR(256) NOT NULL, --  COMMENT 'hashed password'
     -- metadata
     created_at timestamp DEFAULT now(),
     updated_at timestamp DEFAULT now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    active BOOL NOT NULL DEFAULT true);
+    active BOOL NOT NULL DEFAULT true
+);
 
 CREATE TABLE warehouses(
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
@@ -39,7 +46,56 @@ CREATE TABLE warehouses(
     updated_at timestamp DEFAULT now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    active BOOL NOT NULL DEFAULT true);
+    active BOOL NOT NULL DEFAULT true
+);
+
+CREATE TABLE warehouse_layouts(
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    warehouse_id BIGINT UNSIGNED NOT NULL,
+    layout_width INTEGER NOT NULL, -- in inches
+    layout_height INTEGER NOT NULL, -- in inches
+    -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now(),
+    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
+    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
+);
+
+CREATE TABLE docks(
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(12) NOT NULL,
+    warehouse_id BIGINT UNSIGNED NOT NULL,
+    -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now(),
+    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
+    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
+);
+
+CREATE TABLE storage_space (
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(256) NOT NULL,
+    space_type VARCHAR(16),   -- SHELF, BIN, PALLET, RACK, FLOOR
+    scan_code VARCHAR(64) NOT NULL,
+    warehouse_id BIGINT UNSIGNED NOT NULL,
+    dim_width DECIMAL NOT NULL,
+    dim_height DECIMAL NOT NULL,
+    dim_depth DECIMAL NOT NULL,
+    shelf_height DECIMAL,
+    temperture_max DECIMAL,
+    temperture_min DECIMAL,
+    -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now(),
+    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
+    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
+);
 
 CREATE TABLE loads(
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
@@ -47,7 +103,7 @@ CREATE TABLE loads(
     status VARCHAR(16), -- TRANSENT, DOCK, LOADING, UNLOADING, 
     warehouse_id BIGINT UNSIGNED, -- sending warehouse if SHIPPING
     customer_address_id BIGINT UNSIGNED, -- address to ship to 
-    dock VARCHAR(12),   -- the dock to receive to or send from
+    dock_id BIGINT UNSIGNED,   -- the dock to receive to or send from
     reference_number VARCHAR(256),
     expected_delivery timestamp,
     actual_delivery timestamp,
@@ -57,13 +113,22 @@ CREATE TABLE loads(
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
-    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id));
+    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
+);
 
 CREATE TABLE pallets(
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
-    scan_code VARCHAR(64) -- label barcode or RFID
+    scan_code VARCHAR(64), -- label barcode or RFID
     warehouse_id BIGINT UNSIGNED,
-    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
+    load_id BIGINT UNSIGNED,
+        -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now(),
+    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
+    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
+    FOREIGN KEY (load_id) REFERENCES loads(id)
 );
 
 CREATE TABLE load_pallets(
@@ -77,7 +142,7 @@ CREATE TABLE load_pallets(
 CREATE TABLE items(
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
     prefered_warehouse_id BIGINT UNSIGNED,
-    sku VARCHAR(64) NOT NULL,
+    sku VARCHAR(64) NOT NULL UNIQUE,
     name VARCHAR(128) NOT NULL,
     default_uom VARCHAR(64),
     safety_stock_qty INTEGER,
@@ -90,20 +155,60 @@ CREATE TABLE items(
     temperture_max DECIMAL,
     temperture_min DECIMAL,
     image_id VARCHAR(64),
+        -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now(),
+    created_by BIGINT UNSIGNED NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (prefered_warehouse_id) REFERENCES warehouses(id)
 );
 
 CREATE TABLE lots (
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
     warehouse_id BIGINT UNSIGNED,
-    item_code BIGINT UNSIGNED NOT NULL,
+    sku VARCHAR(64) NOT NULL,
     item_best_by_date TIMESTAMP,
     item_qty BIGINT UNSIGNED NOT NULL,
     scan_code VARCHAR(64), -- label barcode or RFID
     pallet_id BIGINT UNSIGNED,
-    shelf_space_id BIGINT UNSIGNED,
+    storage_id BIGINT UNSIGNED,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
-    FOREIGN KEY (pallet_id) REFERENCES pallets(id)
+    FOREIGN KEY (pallet_id) REFERENCES pallets(id),
+    FOREIGN KEY (storage_id) REFERENCES storage_space(id)
+);
+
+CREATE TABLE schedules (
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    warehouse_id BIGINT UNSIGNED NOT NULL,
+    shift_id VARCHAR(16) NOT NULL,
+    worker_id BIGINT UNSIGNED NOT NULL,
+    start_date timestamp NOT NULL,
+    end_date timestamp NOT NULL,
+        -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now(),
+    created_by BIGINT UNSIGNED NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
+    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
+    FOREIGN KEY (worker_id) REFERENCES users(id)
+);
+
+CREATE TABLE schedule_pallets (
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    schedule_id BIGINT UNSIGNED NOT NULL,
+    pallet_id BIGINT UNSIGNED NOT NULL,
+    load_id BIGINT UNSIGNED NOT NULL,
+        -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now(),
+    created_by BIGINT UNSIGNED NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
+    FOREIGN KEY (schedule_id) REFERENCES schedules(id),
+    FOREIGN KEY (pallet_id) REFERENCES pallets(id),
+    FOREIGN KEY (load_id) REFERENCES loads(id)
 );
 
 CREATE TABLE exceptions(
@@ -126,3 +231,15 @@ CREATE TABLE exceptions(
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id));
 
+CREATE TABLE settings(
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    warehouse_id BIGINT UNSIGNED,  -- NULL means global
+    name VARCHAR(256) NOT NULL,
+    value VARCHAR(256) NOT NULL,
+    -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now(),
+    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true
+);

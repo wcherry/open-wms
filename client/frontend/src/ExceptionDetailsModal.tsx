@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {Button, Dialog, DialogTitle, DialogContent, DialogActions} from '@material-ui/core';
 import { makeStyles } from '@material-ui/core/styles'; 
 import { BaseProps, Exception, ResolveAction } from './schema';
-import axios from 'axios';
+import { fetchAll } from './service';
 
 const useStyles = makeStyles((theme) => ({ 
   root: { 
@@ -37,7 +37,7 @@ export default function ExceptionsDetailsModal({
 
   const getResolveActions = async () => {
     if(value){
-      const actions = await (await axios.get(`/api/exception/${value.id}/actions`)).data;
+      const actions = await fetchAll(`/api/exception/${value.id}/actions`);
       setResolveActions(actions);
     }
   };
@@ -69,7 +69,7 @@ export default function ExceptionsDetailsModal({
       <div><span>Description</span><span>{value?.message}</span></div>
       <br/>
       {resolveActions.map((it, index) =>
-      <Button variant='outlined' style={{width: "100%"}} color={selectedActionIndex===index? 'primary' : 'inherit'} onClick={() =>handleActionSelected(index)}>{it.text}</Button>
+      <Button key={it.actionId} variant='outlined' style={{width: "100%"}} color={selectedActionIndex===index? 'primary' : 'inherit'} onClick={() =>handleActionSelected(index)}>{it.text}</Button>
       )}
       </DialogContent>
       <DialogActions>

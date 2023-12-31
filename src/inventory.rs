@@ -1,42 +1,71 @@
 use crate::auth::jwt_auth;
 use crate::common::{AppState, DbError, ServiceError};
-use crate::model::{ItemSummary, Lot, LotItem};
-use actix_web::{get, web, Error, HttpResponse};
+use crate::model::{ItemSummary, Lot, LotItem, Item};
+use actix_web::{get, post, web, Error, HttpResponse};
+use crate::dtos::CreateResponse;
 use log::info;
 use sqlx::{query, query_as, MySqlConnection};
 
-pub async fn add_to_inventory(lot: Lot, conn: &mut MySqlConnection) -> Result<u64, DbError> {
+pub async fn add_to_inventory(lot: &Lot, conn: &mut MySqlConnection) -> Result<u64, DbError> {
     let result = query(
         "INSERT INTO lots 
-        (warehouse_id,item_code,item_best_by_date,item_qty,scan_code,pallet_id,shelf_space_id) 
+        (warehouse_id,sku,item_best_by_date,item_qty,scan_code,pallet_id,shelf_id) 
         VALUES (?,?,?,?,?,?,?)",
     )
     .bind(lot.warehouse_id)
-    .bind(lot.item_code)
+    .bind(lot.sku.clone())
     .bind(lot.item_best_by_date)
     .bind(lot.item_qty)
-    .bind(lot.scan_code)
+    .bind(lot.scan_code.clone())
     .bind(lot.pallet_id)
-    .bind(lot.shelf_space_id)
+    .bind(lot.shelf_id)
     .execute(conn)
     .await?;
 
     Ok(result.last_insert_id())
 }
 
+pub async fn save_item(body: Item, app_state: &AppState) -> Result<u64, DbError> {
+    let mut conn: sqlx::Transaction<'_, sqlx::MySql> = app_state.pool.begin().await?;
+    let result = query(
+        "INSERT INTO items 
+        (prefered_warehouse_id,sku,name,default_uom,safety_stock_qty,saftey_stock_reorder_qty,prefered_vendor_id,default_uom_weight,default_uom_height,default_uom_width,default_uom_depth,temperture_max,temperture_min) 
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    )
+    .bind(body.prefered_warehouse_id)
+    .bind(&body.sku)
+    .bind(&body.name)
+    .bind(&body.default_uom)
+    .bind(body.safety_stock_qty)
+    .bind(body.saftey_stock_reorder_qty)
+    .bind(body.prefered_vendor_id)
+    .bind(body.default_uom_weight)
+    .bind(body.default_uom_height)
+    .bind(body.default_uom_width)
+    .bind(body.default_uom_depth)
+    .bind(body.temperture_max)
+    .bind(body.temperture_min)
+    .execute(&mut conn)
+    .await?;
+
+    let item_id = result.last_insert_id();
+    conn.commit().await?;
+    Ok(item_id)
+}
+
 pub async fn find_all_inventory(app_state: &AppState) -> Result<Vec<LotItem>, DbError> {
-    let exceptions = query_as("SELECT *,lots.id AS lot_id, items.id AS item_id FROM lots JOIN items ON lots.item_code = items.id WHERE warehouse_id is not NULL")
+    let exceptions = query_as("SELECT *,lots.id AS lot_id, items.id AS item_id FROM lots JOIN items ON lots.sku = items.sku WHERE warehouse_id is not NULL")
         .fetch_all(&app_state.pool).await?;
     Ok(exceptions)
 }
 
-pub async fn find_inventory_by_item_code(
-    item_code: u64,
+pub async fn find_inventory_by_sku(
+    sku: String,
     app_state: &AppState,
 ) -> Result<Vec<Lot>, DbError> {
     let exceptions =
-        query_as("SELECT * FROM lots WHERE warehouse_id IS NOT NULL AND lots.item_code = ?")
-            .bind(item_code)
+        query_as("SELECT * FROM lots WHERE warehouse_id IS NOT NULL AND lots.sku = ?")
+            .bind(sku)
             .fetch_all(&app_state.pool)
             .await?;
     Ok(exceptions)
@@ -44,7 +73,7 @@ pub async fn find_inventory_by_item_code(
 
 pub async fn inventory_summary(app_state: &AppState) -> Result<Vec<ItemSummary>, DbError> {
     let summary = query_as("SELECT * FROM items JOIN
-    (SELECT item_code, CAST(SUM(item_qty) AS INT) AS item_qty, count(1) AS num_of_lots, min(item_best_by_date) best_by_date FROM lots WHERE warehouse_id is not null GROUP BY item_code) lots ON lots.item_code = items.id")
+    (SELECT sku, CAST(SUM(item_qty) AS INT) AS item_qty, count(1) AS num_of_lots, min(item_best_by_date) best_by_date FROM lots WHERE warehouse_id is not null GROUP BY sku) lots ON lots.sku = items.sku")
             .fetch_all(&app_state.pool).await?;
     Ok(summary)
 }
@@ -85,15 +114,42 @@ pub async fn get_inventory(
 )]
 #[get("/inventory/{id}/lots")]
 pub async fn get_inventory_for_item(
-    path: web::Path<u64>,
+    path: web::Path<String>,
     app_state: web::Data<AppState>,
     _jwt: jwt_auth::AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
-    let id = path.into_inner();
-    let lots = find_inventory_by_item_code(id, &app_state)
+    let sku: String = path.into_inner();
+    let lots = find_inventory_by_sku(sku, &app_state)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
 
     info!("Returning {} inventory lots", lots.len());
     Ok(HttpResponse::Ok().json(lots))
+}
+
+/// Define a new item
+///
+#[utoipa::path(
+    post,
+    tag = "Inventory",
+    path = "/api/item",    
+    responses(
+        (status = 200, description = "Successfully added an item")
+    ),
+)]
+#[post("/item")]
+pub async fn create_item(
+    web::Json(body): web::Json<Item>,
+    app_state: web::Data<AppState>,
+    _jwt: jwt_auth::AuthenticatedUser,
+) -> Result<HttpResponse, Error> {
+    let item_id = save_item(body, &app_state)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+
+    info!("Created item with  {}", item_id);
+    Ok(HttpResponse::Ok().json(CreateResponse {
+        id: item_id,
+        message: String::from("Created new item"),
+    }))
 }

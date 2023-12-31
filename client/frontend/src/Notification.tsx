@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 
-function Notification({ message }: { message: string }) {
-  const [shouldShow, setShouldShow] = useState(true);
+function Notification({ message, showNotification }: { message: string, showNotification: boolean }) {
+  const [shouldShow, setShouldShow] = useState(showNotification);
   const [displayMessage, setDisplayMessage] = useState(message);
 
   useEffect(() => {
@@ -9,9 +9,10 @@ function Notification({ message }: { message: string }) {
     setShouldShow(show);
     setDisplayMessage(message);
     if (show) {
-      setTimeout(() => setShouldShow(false), 3000);
+      setTimeout(() => setShouldShow(false), 9000);
     }
-  }, [message]);
+    setShouldShow(false)
+  }, [message, showNotification]);
 
   const top = shouldShow ? '20px' : '-400px';
 
@@ -23,7 +24,7 @@ function Notification({ message }: { message: string }) {
         top: top,
         backgroundColor: 'orange',
         height: '40px',
-        width: '180px',
+        width: '280px',
         padding: '8px',
       }}
     >

@@ -1,64 +1,73 @@
 import React,{useState, useEffect}  from 'react';
-import { createBrowserRouter, RouterProvider} from 'react-router-dom';
+//import { createBrowserRouter, Route, RouterProvider, Routes} from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
 import ExceptionsPage from './ExceptionsPage';
 import InventoryPage from './InventoryPage';
-import RolePage from './RolePage';
 import { AuthUser } from './schema';
 import ShipRecvPage from './ShipRecvPage';
 import LoginPage from './LoginPage';
 import Notification from './Notification';
-import CompaniesPage from './CompaniesPage';
 import LandingPage from './LandingPage';
+import BlankPage from './BlankPage';
+import SettingsPage from './SettingsPage';
+import NavBar from './NavBar';
+import { Fab } from '@material-ui/core';
 
 function App() {
-  const [user, setAuthUser] = useState<AuthUser|null>(null)
+  const [user, setUser] = useState<AuthUser|null>(null)
   const [notification, setNotification] = useState('');
+  const [popNotification, setPopNotification] = useState(false);
 
   const applyNotification = (s : string) =>{
     setNotification(s);
+    setPopNotification(true);
+  }
+
+  const setAuthUser = (authUser : AuthUser|null) => {
+    setUser(authUser);
   }
 
   useEffect(()=> {
-    if(!user) {
-      let token = localStorage.getItem('user');
-      if(token){
-        let authUser : AuthUser = JSON.parse(token);
-        setAuthUser(authUser);
-      }
-    }
+    if(!user){
+    let localUser = localStorage.getItem('user');
+    if(localUser){
+      let authUser : AuthUser = JSON.parse(localUser);
+      setUser(authUser);
+    }    
+  }
   },[user]);
 
-  const router = createBrowserRouter([
-    {
-      path: '/',
-      element: <LandingPage user={user}/>,
-    },
-    {
-      path: '/exceptions',
-      element: <ExceptionsPage setNotification={applyNotification}/>,
-    },
-    {
-      path: '/inventory',
-      element: <InventoryPage setNotification={applyNotification}/>,
-    },
-    {
-      path: '/ship-receive ',
-      element: <ShipRecvPage setNotification={applyNotification}/>,
-    },
-    {
-      path: '/logout',
-      element: <LoginPage setUser={setAuthUser} logout={true} setNotification={applyNotification}/>,
-    },
-    {
-      path: '/login',
-      element: <LoginPage setUser={setAuthUser} setNotification={applyNotification}/>,
-    },
-  ]);
+  const handleHelp = () => {
+    console.log("Help clicked")
+  }
 
-  return (<div>
-    <Notification message={notification} />
-    <RouterProvider router={router} /> 
-  </div>);
+  return (
+    <Router>
+      <div style={{ display: 'flex', flexDirection: 'row' }}>
+        {user ? (
+          <NavBar />
+        ) : ''}
+        <Notification message={notification} showNotification={popNotification} />
+        <div style={{position: "fixed", right: "24px", top: "24px"}}>
+          <Fab color="primary" aria-label="help" onClick={handleHelp}>
+            <h1>?</h1>
+          </Fab>
+        </div>
+        <Routes>
+          <Route path="/" element={<LandingPage user={user} />} />
+          <Route path="/login" element={<LoginPage setUser={setAuthUser} setNotification={applyNotification} />} />
+          <Route path="/logout" element={<LoginPage setUser={setAuthUser} logout={true} setNotification={applyNotification}/>} />
+          <Route path="/reports" element={<BlankPage setNotification={applyNotification} />} />
+          <Route path="/maintenance" element={<BlankPage setNotification={applyNotification} />} />
+          <Route path="/settings" element={<SettingsPage setNotification={applyNotification} />} />
+          <Route path="/warehouse" element={<BlankPage setNotification={applyNotification} />} />          
+          <Route path="/exceptions" element={<ExceptionsPage setNotification={applyNotification} />} />
+          <Route path="/inventory" element={<InventoryPage setNotification={applyNotification} />} />
+          <Route path="/schedule" element={<BlankPage setNotification={applyNotification} />} />
+          <Route path="/ship-receive" element={<ShipRecvPage setNotification={applyNotification} />} />
+        </Routes>
+      </div>
+    </Router>  );
 }
 
 export default App;

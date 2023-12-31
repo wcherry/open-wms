@@ -19,26 +19,26 @@ async fn inventory_best_buy_date_near_or_past(app_state: &AppState) -> Result<()
                     format!(
                         "Item {} ({}) has expired on {}",
                         it.name,
-                        it.item_code,
+                        it.sku,
                         it.item_best_by_date.unwrap().format("%Y-%m-%d")
                     ),
                     it.warehouse_id.unwrap_or(0),
                     0,
                     1,
-                    it.item_code,
+                    it.lot_id,
                 ))
             } else if it.item_best_by_date.is_some() && it.item_best_by_date.unwrap() <= near {
                 Some(Exception::new(
                     format!(
                         "Item {} ({}) is close to expiring on {}",
                         it.name,
-                        it.item_code,
+                        it.sku,
                         it.item_best_by_date.unwrap().format("%Y-%m-%d")
                     ),
                     it.warehouse_id.unwrap_or(0),
                     1,
                     1,
-                    it.item_code,
+                    it.lot_id,
                 ))
             } else {
                 None

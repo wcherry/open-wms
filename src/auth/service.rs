@@ -1,20 +1,12 @@
 use crate::common::DbError;
-use crate::model::AuthUser;
+use crate::model::User;
 use sqlx::{query_as, MySqlPool};
 
-pub async fn find_user(pool: &MySqlPool, username: String) -> Result<AuthUser, DbError> {
+pub async fn find_user(pool: &MySqlPool, username: String) -> Result<User, DbError> {
     let user = query_as(
         "SELECT 
-    u.id,
-    u.name,
-    u.password,
-    u.email_address,
-    u.created_at,
-    u.updated_at,
-    u.created_by,
-    u.updated_by,
-    u.active
-FROM auth_users u 
+    *
+FROM users u 
 WHERE name = ?",
     )
     .bind(username)

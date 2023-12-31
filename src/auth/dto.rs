@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 // Types that have defined converters
-use crate::model::AuthUser;
+use crate::model::User;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct TokenClaims {
@@ -31,5 +31,5 @@ pub struct LoginResponseDto {
     // {"status": "success", "token": token, "user": user}
     pub status: String,
     pub token: String,
-    pub user: AuthUser,
+    pub user: User,
 }

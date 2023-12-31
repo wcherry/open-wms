@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import axios from 'axios';
-import NavBar from './NavBar';
 import { TableContainer, TableHead, Table, TableCell, TableRow, TableBody, Paper, Fab } from '@material-ui/core';
 import { BaseProps, Load } from './schema';
 import {formatShortDate, formatShortTime} from './helper';
+import { fetch } from './service';
 
 export default function ShipRecvPage({setNotification}: BaseProps) {
   const [incomingLoads, setIncomingLoads] = useState<Load[]>([]);
@@ -13,7 +12,7 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
   const [selectedLoad, setSelectedLoad] = useState<Load | undefined>(undefined);
 
   const getLoads = async () => {
-    const loads = await (await axios.get('/api/loads')).data;
+    const loads = await fetch('/api/loads');
     setIncomingLoads(loads.filter((it:Load)=>it.type==='RECEIVING'));
     setOutgoingLoads(loads.filter((it:Load)=>it.type==='SHIPPING'));
   };
@@ -41,13 +40,6 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'row' }}>
-      <div style={{position: "fixed", right: "24px", top: "24px"}}>
-        <Fab color="primary" aria-label="help" onClick={handleHelp}>
-          <h1>?</h1>
-        </Fab>
-      </div>
-    <NavBar />
     <div style={{ display: 'flex', flexDirection: 'row', marginTop: "20px"}}>
       <TableContainer component={Paper} style={{width: "100%"}}>
         <center><h1>Receiving</h1></center>
@@ -111,6 +103,5 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
         </span>
       </TableContainer>
     </div>
-  </div>
   );
 }
