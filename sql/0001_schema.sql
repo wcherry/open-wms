@@ -19,17 +19,54 @@
 --
 -- Security and Authentication Section
 --
+CREATE TABLE addresses (
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    street1 VARCHAR(256) NOT NULL,
+    street2 VARCHAR(256),
+    city VARCHAR(256) NOT NULL,
+    state VARCHAR(2) NOT NULL,
+    region VARCHAR(64),
+    country VARCHAR(64) NOT NULL,
+    postal_code VARCHAR(10) NOT NULL,
+    latitude DECIMAL,
+    longitude DECIMAL,
+    contact_name VARCHAR(256),
+    contact_phone VARCHAR(64),
+    contact_email VARCHAR(256),
+    contact_fax VARCHAR(64),
+    contact_url VARCHAR(256),
+    -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now(),
+    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true
+);
+
 CREATE TABLE users(
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
-    name VARCHAR(256) NOT NULL UNIQUE,
+    username VARCHAR(256) NOT NULL UNIQUE,
+    password VARCHAR(256) NOT NULL, --  COMMENT 'hashed password'
     email_address VARCHAR(256) NOT NULL UNIQUE,
+    first_name VARCHAR(128) NOT NULL,
+    last_name VARCHAR(128) NOT NULL,
+    -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now(),
+    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true
+);
+
+CREATE TABLE workers(
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    user_id BIGINT UNSIGNED NOT NULL UNIQUE,
     phone_number VARCHAR(64),
     address_id BIGINT UNSIGNED,
     default_shift_number INTEGER,
     default_warehouse_id BIGINT UNSIGNED,
     default_role VARCHAR(64),
     skills VARCHAR(256),
-    password VARCHAR(256) NOT NULL, --  COMMENT 'hashed password'
     -- metadata
     created_at timestamp DEFAULT now(),
     updated_at timestamp DEFAULT now(),

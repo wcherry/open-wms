@@ -82,7 +82,6 @@ pub struct Shelve {
     pub active: Option<bool>,
 }
 
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Load {
@@ -181,15 +180,69 @@ pub struct ResolveActionResponse {
 #[serde(rename_all = "camelCase")]
 pub struct User {
     pub id: u64,
-    pub name: String,
+    pub username: String,
     pub password: String,
     pub email_address: String,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    /// METADATA: Created at timestamp
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// METADATA: Updated at timestamp
+    pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// METADATA: Created by user id
+    pub created_by: Option<u64>,
+    /// METADATA: Updated by user id
+    pub updated_by: Option<u64>,
+    /// METADATA: Active flag
+    pub active: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Worker {
+    pub id: u64,
+    pub user_id: u64,
     pub phone_number: Option<String>,
     pub address_id: Option<u64>,
     pub default_shift_number: i32,     // TODO: add shift table, FORNOW: 1 = 8am-4pm, 2 = 4pm-12am, 3 = 12am-8am
     pub default_warehouse_id: u64,
-    pub default_role: String,   // TODO: add role table, FORNOW: admin, manager, loader, etc
     pub skills: String,         // TODO: add skill table, FORNOW: forklift, pallet jack, etc
+    /// METADATA: Created at timestamp
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// METADATA: Updated at timestamp
+    pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// METADATA: Created by user id
+    pub created_by: Option<u64>,
+    /// METADATA: Updated by user id
+    pub updated_by: Option<u64>,
+    /// METADATA: Active flag
+    pub active: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkerSummary {
+    pub id: u64,
+    pub user_id: u64,
+    pub username: String,
+    pub email_address: String,
+    pub first_name: Option<String>,
+    pub last_name: Option<String>,
+    pub role: Option<String>,
+    pub phone_number: Option<String>,
+    pub default_shift_number: i32,     // TODO: add shift table, FORNOW: 1 = 8am-4pm, 2 = 4pm-12am, 3 = 12am-8am
+    pub shift: String,
+    pub default_warehouse_id: u64,
+    pub warehouse: String,
+    pub skills: String,         // TODO: add skill table, FORNOW: forklift, pallet jack, etc
+    pub address_id: Option<u64>,
+    pub street1: Option<String>,
+    pub street2: Option<String>,
+    pub city: Option<String>,
+    pub state: Option<String>,
+    pub region: Option<String>,
+    pub country: Option<String>,
+    pub postal_code: Option<String>,
     /// METADATA: Created at timestamp
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Updated at timestamp
@@ -231,7 +284,7 @@ pub struct Lot {
     pub item_qty: u64,
     pub scan_code: Option<String>,
     pub pallet_id: u64,
-    pub shelf_id: Option<u64>,
+    pub storage_id: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, ToSchema, FromRow)]
@@ -290,7 +343,7 @@ pub struct LotItem {
     pub item_qty: u64,
     pub scan_code: Option<String>,
     pub pallet_id: u64,
-    pub shelf_id: Option<u64>,
+    pub storage_id: Option<u64>,
     pub prefered_warehouse_id: Option<u64>,
     pub name: String,
     pub default_uom: Option<String>,
@@ -372,7 +425,7 @@ pub struct SchedulePallet {
     /// The pallet id
     pub pallet_id: u64,
     /// The starting location for loading/ending location for unloading of the pallet
-    pub shelf_id: u64,
+    pub storage_id: u64,
     /// The ending location for loading/starting location for unloading of the pallet
     pub dock_id: u64,
 }

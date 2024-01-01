@@ -15,13 +15,47 @@ export type Company = {
     active: boolean;
 };
 
-export type User = {
-    id?: number;
-    name: string;
-    active: boolean;
-    companies?: string;
+export type Worker = {
+  id?: number;
+  username: string;
+  password?: string;
+  firstName: string;
+  lastName: string;
+  emailAddress: string;
+  phoneNumber?: string;
+  addressId?: number;
+  defaultShiftNumber: number;     // TODO: add shift table, FORNOW: 1 = 8am-4pm, 2 = 4pm-12am, 3 = 12am-8am
+  defaultWarehouseId: number;
+  defaultRole: string;   // TODO: add role table, FORNOW: admin, manager, loader, etc
+  skills: string;         // TODO: add skill table, FORNOW: forklift, pallet jack, etc
+  createdAt?: Date; 
+  updatedAt?: Date;
+  createdBy?: number;
+  updatedBy?: number;
+  active?: boolean;
 };
 
+export type WorkerSummary = {
+  id?: number;
+  username: string;
+  password?: string;
+  firstName: string;
+  lastName: string;
+  emailAddress: string;
+  phoneNumber?: string;
+  addressId?: number;
+  defaultShiftNumber: number;     // TODO: add shift table, FORNOW: 1 = 8am-4pm, 2 = 4pm-12am, 3 = 12am-8am
+  shift: string;                  // TODO: add shift table, FORNOW: 1 = 8am-4pm, 2 = 4pm-12am, 3 = 12am-8am
+  defaultWarehouseId: number;
+  warehouse: string;
+  role: string;   // TODO: add role table, FORNOW: admin, manager, loader, etc
+  skills: string;         // TODO: add skill table, FORNOW: forklift, pallet jack, etc
+  createdAt?: Date; 
+  updatedAt?: Date;
+  createdBy?: number;
+  updatedBy?: number;
+  active?: boolean;
+};
 
 export type Permission = {
     id: number;
@@ -127,12 +161,19 @@ export type Lot = {
   imageId?: string,
 }
 
-
-
 export type ResolveAction = {
   text: string,
   actionId: number,
   refId: number,
+}
+
+export interface Dictionary<T> {
+  [Key: string]: T;
+}
+
+export type Settings = {
+  warehouseId: number,
+  settings: Dictionary<string>,
 }
   
 export interface BaseProps {

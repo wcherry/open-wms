@@ -3,18 +3,19 @@ use crate::model::User;
 use sqlx::{query_as, MySqlPool};
 
 pub async fn find_user(pool: &MySqlPool, username: String) -> Result<User, DbError> {
-    let user = query_as(
-        "SELECT 
-    *
-FROM users u 
-WHERE name = ?",
-    )
+    let user = query_as("SELECT * FROM users u WHERE username = ?")
     .bind(username)
     .fetch_one(pool)
     .await?;
     Ok(user)
 }
 
+pub async fn find_all_users(pool: &MySqlPool) -> Result<Vec<User>, DbError> {
+    let users = query_as("SELECT * FROM users u")
+        .fetch_all(pool)
+        .await?;
+    Ok(users)
+}
 ////
 //// Create a new user given a username, email, and password (unhashed)
 //// returns a user object

@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::auth::jwt_auth;
 use crate::common::{AppState, DbError, ServiceError};
 use crate::model::Setting;
@@ -8,7 +10,7 @@ use sqlx::query_as;
 // pub async fn add_to_inventory(lot: &Lot, conn: &mut MySqlConnection) -> Result<u64, DbError> {
 //     let result = query(
 //         "INSERT INTO lots 
-//         (warehouse_id,sku,item_best_by_date,item_qty,scan_code,pallet_id,shelf_id) 
+//         (warehouse_id,sku,item_best_by_date,item_qty,scan_code,pallet_id,storage_id) 
 //         VALUES (?,?,?,?,?,?,?)",
 //     )
 //     .bind(lot.warehouse_id)
@@ -17,7 +19,7 @@ use sqlx::query_as;
 //     .bind(lot.item_qty)
 //     .bind(lot.scan_code.clone())
 //     .bind(lot.pallet_id)
-//     .bind(lot.shelf_id)
+//     .bind(lot.storage_id)
 //     .execute(conn)
 //     .await?;
 
@@ -25,7 +27,7 @@ use sqlx::query_as;
 // }
 
 pub async fn find_settings(app_state: &AppState) -> Result<Vec<Setting>, DbError> {
-    let settings = query_as("SELECT * FROM settings")
+    let settings = query_as("SELECT * FROM settings ORDER BY warehouse_id")
             .fetch_all(&app_state.pool).await?;
     Ok(settings)
 }
@@ -52,4 +54,30 @@ pub async fn get_all_settings(
 
     info!("Returning {} settings", settings.len());
     Ok(HttpResponse::Ok().json(settings))
+}
+
+#[get("/settings/warehouse")]
+pub async fn get_all_settings_group_by_warehouse(
+    app_state: web::Data<AppState>,
+    _jwt: jwt_auth::AuthenticatedUser,
+) -> Result<HttpResponse, Error> {
+    let settings = find_settings(&app_state)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    let mut map: HashMap<u64, HashMap<String, String>> = HashMap::new();
+    for setting in settings {
+        let warehouse_id = setting.warehouse_id.unwrap_or_default();
+        let warehouse_settings = map.get_mut(&warehouse_id);
+        if warehouse_settings.is_none() {
+            let mut sub_map: HashMap<String, String> = HashMap::new();
+            sub_map.insert(setting.name, setting.value);
+            map.insert(warehouse_id, sub_map);
+        } else {
+            let sub_map: &mut HashMap<String, String> = warehouse_settings.unwrap();
+            sub_map.insert(setting.name, setting.value);
+        }
+    }
+
+    // info!("Returning {} settings", settings.len());
+    Ok(HttpResponse::Ok().json(map))
 }

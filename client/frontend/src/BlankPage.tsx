@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { FormControl, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@material-ui/core';
-import axios, { AxiosError } from 'axios';
 import InventoryDetailsModal from './InventoryDetailsModal';
 import { BaseProps, Inventory, Warehouse } from './schema';
 import NavBar from './NavBar';

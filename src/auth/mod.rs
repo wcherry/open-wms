@@ -153,6 +153,26 @@ async fn logout_handler(_: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, 
         .json(json!({"status": "success"})))
 }
 
+///
+/// Logout a user
+///
+#[utoipa::path(
+    get,
+    tag = "Authentication",
+    path = "/api/logout",    
+    responses(
+        (status = 200, description = "Successfully logged out the current user ")
+    )
+)]
+#[get("/users")]
+async fn get_all_users(_: jwt_auth::AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    let users =service::find_all_users(&app.pool)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    Ok(HttpResponse::Ok().json(users))
+}
+
+
 // pub fn config(conf: &mut web::ServiceConfig) {
 //     let scope = web::scope("/auth")
 //         .service(register_user_handler)

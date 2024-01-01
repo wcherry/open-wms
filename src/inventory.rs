@@ -9,7 +9,7 @@ use sqlx::{query, query_as, MySqlConnection};
 pub async fn add_to_inventory(lot: &Lot, conn: &mut MySqlConnection) -> Result<u64, DbError> {
     let result = query(
         "INSERT INTO lots 
-        (warehouse_id,sku,item_best_by_date,item_qty,scan_code,pallet_id,shelf_id) 
+        (warehouse_id,sku,item_best_by_date,item_qty,scan_code,pallet_id,storage_id) 
         VALUES (?,?,?,?,?,?,?)",
     )
     .bind(lot.warehouse_id)
@@ -18,7 +18,7 @@ pub async fn add_to_inventory(lot: &Lot, conn: &mut MySqlConnection) -> Result<u
     .bind(lot.item_qty)
     .bind(lot.scan_code.clone())
     .bind(lot.pallet_id)
-    .bind(lot.shelf_id)
+    .bind(lot.storage_id)
     .execute(conn)
     .await?;
 

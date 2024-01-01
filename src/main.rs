@@ -104,7 +104,7 @@ async fn main() -> io::Result<()> {
                     // .service(users::get_user)
                     // .service(users::get_users)
                     // .service(permissions::get_permissions)
-                    // .service(permissions::get_permissions_for_user_and_company)
+                    .service(warehouses::get_all_workers_for_warehouse)
                     .service(loads::scan_pallet_for_load)
                     .service(inventory::create_item)
                     .service(exceptions::get_all_exceptions)
@@ -115,8 +115,10 @@ async fn main() -> io::Result<()> {
                     .service(inventory::get_inventory)
                     .service(inventory::get_inventory_for_item)
                     .service(auth::login_user_handler)
-                    .service(auth::logout_handler) 
-                    .service(settings::get_all_settings),
+                    .service(auth::logout_handler)
+                    .service(auth::get_all_users) 
+                    .service(settings::get_all_settings)
+                    .service(settings::get_all_settings_group_by_warehouse),
             )
             .service(health_check)
             .service(

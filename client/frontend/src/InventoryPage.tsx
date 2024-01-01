@@ -15,12 +15,8 @@ export default function InventoryPage(props : BaseProps) {
   const [selectedInventory, setSelectedInventory] = useState<Inventory|null>(null);
   
   const getWarehouses = async () => {
-    try{
-      const warehouses = await fetchAll('/api/warehouses');
-      setWarehouses(warehouses);
-    } catch(error){
-      console.log(error);
-    }
+    const warehouses = await fetchAll('/api/warehouses');
+    setWarehouses(warehouses);
   };
 
   const getInventory = async () => {

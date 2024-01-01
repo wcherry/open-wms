@@ -4,7 +4,7 @@ import { Collapse, Link, List, ListItem, ListItemText, Menu } from "@material-ui
 import { Stack } from "@mui/system"; 
 
 function NavBar() {
-  const [open, setOpen] = React.useState(true);
+  const [open, setOpen] = React.useState(false);
 
   const handleClick = () => {
     setOpen(!open);
@@ -18,16 +18,19 @@ function NavBar() {
           <ListItem to="/inventory" component={NavLink}>Inventory</ListItem>
           <ListItem to="/ship-receive" component={NavLink}>Shipping & Receiving</ListItem>
       
+          <div style={{paddingLeft: "18px"}}>
           <ListItemText primary="Schedule"  onClick={handleClick} />
           <Collapse in={open} timeout="auto" unmountOnExit>
             <ListItem to="/schedule" component={NavLink}>By Load</ListItem>
             <ListItem to="/schedule" component={NavLink}>By Worker</ListItem>
           </Collapse>
+          </div>
   
           <ListItem to="/reports" component={NavLink}>Reports & Printables</ListItem>
           <ListItem to="/maintenance" component={NavLink}>Maintenance Issues</ListItem>
           <ListItem to="/warehouse" component={NavLink}>Warehouse Layout</ListItem>
           <ListItem to="/settings" component={NavLink}>Advanced Settings</ListItem>
+          <ListItem to="/workers" component={NavLink}>HR</ListItem>
           <ListItem to="/logout" component={NavLink}>Logout</ListItem>
         </List>
       </Stack>
@@ -36,7 +39,3 @@ function NavBar() {
 }
 
 export default NavBar;
-
-
-/*
-*/
