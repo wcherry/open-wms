@@ -20,8 +20,8 @@ export default function InventoryPage(props : BaseProps) {
   };
 
   const getInventory = async () => {
-    const exceptions = await fetchAll('/api/inventory', { params: {warehouseId: selectedWarehouse, timeframeId: selectedTimeframe}});
-    setInventory(exceptions);
+    const inventory = await fetchAll('/api/inventory', {warehouseId: selectedWarehouse, timeframeId: selectedTimeframe});
+    setInventory(inventory);
   };
 
   useEffect(()=>{getInventory()},

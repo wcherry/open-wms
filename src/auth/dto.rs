@@ -11,6 +11,8 @@ pub struct TokenClaims {
     pub sub: String,
     pub iat: usize,
     pub exp: usize,
+    pub role: String,
+    pub tenant_id: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

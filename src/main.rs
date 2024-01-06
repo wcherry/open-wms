@@ -9,7 +9,7 @@
 mod auth;
 mod common;
 mod config;
-mod dtos;
+mod dto;
 mod exceptions;
 mod inventory;
 mod loads;
@@ -102,8 +102,8 @@ async fn main() -> io::Result<()> {
             .service(
                 web::scope("/api")
                     // .service(users::get_user)
-                    // .service(users::get_users)
-                    // .service(permissions::get_permissions)
+                    .service(warehouses::get_all_schedules)
+                    .service(warehouses::create_worker)
                     .service(warehouses::get_all_workers_for_warehouse)
                     .service(loads::scan_pallet_for_load)
                     .service(inventory::create_item)

@@ -1,35 +1,45 @@
 use utoipa::OpenApi;
 
-use crate::auth;
 use crate::auth::dto::*;
-use crate::exceptions;
-use crate::loads;
-use crate::inventory;
 use crate::model::*;
+use crate::dto::*;
+use crate::auth;
+use crate::exceptions;
+use crate::inventory;
+use crate::loads;
+use crate::settings;
 use crate::warehouses;
+
 
 #[derive(OpenApi)]
 #[openapi(
     paths(
-    // Auth
-        // auth::register_user_handler, 
         auth::login_user_handler,
         auth::logout_handler,
-    // Warehouse
-        // exceptions::create_exception,
-        // exceptions::update_exception,
+        auth::get_all_users, 
+
         exceptions::get_all_exceptions,
-        warehouses::get_all_warehouses,
-        loads::get_all_loads,
-        loads::scan_pallet_for_load,
+        exceptions::get_resolve_actions,
+
+        inventory::create_item,
         inventory::get_inventory,
         inventory::get_inventory_for_item,
+
         loads::create_load,
-        exceptions::get_resolve_actions,
-        inventory::create_item,
-    ),
+        loads::get_all_loads,
+        loads::scan_pallet_for_load,
+
+        settings::get_all_settings,
+        settings::get_all_settings_group_by_warehouse,
+
+        warehouses::create_worker,
+        warehouses::get_all_schedules,
+        warehouses::get_all_warehouses,
+        warehouses::get_all_workers_for_warehouse,
+        ),
     components(
         schemas(
+            CreateResponse, 
             RegisterUserDto,
             LoginRequestDto,
             LoginResponseDto,
@@ -39,14 +49,16 @@ use crate::warehouses;
             Exception,
             Warehouse,
             Load,
+            Schedule,
+            Worker,
         ),
     ),
     security(
         ("api_key" = ["cookie token"]),
     ),
     tags(
-        (name = "rust_actix_web_mysql::api", description = "rust_actix_web_mysql API"),
+        (name = "open-WMS::api", description = "The open-WMS API"),
     ),
-    external_docs(url = "http://more.about.our.apis", description = "More about our APIs")
+    external_docs(url = "http://help.open-wms.com/apis", description = "More about our APIs")
 )]
 pub struct ApiDoc;

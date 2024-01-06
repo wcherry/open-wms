@@ -2,6 +2,8 @@ pub mod dto;
 pub mod jwt_auth;
 pub mod service;
 
+use std::collections::HashMap;
+
 use actix_web::{
     cookie::{time::Duration as ActixWebDuration, Cookie},
     get, post, web, Error, HttpResponse,
@@ -20,6 +22,8 @@ use serde_json::json;
 use crate::common::{AppState, ServiceError};
 use dto::{LoginRequestDto, LoginResponseDto, TokenClaims};
 use service::find_user;
+
+const LOGIN_EXPIRE_TIME_MINS: i64 = 12 * 60; // 12 Hours
 
 ///
 /// Registers a new user
@@ -89,7 +93,8 @@ async fn login_user_handler(
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
-    let parsed_hash = PasswordHash::new(&user.password).unwrap();
+    let password = &user.password.unwrap();
+    let parsed_hash = PasswordHash::new(password).unwrap();
     let is_valid = Argon2::default()
         .verify_password(body.password.as_bytes(), &parsed_hash)
         .map_or(false, |_| true);
@@ -101,9 +106,11 @@ async fn login_user_handler(
 
     let now = Utc::now();
     let iat = now.timestamp() as usize;
-    let exp = (now + Duration::minutes(60)).timestamp() as usize;
+    let exp = (now + Duration::minutes(LOGIN_EXPIRE_TIME_MINS)).timestamp() as usize;
     let claims: TokenClaims = TokenClaims {
         sub: user.id.to_string(),
+        role: user.role.clone(),
+        tenant_id: String::from("0"),
         exp,
         iat,
     };
@@ -120,7 +127,7 @@ async fn login_user_handler(
         .max_age(ActixWebDuration::new(24 * 60 * 60, 0))
         // .http_only(true)
         .finish();
-    user.password = "".to_string();
+    user.password = None;
 
     Ok(HttpResponse::Ok().cookie(cookie).json(LoginResponseDto {
         status: String::from("success"),
@@ -165,8 +172,12 @@ async fn logout_handler(_: jwt_auth::AuthenticatedUser) -> Result<HttpResponse, 
     )
 )]
 #[get("/users")]
-async fn get_all_users(_: jwt_auth::AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
-    let users =service::find_all_users(&app.pool)
+async fn get_all_users(auth_user: jwt_auth::AuthenticatedUser, web::Query(query): web::Query<HashMap<String, String>>, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    if auth_user.role != "admin" {
+        return Ok(HttpResponse::Unauthorized().json(json!({"status": "fail", "message": "Unauthorized"})));
+    }
+    let mut filter = query.get("filter").unwrap_or(&String::from("none")).to_string();
+    let users =service::find_all_users(&mut filter, &app.pool)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
     Ok(HttpResponse::Ok().json(users))

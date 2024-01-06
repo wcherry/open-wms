@@ -3,21 +3,21 @@
 -- development and testing. This file should not be used in a PRODUCTION
 -- enviornment 
 --
-INSERT INTO users (id, username, email_address, first_name, last_name, password) VALUES
-  (1, 'admin', 'admin@dev.null', 'Admin', 'Warehose', '$argon2id$v=19$m=19456,t=2,p=1$Bg7Of0oEBrTHsOsivVWl3w$xi2Dg/B/4VBNrDModmxG4avdeKsg4RBN+st6sKbn0r4'),
-  (2, 'jblack', 'jblack@dev.null', 'Jack', 'Black', '$argon2id$v=19$m=19456,t=2,p=1$Bg7Of0oEBrTHsOsivVWl3w$xi2Dg/B/4VBNrDModmxG4avdeKsg4RBN+st6sKbn0r4'),
-  (3, 'tjones', 'tjones@dev.null', 'Ted', 'Jones', '$argon2id$v=19$m=19456,t=2,p=1$Bg7Of0oEBrTHsOsivVWl3w$xi2Dg/B/4VBNrDModmxG4avdeKsg4RBN+st6sKbn0r4'),
-  (4, 'fsmith', 'fsmith@dev.null', 'Fred', 'Smith', '$argon2id$v=19$m=19456,t=2,p=1$Bg7Of0oEBrTHsOsivVWl3w$xi2Dg/B/4VBNrDModmxG4avdeKsg4RBN+st6sKbn0r4'),
-  (5, 'snone', 'snone@dev.null', 'Sam', 'None', '$argon2id$v=19$m=19456,t=2,p=1$Bg7Of0oEBrTHsOsivVWl3w$xi2Dg/B/4VBNrDModmxG4avdeKsg4RBN+st6sKbn0r4');
+INSERT INTO users (id, username, email_address, first_name, last_name, role, password) VALUES
+  (1, 'admin', 'admin@dev.null', 'Admin', 'Warehose', 'admin', '$argon2id$v=19$m=19456,t=2,p=1$Bg7Of0oEBrTHsOsivVWl3w$xi2Dg/B/4VBNrDModmxG4avdeKsg4RBN+st6sKbn0r4'),
+  (2, 'jblack', 'jblack@dev.null', 'Jack', 'Black', 'user', '$argon2id$v=19$m=19456,t=2,p=1$Bg7Of0oEBrTHsOsivVWl3w$xi2Dg/B/4VBNrDModmxG4avdeKsg4RBN+st6sKbn0r4'),
+  (3, 'tjones', 'tjones@dev.null', 'Ted', 'Jones', 'user', '$argon2id$v=19$m=19456,t=2,p=1$Bg7Of0oEBrTHsOsivVWl3w$xi2Dg/B/4VBNrDModmxG4avdeKsg4RBN+st6sKbn0r4'),
+  (4, 'fsmith', 'fsmith@dev.null', 'Fred', 'Smith', 'user', '$argon2id$v=19$m=19456,t=2,p=1$Bg7Of0oEBrTHsOsivVWl3w$xi2Dg/B/4VBNrDModmxG4avdeKsg4RBN+st6sKbn0r4'),
+  (5, 'snone', 'snone@dev.null', 'Sam', 'None', 'user', '$argon2id$v=19$m=19456,t=2,p=1$Bg7Of0oEBrTHsOsivVWl3w$xi2Dg/B/4VBNrDModmxG4avdeKsg4RBN+st6sKbn0r4'),
+  (6, 'hware', 'hware@dev.null', 'Harold', 'Warehouse', 'user', '$argon2id$v=19$m=19456,t=2,p=1$Bg7Of0oEBrTHsOsivVWl3w$xi2Dg/B/4VBNrDModmxG4avdeKsg4RBN+st6sKbn0r4'),
+  (7, 'thuman', 'thuman@dev.null', 'Tina', 'Human', 'user', '$argon2id$v=19$m=19456,t=2,p=1$Bg7Of0oEBrTHsOsivVWl3w$xi2Dg/B/4VBNrDModmxG4avdeKsg4RBN+st6sKbn0r4');
 
-INSERT INTO workers (id, user_id, phone_number, address_id, default_shift_number, default_warehouse_id, default_role, skills) VALUES
-  -- (1, 1, '555-555-1234', 1, 1, 1, 'worker', 'forklift,pallet jack'),
-  -- (2, 2, '555-555-2345', 1, 1, 1, 'worker', 'forklift,pallet jack'),
-  (3, 3, '555-555-3456', 1, 1, 1, 'worker', 'forklift,pallet jack'),
-  (4, 4, '555-555-4567', 1, 1, 1, 'worker', 'forklift,pallet jack'),
-  (5, 5, '555-555-5678', 1, 1, 1, 'worker', 'forklift,pallet jack'),
-  (6, 1, '555-555-6789', 1, 1, 1, 'worker', 'forklift,pallet jack'),
-  (7, 2, '555-555-7890', 1, 1, 1, 'worker', 'forklift,pallet jack');
+INSERT INTO workers (id, user_id, phone_number, address_id, default_shift_number, default_warehouse_id, skills) VALUES
+  (1, 1, '555-555-3456', 1, 1, 1, 'forklift,pallet jack'),
+  (2, 2, '555-555-4567', 1, 1, 1, 'forklift,pallet jack'),
+  (3, 3, '555-555-5678', 1, 1, 1, 'forklift,pallet jack'),
+  (4, 4, '555-555-6789', 1, 1, 1, 'forklift,pallet jack'),
+  (5, 5, '555-555-7890', 1, 1, 1, 'forklift,pallet jack');
 
 INSERT INTO warehouses (id, name) VALUES 
   (1,'Fresno'), 

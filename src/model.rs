@@ -181,8 +181,9 @@ pub struct ResolveActionResponse {
 pub struct User {
     pub id: u64,
     pub username: String,
-    pub password: String,
+    pub password: Option<String>,
     pub email_address: String,
+    pub role: String,
     pub first_name: Option<String>,
     pub last_name: Option<String>,
     /// METADATA: Created at timestamp
@@ -200,13 +201,15 @@ pub struct User {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Worker {
-    pub id: u64,
+    pub id: Option<u64>,
     pub user_id: u64,
     pub phone_number: Option<String>,
     pub address_id: Option<u64>,
-    pub default_shift_number: i32,     // TODO: add shift table, FORNOW: 1 = 8am-4pm, 2 = 4pm-12am, 3 = 12am-8am
+    /// Default shift number for the worker (1 = morning, 2 = swing, 3 = overnite)
+    pub default_shift_number: i32,     
     pub default_warehouse_id: u64,
-    pub skills: String,         // TODO: add skill table, FORNOW: forklift, pallet jack, etc
+    /// Comma-separated list of skills (e.g. forklift, pallet jack, etc)
+    pub skills: String,         // TODO: add skill table, 
     /// METADATA: Created at timestamp
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Updated at timestamp

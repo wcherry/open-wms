@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Button, FormControl, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@material-ui/core';
+import { Button, FormControl, IconButton, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@material-ui/core';
 import InventoryDetailsModal from './InventoryDetailsModal';
 import { BaseProps, WorkerSummary, Warehouse } from './schema';
 import { formatShortDate } from './helper';
 import { fetchAll } from './service';
 import WorkerDetailsModal from './WorkerDetailsModal';
+import { useNavigate } from 'react-router';
+
+import CalendarMonth from '@mui/icons-material/CalendarMonth';
+import { visuallyHidden } from '@mui/utils';
 
 export default function WorkersPage(props : BaseProps) {
   const [loading, setLoading] = useState<boolean>(true);
@@ -13,6 +17,8 @@ export default function WorkersPage(props : BaseProps) {
   const [selectedWorker, setSelectedWorker] = useState<WorkerSummary | null>(null);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
+
+  const nav = useNavigate();
   
   const getWorkers = async () => {
     const workers = await fetchAll(`/api/warehouses/${selectedWarehouse}/workers`);
@@ -45,6 +51,7 @@ export default function WorkersPage(props : BaseProps) {
 
   const handleCloseDetailsModal = () => {
     setShowDetailsModal(false);
+    handleRefreshData()
   };
 
   const handleWarehouseChange = (event: any) => {
@@ -64,9 +71,15 @@ export default function WorkersPage(props : BaseProps) {
     console.log("Help clicked")
   }
 
+  const handleCalendar = (event: any, workerId : number | undefined) => {
+    nav("/schedule", {state: {workerId}});
+    console.log("Calendar clicked", workerId);
+    event.stopPropagation();
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: "65%" }}>
-      <WorkerDetailsModal value={selectedWorker} show={showDetailsModal} onCancel={handleCloseDetailsModal} setNotification={props.setNotification}/>
+      <WorkerDetailsModal value={selectedWorker} show={showDetailsModal} onClose={handleCloseDetailsModal} setNotification={props.setNotification}/>
       <div style={{display: "flex", backgroundColor: 'white', padding:"8px", marginBottom: "8px", marginTop: "20px"}}>
         <FormControl style={{width: "45%"}}>
           <InputLabel id="demo-simple-select-label">Warehouse</InputLabel>
@@ -96,6 +109,7 @@ export default function WorkersPage(props : BaseProps) {
               <TableCell>Shift</TableCell>
               <TableCell>Role</TableCell>
               <TableCell>Skills</TableCell>
+              <TableCell></TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -112,6 +126,7 @@ export default function WorkersPage(props : BaseProps) {
                 <TableCell>{it.shift}</TableCell>
                 <TableCell>{it.role}</TableCell>
                 <TableCell>{it.skills}</TableCell>
+                <TableCell size='small'><CalendarMonth onClick={(event) => handleCalendar(event, it.id)}/></TableCell>
               </TableRow>
             ))}
           </TableBody>

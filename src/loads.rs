@@ -1,6 +1,6 @@
 use crate::auth::jwt_auth;
 use crate::common::{AppState, DbError, ServiceError};
-use crate::dtos::{CreateLoadDto, CreateResponse, PalletDto};
+use crate::dto::{CreateLoadDto, CreateResponse, PalletDto};
 use crate::exceptions::add_unique_exception;
 use crate::inventory::add_to_inventory;
 use crate::model::{Load, Pallet, Dock, Exception, Item, Schedule, ScheduleLoad, Lot};
@@ -321,7 +321,7 @@ pub async fn build_schedule_for_loads(warehouse_id: u64, shift_id : &String, app
 ///
 #[utoipa::path(
     get,
-    tag = "Loads",
+    tag = "Load",
     path = "/api/loads",    
     responses(
         (status = 200, description = "Successfully returned all loads")

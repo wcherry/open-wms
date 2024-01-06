@@ -50,6 +50,7 @@ CREATE TABLE users(
     email_address VARCHAR(256) NOT NULL UNIQUE,
     first_name VARCHAR(128) NOT NULL,
     last_name VARCHAR(128) NOT NULL,
+    role VARCHAR(64) NOT NULL DEFAULT 'user', -- COMMENT 'user, admin, super'
     -- metadata
     created_at timestamp DEFAULT now(),
     updated_at timestamp DEFAULT now(),
@@ -65,7 +66,7 @@ CREATE TABLE workers(
     address_id BIGINT UNSIGNED,
     default_shift_number INTEGER,
     default_warehouse_id BIGINT UNSIGNED,
-    default_role VARCHAR(64),
+    default_job VARCHAR(64),
     skills VARCHAR(256),
     -- metadata
     created_at timestamp DEFAULT now(),
@@ -229,7 +230,7 @@ CREATE TABLE schedules (
     updated_by BIGINT UNSIGNED NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
-    FOREIGN KEY (worker_id) REFERENCES users(id)
+    FOREIGN KEY (worker_id) REFERENCES workers(id)
 );
 
 CREATE TABLE schedule_pallets (
@@ -237,6 +238,8 @@ CREATE TABLE schedule_pallets (
     schedule_id BIGINT UNSIGNED NOT NULL,
     pallet_id BIGINT UNSIGNED NOT NULL,
     load_id BIGINT UNSIGNED NOT NULL,
+    storage_id BIGINT UNSIGNED NOT NULL,
+    dock_id BIGINT UNSIGNED NOT NULL,   -- this may not be needed - it is on the load
         -- metadata
     created_at timestamp DEFAULT now(),
     updated_at timestamp DEFAULT now(),
@@ -245,7 +248,9 @@ CREATE TABLE schedule_pallets (
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (schedule_id) REFERENCES schedules(id),
     FOREIGN KEY (pallet_id) REFERENCES pallets(id),
-    FOREIGN KEY (load_id) REFERENCES loads(id)
+    FOREIGN KEY (load_id) REFERENCES loads(id),
+    FOREIGN KEY (storage_id) REFERENCES storage_space(id),
+    FOREIGN KEY (dock_id) REFERENCES docks(id)
 );
 
 CREATE TABLE exceptions(

@@ -56,6 +56,18 @@ pub async fn get_all_settings(
     Ok(HttpResponse::Ok().json(settings))
 }
 
+///
+/// Get all settings for a warehouse
+///
+#[utoipa::path(
+    get,
+    tag = "Settings",
+    path = "/api/settings/warehouse",    
+    responses(
+        (status = 200, description = "Successfully returned all settings")
+    ),
+)]
+
 #[get("/settings/warehouse")]
 pub async fn get_all_settings_group_by_warehouse(
     app_state: web::Data<AppState>,

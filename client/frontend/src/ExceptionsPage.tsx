@@ -19,7 +19,8 @@ export default function ExceptionsPage(props : BaseProps) {
   };
 
   const getExceptions = async () => {
-    const exceptions = await fetchAll('/api/exceptions', { params: {warehouseId: selectedWarehouse, timeframeId: selectedTimeframe}});
+    console.log('Getting exceptions...', selectedWarehouse, selectedTimeframe);
+    const exceptions = await fetchAll(`/api/exceptions?warehouseId=${selectedWarehouse}&timeframeId=${selectedTimeframe}`);
     setExceptions(exceptions);
   };
 

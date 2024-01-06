@@ -15,4 +15,5 @@ INSERT INTO settings (name, value) VALUES
   ('pallet_load_time_min', '10'),
   ('max_load_unload_time_min', '240'),
   ('max_load_load_time_min', '240'),
-  ('time_zone', 'PST');
+  ('time_zone', 'PST'),
+  ('country_code', 'en-US');

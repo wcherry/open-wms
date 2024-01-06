@@ -1,8 +1,12 @@
+use std::collections::HashMap;
+
 use crate::auth::jwt_auth;
-use crate::common::{AppState, DbError, ServiceError};
-use crate::dtos::CreateResponse;
-use crate::model::{Warehouse, Schedule, User, Worker, WorkerSummary};
+use crate::common::{AppState, DbError, ServiceError, start_of_this_week, end_of_this_week, get_date_from_map_or_default};
+use crate::dto::CreateResponse;
+use crate::model::{Warehouse, Schedule, Worker, WorkerSummary};
+use actix_web::web::Query;
 use actix_web::{get, post, web, Error, HttpResponse};
+use chrono::NaiveDate;
 use log::info;
 use sqlx::{query_as, query, MySqlPool};
 
@@ -20,7 +24,7 @@ async fn find_workers_for_warehouse(
         ,user_id
         ,username
         ,email_address
-        ,default_role AS role
+        ,role
         ,first_name
         ,last_name
         ,phone_number
@@ -55,12 +59,39 @@ async fn find_workers_for_warehouse(
 }
 
 async fn save_worker(worker: &Worker, pool: &MySqlPool) -> Result<u64, DbError> {
-    let result = query("INSERT INTO workers (default_warehouse_id, first_name, last_name, email, phone_number, password, role, default_shift_number) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .bind(&worker.default_warehouse_id)
+    let result = query("INSERT INTO workers (user_id, phone_number, default_warehouse_id, default_shift_number, skills) VALUES (?, ?, ?, ?, ?)")
+        .bind(&worker.user_id)
         .bind(&worker.phone_number)
+        .bind(&worker.default_warehouse_id)
         .bind(&worker.default_shift_number)
+        .bind(&worker.skills)
         .execute(pool).await?;
     Ok(result.last_insert_id())
+}
+
+async fn find_schedules_for_shift_id(
+    shift_id: &String,
+    pool: &MySqlPool,
+) -> Result<Vec<Schedule>, DbError> {
+    let schedules: Vec<Schedule> = query_as("SELECT * FROM schedules WHERE shift_id = ?")
+        .bind(&shift_id)
+        .fetch_all(pool).await?;
+    Ok(schedules)
+}
+
+async fn find_schedules_for_timeframe(
+    warehouse_id: u64,
+    start_time: &NaiveDate,
+    end_time: &NaiveDate,
+    pool: &MySqlPool,
+) -> Result<Vec<Schedule>, DbError> {
+    let schedules: Vec<Schedule> = query_as("SELECT * FROM schedules WHERE start_date >= ? AND end_date <= ? AND (warehouse_id = ? OR ? = 0)")
+        .bind(&start_time)
+        .bind(&end_time)
+        .bind(warehouse_id)
+        .bind(warehouse_id)
+        .fetch_all(pool).await?;
+    Ok(schedules)
 }
 
 ///
@@ -113,13 +144,49 @@ pub async fn get_all_workers_for_warehouse(
     Ok(HttpResponse::Ok().json(all_workers)) // .into_iter().map(|it| ExceptionDto::from(it)).collect::<Vec<_>>()
 }
 
+///
+/// Get all schedules for a warehouse by warehouse id (all warehouses if id is 0)
+///
+#[utoipa::path(
+    // get,
+    tag = "Schedules",
+    path = "/api/schedules/",
+    params (
+        ("warehouseId"=u64,Query, description="Warehouse-id to limit the search by (0 denotes all)"),
+        ("startDate"=Date, Query, description="The begining date to limit the search by (defaults to start of this week)"),
+        ("endDate"=Date, Query, description="The end date to limit the search by (defaults to end of this week)"),
+    ),
+    responses(
+        (status = 200, body=Vec<Schedule>, description = "Successfully returned all schedules for all or a single warehouse")
+    ),
+)]
+#[get("/schedules")]
+pub async fn get_all_schedules(
+    Query(query): Query<HashMap<String, String>>,
+    _jwt: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    let warehouse_id = query.get("warehouseId").unwrap_or(&"0".to_string()).parse::<u64>().unwrap_or_default(); 
+    let start_date = get_date_from_map_or_default(&query, "startDate", start_of_this_week());
+    let end_date = get_date_from_map_or_default(&query, "endDate", end_of_this_week());
+
+    let all_schedules: Vec<Schedule> = find_schedules_for_timeframe(warehouse_id, &start_date, &end_date, &app_state.pool)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+
+    info!("Returning {} workers for {} warehouse", all_schedules.len(), warehouse_id);
+    Ok(HttpResponse::Ok().json(all_schedules))
+}
+
+
+
 #[utoipa::path(
     post,
     tag = "Warehouses",
     path = "/api/worker",
     request_body = Worker,
     responses(
-        (status = 200, description = "Successfully created a worker") //, response = CreateResponse
+        (status = 200, body=CreateResponse, description = "Successfully created a worker") //, response = CreateResponse
     ),
     security(
         ("api_key" = [])

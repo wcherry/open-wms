@@ -1,4 +1,4 @@
-import { Dictionary } from "./schema";
+import { Dictionary, Schedule } from "./schema";
 
 export function formatShortDate(d : Date) : String {
     if(!d) return "";
@@ -41,3 +41,48 @@ export function getDict(settings: Dictionary<Dictionary<string>> | null, warehou
     }
     return '';
 }
+
+// Truncate the date by setting the time components to zero
+function truncateDate(date: Date): Date {
+    date.setHours(0, 0, 0, 0);
+    return date;
+}
+
+export function calcThisWeekStartDate(delta?: number): Date {
+    const today = truncateDate(new Date());
+    const currentDay = today.getDay();
+    const monday = new Date(today);
+    monday.setDate(today.getDate() - currentDay + 1);
+    if (delta) {
+        monday.setDate(monday.getDate() + delta);
+    }
+    return monday;
+}
+  
+export function calcThisWeekEndDate(delta?: number): Date {
+    const today = truncateDate(new Date());
+    const currentDay = today.getDay();
+    const sunday = new Date(today);
+    sunday.setDate(today.getDate() - currentDay + 7);
+    if (delta) {
+        sunday.setDate(sunday.getDate() + delta);
+    }
+    return sunday;
+}
+  
+export function* dateIterator(startDate: Date, endDate: Date): Generator<Date, void, undefined> {
+    let currentDate = new Date(startDate);
+    while (currentDate <= endDate) {
+      yield new Date(currentDate);
+      currentDate.setDate(currentDate.getDate() + 1);
+    }
+}
+
+export function getShiftForWorker(workerId: number, date: string, schedules: Schedule[]) : string {
+    let shift = schedules.find(s => s.workerId === workerId && date === s.shiftId.substring(0,10));
+    if(shift) {
+        return `Shift # ${shift.shiftId.substring(11,13)}`;
+    }
+    return '';
+}
+

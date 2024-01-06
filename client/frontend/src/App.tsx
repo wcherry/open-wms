@@ -13,6 +13,9 @@ import SettingsPage from './SettingsPage';
 import NavBar from './NavBar';
 import { Fab } from '@material-ui/core';
 import WorkersPage from './WorkersPage';
+import SchedulePage from './SchedulePage';
+import { LocalizationProvider } from '@mui/x-date-pickers';
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 
 function App() {
   const [user, setUser] = useState<AuthUser|null>(null)
@@ -43,6 +46,7 @@ function App() {
   }
 
   return (
+    <LocalizationProvider dateAdapter={AdapterDayjs}>
     <Router>
       <div style={{ display: 'flex', flexDirection: 'row' }}>
         {user ? (
@@ -64,12 +68,14 @@ function App() {
           <Route path="/warehouse" element={<BlankPage setNotification={applyNotification} />} />          
           <Route path="/exceptions" element={<ExceptionsPage setNotification={applyNotification} />} />
           <Route path="/inventory" element={<InventoryPage setNotification={applyNotification} />} />
-          <Route path="/schedule" element={<BlankPage setNotification={applyNotification} />} />
+          <Route path="/schedule" element={<SchedulePage setNotification={applyNotification} />} />
           <Route path="/ship-receive" element={<ShipRecvPage setNotification={applyNotification} />} />
           <Route path="/workers" element={<WorkersPage setNotification={applyNotification} />} />
         </Routes>
       </div>
-    </Router>  );
+    </Router>
+    </LocalizationProvider>
+      );
 }
 
 export default App;

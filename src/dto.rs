@@ -39,7 +39,9 @@ pub struct CreateLoadDto {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateResponse {
+    /// The id of the created resource
     pub id: u64,
+    /// A user friendly message to display to the user
     pub message: String,
 }
 

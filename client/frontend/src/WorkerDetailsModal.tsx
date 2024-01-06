@@ -25,15 +25,13 @@ const useStyles = makeStyles((theme) => ({
 
 interface WorkerDetailsModalProps extends BaseProps {
   value : WorkerSummary | null;
-  onSubmit?: Function;
-  onCancel?: Function;
+  onClose?: Function;
   show: boolean;
 }
 
 export default function WorkerDetailsModal({
   value,
-  onSubmit,
-  onCancel,
+  onClose,
   show,
 }: WorkerDetailsModalProps) {
   const classes = useStyles(); 
@@ -49,7 +47,7 @@ export default function WorkerDetailsModal({
   const [worker, setWorker] = useState<{phoneNumber: string, firstName: string,lastName: string}>({phoneNumber: '', firstName: '', lastName: ''});
 
   const getUsers = async () => {
-    const users = await fetchAll(`/api/users`);
+    const users = await fetchAll(`/api/users?filter=workers`);
     setUsers(users);
   };
 
@@ -71,7 +69,7 @@ export default function WorkerDetailsModal({
       skills: selectedSkills.join(","),
       defaultWarehouseId: selectedWarehouse,
       defaultShiftNumber: selectedShift,
-      username: selectedUser?.username || '',
+      userId: selectedUser?.id || 0,
       emailAddress: selectedUser?.emailAddress || '',
       defaultRole: 'worker'
     }
@@ -90,18 +88,22 @@ export default function WorkerDetailsModal({
     }
   }, [show, value]);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     setVisible(false);
-    saveWorker();
+    await saveWorker();
+    onClose == null || onClose();
   };
 
   const handleClose = () => {
     setVisible(false);
-    onCancel == null || onCancel();
+    onClose == null || onClose();
   };
 
   const handleUserChange = (event: any) => {
-    setSelectedUser(() => event.target.value);
+    console.log("User changed to " + event.target.value);
+    let user = users.filter((it) => event.target.value === it.username)[0];
+    setSelectedUser(() => user);
+    setWorker({...worker, firstName: user.firstName, lastName: user.lastName});
   }
 
   const handleRegisterUser = () => {
@@ -141,7 +143,7 @@ export default function WorkerDetailsModal({
             <Select
               labelId="user-select-label"
               id="user-select"
-              value={selectedUser}
+              value={selectedUser?.username || ''}
               label="All"
               onChange={handleUserChange}
               data-test-id="user-select"
@@ -150,8 +152,8 @@ export default function WorkerDetailsModal({
             </Select>
           </FormControl>           
           <Button variant="contained" color="primary" onClick={handleRegisterUser} style={{verticalAlign: "bottom", marginLeft: "32px"}}>New User</Button>
-          <small><i>{selectedUser?.emailAddress || ''}</i></small>
           </div>
+          <small><i>{selectedUser?.emailAddress || ''}</i></small>
           <FormControl fullWidth margin='normal'>
             <InputLabel id="user-first-name-label">First Name</InputLabel>
             <Input placeholder='Enter first name' value={worker.firstName} onChange={(event) => setWorker({...worker, firstName: event.target.value})}></Input>
@@ -170,10 +172,10 @@ export default function WorkerDetailsModal({
             labelId="demo-simple-select-label"
             id="demo-simple-select"
             value={selectedWarehouse}
-            label="All"
+            label="None"
             onChange={handleWarehouseChange}
           >
-            <MenuItem key={0} value={0}>All</MenuItem>
+            <MenuItem key={0} value={0}>None</MenuItem>
             {warehouses.map(it => <MenuItem key={it.id} value={it.id}>{it.name}</MenuItem>)}
           </Select>
         </FormControl>

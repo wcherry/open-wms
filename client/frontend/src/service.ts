@@ -1,10 +1,14 @@
-export async function fetchAll(url: string, options?: any, defaultResponse: any = []){
-    return fetch(url, options, defaultResponse);
+export async function fetchAll(url: string, queryParams?: any, defaultResponse: any = []){
+    return fetch(url, queryParams, defaultResponse);
 }
 
-export async function fetch(url: string, options?: any, defaultResponse: any = {}){
+export async function fetch(url: string, queryParams?: any, defaultResponse: any = {}){
   try{
-    const response = await window.fetch(url, options)
+    if(queryParams){
+      const query = Object.keys(queryParams).map(key => key + '=' + queryParams[key]).join('&');
+      url = `${url}?${query}`;
+    }
+    const response = await window.fetch(url)
     if(handleErrors(response)){
       return await response.json()
     }

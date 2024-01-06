@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use crate::{config::Config, model::Setting};
 use actix_web::{HttpResponse, ResponseError};
+use chrono::NaiveDate;
 use derive_more::Display;
 use sqlx::{MySql, Pool};
 
@@ -92,4 +93,24 @@ pub async fn load_settings(pool: &DbPool) -> Result<HashMap<String, Setting>, Db
         .map(|it| (it.name.clone(), it))
         .collect::<HashMap<String, Setting>>();
     Ok(settings)
+}
+
+pub fn start_of_this_week() -> NaiveDate {
+    let now = chrono::Utc::now();
+    let week = chrono::Datelike::iso_week(&now);
+    NaiveDate::from_isoywd_opt(week.year(), week.week(), chrono::Weekday::Mon).expect("Invaid Date")
+}
+
+pub fn end_of_this_week() -> NaiveDate {
+    let now = chrono::Utc::now();
+    let week = chrono::Datelike::iso_week(&now);
+    NaiveDate::from_isoywd_opt(week.year(), week.week(), chrono::Weekday::Sun).expect("Invaid Date")
+}
+
+pub fn get_date_from_map_or_default(map: &HashMap<String, String>, key: &str, default: NaiveDate) -> NaiveDate {
+    let date = map.get(key);
+    match date {
+        Some(date) => NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap_or(default),
+        None => default
+    }
 }

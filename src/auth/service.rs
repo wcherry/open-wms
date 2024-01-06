@@ -10,10 +10,46 @@ pub async fn find_user(pool: &MySqlPool, username: String) -> Result<User, DbErr
     Ok(user)
 }
 
-pub async fn find_all_users(pool: &MySqlPool) -> Result<Vec<User>, DbError> {
-    let users = query_as("SELECT * FROM users u")
+pub async fn find_all_users(filter: &String, pool: &MySqlPool) -> Result<Vec<User>, DbError> {
+    // if ALLOWED_FILTERS.contains(&filter.as_str()) {
+    //     filter = &mut String::from("none");
+    // }
+    let users = if filter == "workers" {
+        query_as("SELECT 
+        id
+        ,username
+        ,'' AS password
+        ,email_address
+        ,first_name
+        ,last_name
+        ,role
+        ,created_at
+        ,updated_at
+        ,created_by
+        ,updated_by
+        ,active
+         FROM users u WHERE id NOT IN (SELECT user_id FROM workers)")
         .fetch_all(pool)
-        .await?;
+        .await?    
+
+    } else {
+     query_as("SELECT
+        id
+        ,username
+        ,'' AS password
+        ,email_address
+        ,first_name
+        ,last_name
+        ,role
+        ,created_at
+        ,updated_at
+        ,created_by
+        ,updated_by
+        ,active
+        FROM users u")
+        .fetch_all(pool)
+        .await?    
+    };
     Ok(users)
 }
 ////

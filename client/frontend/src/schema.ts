@@ -1,6 +1,9 @@
 export type AuthUser = {
+    id: number,
     username: string,
     emailAddress : string,
+    firstName : string,
+    lastName : string,
 }
 
 export type Warehouse = {
@@ -17,7 +20,8 @@ export type Company = {
 
 export type Worker = {
   id?: number;
-  username: string;
+  userId: number;
+  username?: string;
   password?: string;
   firstName: string;
   lastName: string;
@@ -160,6 +164,21 @@ export type Lot = {
   tempertureMin?: number,
   imageId?: string,
 }
+
+export type Schedule = {
+  id: number,
+  warehouseId: number,
+  shiftId: string,
+  workerId: number,
+  startDate: Date,
+  endDate: Date,
+  createdAt: Date,
+  updatedAt: Date,
+  createdBy: number,
+  updatedBy: number,
+  active: boolean,
+}
+
 
 export type ResolveAction = {
   text: string,

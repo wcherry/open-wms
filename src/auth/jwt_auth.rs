@@ -22,8 +22,8 @@ impl fmt::Display for ErrorResponse {
 }
 
 pub struct AuthenticatedUser {
-    pub user_id: i32,
-    pub is_guest: bool,
+    pub user_id: u64,
+    pub role: String,
 }
 
 impl FromRequest for AuthenticatedUser {
@@ -71,12 +71,12 @@ impl FromRequest for AuthenticatedUser {
         };
 
         let user_id = claims.sub;
-        let user_id = user_id.parse::<i32>().unwrap();
-        req.extensions_mut().insert::<i32>(user_id);
+        let user_id = user_id.parse::<u64>().unwrap();
+        req.extensions_mut().insert::<u64>(user_id);
 
         ready(Ok(AuthenticatedUser {
             user_id,
-            is_guest: false,
+            role: claims.role,
         }))
     }
 }

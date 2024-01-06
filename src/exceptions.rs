@@ -91,15 +91,13 @@ pub async fn get_all_exceptions(
     // const _auth_id = jwt.user_id;
     let warehouse_id = match query.get("warehouseId") {
         Some(n) => {
-            let i: u64 = n.parse().expect("Not a valid number");
-            i
+            n.parse().expect("Not a valid number")
         }
         _ => DEFAULT_WAREHOUSE,
     };
     let timeframe_id = match query.get("timeframeId") {
         Some(n) => {
-            let i: u64 = n.parse().expect("Not a valid number");
-            i
+            n.parse().expect("Not a valid number")
         }
         _ => DEFAULT_TIMEFRAME,
     };

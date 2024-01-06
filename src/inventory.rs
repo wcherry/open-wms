@@ -1,8 +1,10 @@
+use std::collections::HashMap;
+
 use crate::auth::jwt_auth;
 use crate::common::{AppState, DbError, ServiceError};
 use crate::model::{ItemSummary, Lot, LotItem, Item};
 use actix_web::{get, post, web, Error, HttpResponse};
-use crate::dtos::CreateResponse;
+use crate::dto::CreateResponse;
 use log::info;
 use sqlx::{query, query_as, MySqlConnection};
 
@@ -71,9 +73,11 @@ pub async fn find_inventory_by_sku(
     Ok(exceptions)
 }
 
-pub async fn inventory_summary(app_state: &AppState) -> Result<Vec<ItemSummary>, DbError> {
+pub async fn inventory_summary(warehouse_id: u64, app_state: &AppState) -> Result<Vec<ItemSummary>, DbError> {
     let summary = query_as("SELECT * FROM items JOIN
-    (SELECT sku, CAST(SUM(item_qty) AS INT) AS item_qty, count(1) AS num_of_lots, min(item_best_by_date) best_by_date FROM lots WHERE warehouse_id is not null GROUP BY sku) lots ON lots.sku = items.sku")
+        (SELECT sku, CAST(SUM(item_qty) AS INT) AS item_qty, count(1) AS num_of_lots, min(item_best_by_date) best_by_date FROM lots WHERE warehouse_id = ? OR ? = 0 GROUP BY sku) lots ON lots.sku = items.sku")
+            .bind(warehouse_id)
+            .bind(warehouse_id)
             .fetch_all(&app_state.pool).await?;
     Ok(summary)
 }
@@ -91,10 +95,12 @@ pub async fn inventory_summary(app_state: &AppState) -> Result<Vec<ItemSummary>,
 )]
 #[get("/inventory")]
 pub async fn get_inventory(
+    web::Query(query): web::Query<HashMap<String, String>>,
     app_state: web::Data<AppState>,
     _jwt: jwt_auth::AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
-    let inventory = inventory_summary(&app_state)
+    let warehouse_id = query.get("warehouseId").unwrap_or(&"0".to_string()).parse::<u64>().unwrap_or_default();
+    let inventory = inventory_summary(warehouse_id, &app_state)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
 
