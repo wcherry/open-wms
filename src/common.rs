@@ -10,6 +10,8 @@ use sqlx::{MySql, Pool};
 pub type DbPool = Pool<MySql>;
 pub type DbError = sqlx::error::BoxDynError;// Box<dyn std::error::Error + Send + Sync>;
 
+pub const ADMIN_ROLE: &str = "admin";
+
 /// The Application state that is injected into every API service handlers
 /// parameters. Add addtional state here as required.
 #[derive(Clone)]

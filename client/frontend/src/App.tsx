@@ -1,5 +1,4 @@
 import React,{useState, useEffect}  from 'react';
-//import { createBrowserRouter, Route, RouterProvider, Routes} from 'react-router-dom';
 import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
 import ExceptionsPage from './ExceptionsPage';
 import InventoryPage from './InventoryPage';
@@ -16,6 +15,8 @@ import WorkersPage from './WorkersPage';
 import SchedulePage from './SchedulePage';
 import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
+import WarehousePage from './WarehousePage';
+import WarehousesPage from './WarehousesPage';
 
 function App() {
   const [user, setUser] = useState<AuthUser|null>(null)
@@ -65,7 +66,8 @@ function App() {
           <Route path="/reports" element={<BlankPage setNotification={applyNotification} />} />
           <Route path="/maintenance" element={<BlankPage setNotification={applyNotification} />} />
           <Route path="/settings" element={<SettingsPage setNotification={applyNotification} />} />
-          <Route path="/warehouse" element={<BlankPage setNotification={applyNotification} />} />          
+          <Route path="/warehouses" element={<WarehousesPage setNotification={applyNotification} />} />          
+          <Route path="/warehouse" element={<WarehousePage setNotification={applyNotification} />} />          
           <Route path="/exceptions" element={<ExceptionsPage setNotification={applyNotification} />} />
           <Route path="/inventory" element={<InventoryPage setNotification={applyNotification} />} />
           <Route path="/schedule" element={<SchedulePage setNotification={applyNotification} />} />

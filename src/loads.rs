@@ -1,6 +1,6 @@
 use crate::auth::jwt_auth;
 use crate::common::{AppState, DbError, ServiceError};
-use crate::dto::{CreateLoadDto, CreateResponse, PalletDto};
+use crate::dto::{CreateLoadDto, CreateResponseDto, PalletDto};
 use crate::exceptions::add_unique_exception;
 use crate::inventory::add_to_inventory;
 use crate::model::{Load, Pallet, Dock, Exception, Item, Schedule, ScheduleLoad, Lot};
@@ -362,7 +362,7 @@ pub async fn create_load(
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
-    Ok(HttpResponse::Ok().json(CreateResponse {
+    Ok(HttpResponse::Ok().json(CreateResponseDto {
         id,
         message: String::from("Created new load"),
     }))

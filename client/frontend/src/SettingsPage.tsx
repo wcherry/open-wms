@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BaseProps } from './schema';
 import { useNavigate } from "react-router-dom";
-import { fetch } from './service';
+import { fetchOne } from './service';
 
 export default function SettingsPage(props : BaseProps) {
   const [settings, setSettings] = useState<any[]>([]);
@@ -12,7 +12,7 @@ export default function SettingsPage(props : BaseProps) {
   }
 
   const getSettings = async () => {
-    const settings = await fetch('/api/settings');
+    const settings = await fetchOne('/api/settings');
     setSettings(settings);
   };
 

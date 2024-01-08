@@ -19,10 +19,15 @@ INSERT INTO workers (id, user_id, phone_number, address_id, default_shift_number
   (4, 4, '555-555-6789', 1, 1, 1, 'forklift,pallet jack'),
   (5, 5, '555-555-7890', 1, 1, 1, 'forklift,pallet jack');
 
-INSERT INTO warehouses (id, name) VALUES 
-  (1,'Fresno'), 
-  (2,'Bakersfield'), 
-  (3,'San Jose');
+INSERT INTO addresses (street1, street2, city, state, region, country, postal_code, latitude, longitude, contact_name, contact_phone, contact_email, contact_fax, contact_url) VALUES 
+	('123 Main St', NULL, 'Fresno', 'CA', NULL, 'USA', '93727', NULL, NULL, 'Fred Wilson', '559-123-4567', 'fwilson@acme.com', NULL, NULL),
+	('456 T St', NULL, 'Bakesfield', 'CA', NULL, 'USA', '93727', NULL, NULL, 'Ted Wilson', '789-123-4567', 'twilson@acme.com', NULL, NULL),
+	('789 Produce Dr', NULL, 'San Jose', 'CA', NULL, 'USA', '95880', NULL, NULL, 'Steve Wilson', '650-123-4567', 'swilson@acme.com', NULL, NULL);
+
+INSERT INTO warehouses (id, name, address_id) VALUES 
+  (1,'Fresno', 1), 
+  (2,'Bakersfield', 2), 
+  (3,'San Jose', 3);
 
 INSERT INTO docks (id, name, warehouse_id) VALUES 
   (1,'#1', 1), 

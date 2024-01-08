@@ -39,7 +39,7 @@ use crate::warehouses;
         ),
     components(
         schemas(
-            CreateResponse, 
+            CreateResponseDto, 
             RegisterUserDto,
             LoginRequestDto,
             LoginResponseDto,

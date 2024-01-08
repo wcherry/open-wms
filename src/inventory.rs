@@ -4,7 +4,7 @@ use crate::auth::jwt_auth;
 use crate::common::{AppState, DbError, ServiceError};
 use crate::model::{ItemSummary, Lot, LotItem, Item};
 use actix_web::{get, post, web, Error, HttpResponse};
-use crate::dto::CreateResponse;
+use crate::dto::CreateResponseDto;
 use log::info;
 use sqlx::{query, query_as, MySqlConnection};
 
@@ -154,7 +154,7 @@ pub async fn create_item(
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
 
     info!("Created item with  {}", item_id);
-    Ok(HttpResponse::Ok().json(CreateResponse {
+    Ok(HttpResponse::Ok().json(CreateResponseDto {
         id: item_id,
         message: String::from("Created new item"),
     }))

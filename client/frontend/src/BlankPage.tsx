@@ -6,6 +6,7 @@ import NavBar from './NavBar';
 import Fab from '@material-ui/core/Fab';
 import { formatShortDate } from './helper';
 import { useNavigate } from "react-router-dom";
+import Title from './components/Title';
 
 export default function InventoryPage(props : BaseProps) {
   const nav = useNavigate();
@@ -15,10 +16,8 @@ export default function InventoryPage(props : BaseProps) {
   }
 
   return (
-      <div style={{position: "fixed", right: "24px", top: "24px"}}>
-        <Fab color="primary" aria-label="help" onClick={handleHelp}>
-          <h1>?</h1>
-        </Fab>
+      <div style={{marginTop: "24px", padding: "8px", width: "800px", backgroundColor: 'white'}}>
+        <Title>Name {window.location.pathname.slice(1)}</Title>
       </div>
   );
 }

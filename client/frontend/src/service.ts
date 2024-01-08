@@ -1,8 +1,8 @@
 export async function fetchAll(url: string, queryParams?: any, defaultResponse: any = []){
-    return fetch(url, queryParams, defaultResponse);
+    return fetchOne(url, queryParams, defaultResponse);
 }
 
-export async function fetch(url: string, queryParams?: any, defaultResponse: any = {}){
+export async function fetchOne(url: string, queryParams?: any, defaultResponse: any = {}){
   try{
     if(queryParams){
       const query = Object.keys(queryParams).map(key => key + '=' + queryParams[key]).join('&');

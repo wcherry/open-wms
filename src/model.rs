@@ -57,6 +57,21 @@ pub struct Warehouse {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
+pub struct WarehouseSummary {
+    pub id: u64,
+    pub name: String,
+    pub address: String,
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub created_by: Option<u64>,
+    pub updated_by: Option<u64>,
+    pub active: Option<bool>,
+    pub address_id: Option<u64>,
+}
+
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
 pub struct Dock {
     pub id: u64,
     pub name: String,
@@ -70,11 +85,16 @@ pub struct Dock {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
-pub struct Shelve {
+pub struct Storage {
     pub id: Option<u64>,
     pub name: String,
+    pub space_type: String,
     pub scan_code: String,
     pub warehouse_id: u64,
+    pub shelf_width: Option<f32>,
+    pub shelf_height: Option<f32>,
+    pub shelf_depth: Option<f32>,
+    pub temperture: Option<f32>,
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
     pub created_by: Option<u64>,

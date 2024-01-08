@@ -28,7 +28,7 @@ function NavBar() {
   
           <ListItem to="/reports" component={NavLink}>Reports & Printables</ListItem>
           <ListItem to="/maintenance" component={NavLink}>Maintenance Issues</ListItem>
-          <ListItem to="/warehouse" component={NavLink}>Warehouse Layout</ListItem>
+          <ListItem to="/warehouses" component={NavLink}>Warehouses</ListItem>
           <ListItem to="/settings" component={NavLink}>Advanced Settings</ListItem>
           <ListItem to="/workers" component={NavLink}>HR</ListItem>
           <ListItem to="/logout" component={NavLink}>Logout</ListItem>

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {Button, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer, Paper, Table, TableHead, TableRow, TableCell, TableBody} from '@material-ui/core';
 import { makeStyles } from '@material-ui/core/styles'; 
 import { BaseProps, Inventory, Lot } from './schema';
-import { fetch } from './service';
+import { fetchOne } from './service';
 import { formatShortDate } from './helper';
 
 const useStyles = makeStyles((theme) => ({ 
@@ -35,7 +35,7 @@ export default function InventoryDetailsModal({
 
   const getInventoryLots = async () => {
     if(value){
-      const lots = await fetch(`/api/inventory/${value.sku}/lots`);
+      const lots = await fetchOne(`/api/inventory/${value.sku}/lots`);
       setLots(lots);
     }
   };

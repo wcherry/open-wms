@@ -179,11 +179,27 @@ export type Schedule = {
   active: boolean,
 }
 
-
 export type ResolveAction = {
   text: string,
   actionId: number,
   refId: number,
+}
+
+export type Storage = {
+  id?: number,
+  name?: string,
+  spaceType?: string,
+  scanCode?: string,
+  warehouseId?: number,
+  shelfWidth?: number,
+  shelfHeight?: number,
+  shelfDepth?: number,
+  temperture?: number,
+  createdAt?: Date,
+  updatedAt?: Date,
+  createdBy?: number,
+  updatedBy?: number,
+  active?: boolean,
 }
 
 export interface Dictionary<T> {
@@ -194,7 +210,18 @@ export type Settings = {
   warehouseId: number,
   settings: Dictionary<string>,
 }
-  
+
+export type WarehouseSummary = {
+  id: number,
+  name: string,
+  active: boolean,
+  address: string,
+  createdAt: Date,
+  updatedAt: Date,
+  createdBy: number,
+  updatedBy: number,
+}
+
 export interface BaseProps {
     setNotification: (notification: string) => void; 
 }

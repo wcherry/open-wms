@@ -1,0 +1,154 @@
+import React, { useState, useEffect } from 'react';
+import {Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@material-ui/core';
+import { makeStyles } from '@material-ui/core/styles'; 
+import { AuthUser, BaseProps, Storage, Dictionary, Warehouse } from './schema';
+import { create, fetchAll } from './service';
+import { formatPhoneNumberLive, getDict } from './helper';
+
+import Chip from '@material-ui/core/Chip';
+import Autocomplete from '@material-ui/lab/Autocomplete';
+
+const skills = ["Forklift", "Pallet Jack", "Maintanice"]; 
+
+const useStyles = makeStyles((theme) => ({ 
+  root: { 
+    textAlign: "center", 
+    marginTop: "50px"
+  }, 
+  btns:{ 
+      '& > *': { 
+      margin: theme.spacing(1), 
+    }, 
+      marginTop: "40px"
+  } 
+})); 
+
+interface StorageDetailsModalProps extends BaseProps {
+  value : Storage | null;
+  warehouseId: number;
+  onClose?: Function;
+  show: boolean;
+}
+
+export default function WorkerDetailsModal({
+  value,
+  warehouseId,
+  onClose,
+  show,
+}: StorageDetailsModalProps) {
+  const classes = useStyles(); 
+  const [visible, setVisible] = useState(show);
+  const [readyToSave, setReadyToSave] = useState(false);
+  const [settings, setSettings] = useState<Dictionary<Dictionary<string>> | null>(null);
+  const [selectedType, setSelectedType] = useState<String>('SHELF');
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [selectedWarehouse, setSelectedWarehouse] = useState<number>(0);
+  const [selectedShift, setSelectedShift] = useState<number>(1);
+  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+  const [storage, setStorage] = useState<Storage>({warehouseId} as Storage);
+
+  // const getUsers = async () => {
+  //   const users = await fetchAll(`/api/users?filter=workers`);
+  //   setUsers(users);
+  // };
+
+  const getSettings = async () => {
+    const settings = await fetchAll(`/api/settings/warehouse`);
+    setSettings(settings);
+  };
+
+  const getWarehouses = async () => {
+    const warehouses = await fetchAll(`/api/warehouses`);
+    setWarehouses(warehouses);
+  };
+
+  const saveStorage = async () => {
+    await create(`/api/worker`, storage);
+  }
+
+  useEffect(() => {
+    // getUsers();
+    getSettings();
+    getWarehouses();
+    setVisible(show);
+    if(value) setStorage(value);
+  }, [show, value]);
+
+  const handleSave = async () => {
+    setVisible(false);
+    await saveStorage();
+    onClose == null || onClose();
+  };
+
+  const handleClose = () => {
+    setVisible(false);
+    onClose == null || onClose();
+  };
+
+  // const handleUserChange = (event: any) => {
+  //   console.log("User changed to " + event.target.value);
+  //   let user = users.filter((it) => event.target.value === it.username)[0];
+  //   setSelectedUser(() => user);
+  //   //setStorage({...worker, firstName: user.firstName, lastName: user.lastName});
+  // }
+
+  const handleRegisterUser = () => {
+    console.log("Register user clicked")
+  }
+
+  const handleWarehouseChange = (event: any) => {
+    let warehouse = event.target.value;
+    console.log("Warehouse changed to " + warehouse);
+    setSelectedWarehouse(() => parseInt(warehouse));
+    //setSelectedWarehouse(parseInt(warehouse));
+  }
+  
+  return (
+    <Dialog open={visible} maxWidth="sm" fullWidth>
+      <DialogTitle>{value ? "Update Shelf" : "Create New Shelf"}</DialogTitle>
+      <DialogContent dividers>
+        <FormControl fullWidth margin='normal'>
+          <InputLabel id="name-label">Name</InputLabel>
+          <Input placeholder='Enter shelf name' value={storage.name} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
+        </FormControl> 
+        <FormControl style={{width: "200px"}}>            
+          <InputLabel id="type-select-label">Type</InputLabel>
+          <Select
+            labelId="type-select-label"
+            id="type-select"
+            value={selectedType}
+            label="All"
+            //onChange={handleTypeChange}
+            data-test-id="type-select"
+          >
+            <MenuItem key="SHELF" value="SHELF">SHELF</MenuItem>
+          </Select>
+        </FormControl>   
+        <FormControl fullWidth margin='normal'>
+          <InputLabel id="name-label">Scan Code</InputLabel>
+          <Input placeholder='Enter scan code' value={storage.name} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
+        </FormControl> 
+        <FormControl fullWidth margin='normal'>
+          <InputLabel id="name-label">Shelf Width</InputLabel>
+          <Input placeholder='Enter shelf name' value={storage.name} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
+        </FormControl> 
+        <FormControl fullWidth margin='normal'>
+          <InputLabel id="name-label">Shelf Height</InputLabel>
+          <Input placeholder='Enter shelf name' value={storage.name} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
+        </FormControl> 
+        <FormControl fullWidth margin='normal'>
+          <InputLabel id="name-label">Shelf Depth</InputLabel>
+          <Input placeholder='Enter shelf name' value={storage.name} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
+        </FormControl> 
+        <FormControl fullWidth margin='normal'>
+          <InputLabel id="name-label">Temperture</InputLabel>
+          <Input placeholder='Enter shelf name' value={storage.name} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
+        </FormControl> 
+      </DialogContent>
+      <DialogActions>
+        <Button variant="contained" color="primary" onClick={handleClose}>Close</Button>
+        <Button variant="contained" onClick={handleSave} disabled={readyToSave}>Save</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}

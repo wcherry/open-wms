@@ -1,24 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { FormControl, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@material-ui/core';
+import { FormControl, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@material-ui/core';
 import InventoryDetailsModal from './InventoryDetailsModal';
 import { BaseProps, Inventory, Warehouse } from './schema';
 import { formatShortDate } from './helper';
 import { fetchAll } from './service';
+import WarehouseDropdown from './components/WarehouseDropdown';
+import TimeFrameDropdown from './components/TimeFrameDropdown';
+import Title from './components/Title';
+import SearchBar from './components/SearchBar';
 
 export default function InventoryPage(props : BaseProps) {
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedWarehouse, setSelectedWarehouse] = useState<number>(0);
   const [selectedTimeframe, setSelectedTimeframe] = useState<number>(0);
   const [inventory, setInventory] = useState<Inventory[]>([]);
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [selectedInventory, setSelectedInventory] = useState<Inventory|null>(null);
   
-  const getWarehouses = async () => {
-    const warehouses = await fetchAll('/api/warehouses');
-    setWarehouses(warehouses);
-  };
-
   const getInventory = async () => {
     const inventory = await fetchAll('/api/inventory', {warehouseId: selectedWarehouse, timeframeId: selectedTimeframe});
     setInventory(inventory);
@@ -29,26 +27,24 @@ export default function InventoryPage(props : BaseProps) {
 
   useEffect(() => {
     console.log('Loading...');
-    let p1 = getWarehouses();
-    let p2 = getInventory();
-    Promise.all([p1, p2]).then(() => setLoading(false));
+    const p = getInventory();
+    p.then(() => setLoading(false));
   }, []);
 
   const handleRefreshData = async () => {
     console.log('Refreshing...');
 
     setLoading(true);
-    let p1 = getWarehouses();
-    let p2 = getInventory();
-    Promise.all([p1, p2]).then(() => setLoading(false));
+    const p = getInventory();
+    p.then(() => setLoading(false));
   }
 
   const handleCloseDetailsModal = () => {
     setShowDetailsModal(false);
   };
 
-  const handleWarehouseChange = (event: any) => {
-    setSelectedWarehouse(() => event.target.value);
+  const handleWarehouseChange = (warehouse: Warehouse) => {
+    setSelectedWarehouse(() => warehouse.id);
   }
 
   const handleTimeframeChange = (event: any) => {
@@ -68,37 +64,10 @@ export default function InventoryPage(props : BaseProps) {
     <div style={{ display: 'flex', flexDirection: 'column', width: "65%" }}>
       <InventoryDetailsModal value={selectedInventory} show={showDetailsModal} onCancel={handleCloseDetailsModal} setNotification={props.setNotification}/>
       <div style={{backgroundColor: 'white', padding:"8px", marginBottom: "8px", marginTop: "20px"}}>
-        <FormControl style={{width: "45%"}}>
-          <InputLabel id="demo-simple-select-label">Warehouse</InputLabel>
-          <Select
-            labelId="demo-simple-select-label"
-            id="demo-simple-select"
-            value={selectedWarehouse}
-            label="All"
-            onChange={handleWarehouseChange}
-          >
-                    <MenuItem key={0} value={0}>All</MenuItem>
-            {warehouses.map(it => <MenuItem key={it.id} value={it.id}>{it.name}</MenuItem>)}
-          </Select>
-        </FormControl>
-        <FormControl style={{paddingLeft: "24px", paddingRight: "24px", paddingTop: "18px"}}>
-          <TextField placeholder={"search"}></TextField>
-        </FormControl>
-        <FormControl>
-          <InputLabel id="demo-simple-time-label">Timeframe</InputLabel>
-          <Select
-            labelId="demo-simple-time-label"
-            id="demo-time-select"
-            value={selectedTimeframe}
-            label="All"
-            onChange={handleTimeframeChange}
-          >
-                    <MenuItem value={0}>All</MenuItem>
-                    <MenuItem value={1}>Last Day</MenuItem>
-                    <MenuItem value={2}>Current Shift</MenuItem>
-                    <MenuItem value={3}>Prior Shift</MenuItem>
-          </Select>
-        </FormControl>
+        <Title>Inventory</Title>
+        <WarehouseDropdown onWarehouseChange={handleWarehouseChange}/>
+        <TimeFrameDropdown onTimeFrameChange={handleTimeframeChange}/>
+        <SearchBar />
         </div>
       <TableContainer component={Paper} style={{height: "82%"}}>
         <Table style={{ minWidth: "80%" }}>

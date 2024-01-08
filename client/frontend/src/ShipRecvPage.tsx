@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { TableContainer, TableHead, Table, TableCell, TableRow, TableBody, Paper, Fab } from '@material-ui/core';
 import { BaseProps, Load } from './schema';
 import {formatShortDate, formatShortTime} from './helper';
-import { fetch } from './service';
+import { fetchOne } from './service';
 
 export default function ShipRecvPage({setNotification}: BaseProps) {
   const [incomingLoads, setIncomingLoads] = useState<Load[]>([]);
@@ -12,7 +12,7 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
   const [selectedLoad, setSelectedLoad] = useState<Load | undefined>(undefined);
 
   const getLoads = async () => {
-    const loads = await fetch('/api/loads');
+    const loads = await fetchOne('/api/loads');
     setIncomingLoads(loads.filter((it:Load)=>it.type==='RECEIVING'));
     setOutgoingLoads(loads.filter((it:Load)=>it.type==='SHIPPING'));
   };

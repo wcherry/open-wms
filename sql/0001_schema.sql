@@ -79,12 +79,14 @@ CREATE TABLE workers(
 CREATE TABLE warehouses(
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
     name VARCHAR(256),
+    address_id BIGINT UNSIGNED,
     -- metadata
     created_at timestamp DEFAULT now(),
     updated_at timestamp DEFAULT now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    active BOOL NOT NULL DEFAULT true
+    active BOOL NOT NULL DEFAULT true,
+    FOREIGN KEY (address_id) REFERENCES addresses(id)
 );
 
 CREATE TABLE warehouse_layouts(
@@ -120,12 +122,10 @@ CREATE TABLE storage_space (
     space_type VARCHAR(16),   -- SHELF, BIN, PALLET, RACK, FLOOR
     scan_code VARCHAR(64) NOT NULL,
     warehouse_id BIGINT UNSIGNED NOT NULL,
-    dim_width DECIMAL NOT NULL,
-    dim_height DECIMAL NOT NULL,
-    dim_depth DECIMAL NOT NULL,
-    shelf_height DECIMAL,
-    temperture_max DECIMAL,
-    temperture_min DECIMAL,
+    shelf_width DECIMAL NOT NULL,
+    shelf_height DECIMAL NOT NULL,
+    shelf_depth DECIMAL NOT NULL,
+    temperture DECIMAL,
     -- metadata
     created_at timestamp DEFAULT now(),
     updated_at timestamp DEFAULT now(),

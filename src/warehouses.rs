@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
-use crate::auth::jwt_auth;
-use crate::common::{AppState, DbError, ServiceError, start_of_this_week, end_of_this_week, get_date_from_map_or_default};
-use crate::dto::CreateResponse;
-use crate::model::{Warehouse, Schedule, Worker, WorkerSummary};
+use crate::auth::jwt_auth::{self, AuthenticatedUser};
+use crate::common::{AppState, DbError, ServiceError, start_of_this_week, end_of_this_week, get_date_from_map_or_default, ADMIN_ROLE};
+use crate::dto::{CreateResponseDto, CreateWarehouseDto};
+use crate::model::{Warehouse, Schedule, Worker, WorkerSummary, Storage, WarehouseSummary};
 use actix_web::web::Query;
-use actix_web::{get, post, web, Error, HttpResponse};
+use actix_web::{get, post, put, web, Error, HttpResponse};
 use chrono::NaiveDate;
 use log::info;
 use sqlx::{query_as, query, MySqlPool};
@@ -15,6 +15,19 @@ async fn find_all_warehouses(conn: &MySqlPool) -> Result<Vec<Warehouse>, DbError
     Ok(warehouses)
 }
 
+async fn find_all_warehouses_summary(conn: &MySqlPool) -> Result<Vec<WarehouseSummary>, DbError> {
+    let warehouses = query_as("SELECT w.*, ifnull(concat(a.street1,' ',a.city,',',a.state,' ',a.postal_code), '') address FROM warehouses w LEFT JOIN addresses a ON w.address_id = a.id").fetch_all(conn).await?;
+    Ok(warehouses)
+}
+
+async fn create_new_warehouse(warehouse: &CreateWarehouseDto, user: &AuthenticatedUser, pool: &MySqlPool) -> Result<u64, DbError> {
+    let result = query("INSERT INTO warehouses (name, created_by, updated_by) VALUES (?, ?, ?)")
+        .bind(&warehouse.name)
+        .bind(&user.user_id)
+        .bind(&user.user_id)
+        .execute(pool).await?;
+    Ok(result.last_insert_id())
+}
 async fn find_workers_for_warehouse(
     warehouse_id: u64,
     pool: &MySqlPool,
@@ -94,6 +107,56 @@ async fn find_schedules_for_timeframe(
     Ok(schedules)
 }
 
+async fn find_all_storages_for_warehouse(warehouse_id: u64, conn: &MySqlPool) -> Result<Vec<Storage>, DbError> {
+    let warehouses = query_as("SELECT * FROM storage_space WHERE warehouse_id=?")
+    .bind(warehouse_id)
+    .fetch_all(conn).await?;
+    Ok(warehouses)
+}
+
+async fn find_storage(warehouse_id: u64, id: u64, conn: &MySqlPool) -> Result<Storage, DbError> {
+    let warehouses = query_as("SELECT * FROM storage_space WHERE warehouse_id=? AND id=?")
+    .bind(warehouse_id)
+    .bind(id)
+    .fetch_one(conn).await?;
+    Ok(warehouses)
+}
+
+
+async fn save_storage(warehouse_id: u64, storage: &Storage, pool: &MySqlPool) -> Result<u64, DbError> {
+    let result = query("INSERT INTO storage_space 
+        (name, space_type, scan_code, warehouse_id, shelf_width, shelf_height, shelf_depth, temperture) VALUES 
+        (?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(&storage.name)
+        .bind(&storage.space_type)
+        .bind(&storage.scan_code)
+        .bind(&warehouse_id)
+        .bind(&storage.shelf_width)
+        .bind(&storage.shelf_height)
+        .bind(&storage.shelf_depth)
+        .bind(&storage.temperture)
+        .execute(pool).await?;
+    Ok(result.last_insert_id())
+}
+
+async fn update_storage(warehouse_id: u64, id: u64, storage: &Storage, pool: &MySqlPool) -> Result<u64, DbError> {
+    let _old: Storage = find_storage(warehouse_id, id, pool).await?;
+    let result = query("UPDATE storage_space SET
+        name=?, space_type=?, scan_code=?, shelf_width=?, shelf_height=?, shelf_depth=?, temperture=?
+        WHERE id = ? AND warehouse_id = ?") 
+        .bind(&storage.name)
+        .bind(&storage.space_type)
+        .bind(&storage.scan_code)
+        .bind(&storage.shelf_width)
+        .bind(&storage.shelf_height)
+        .bind(&storage.shelf_depth)
+        .bind(&storage.temperture)
+        .bind(&id)
+        .bind(&warehouse_id)
+        .execute(pool).await?;
+    Ok(result.last_insert_id())
+}
+
 ///
 /// Get all warehouses
 ///
@@ -117,6 +180,29 @@ pub async fn get_all_warehouses(
     info!("Returning {} warehouses", all_warehouses.len());
     Ok(HttpResponse::Ok().json(all_warehouses)) // .into_iter().map(|it| ExceptionDto::from(it)).collect::<Vec<_>>()
 }
+
+#[utoipa::path(
+    get,
+    tag = "Warehouses",
+    path = "/api/warehouses/summary",    
+    responses(
+        (status = 200, description = "Successfully returned all warehouses")
+    ),
+)]
+#[get("/warehouses/summary")]
+pub async fn get_all_warehouses_summary(
+    app_state: web::Data<AppState>,
+    _jwt: jwt_auth::AuthenticatedUser,
+) -> Result<HttpResponse, Error> {
+    let all_warehouses = find_all_warehouses_summary(&app_state.pool)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+
+    info!("Returning {} warehouses", all_warehouses.len());
+    Ok(HttpResponse::Ok().json(all_warehouses)) // .into_iter().map(|it| ExceptionDto::from(it)).collect::<Vec<_>>()
+}
+
+
 
 ///
 /// Get all workers for a warehouse by warehouse id (all warehouses if id is 0)
@@ -178,8 +264,6 @@ pub async fn get_all_schedules(
     Ok(HttpResponse::Ok().json(all_schedules))
 }
 
-
-
 #[utoipa::path(
     post,
     tag = "Warehouses",
@@ -202,10 +286,168 @@ pub async fn create_worker(
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
-    Ok(HttpResponse::Ok().json(CreateResponse {
+    Ok(HttpResponse::Ok().json(CreateResponseDto {
         id,
         message: String::from("Created new worker"),
     }))
 }
 
+#[utoipa::path(
+    post,
+    tag = "Warehouses",
+    path = "/api/warehouse",
+    request_body = CreareWarehouseDto,
+    responses(
+        (status = 200, body=CreateResponseDto, description = "Successfully created skelton warehouse")
+    ),
+    security(
+        ("api_key" = [])
+    ),
+)]
+#[post("/warehouse")]
+pub async fn create_warehouse(
+    app_state: web::Data<AppState>,
+    user: jwt_auth::AuthenticatedUser,
+    web::Json(body): web::Json<CreateWarehouseDto>,
+) -> Result<HttpResponse, Error> {
+    let id = create_new_warehouse(&body, &user, &app_state.pool)
+        .await
+        .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
+    Ok(HttpResponse::Ok().json(CreateResponseDto {
+        id,
+        message: String::from("Created new warehouse"),
+    }))
+}
+
+
+///
+/// Get all storage for a warehouse by warehouse id
+///
+#[utoipa::path(
+    tag = "Warehouses",
+    path = "/api/warehouse/{id}/storage",
+    params (
+        ("id"=u64, description="Id of warehouse to get storage for"),
+    ),
+    responses(
+        (status = 200, body=Vec<Storage>, description = "Successfully returned all storages for all or a single warehouse")
+    ),
+)]
+#[get("/warehouse/{id}/storage")]
+pub async fn get_all_storages(
+    path: web::Path<u64>,
+    _jwt: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    let warehouse_id = path.into_inner();
+
+    let all_storage: Vec<Storage> = find_all_storages_for_warehouse(warehouse_id, &app_state.pool)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+
+    info!("Returning {} workers for {} warehouse", all_storage.len(), warehouse_id);
+    Ok(HttpResponse::Ok().json(all_storage))
+}
+
+#[utoipa::path(
+    post,
+    tag = "Warehouses",
+    path = "/api/warehouse/{id}/storage",
+    request_body = Storage,
+    params (
+        ("id"=u64, description="Id of warehouse to create storage for"),
+    ),
+    responses(
+        (status = 200, body=CreateResponse, description = "Successfully created a storage shelf for warehouse")
+    ),
+    security(
+        ("api_key" = [])
+    ),
+)]
+#[post("/warehouse/{id}/storage")]
+pub async fn post_storage(
+    path: web::Path<u64>,
+    app_state: web::Data<AppState>,
+    _jwt: jwt_auth::AuthenticatedUser,
+    web::Json(body): web::Json<Storage>,
+) -> Result<HttpResponse, Error> {
+    let warehouse_id = path.into_inner();
+
+    let id = save_storage(warehouse_id, &body, &app_state.pool)
+        .await
+        .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
+
+    Ok(HttpResponse::Ok().json(CreateResponseDto {
+        id,
+        message: String::from("Created new storage space"),
+    }))
+}
+
+#[utoipa::path(
+    put,
+    tag = "Warehouses",
+    path = "/api/warehouse/{warehouse-id}/storage/{storage-id}",
+    request_body = Storage,
+    params (
+        ("warehouse-id"=u64, description="Id of warehouse to get storage for"),
+        ("storage-id"=u64, description="Id of storage to update"),
+    ),
+    responses(
+        (status = 200, body=CreateResponse, description = "Successfully updated a storage shelf for warehouse")
+    ),
+    security(
+        ("api_key" = [])
+    ),
+)]
+#[put("/warehouse/{warehouseId}/storage/{storageId}")]
+pub async fn put_storage(
+    path: web::Path<(u64,u64)>,
+    app_state: web::Data<AppState>,
+    jwt: jwt_auth::AuthenticatedUser,
+    web::Json(body): web::Json<Storage>,
+) -> Result<HttpResponse, Error> {
+    if jwt.role.eq(&ADMIN_ROLE) {
+        return Err(ServiceError::BadRequest("Only admins can update storage".to_string()).into());
+    }
+    let (warehouse_id, id) = path.into_inner();
+    let id = update_storage(warehouse_id, id, &body, &app_state.pool)
+        .await
+        .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
+
+    Ok(HttpResponse::Ok().json(CreateResponseDto {
+        id,
+        message: String::from("Created new storage space"),
+    }))
+}
+
+#[utoipa::path(
+    tag = "Warehouses",
+    path = "/api/warehouse/{warehouse-id}/storage/{storage-id}",
+    params (
+        ("warehouse-id"=u64, description="Id of warehouse to get storage for"),
+        ("storage-id"=u64, description="Id of storage to get"),
+    ),
+    responses(
+        (status = 200, body=CreateResponse, description = "Successfully get a storage shelf for warehouse")
+    ),
+    security(
+        ("api_key" = [])
+    ),
+)]
+#[get("/warehouse/{warehouseId}/storage/{storageId}")]
+pub async fn get_storage(
+    path: web::Path<(u64,u64)>,
+    app_state: web::Data<AppState>,
+    _jwt: jwt_auth::AuthenticatedUser,
+) -> Result<HttpResponse, Error> {
+    // if jwt.role.eq(&ADMIN_ROLE) {
+    //     return Err(ServiceError::BadRequest("Only admins can update storage".to_string()).into());
+    // }
+    let (warehouse_id, id) = path.into_inner();
+    let storage = find_storage(warehouse_id, id, &app_state.pool)
+        .await
+        .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
+
+    Ok(HttpResponse::Ok().json(storage))
+}
