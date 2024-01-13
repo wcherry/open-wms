@@ -112,6 +112,7 @@ async fn main() -> io::Result<()> {
                     .service(warehouses::post_storage)
                     .service(warehouses::put_storage)
                     .service(warehouses::create_warehouse)
+                    .service(warehouses::patch_worker)
 
                     .service(loads::scan_pallet_for_load)
                     .service(inventory::create_item)

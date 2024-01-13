@@ -44,6 +44,19 @@ export async function update(url: string, data: any) {
   }
 }
 
+export async function patch(url: string, data: any) {
+  const response = await window.fetch(url, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(data),
+  })
+  if(handleErrors(response)){
+    return await response.json()
+  }
+}
+
 export async function remove(url: string) {
   const response = await window.fetch(url, {
     method: 'DELETE',

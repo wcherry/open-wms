@@ -17,6 +17,7 @@ import { LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 import WarehousePage from './WarehousePage';
 import WarehousesPage from './WarehousesPage';
+import UsersPage from './UsersPage';
 
 function App() {
   const [user, setUser] = useState<AuthUser|null>(null)
@@ -73,6 +74,7 @@ function App() {
           <Route path="/schedule" element={<SchedulePage setNotification={applyNotification} />} />
           <Route path="/ship-receive" element={<ShipRecvPage setNotification={applyNotification} />} />
           <Route path="/workers" element={<WorkersPage setNotification={applyNotification} />} />
+          <Route path="/users" element={<UsersPage setNotification={applyNotification} />} />
         </Routes>
       </div>
     </Router>

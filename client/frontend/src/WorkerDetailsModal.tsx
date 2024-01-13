@@ -7,6 +7,7 @@ import { formatPhoneNumberLive, getDict } from './helper';
 
 import Chip from '@material-ui/core/Chip';
 import Autocomplete from '@material-ui/lab/Autocomplete';
+import UserRegisterModal from './UserRegisterModal';
 
 const skills = ["Forklift", "Pallet Jack", "Maintanice"]; 
 
@@ -37,6 +38,7 @@ export default function WorkerDetailsModal({
   const classes = useStyles(); 
   const [visible, setVisible] = useState(show);
   const [readyToSave, setReadyToSave] = useState(false);
+  const [showUserRegisterModal, setShowUserRegisterModal] = useState(false);
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [settings, setSettings] = useState<Dictionary<Dictionary<string>> | null>(null);
   const [selectedUser, setSelectedUser] = useState<AuthUser | null>(null);
@@ -107,7 +109,8 @@ export default function WorkerDetailsModal({
   }
 
   const handleRegisterUser = () => {
-    console.log("Register user clicked")
+    console.log("Register user clicked");
+    setShowUserRegisterModal(true);
   }
 
   const handlePhoneNumber = (event: any) => {
@@ -135,6 +138,7 @@ export default function WorkerDetailsModal({
   
   return (
     <Dialog open={visible} maxWidth="sm" fullWidth>
+      {/* <UserRegisterModal scanCode={''} workerId={0} show={showUserRegisterModal} onCancel={() => setShowUserRegisterModal(false)} /> */}
       <DialogTitle>{value ? `Update ${value.username}` : "Create New Worker"}</DialogTitle>
       <DialogContent dividers>
         <div>

@@ -3,9 +3,9 @@ use std::collections::HashMap;
 use crate::auth::jwt_auth::{self, AuthenticatedUser};
 use crate::common::{AppState, DbError, ServiceError, start_of_this_week, end_of_this_week, get_date_from_map_or_default, ADMIN_ROLE};
 use crate::dto::{CreateResponseDto, CreateWarehouseDto};
-use crate::model::{Warehouse, Schedule, Worker, WorkerSummary, Storage, WarehouseSummary};
+use crate::model::{Warehouse, Schedule, Worker, WorkerPin, WorkerSummary, Storage, WarehouseSummary};
 use actix_web::web::Query;
-use actix_web::{get, post, put, web, Error, HttpResponse};
+use actix_web::{get, patch, post, put, web, Error, HttpResponse};
 use chrono::NaiveDate;
 use log::info;
 use sqlx::{query_as, query, MySqlPool};
@@ -42,11 +42,13 @@ async fn find_workers_for_warehouse(
         ,last_name
         ,phone_number
         ,default_shift_number
+        ,badge_code
+        ,badge_pin
         ,case when default_shift_number = 1 then 'Morning' when default_shift_number = 2 then 'Swing' when default_shift_number = 3 then 'Overnight' else 'Unspecified' end AS shift
         ,default_warehouse_id
         ,wh.name AS warehouse
         ,skills
-        ,address_id
+        ,w.address_id
         ,street1
         ,street2
         ,city
@@ -157,6 +159,15 @@ async fn update_storage(warehouse_id: u64, id: u64, storage: &Storage, pool: &My
     Ok(result.last_insert_id())
 }
 
+async fn update_pin(worker_id: &u64, pin: &WorkerPin, pool: &MySqlPool) -> Result<u64, DbError> {
+    let result = query("UPDATE workers SET badge_pin = ? WHERE id = ? AND badge_code = ?") 
+        .bind(&pin.badge_pin)
+        .bind(&worker_id)
+        .bind(&pin.badge_code)
+        .execute(pool).await?;
+    Ok(result.rows_affected())
+}
+
 ///
 /// Get all warehouses
 ///
@@ -262,6 +273,37 @@ pub async fn get_all_schedules(
 
     info!("Returning {} workers for {} warehouse", all_schedules.len(), warehouse_id);
     Ok(HttpResponse::Ok().json(all_schedules))
+}
+
+#[utoipa::path(
+    patch,
+    tag = "Warehouses",
+    path = "/api/workers/{id}/pin",
+    request_body = WorkerPin,
+    responses(
+        (status = 200, body=CreateResponse, description = "Successfully created a worker") //, response = CreateResponse
+    ),
+    security(
+        ("api_key" = [])
+    ),
+)]
+#[patch("/workers/{id}/pin")]
+pub async fn patch_worker(
+    path: web::Path<u64>,
+    app_state: web::Data<AppState>,
+    _jwt: jwt_auth::AuthenticatedUser,
+    web::Json(body): web::Json<WorkerPin>,
+) -> Result<HttpResponse, Error> {
+    let worker_id = path.into_inner();
+
+    let id = update_pin(&worker_id, &body, &app_state.pool)
+        .await
+        .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
+
+    Ok(HttpResponse::Ok().json(CreateResponseDto {
+        id,
+        message: String::from("Updated PIN for worker"),
+    }))
 }
 
 #[utoipa::path(

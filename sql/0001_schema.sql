@@ -37,7 +37,7 @@ CREATE TABLE addresses (
     contact_url VARCHAR(256),
     -- metadata
     created_at timestamp DEFAULT now(),
-    updated_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true
@@ -53,7 +53,7 @@ CREATE TABLE users(
     role VARCHAR(64) NOT NULL DEFAULT 'user', -- COMMENT 'user, admin, super'
     -- metadata
     created_at timestamp DEFAULT now(),
-    updated_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true
@@ -68,9 +68,11 @@ CREATE TABLE workers(
     default_warehouse_id BIGINT UNSIGNED,
     default_job VARCHAR(64),
     skills VARCHAR(256),
+    badge_code VARCHAR(64),
+    badge_pin VARCHAR(8),
     -- metadata
     created_at timestamp DEFAULT now(),
-    updated_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true
@@ -82,7 +84,7 @@ CREATE TABLE warehouses(
     address_id BIGINT UNSIGNED,
     -- metadata
     created_at timestamp DEFAULT now(),
-    updated_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
@@ -96,7 +98,7 @@ CREATE TABLE warehouse_layouts(
     layout_height INTEGER NOT NULL, -- in inches
     -- metadata
     created_at timestamp DEFAULT now(),
-    updated_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
@@ -109,7 +111,7 @@ CREATE TABLE docks(
     warehouse_id BIGINT UNSIGNED NOT NULL,
     -- metadata
     created_at timestamp DEFAULT now(),
-    updated_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
@@ -128,7 +130,7 @@ CREATE TABLE storage_space (
     temperture DECIMAL,
     -- metadata
     created_at timestamp DEFAULT now(),
-    updated_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
@@ -147,7 +149,7 @@ CREATE TABLE loads(
     actual_delivery timestamp,
     -- metadata
     created_at timestamp DEFAULT now(),
-    updated_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
@@ -161,7 +163,7 @@ CREATE TABLE pallets(
     load_id BIGINT UNSIGNED,
         -- metadata
     created_at timestamp DEFAULT now(),
-    updated_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
@@ -195,7 +197,7 @@ CREATE TABLE items(
     image_id VARCHAR(64),
         -- metadata
     created_at timestamp DEFAULT now(),
-    updated_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
@@ -225,7 +227,7 @@ CREATE TABLE schedules (
     end_date timestamp NOT NULL,
         -- metadata
     created_at timestamp DEFAULT now(),
-    updated_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
@@ -242,7 +244,7 @@ CREATE TABLE schedule_pallets (
     dock_id BIGINT UNSIGNED NOT NULL,   -- this may not be needed - it is on the load
         -- metadata
     created_at timestamp DEFAULT now(),
-    updated_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
@@ -267,7 +269,7 @@ CREATE TABLE exceptions(
     resolve_note VARCHAR(256),
     -- metadata
     created_at timestamp DEFAULT now(),
-    updated_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
@@ -280,8 +282,24 @@ CREATE TABLE settings(
     value VARCHAR(256) NOT NULL,
     -- metadata
     created_at timestamp DEFAULT now(),
-    updated_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true
+);
+
+CREATE TABLE auth_events(
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    user_id BIGINT UNSIGNED,
+    type VARCHAR(64) NOT NULL,  -- LOGIN, LOGOUT, FAILED, PASSWORD_CHANGE, PASSWORD_RESET, ACCOUNT_LOCKED, ACCOUNT_UNLOCKED
+    mobile_sign_in BOOL NOT NULL DEFAULT false,
+    latitude DECIMAL,
+    longitude DECIMAL,
+    device_id VARCHAR(256),
+    -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
+    created_by BIGINT UNSIGNED NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true
 );

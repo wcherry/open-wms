@@ -28,6 +28,8 @@ export type Worker = {
   emailAddress: string;
   phoneNumber?: string;
   addressId?: number;
+  badgeCode?: string;
+  badgePin?: string;
   defaultShiftNumber: number;     // TODO: add shift table, FORNOW: 1 = 8am-4pm, 2 = 4pm-12am, 3 = 12am-8am
   defaultWarehouseId: number;
   defaultRole: string;   // TODO: add role table, FORNOW: admin, manager, loader, etc
@@ -51,6 +53,8 @@ export type WorkerSummary = {
   defaultShiftNumber: number;     // TODO: add shift table, FORNOW: 1 = 8am-4pm, 2 = 4pm-12am, 3 = 12am-8am
   shift: string;                  // TODO: add shift table, FORNOW: 1 = 8am-4pm, 2 = 4pm-12am, 3 = 12am-8am
   defaultWarehouseId: number;
+  badgeCode?: string;
+  badgePin?: string;
   warehouse: string;
   role: string;   // TODO: add role table, FORNOW: admin, manager, loader, etc
   skills: string;         // TODO: add skill table, FORNOW: forklift, pallet jack, etc

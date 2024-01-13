@@ -8,7 +8,10 @@ import WorkerDetailsModal from './WorkerDetailsModal';
 import { useNavigate } from 'react-router';
 
 import CalendarMonth from '@mui/icons-material/CalendarMonth';
+import Phone from '@mui/icons-material/MobileScreenShareRounded';
 import { visuallyHidden } from '@mui/utils';
+import UserRegisterModal from './UserRegisterModal';
+import { WifiPassword } from '@mui/icons-material';
 
 export default function WorkersPage(props : BaseProps) {
   const [loading, setLoading] = useState<boolean>(true);
@@ -17,6 +20,8 @@ export default function WorkersPage(props : BaseProps) {
   const [selectedWorker, setSelectedWorker] = useState<WorkerSummary | null>(null);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [workerId, setWorkerId] = useState<number | null>(null);
 
   const nav = useNavigate();
   
@@ -63,7 +68,7 @@ export default function WorkersPage(props : BaseProps) {
   }
 
   const handleWorkerDetails = (i : WorkerSummary) => {
-    // setSelectedWorker(i);
+    setSelectedWorker(i);
     setShowDetailsModal(true);
   }
 
@@ -71,15 +76,18 @@ export default function WorkersPage(props : BaseProps) {
     console.log("Help clicked")
   }
 
-  const handleCalendar = (event: any, workerId : number | undefined) => {
-    nav("/schedule", {state: {workerId}});
-    console.log("Calendar clicked", workerId);
+  const handleDeviceRegister = (event: any, workerId : number | undefined) => {
+    const worker = workers.find(it => it.id === workerId);
+    console.log("Device Register", workerId, worker);
+    setSelectedWorker(worker || null);
+    setVisible(true);
     event.stopPropagation();
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: "65%" }}>
       <WorkerDetailsModal value={selectedWorker} show={showDetailsModal} onClose={handleCloseDetailsModal} setNotification={props.setNotification}/>
+      {selectedWorker ? <UserRegisterModal value={selectedWorker} show={visible} onCancel={() => setVisible(false)} /> : ''}
       <div style={{display: "flex", backgroundColor: 'white', padding:"8px", marginBottom: "8px", marginTop: "20px"}}>
         <FormControl style={{width: "45%"}}>
           <InputLabel id="demo-simple-select-label">Warehouse</InputLabel>
@@ -126,7 +134,7 @@ export default function WorkersPage(props : BaseProps) {
                 <TableCell>{it.shift}</TableCell>
                 <TableCell>{it.role}</TableCell>
                 <TableCell>{it.skills}</TableCell>
-                <TableCell size='small'><CalendarMonth onClick={(event) => handleCalendar(event, it.id)}/></TableCell>
+                <TableCell size='small'><Phone onClick={(event) => handleDeviceRegister(event, it.id)}/></TableCell>
               </TableRow>
             ))}
           </TableBody>

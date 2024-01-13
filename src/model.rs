@@ -230,6 +230,10 @@ pub struct Worker {
     pub default_warehouse_id: u64,
     /// Comma-separated list of skills (e.g. forklift, pallet jack, etc)
     pub skills: String,         // TODO: add skill table, 
+    /// Badge (QR) code for the worker
+    pub badge_code: Option<String>,
+    /// Badge paired to QR code
+    pub badge_pin: Option<String>,
     /// METADATA: Created at timestamp
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Updated at timestamp
@@ -240,6 +244,13 @@ pub struct Worker {
     pub updated_by: Option<u64>,
     /// METADATA: Active flag
     pub active: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkerPin {
+    pub badge_code: String,
+    pub badge_pin: String,    
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
@@ -258,6 +269,10 @@ pub struct WorkerSummary {
     pub default_warehouse_id: u64,
     pub warehouse: String,
     pub skills: String,         // TODO: add skill table, FORNOW: forklift, pallet jack, etc
+    /// Badge (QR) code for the worker
+    pub badge_code: Option<String>,
+    /// Badge paired to QR code
+    pub badge_pin: Option<String>,    
     pub address_id: Option<u64>,
     pub street1: Option<String>,
     pub street2: Option<String>,
