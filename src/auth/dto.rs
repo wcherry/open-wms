@@ -29,6 +29,16 @@ pub struct LoginRequestDto {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatePinLoginRequestDto {
+    pub badge_code: String,
+    pub badge_pin: String,
+    pub device_id: String,
+}
+
+
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct LoginResponseDto {
     // {"status": "success", "token": token, "user": user}
     pub status: String,

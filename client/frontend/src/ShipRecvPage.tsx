@@ -3,6 +3,7 @@ import { TableContainer, TableHead, Table, TableCell, TableRow, TableBody, Paper
 import { BaseProps, Load } from './schema';
 import {formatShortDate, formatShortTime} from './helper';
 import { fetchOne } from './service';
+import Title from './components/Title';
 
 export default function ShipRecvPage({setNotification}: BaseProps) {
   const [incomingLoads, setIncomingLoads] = useState<Load[]>([]);
@@ -42,7 +43,7 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'row', marginTop: "20px"}}>
       <TableContainer component={Paper} style={{width: "100%"}}>
-        <center><h1>Receiving</h1></center>
+        <Title>Receiving</Title>
         <Table style={{ minWidth: 650 }}>
           <TableHead>
             <TableRow>
@@ -73,7 +74,7 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
       </TableContainer>
       <div style={{minWidth: "24px", height: "100vh"}}></div>
       <TableContainer component={Paper} style={{width: "100%"}}>
-      <center><h1>Shipping</h1></center>
+      <Title>Shipping</Title>
         <Table style={{ minWidth: 650 }}>
           <TableHead>
             <TableRow>

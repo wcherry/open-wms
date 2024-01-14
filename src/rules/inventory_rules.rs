@@ -1,6 +1,7 @@
 use chrono::{Duration, Utc};
 
 use super::inventory::find_all_inventory;
+use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, DbError};
 use crate::exceptions::add_unique_exception;
 use crate::model::*;
@@ -9,7 +10,8 @@ use log::info;
 async fn inventory_best_buy_date_near_or_past(app_state: &AppState) -> Result<(), DbError> {
     info!("....Running inventory_best_buy_date_near_or_past Rule");
     let current = Utc::now();
-    let near = current + Duration::days(7); // TODO: Add n days
+    let best_by_date_warning_days = app_state.get_setting_as_i64_or_default("best_by_date_warning_days", 7);
+    let near = current + Duration::days(best_by_date_warning_days);
     let inventory = find_all_inventory(app_state).await?;
     let exceptions: Vec<Exception> = inventory
         .into_iter()

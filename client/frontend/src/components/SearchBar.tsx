@@ -3,7 +3,7 @@ import { TextField } from '@mui/material';
 
 const SearchBar: React.FC = () => {
     return (
-        <TextField style={{marginLeft: "24px", width: "max-content"}}
+        <TextField style={{marginLeft: "24px", flex: "1"}}
             label="Search"
             variant="standard"
             size="small"

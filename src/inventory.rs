@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::auth::jwt_auth;
+use crate::auth::jwt_auth::{self, AuthenticatedUser};
 use crate::common::{AppState, DbError, ServiceError};
 use crate::model::{ItemSummary, Lot, LotItem, Item};
 use actix_web::{get, post, web, Error, HttpResponse};
@@ -8,45 +8,49 @@ use crate::dto::CreateResponseDto;
 use log::info;
 use sqlx::{query, query_as, MySqlConnection};
 
-pub async fn add_to_inventory(lot: &Lot, conn: &mut MySqlConnection) -> Result<u64, DbError> {
+pub async fn add_to_inventory(user: &AuthenticatedUser, lot: &Lot, conn: &mut MySqlConnection) -> Result<u64, DbError> {
     let result = query(
         "INSERT INTO lots 
-        (warehouse_id,sku,item_best_by_date,item_qty,scan_code,pallet_id,storage_id) 
-        VALUES (?,?,?,?,?,?,?)",
+        (warehouse_id,sku,item_best_by_date,item_qty,scan_code,pallet_id,storage_id, created_by, updated_by) 
+        VALUES (?,?,?,?,?,?,?,?,?)",
     )
-    .bind(lot.warehouse_id)
-    .bind(lot.sku.clone())
-    .bind(lot.item_best_by_date)
-    .bind(lot.item_qty)
-    .bind(lot.scan_code.clone())
-    .bind(lot.pallet_id)
-    .bind(lot.storage_id)
+    .bind(&lot.warehouse_id)
+    .bind(&lot.sku.clone())
+    .bind(&lot.item_best_by_date)
+    .bind(&lot.item_qty)
+    .bind(&lot.scan_code.clone())
+    .bind(&lot.pallet_id)
+    .bind(&lot.storage_id)
+    .bind(&user.user_id)
+    .bind(&user.user_id)
     .execute(conn)
     .await?;
 
     Ok(result.last_insert_id())
 }
 
-pub async fn save_item(body: Item, app_state: &AppState) -> Result<u64, DbError> {
+pub async fn save_item(user: AuthenticatedUser, body: Item, app_state: &AppState) -> Result<u64, DbError> {
     let mut conn: sqlx::Transaction<'_, sqlx::MySql> = app_state.pool.begin().await?;
     let result = query(
         "INSERT INTO items 
-        (prefered_warehouse_id,sku,name,default_uom,safety_stock_qty,saftey_stock_reorder_qty,prefered_vendor_id,default_uom_weight,default_uom_height,default_uom_width,default_uom_depth,temperture_max,temperture_min) 
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (prefered_warehouse_id,sku,name,default_uom,safety_stock_qty,saftey_stock_reorder_qty,prefered_vendor_id,default_uom_weight,default_uom_height,default_uom_width,default_uom_depth,temperture_max,temperture_min, created_by, updated_by) 
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     )
     .bind(body.prefered_warehouse_id)
     .bind(&body.sku)
     .bind(&body.name)
     .bind(&body.default_uom)
-    .bind(body.safety_stock_qty)
-    .bind(body.saftey_stock_reorder_qty)
-    .bind(body.prefered_vendor_id)
-    .bind(body.default_uom_weight)
-    .bind(body.default_uom_height)
-    .bind(body.default_uom_width)
-    .bind(body.default_uom_depth)
-    .bind(body.temperture_max)
-    .bind(body.temperture_min)
+    .bind(&body.safety_stock_qty)
+    .bind(&body.saftey_stock_reorder_qty)
+    .bind(&body.prefered_vendor_id)
+    .bind(&body.default_uom_weight)
+    .bind(&body.default_uom_height)
+    .bind(&body.default_uom_width)
+    .bind(&body.default_uom_depth)
+    .bind(&body.temperture_max)
+    .bind(&body.temperture_min)
+    .bind(&user.user_id)
+    .bind(&user.user_id)
     .execute(&mut conn)
     .await?;
 
@@ -147,9 +151,9 @@ pub async fn get_inventory_for_item(
 pub async fn create_item(
     web::Json(body): web::Json<Item>,
     app_state: web::Data<AppState>,
-    _jwt: jwt_auth::AuthenticatedUser,
+    user: jwt_auth::AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
-    let item_id = save_item(body, &app_state)
+    let item_id = save_item(user, body, &app_state)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
 

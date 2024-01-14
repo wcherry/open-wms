@@ -187,6 +187,7 @@ export type ResolveAction = {
   text: string,
   actionId: number,
   refId: number,
+  note?: string,
 }
 
 export type Storage = {

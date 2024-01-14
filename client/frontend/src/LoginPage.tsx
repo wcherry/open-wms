@@ -12,6 +12,7 @@ interface LoginPageProps extends BaseProps {
 
 export default function LoginPage(props : LoginPageProps) {
     const nav = useNavigate();
+    const passwordRef = React.createRef<HTMLInputElement>();
 
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
@@ -70,15 +71,18 @@ export default function LoginPage(props : LoginPageProps) {
                         label="Username"
                         value={username}
                         onChange={handleUsernameChange}
+                        onKeyDown={e => {if(e.key === 'Enter') passwordRef.current?.focus();}}
                         fullWidth
                         margin="normal"
                         inputProps={{ 'data-testid': 'username' }}
                     />
                     <TextField
+                        inputRef={passwordRef}
                         label="Password"
                         type="password"
                         value={password}
                         onChange={handlePasswordChange}
+                        onKeyDown={(e) => {if(e.key === 'Enter') handleLogin()}}
                         fullWidth
                         margin="normal"
                         inputProps={{ 'data-testid': 'password' }}

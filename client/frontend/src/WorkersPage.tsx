@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router';
 import CalendarMonth from '@mui/icons-material/CalendarMonth';
 import Phone from '@mui/icons-material/MobileScreenShareRounded';
 import { visuallyHidden } from '@mui/utils';
-import UserRegisterModal from './UserRegisterModal';
+import UserRegisterModal from './UserDeviceRegisterModal';
 import { WifiPassword } from '@mui/icons-material';
 
 export default function WorkersPage(props : BaseProps) {

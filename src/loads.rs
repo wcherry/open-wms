@@ -1,4 +1,4 @@
-use crate::auth::jwt_auth;
+use crate::auth::jwt_auth::{self, AuthenticatedUser};
 use crate::common::{AppState, DbError, ServiceError};
 use crate::dto::{CreateLoadDto, CreateResponseDto, PalletDto};
 use crate::exceptions::add_unique_exception;
@@ -49,8 +49,8 @@ async fn find_all_loads_for_warehouse_during_timeframe(warehouse_id: u64, delive
     Ok(loads)
 }
 
-async fn insert_load(conn: &mut sqlx::MySqlConnection, load: &Load) -> Result<u64, DbError> {
-    let result = query("INSERT INTO loads (load_type, status, warehouse_id, customer_address_id, dock_id, reference_number, expected_delivery) VALUES (?,?,?,?,?,?,?)")
+async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut sqlx::MySqlConnection) -> Result<u64, DbError> {
+    let result = query("INSERT INTO loads (load_type, status, warehouse_id, customer_address_id, dock_id, reference_number, expected_delivery, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?)")
         .bind(&load.load_type)
         .bind(&load.status)
         .bind(load.warehouse_id)
@@ -58,6 +58,8 @@ async fn insert_load(conn: &mut sqlx::MySqlConnection, load: &Load) -> Result<u6
         .bind(&load.dock_id)
         .bind(&load.reference_number)
         .bind(load.expected_delivery)
+        .bind(user.user_id)
+        .bind(user.user_id)
         .execute(conn).await?;
 
     Ok(result.last_insert_id())
@@ -72,27 +74,29 @@ async fn get_item_by_sku(sku: &str, conn: &MySqlPool) -> Result<Option<Item>, Db
     Ok(item)
 }
 
-async fn insert_pallet(conn: &mut sqlx::MySqlConnection, pallet: &Pallet) -> Result<u64, DbError> {
-    let result = query("INSERT INTO pallets (scan_code, warehouse_id) VALUES (?,?)")
+async fn insert_pallet(user: &AuthenticatedUser, pallet: &Pallet, conn: &mut sqlx::MySqlConnection) -> Result<u64, DbError> {
+    let result = query("INSERT INTO pallets (scan_code, warehouse_id, created_by, updated_by) VALUES (?,?,?,?)")
         .bind(&pallet.scan_code)
-        .bind(pallet.warehouse_id)
+        .bind(&pallet.warehouse_id)
+        .bind(&user.user_id)
+        .bind(&user.user_id)
         .execute(conn)
         .await?;
 
     Ok(result.last_insert_id())
 }
 
-async fn save_load(create: CreateLoadDto, app_state: &AppState) -> Result<u64, DbError> {
+async fn save_load(user: &AuthenticatedUser, create: CreateLoadDto, app_state: &AppState) -> Result<u64, DbError> {
     let mut load = create.load;
     let mut trans: sqlx::Transaction<'_, sqlx::MySql> = app_state.pool.begin().await?;
     let conn: &mut sqlx::MySqlConnection = &mut trans;
 
-    let load_id = insert_load(conn, &load).await?;
+    let load_id = insert_load(&user, &load, conn).await?;
 
     // create pallets
     for mut pallet in create.pallets {
         pallet.warehouse_id = Some(load.warehouse_id);
-        let pallet_id = insert_pallet(conn, &pallet.clone().into()).await?;
+        let pallet_id = insert_pallet(&user, &pallet.clone().into(), conn).await?;
         // add items to inventory checking that they exist
         let lots = &pallet.lots;
         for lot in lots.into_iter() {
@@ -102,7 +106,7 @@ async fn save_load(create: CreateLoadDto, app_state: &AppState) -> Result<u64, D
             let item = get_item_by_sku(&lot.sku, &app_state.pool).await?;
             if let Some(item) = item {
                 lot.sku = item.sku;
-                add_to_inventory(&lot, conn).await?;
+                add_to_inventory(&user,&lot, conn).await?;
             } else {
                 // let ex = Exception::new(
                 //     format!("Item {} not found",lot.sku,),
@@ -125,8 +129,9 @@ async fn save_load(create: CreateLoadDto, app_state: &AppState) -> Result<u64, D
     let dock_id = compute_dock_for_load(&load, app_state).await?;
     if let Some(dock_id) = dock_id {
         load.dock_id = Some(dock_id);
-        let _result = query("UPDATE loads SET dock_id = ? WHERE id = ?")
+        let _result = query("UPDATE loads SET dock_id = ?, updated_by = ? WHERE id = ?")
             .bind(dock_id)
+            .bind(user.user_id)
             .bind(load_id)
             .execute(conn)
             .await?;
@@ -355,10 +360,10 @@ pub async fn get_all_loads(
 #[post("/load")]
 pub async fn create_load(
     app_state: web::Data<AppState>,
-    _jwt: jwt_auth::AuthenticatedUser,
+    user: jwt_auth::AuthenticatedUser,
     web::Json(body): web::Json<CreateLoadDto>,
 ) -> Result<HttpResponse, Error> {
-    let id = save_load(body, &app_state)
+    let id = save_load(&user, body, &app_state)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
@@ -383,7 +388,7 @@ pub async fn create_load(
 pub async fn scan_pallet_for_load(
     path: web::Path<(u64, String)> ,
     app_state: web::Data<AppState>,
-    _jwt: jwt_auth::AuthenticatedUser,
+    user: jwt_auth::AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
     let (load_id, scan_code): (u64, String) = path.into_inner();
     let pallet = find_pallet_by_load_id_and_scan_code(load_id, scan_code, &app_state.pool)

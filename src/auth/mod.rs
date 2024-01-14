@@ -3,10 +3,11 @@ pub mod jwt_auth;
 pub mod service;
 
 use std::collections::HashMap;
+use log::info;
 
 use actix_web::{
     cookie::{time::Duration as ActixWebDuration, Cookie},
-    get, post, web, Error, HttpResponse,
+    get, post, web, Error, HttpResponse, body,
 };
 
 use argon2::{
@@ -20,7 +21,8 @@ use serde_json::json;
 // use dto::RegisterUserDto;
 
 use crate::common::{AppState, ServiceError};
-use dto::{LoginRequestDto, LoginResponseDto, TokenClaims};
+use crate::auth::service::find_user_by_badge;
+use dto::{LoginRequestDto, LoginResponseDto, TokenClaims, CreatePinLoginRequestDto};
 use service::find_user;
 
 const LOGIN_EXPIRE_TIME_MINS: i64 = 12 * 60; // 12 Hours
@@ -135,6 +137,64 @@ async fn login_user_handler(
         user,
     }))
 }
+
+///
+///  Login a user
+///
+#[utoipa::path(
+    post,
+    tag = "Authentication",
+    path = "/api/pin/login",
+    request_body = CreatePinLoginRequestDto,
+    responses(
+        (status = 200, description = "Successfully logged in user ", body = [LoginResponseDto])
+    )
+)]
+#[post("/pin/login")]
+async fn pin_login_handler(
+    app: web::Data<AppState>,
+    web::Json(body): web::Json<CreatePinLoginRequestDto>,
+) -> Result<HttpResponse, Error> {
+    let secret = app.config.jwt_secret.clone();
+    let mut user = find_user_by_badge(&app.pool, body.badge_code, body.badge_pin, body.device_id)
+        .await
+        .map_err(|err| ServiceError::BadRequest("Invalid User Credentials".to_string()))?;
+
+    let now = Utc::now();
+    let iat = now.timestamp() as usize;
+    let exp = (now + Duration::minutes(LOGIN_EXPIRE_TIME_MINS)).timestamp() as usize;
+    let claims: TokenClaims = TokenClaims {
+        sub: user.id.to_string(),
+        role: user.role.clone(),
+        tenant_id: String::from("0"),
+        exp,
+        iat,
+    };
+
+    let token = encode(
+        &Header::default(),
+        &claims,
+        &EncodingKey::from_secret(secret.as_ref()),
+    )
+    .unwrap();
+
+    let cookie = Cookie::build("token", token.to_owned())
+        .path("/")
+        .max_age(ActixWebDuration::new(24 * 60 * 60, 0))
+        // .http_only(true)
+        .finish();
+    user.password = None;
+
+    info!("User {} logged in", user.username);
+
+    Ok(HttpResponse::Ok().cookie(cookie).json(LoginResponseDto {
+        status: String::from("success"),
+        token,
+        user,
+    }))
+}
+
+
 
 ///
 /// Logout a user

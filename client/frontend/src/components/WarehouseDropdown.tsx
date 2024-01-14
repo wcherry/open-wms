@@ -29,7 +29,7 @@ const WarehouseDropdown: React.FC<WarehouseDropdownProps> = ({onWarehouseChange}
     }
     
     return (
-        <FormControl style={{width: "45%", marginLeft: "24px"}}>
+        <FormControl style={{width: "25%", marginLeft: "24px"}}>
           <InputLabel id="demo-simple-select-label">Warehouse</InputLabel>
           <Select
             labelId="demo-simple-select-label"

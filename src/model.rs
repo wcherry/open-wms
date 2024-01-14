@@ -176,7 +176,7 @@ impl PartialEq for Exception {
             && self.level == other.level
             && self.code == other.code
             && self.ref_id == other.ref_id
-            && self.active == other.active
+            && (self.active.unwrap_or(true) == other.active.unwrap_or(true))
     }
 }
 
@@ -193,7 +193,7 @@ pub struct ResolveAction {
 pub struct ResolveActionResponse {
     pub action_id: i32,
     pub ref_id: u64,
-    pub note: String,
+    pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]

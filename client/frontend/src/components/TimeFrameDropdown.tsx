@@ -17,7 +17,7 @@ const TimeFrameDropdown: React.FC<TimeFrameDropdownProps> = ({onTimeFrameChange}
     }
     
     return (
-      <FormControl style={{width: "25%", marginLeft: "24px"}}>
+      <FormControl style={{width: "20%", marginLeft: "24px"}}>
       <InputLabel id="demo-simple-time-label">Timeframe</InputLabel>
       <Select
         labelId="demo-simple-time-label"

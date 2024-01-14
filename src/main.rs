@@ -113,7 +113,7 @@ async fn main() -> io::Result<()> {
                     .service(warehouses::put_storage)
                     .service(warehouses::create_warehouse)
                     .service(warehouses::patch_worker)
-
+                    .service(exceptions::put_exception_resolve)
                     .service(loads::scan_pallet_for_load)
                     .service(inventory::create_item)
                     .service(exceptions::get_all_exceptions)
@@ -123,6 +123,7 @@ async fn main() -> io::Result<()> {
                     .service(inventory::get_inventory)
                     .service(inventory::get_inventory_for_item)
                     .service(auth::login_user_handler)
+                    .service(auth::pin_login_handler)
                     .service(auth::logout_handler)
                     .service(auth::get_all_users) 
                     .service(settings::get_all_settings)

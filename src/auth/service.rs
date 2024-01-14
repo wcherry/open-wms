@@ -10,6 +10,16 @@ pub async fn find_user(pool: &MySqlPool, username: String) -> Result<User, DbErr
     Ok(user)
 }
 
+pub async fn find_user_by_badge(pool: &MySqlPool, badge_code: String, badge_pin: String, device_id: String) -> Result<User, DbError> {
+    let user = query_as("SELECT u.* FROM user_devices d JOIN users u ON d.user_id = u.id WHERE badge_code = ? AND badge_pin = ? AND device_id = ?")
+    .bind(badge_code)
+    .bind(badge_pin)
+    .bind(device_id)
+    .fetch_one(pool)
+    .await?;
+    Ok(user)
+}
+
 pub async fn find_all_users(filter: &String, pool: &MySqlPool) -> Result<Vec<User>, DbError> {
     // if ALLOWED_FILTERS.contains(&filter.as_str()) {
     //     filter = &mut String::from("none");

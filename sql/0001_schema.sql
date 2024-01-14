@@ -68,14 +68,27 @@ CREATE TABLE workers(
     default_warehouse_id BIGINT UNSIGNED,
     default_job VARCHAR(64),
     skills VARCHAR(256),
-    badge_code VARCHAR(64),
-    badge_pin VARCHAR(8),
     -- metadata
     created_at timestamp DEFAULT now(),
     updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true
+);
+
+CREATE TABLE user_devices(
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    user_id BIGINT UNSIGNED NOT NULL,
+    badge_code VARCHAR(64) default UUID(),
+    badge_pin VARCHAR(8),
+    device_id VARCHAR(256),
+    -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
+    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
+    FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
 CREATE TABLE warehouses(
@@ -274,6 +287,20 @@ CREATE TABLE exceptions(
     updated_by BIGINT UNSIGNED NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id));
+
+CREATE TABLE exception_resolve_actions (
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    exception_id BIGINT UNSIGNED, 
+    action_id BIGINT UNSIGNED, 
+    text VARCHAR(256), 
+    ref_id BIGINT UNSIGNED, 
+    -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
+    created_by BIGINT UNSIGNED NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
+    FOREIGN KEY (exception_id) REFERENCES exceptions(id));
 
 CREATE TABLE settings(
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,

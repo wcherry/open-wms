@@ -11,6 +11,7 @@ INSERT INTO settings (name, value) VALUES
   ('shift_2_end_time', '24:00'),
   ('shift_3_start_time', '24:00'),
   ('shift_3_end_time', '08:00'),
+  ('best_by_date_warning_days', '7')
   ('pallet_unload_time_min', '10'),
   ('pallet_load_time_min', '10'),
   ('max_load_unload_time_min', '240'),

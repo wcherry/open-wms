@@ -20,7 +20,7 @@ async fn find_all_warehouses_summary(conn: &MySqlPool) -> Result<Vec<WarehouseSu
     Ok(warehouses)
 }
 
-async fn create_new_warehouse(warehouse: &CreateWarehouseDto, user: &AuthenticatedUser, pool: &MySqlPool) -> Result<u64, DbError> {
+async fn create_new_warehouse(user: &AuthenticatedUser,  warehouse: &CreateWarehouseDto, pool: &MySqlPool) -> Result<u64, DbError> {
     let result = query("INSERT INTO warehouses (name, created_by, updated_by) VALUES (?, ?, ?)")
         .bind(&warehouse.name)
         .bind(&user.user_id)
@@ -73,13 +73,15 @@ async fn find_workers_for_warehouse(
 
 }
 
-async fn save_worker(worker: &Worker, pool: &MySqlPool) -> Result<u64, DbError> {
-    let result = query("INSERT INTO workers (user_id, phone_number, default_warehouse_id, default_shift_number, skills) VALUES (?, ?, ?, ?, ?)")
+async fn save_worker(user: &AuthenticatedUser, worker: &Worker, pool: &MySqlPool) -> Result<u64, DbError> {
+    let result = query("INSERT INTO workers (user_id, phone_number, default_warehouse_id, default_shift_number, skills, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .bind(&worker.user_id)
         .bind(&worker.phone_number)
         .bind(&worker.default_warehouse_id)
         .bind(&worker.default_shift_number)
         .bind(&worker.skills)
+        .bind(&user.user_id)
+        .bind(&user.user_id)
         .execute(pool).await?;
     Ok(result.last_insert_id())
 }
@@ -125,10 +127,10 @@ async fn find_storage(warehouse_id: u64, id: u64, conn: &MySqlPool) -> Result<St
 }
 
 
-async fn save_storage(warehouse_id: u64, storage: &Storage, pool: &MySqlPool) -> Result<u64, DbError> {
+async fn save_storage(user: &AuthenticatedUser, warehouse_id: u64, storage: &Storage, pool: &MySqlPool) -> Result<u64, DbError> {
     let result = query("INSERT INTO storage_space 
-        (name, space_type, scan_code, warehouse_id, shelf_width, shelf_height, shelf_depth, temperture) VALUES 
-        (?, ?, ?, ?, ?, ?, ?, ?)")
+        (name, space_type, scan_code, warehouse_id, shelf_width, shelf_height, shelf_depth, temperture, created_by, updated_by) VALUES 
+        (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(&storage.name)
         .bind(&storage.space_type)
         .bind(&storage.scan_code)
@@ -137,14 +139,16 @@ async fn save_storage(warehouse_id: u64, storage: &Storage, pool: &MySqlPool) ->
         .bind(&storage.shelf_height)
         .bind(&storage.shelf_depth)
         .bind(&storage.temperture)
+        .bind(&user.user_id)
+        .bind(&user.user_id)
         .execute(pool).await?;
     Ok(result.last_insert_id())
 }
 
-async fn update_storage(warehouse_id: u64, id: u64, storage: &Storage, pool: &MySqlPool) -> Result<u64, DbError> {
+async fn update_storage(user: &AuthenticatedUser, warehouse_id: u64, id: u64, storage: &Storage, pool: &MySqlPool) -> Result<u64, DbError> {
     let _old: Storage = find_storage(warehouse_id, id, pool).await?;
     let result = query("UPDATE storage_space SET
-        name=?, space_type=?, scan_code=?, shelf_width=?, shelf_height=?, shelf_depth=?, temperture=?
+        name=?, space_type=?, scan_code=?, shelf_width=?, shelf_height=?, shelf_depth=?, temperture=?, updated_by=?
         WHERE id = ? AND warehouse_id = ?") 
         .bind(&storage.name)
         .bind(&storage.space_type)
@@ -153,15 +157,17 @@ async fn update_storage(warehouse_id: u64, id: u64, storage: &Storage, pool: &My
         .bind(&storage.shelf_height)
         .bind(&storage.shelf_depth)
         .bind(&storage.temperture)
+        .bind(&user.user_id)
         .bind(&id)
         .bind(&warehouse_id)
         .execute(pool).await?;
     Ok(result.last_insert_id())
 }
 
-async fn update_pin(worker_id: &u64, pin: &WorkerPin, pool: &MySqlPool) -> Result<u64, DbError> {
-    let result = query("UPDATE workers SET badge_pin = ? WHERE id = ? AND badge_code = ?") 
+async fn update_pin(user: &AuthenticatedUser, worker_id: &u64, pin: &WorkerPin, pool: &MySqlPool) -> Result<u64, DbError> {
+    let result = query("UPDATE workers SET badge_pin = ?, updated_by = ? WHERE id = ? AND badge_code = ?") 
         .bind(&pin.badge_pin)
+        .bind(&user.user_id)
         .bind(&worker_id)
         .bind(&pin.badge_code)
         .execute(pool).await?;
@@ -291,12 +297,12 @@ pub async fn get_all_schedules(
 pub async fn patch_worker(
     path: web::Path<u64>,
     app_state: web::Data<AppState>,
-    _jwt: jwt_auth::AuthenticatedUser,
+    user: jwt_auth::AuthenticatedUser,
     web::Json(body): web::Json<WorkerPin>,
 ) -> Result<HttpResponse, Error> {
     let worker_id = path.into_inner();
 
-    let id = update_pin(&worker_id, &body, &app_state.pool)
+    let id = update_pin(&user, &worker_id, &body, &app_state.pool)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
@@ -321,10 +327,10 @@ pub async fn patch_worker(
 #[post("/worker")]
 pub async fn create_worker(
     app_state: web::Data<AppState>,
-    _jwt: jwt_auth::AuthenticatedUser,
+    user: jwt_auth::AuthenticatedUser,
     web::Json(body): web::Json<Worker>,
 ) -> Result<HttpResponse, Error> {
-    let id = save_worker(&body, &app_state.pool)
+    let id = save_worker(&user, &body, &app_state.pool)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
@@ -352,7 +358,7 @@ pub async fn create_warehouse(
     user: jwt_auth::AuthenticatedUser,
     web::Json(body): web::Json<CreateWarehouseDto>,
 ) -> Result<HttpResponse, Error> {
-    let id = create_new_warehouse(&body, &user, &app_state.pool)
+    let id = create_new_warehouse(&user, &body, &app_state.pool)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
@@ -411,12 +417,12 @@ pub async fn get_all_storages(
 pub async fn post_storage(
     path: web::Path<u64>,
     app_state: web::Data<AppState>,
-    _jwt: jwt_auth::AuthenticatedUser,
+    user: jwt_auth::AuthenticatedUser,
     web::Json(body): web::Json<Storage>,
 ) -> Result<HttpResponse, Error> {
     let warehouse_id = path.into_inner();
 
-    let id = save_storage(warehouse_id, &body, &app_state.pool)
+    let id = save_storage(&user, warehouse_id, &body, &app_state.pool)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
@@ -446,14 +452,14 @@ pub async fn post_storage(
 pub async fn put_storage(
     path: web::Path<(u64,u64)>,
     app_state: web::Data<AppState>,
-    jwt: jwt_auth::AuthenticatedUser,
+    user: jwt_auth::AuthenticatedUser,
     web::Json(body): web::Json<Storage>,
 ) -> Result<HttpResponse, Error> {
-    if jwt.role.eq(&ADMIN_ROLE) {
+    if user.role.eq(&ADMIN_ROLE) {
         return Err(ServiceError::BadRequest("Only admins can update storage".to_string()).into());
     }
     let (warehouse_id, id) = path.into_inner();
-    let id = update_storage(warehouse_id, id, &body, &app_state.pool)
+    let id = update_storage(&user, warehouse_id, id, &body, &app_state.pool)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 

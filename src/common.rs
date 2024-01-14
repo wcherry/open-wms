@@ -22,7 +22,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn get_setting_as_string_or_default(&self, key: &str, default: &str) -> String {
+    pub fn _get_setting_as_string_or_default(&self, key: &str, default: &str) -> String {
         let value = self.settings.get(key);
         match value {
             Some(v) => v.value.clone(),

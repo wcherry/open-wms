@@ -1,20 +1,20 @@
 use std::collections::HashMap;
 use std::vec;
 
-use crate::auth::jwt_auth;
+use crate::auth::jwt_auth::{self, AuthenticatedUser};
 use crate::common::{AppState, DbError, ServiceError};
-use crate::model::{Exception, ResolveAction};
-use actix_web::{get, post, web, Error, HttpResponse};
+use crate::model::{Exception, ResolveAction, ResolveActionResponse};
+use actix_web::{get, put, web, Error, HttpResponse};
 use log::info;
 
 use sqlx::{query, query_as, MySqlPool};
 
 pub async fn add_unique_exception(ex: Exception, app_state: &AppState) -> Result<bool, DbError> {
-    let possible_matches = find_all_exceptions(&app_state.pool, ex.warehouse_id, 0).await?;
+    let possible_matches = find_all_exceptions(&app_state.pool, ex.warehouse_id, 0, &"NEW".to_string()).await?;
     let matched = possible_matches.into_iter().find(|other| ex.eq(other));
     let mut added_record = false;
     if matched.is_none() {
-        insert_exception(&app_state.pool, ex).await?;
+        insert_exception(ex,&app_state.pool, ).await?;
         added_record = true;
     }
     Ok(added_record)
@@ -24,36 +24,55 @@ async fn find_all_exceptions(
     pool: &MySqlPool,
     warehouse_id: u64,
     _timeframe_id: u64,
+    status: &String,
 ) -> Result<Vec<Exception>, DbError> {
-    let exceptions = query_as("SELECT * FROM exceptions WHERE (? = 0 or warehouse_id = ?)")
+    let exceptions = query_as("SELECT * FROM exceptions WHERE (? = 0 or warehouse_id = ?) AND (? = 'ALL' OR status = ?)")
         .bind(warehouse_id)
         .bind(warehouse_id)
+        .bind(status)
+        .bind(status)
         .fetch_all(pool)
         .await?;
     Ok(exceptions)
 }
 
-async fn insert_exception(pool: &MySqlPool, exception: Exception) -> Result<u64, DbError> {
-    let result = query("INSERT INTO exceptions (status, warehouse_id, message, level, code, ref_id) VALUES (?,?,?,?,?,?)")
+async fn insert_exception(exception: Exception, pool: &MySqlPool) -> Result<u64, DbError> {
+    let result = query("INSERT INTO exceptions (status, warehouse_id, message, level, code, ref_id, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?)")
         .bind(exception.status)
         .bind(exception.warehouse_id)
         .bind(exception.message)
         .bind(exception.level)
         .bind(exception.code)
         .bind(exception.ref_id)
+        .bind(0)
+        .bind(0)
         .execute(pool).await?;
     info!("result {:?}", &result);
     Ok(result.last_insert_id())
 }
 
 /// Only the status is allowed to be updated
-async fn update_exception(conn: &MySqlPool, exception: Exception) -> Result<u64, DbError> {
-    let result = query("UPDATE exceptions SET status = ?")
-        .bind(exception.status)
-        .execute(conn)
-        .await?;
+async fn resolve_exception(user: &AuthenticatedUser, id: u64, resolve_action: ResolveActionResponse, conn: &MySqlPool) -> Result<u64, DbError> {
+    let mut trans = conn.begin().await.map_err(|e| DbError::from(e))?;
+
+    let result = query("UPDATE exceptions SET status = 'RESOLVED', updated_by = ? WHERE id = ?")
+        .bind(&user.user_id)
+        .bind(id)
+        .execute(&mut trans).await?;
+    info!("result {:?}", &result);
+
+    let result = query("INSERT INTO exception_resolve_actions (exception_id, action_id, text, ref_id, created_by, updated_by) VALUES (?,?,?,?,?,?)")
+        .bind(&id)
+        .bind(&resolve_action.action_id)
+        .bind(&resolve_action.note)
+        .bind(&resolve_action.ref_id)
+        .bind(&user.user_id)
+        .bind(&user.user_id)
+        .execute(&mut trans).await?;
 
     info!("result {:?}", &result);
+
+    trans.commit().await?;
     Ok(result.rows_affected())
 }
 
@@ -102,7 +121,7 @@ pub async fn get_all_exceptions(
         _ => DEFAULT_TIMEFRAME,
     };
 
-    let all_exceptions = find_all_exceptions(&app_state.pool, warehouse_id, timeframe_id)
+    let all_exceptions = find_all_exceptions(&app_state.pool, warehouse_id, timeframe_id, query.get("status").unwrap_or(&"ALL".to_string()))
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
 
@@ -142,29 +161,26 @@ pub async fn get_resolve_actions(
 }
 
 #[utoipa::path(
-    post,
+    put,
     tag = "Exceptions",
-    path = "/api/exception",
+    path = "/api/exception/{id}",
     request_body = Exception,
     responses(
-        (status = 200, description = "Successfully created or updated exception")
+        (status = 200, description = "Successfully updated exception")
     ),
     security(
         ("api_key" = [])
     ),
 )]
-#[post("/exception")]
-pub async fn create_sample(
+#[put("/exception/{id}")]
+pub async fn put_exception_resolve(
+    path: web::Path<u64>,
+    user: jwt_auth::AuthenticatedUser,
     app_state: web::Data<AppState>,
-    _jwt: jwt_auth::AuthenticatedUser,
-    web::Json(body): web::Json<Exception>,
+    web::Json(body): web::Json<ResolveActionResponse>,
 ) -> Result<HttpResponse, Error> {
-    let resp = if body.id.is_none() {
-        insert_exception(&app_state.pool, body).await
-    } else {
-        update_exception(&app_state.pool, body).await
-    };
-    resp.map_err(|err| ServiceError::BadRequest(err.to_string()))?;
+    let id = path.into_inner();
+    resolve_exception(&user, id, body, &app_state.pool).await.map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
-    Ok(HttpResponse::Ok().json("Saved Sample"))
+    Ok(HttpResponse::Ok().json("Saved Exception Resolve Action"))
 }

@@ -1,15 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Button, FormControl, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@material-ui/core';
-import InventoryDetailsModal from './InventoryDetailsModal';
-import { BaseProps, Inventory, Warehouse, WarehouseSummary } from './schema';
-import NavBar from './NavBar';
-import Fab from '@material-ui/core/Fab';
-import { formatShortDate } from './helper';
+import React, { useEffect, useState } from 'react';
+import { Button} from '@material-ui/core';
+import { BaseProps, WarehouseSummary } from './schema';
 import { useNavigate } from "react-router-dom";
 import { fetchAll } from './service';
 import Title from './components/Title';
 import BasicTable from './components/BasicTable';
 import WarehouseCreateModal from './WarehouseCreateModel';
+import PanelBar from './components/PanelBar';
 
 export default function WarehousesPage(props : BaseProps) {
   const nav = useNavigate();
@@ -45,11 +42,10 @@ export default function WarehousesPage(props : BaseProps) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: "65%" }}>
       <WarehouseCreateModal show={showDetailsModal} onClose={handleCloseDetailsModal} />
-      <div style={{display: "flex", justifyContent: "space-between", backgroundColor: 'white', padding:"8px", marginBottom: "8px", marginTop: "20px"}}>
-        <Title>Warehouses</Title>
+      <PanelBar title={'Warehouses'} style={{flexDirection: "row"}}>
         <Button variant="contained" color="primary" onClick={() => setShowDetailsModal(true)} style={{marginRight: "24px"}}>Create New</Button>
-      </div>
-      <BasicTable headers={headers} rows={warehouses} onRowClick={handleWarehouseDetails}/>
+      </PanelBar>
+      <BasicTable headers={headers} rows={warehouses} onRowClick={handleWarehouseDetails} style={{height: "85vh"}}/>
     </div>
   );
 }

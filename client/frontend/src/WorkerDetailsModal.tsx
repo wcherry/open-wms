@@ -7,7 +7,7 @@ import { formatPhoneNumberLive, getDict } from './helper';
 
 import Chip from '@material-ui/core/Chip';
 import Autocomplete from '@material-ui/lab/Autocomplete';
-import UserRegisterModal from './UserRegisterModal';
+import UserRegisterModal from './UserDeviceRegisterModal';
 
 const skills = ["Forklift", "Pallet Jack", "Maintanice"]; 
 

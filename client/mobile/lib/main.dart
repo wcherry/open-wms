@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile/scanner.dart';
+import 'package:mobile/service.dart';
 
 void main() {
   runApp(const MyApp());
@@ -39,6 +40,9 @@ class _MyHomePageState extends State<MyHomePage> {
     setState(() {
       _scannerVisible = !_scannerVisible;
     });
+
+    loginByPinA();
+
   }
 
   

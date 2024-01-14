@@ -8,6 +8,8 @@ import WarehouseDropdown from './components/WarehouseDropdown';
 import TimeFrameDropdown from './components/TimeFrameDropdown';
 import Title from './components/Title';
 import SearchBar from './components/SearchBar';
+import PanelBar from './components/PanelBar';
+import BasicTable from './components/BasicTable';
 
 export default function InventoryPage(props : BaseProps) {
   const [loading, setLoading] = useState<boolean>(true);
@@ -60,44 +62,23 @@ export default function InventoryPage(props : BaseProps) {
     console.log("Help clicked")
   }
 
+  const headers = [
+    { id: 'sku', label: 'SKU'},
+    { id: 'name',label: 'Name'},
+    { id: 'itemQty' ,label: 'Quantity'},
+    { id: 'numOfLots', label: 'Number of Lots'},
+    { label: 'Best By', id: 'bestByDate', format: (v: any) => formatShortDate(v) },
+  ];
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: "65%" }}>
       <InventoryDetailsModal value={selectedInventory} show={showDetailsModal} onCancel={handleCloseDetailsModal} setNotification={props.setNotification}/>
-      <div style={{backgroundColor: 'white', padding:"8px", marginBottom: "8px", marginTop: "20px"}}>
-        <Title>Inventory</Title>
+      <PanelBar title="Inventory">
         <WarehouseDropdown onWarehouseChange={handleWarehouseChange}/>
         <TimeFrameDropdown onTimeFrameChange={handleTimeframeChange}/>
         <SearchBar />
-        </div>
-      <TableContainer component={Paper} style={{height: "82%"}}>
-        <Table style={{ minWidth: "80%" }}>
-          <TableHead>
-            <TableRow>
-              <TableCell>SKU</TableCell>
-              <TableCell>Name</TableCell>
-              <TableCell>Quanity</TableCell>
-              <TableCell>Number of Lots</TableCell>
-              <TableCell>Best By</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-          {inventory.length === 0 && loading === false ?
-          (<TableRow key={-1} onClick={handleRefreshData} style={{ cursor: 'pointer' }}>
-                <TableCell colSpan={5} component="th" scope="row" align='center'>No Data Found, Click to Refresh</TableCell>
-                </TableRow>) :
-
-            inventory.map((it) => (
-              <TableRow role="checkbox" tabIndex={-1} key={it.sku} onClick={() => handleInventoryDetails(it)} style={{ cursor: 'pointer' }}>
-                <TableCell component="th" scope="row">{it.sku}</TableCell>
-                <TableCell>{it.name}</TableCell>
-                <TableCell>{it.itemQty}</TableCell>
-                <TableCell>{it.numOfLots}</TableCell>
-                <TableCell>{formatShortDate(it.bestByDate)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      </PanelBar>
+      <BasicTable loading={loading} refreshData={handleRefreshData} headers={headers} rows={inventory} onRowClick={handleInventoryDetails}/>
     </div>
   );
 }

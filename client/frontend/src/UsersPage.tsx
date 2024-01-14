@@ -2,7 +2,7 @@ import React, {useState} from 'react';
 import { BaseProps } from './schema';
 import { useNavigate } from "react-router-dom";
 import { Button } from '@material-ui/core';
-import UserRegisterModal from './UserRegisterModal';
+import UserRegisterModal from './UserDeviceRegisterModal';
 
 export default function SettingsPage(props : BaseProps) {
   const [visible, setVisible] = useState(true);
