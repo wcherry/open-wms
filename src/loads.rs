@@ -1,5 +1,5 @@
 use crate::auth::jwt_auth::{self, AuthenticatedUser};
-use crate::common::{AppState, DbError, ServiceError};
+use crate::common::{AppState, DbError, ServiceError, has_admin_role};
 use crate::dto::{CreateLoadDto, CreateResponseDto, PalletDto};
 use crate::exceptions::add_unique_exception;
 use crate::inventory::add_to_inventory;
@@ -360,10 +360,11 @@ pub async fn get_all_loads(
 #[post("/load")]
 pub async fn create_load(
     app_state: web::Data<AppState>,
-    user: jwt_auth::AuthenticatedUser,
+    auth: jwt_auth::AuthenticatedUser,
     web::Json(body): web::Json<CreateLoadDto>,
 ) -> Result<HttpResponse, Error> {
-    let id = save_load(&user, body, &app_state)
+    has_admin_role(&auth)?;
+    let id = save_load(&auth, body, &app_state)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
@@ -388,8 +389,9 @@ pub async fn create_load(
 pub async fn scan_pallet_for_load(
     path: web::Path<(u64, String)> ,
     app_state: web::Data<AppState>,
-    user: jwt_auth::AuthenticatedUser,
+    auth: jwt_auth::AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
+    has_admin_role(&auth)?;
     let (load_id, scan_code): (u64, String) = path.into_inner();
     let pallet = find_pallet_by_load_id_and_scan_code(load_id, scan_code, &app_state.pool)
         .await

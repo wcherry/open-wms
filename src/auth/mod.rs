@@ -1,6 +1,7 @@
 pub mod dto;
 pub mod jwt_auth;
 pub mod service;
+pub mod domain;
 
 use std::collections::HashMap;
 use log::info;
@@ -20,7 +21,7 @@ use serde_json::json;
 
 // use dto::RegisterUserDto;
 
-use crate::common::{AppState, ServiceError};
+use crate::{common::{AppState, ServiceError}, auth::{service::create_user, jwt_auth::AuthenticatedUser}};
 use crate::auth::service::find_user_by_badge;
 use dto::{LoginRequestDto, LoginResponseDto, TokenClaims, CreatePinLoginRequestDto};
 use service::find_user;
@@ -32,46 +33,48 @@ const LOGIN_EXPIRE_TIME_MINS: i64 = 12 * 60; // 12 Hours
 ///
 /// Creates a default page and block for the user
 ///
-// #[utoipa::path(
-//     post,
-//     tag = "Authentication",
-//     path = "/register",
-//     request_body = RegisterUserDto,
-//     responses(
-//         (status = 200, description = "Successfully registered a new user ", body = [UserDto])
-//     )
-// )]
-// #[post("/register")]
-// pub async fn register_user_handler(
-//     body: web::Json<RegisterUserDto>,
-//     app: web::Data<AppState>,
-// ) -> Result<HttpResponse, Error> {
-//     let mut conn = app
-//         .pool
-//         .get()
-//         .map_err(|err| ServiceError::NotFound(err.to_string()))?;
+#[utoipa::path(
+    post,
+    tag = "Authentication",
+    path = "/api/register",
+    request_body = RegisterUserDto,
+    responses(
+        (status = 200, description = "Successfully registered a new user ", body = [UserDto])
+    )
+)]
+#[post("/register")]
+pub async fn register_user_handler(
+    body: web::Json<dto::RegisterUserDto>,
+    user: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    let mut conn = app_state
+        .pool
+        .acquire().await
+        .map_err(|err| ServiceError::NotFound(err.to_string()))?;
 
-//     let exists = is_exists(&mut conn, body.name.to_owned())
-//         .map_err(|err| ServiceError::NotFound(err.to_string()))?;
+    let user_result = find_user(&mut conn, body.username.to_owned()).await;
 
-//     if exists {
-//         return Ok(HttpResponse::Conflict().json(
-//             serde_json::json!({"status": "fail","message": "User with that email already exists"}),
-//         ));
-//     }
+    if user_result.is_ok() {
+        return Ok(HttpResponse::Conflict().json(
+            serde_json::json!({"status": "fail","message": "User with that username already exists"}),
+        ));
+    }
 
-//     let user = web::block(move || {
-//         create_user(
-//             &mut conn,
-//             body.name.to_owned(),
-//             body.email.to_owned(),
-//             body.password.to_owned(),
-//         )
-//     })
-//     .await?
-//     .map_err(|err| ServiceError::NotFound(err.to_string()))?;
-//     Ok(HttpResponse::Ok().finish())
-// }
+    let user = 
+        create_user(
+            &mut conn,
+            body.username.to_owned(),
+            body.first_name.to_owned(),
+            body.last_name.to_owned(),  
+            body.email.to_owned(),
+            body.password.to_owned(),
+            user.user_id,
+        )
+    .await
+    .map_err(|err| ServiceError::NotFound(err.to_string()))?;
+    Ok(HttpResponse::Ok().finish())
+}
 
 ///
 ///  Login a user
@@ -87,11 +90,16 @@ const LOGIN_EXPIRE_TIME_MINS: i64 = 12 * 60; // 12 Hours
 )]
 #[post("/login")]
 async fn login_user_handler(
-    app: web::Data<AppState>,
+    app_state: web::Data<AppState>,
     web::Json(body): web::Json<LoginRequestDto>,
 ) -> Result<HttpResponse, Error> {
-    let secret = app.config.jwt_secret.clone();
-    let mut user = find_user(&app.pool, body.username)
+    let mut conn = app_state
+    .pool
+    .acquire().await
+    .map_err(|err| ServiceError::NotFound(err.to_string()))?;
+
+    let secret = app_state.config.jwt_secret.clone();
+    let mut user = find_user(&mut conn, body.username)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
@@ -158,7 +166,7 @@ async fn pin_login_handler(
     let secret = app.config.jwt_secret.clone();
     let mut user = find_user_by_badge(&app.pool, body.badge_code, body.badge_pin, body.device_id)
         .await
-        .map_err(|err| ServiceError::BadRequest("Invalid User Credentials".to_string()))?;
+        .map_err(|err| ServiceError::BadRequest("Invalid User Credentials - {err}".to_string()))?;
 
     let now = Utc::now();
     let iat = now.timestamp() as usize;

@@ -34,3 +34,13 @@ The frontend code is meant as an example of how to access the backend and has tw
 1. client/frontend is written in React/Typescript and is used to create users, roles, and permissions.
 2. client/usages is a collection of frontend and backend examples of usages <TBD>
 
+
+# HTTP Handler param order
+
+1. Path variables: `path: web::Path<(u64,u64)>,`
+2. Query variables: `web::Query(query): web::Query<HashMap<String, String>>,`
+3. Request body: `web::Json(body): web::Json<Storage>,`
+4. Req Headers: `date: web::Header<header::Date>,`
+5. Auth User: `auth: jwt_auth::AuthenticatedUser,`
+6. Data(AppState) `app_state: web::Data<AppState>,`
+

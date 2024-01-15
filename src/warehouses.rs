@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::auth::jwt_auth::{self, AuthenticatedUser};
-use crate::common::{AppState, DbError, ServiceError, start_of_this_week, end_of_this_week, get_date_from_map_or_default, ADMIN_ROLE};
+use crate::common::{AppState, DbError, ServiceError, start_of_this_week, end_of_this_week, get_date_from_map_or_default, ADMIN_ROLE, has_admin_role};
 use crate::dto::{CreateResponseDto, CreateWarehouseDto};
 use crate::model::{Warehouse, Schedule, Worker, WorkerPin, WorkerSummary, Storage, WarehouseSummary};
 use actix_web::web::Query;
@@ -187,8 +187,8 @@ async fn update_pin(user: &AuthenticatedUser, worker_id: &u64, pin: &WorkerPin, 
 )]
 #[get("/warehouses")]
 pub async fn get_all_warehouses(
-    app_state: web::Data<AppState>,
     _jwt: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     let all_warehouses = find_all_warehouses(&app_state.pool)
         .await
@@ -208,8 +208,8 @@ pub async fn get_all_warehouses(
 )]
 #[get("/warehouses/summary")]
 pub async fn get_all_warehouses_summary(
-    app_state: web::Data<AppState>,
     _jwt: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     let all_warehouses = find_all_warehouses_summary(&app_state.pool)
         .await
@@ -234,9 +234,9 @@ pub async fn get_all_warehouses_summary(
 )]
 #[get("/warehouses/{warehouse_id}/workers")]
 pub async fn get_all_workers_for_warehouse(
-    app_state: web::Data<AppState>,
-    _jwt: jwt_auth::AuthenticatedUser,
     path: web::Path<u64>,
+    _jwt: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     let warehouse_id = path.into_inner();
     let all_workers = find_workers_for_warehouse(warehouse_id, &app_state.pool)
@@ -251,7 +251,6 @@ pub async fn get_all_workers_for_warehouse(
 /// Get all schedules for a warehouse by warehouse id (all warehouses if id is 0)
 ///
 #[utoipa::path(
-    // get,
     tag = "Schedules",
     path = "/api/schedules/",
     params (
@@ -296,13 +295,14 @@ pub async fn get_all_schedules(
 #[patch("/workers/{id}/pin")]
 pub async fn patch_worker(
     path: web::Path<u64>,
-    app_state: web::Data<AppState>,
-    user: jwt_auth::AuthenticatedUser,
     web::Json(body): web::Json<WorkerPin>,
+    auth: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
+    has_admin_role(&auth)?;
     let worker_id = path.into_inner();
 
-    let id = update_pin(&user, &worker_id, &body, &app_state.pool)
+    let id = update_pin(&auth, &worker_id, &body, &app_state.pool)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
@@ -326,11 +326,12 @@ pub async fn patch_worker(
 )]
 #[post("/worker")]
 pub async fn create_worker(
-    app_state: web::Data<AppState>,
-    user: jwt_auth::AuthenticatedUser,
     web::Json(body): web::Json<Worker>,
+    auth: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let id = save_worker(&user, &body, &app_state.pool)
+    has_admin_role(&auth)?;
+    let id = save_worker(&auth, &body, &app_state.pool)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
@@ -354,11 +355,12 @@ pub async fn create_worker(
 )]
 #[post("/warehouse")]
 pub async fn create_warehouse(
-    app_state: web::Data<AppState>,
-    user: jwt_auth::AuthenticatedUser,
     web::Json(body): web::Json<CreateWarehouseDto>,
+    auth: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let id = create_new_warehouse(&user, &body, &app_state.pool)
+    has_admin_role(&auth)?;
+    let id = create_new_warehouse(&auth, &body, &app_state.pool)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
@@ -416,13 +418,14 @@ pub async fn get_all_storages(
 #[post("/warehouse/{id}/storage")]
 pub async fn post_storage(
     path: web::Path<u64>,
-    app_state: web::Data<AppState>,
-    user: jwt_auth::AuthenticatedUser,
     web::Json(body): web::Json<Storage>,
+    auth: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
+    has_admin_role(&auth)?;
     let warehouse_id = path.into_inner();
 
-    let id = save_storage(&user, warehouse_id, &body, &app_state.pool)
+    let id = save_storage(&auth, warehouse_id, &body, &app_state.pool)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
@@ -451,15 +454,13 @@ pub async fn post_storage(
 #[put("/warehouse/{warehouseId}/storage/{storageId}")]
 pub async fn put_storage(
     path: web::Path<(u64,u64)>,
-    app_state: web::Data<AppState>,
-    user: jwt_auth::AuthenticatedUser,
     web::Json(body): web::Json<Storage>,
+    auth: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    if user.role.eq(&ADMIN_ROLE) {
-        return Err(ServiceError::BadRequest("Only admins can update storage".to_string()).into());
-    }
+    has_admin_role(&auth)?;
     let (warehouse_id, id) = path.into_inner();
-    let id = update_storage(&user, warehouse_id, id, &body, &app_state.pool)
+    let id = update_storage(&auth, warehouse_id, id, &body, &app_state.pool)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
@@ -487,11 +488,8 @@ pub async fn put_storage(
 pub async fn get_storage(
     path: web::Path<(u64,u64)>,
     app_state: web::Data<AppState>,
-    _jwt: jwt_auth::AuthenticatedUser,
+    _auth: jwt_auth::AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
-    // if jwt.role.eq(&ADMIN_ROLE) {
-    //     return Err(ServiceError::BadRequest("Only admins can update storage".to_string()).into());
-    // }
     let (warehouse_id, id) = path.into_inner();
     let storage = find_storage(warehouse_id, id, &app_state.pool)
         .await

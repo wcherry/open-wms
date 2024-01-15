@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::vec;
 
 use crate::auth::jwt_auth::{self, AuthenticatedUser};
-use crate::common::{AppState, DbError, ServiceError};
+use crate::common::{AppState, DbError, ServiceError, has_admin_role};
 use crate::model::{Exception, ResolveAction, ResolveActionResponse};
 use actix_web::{get, put, web, Error, HttpResponse};
 use log::info;
@@ -102,8 +102,8 @@ async fn compute_resolve_actions(
 #[get("/exceptions")]
 pub async fn get_all_exceptions(
     web::Query(query): web::Query<HashMap<String, String>>,
-    app_state: web::Data<AppState>,
     _jwt: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     const DEFAULT_WAREHOUSE: u64 = 0;
     const DEFAULT_TIMEFRAME: u64 = 0;
@@ -143,8 +143,8 @@ pub async fn get_all_exceptions(
 #[get("/exception/{id}/actions")]
 pub async fn get_resolve_actions(
     path: web::Path<u64>,
-    app_state: web::Data<AppState>,
     _jwt: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     let id = path.into_inner();
 
@@ -175,12 +175,13 @@ pub async fn get_resolve_actions(
 #[put("/exception/{id}")]
 pub async fn put_exception_resolve(
     path: web::Path<u64>,
-    user: jwt_auth::AuthenticatedUser,
-    app_state: web::Data<AppState>,
     web::Json(body): web::Json<ResolveActionResponse>,
+    auth: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
+    has_admin_role(&auth)?;
     let id = path.into_inner();
-    resolve_exception(&user, id, body, &app_state.pool).await.map_err(|err| ServiceError::BadRequest(err.to_string()))?;
+    resolve_exception(&auth, id, body, &app_state.pool).await.map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
     Ok(HttpResponse::Ok().json("Saved Exception Resolve Action"))
 }

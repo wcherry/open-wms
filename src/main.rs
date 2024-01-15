@@ -101,7 +101,27 @@ async fn main() -> io::Result<()> {
             .wrap(Logger::default())
             .service(
                 web::scope("/api")
-                    // .service(users::get_user)
+                    .service(auth::get_all_users) 
+                    .service(auth::login_user_handler)
+                    .service(auth::logout_handler)
+                    .service(auth::pin_login_handler)
+                    .service(auth::register_user_handler)
+
+                    .service(exceptions::get_all_exceptions)
+                    .service(exceptions::get_resolve_actions)
+                    .service(exceptions::put_exception_resolve)
+
+                    .service(inventory::get_inventory)
+                    .service(inventory::get_inventory_for_item)
+                    .service(inventory::post_item)
+
+                    .service(loads::scan_pallet_for_load)
+                    .service(loads::get_all_loads)
+                    .service(loads::create_load)
+
+                    .service(settings::get_all_settings)
+                    .service(settings::get_all_settings_group_by_warehouse)
+
                     .service(warehouses::get_all_schedules)
                     .service(warehouses::create_worker)
                     .service(warehouses::get_all_workers_for_warehouse)
@@ -113,21 +133,6 @@ async fn main() -> io::Result<()> {
                     .service(warehouses::put_storage)
                     .service(warehouses::create_warehouse)
                     .service(warehouses::patch_worker)
-                    .service(exceptions::put_exception_resolve)
-                    .service(loads::scan_pallet_for_load)
-                    .service(inventory::create_item)
-                    .service(exceptions::get_all_exceptions)
-                    .service(loads::get_all_loads)
-                    .service(loads::create_load)
-                    .service(exceptions::get_resolve_actions)
-                    .service(inventory::get_inventory)
-                    .service(inventory::get_inventory_for_item)
-                    .service(auth::login_user_handler)
-                    .service(auth::pin_login_handler)
-                    .service(auth::logout_handler)
-                    .service(auth::get_all_users) 
-                    .service(settings::get_all_settings)
-                    .service(settings::get_all_settings_group_by_warehouse),
             )
             .service(health_check)
             .service(

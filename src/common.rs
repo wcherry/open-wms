@@ -1,14 +1,14 @@
 use std::collections::HashMap;
 
-use crate::{config::Config, model::Setting};
-use actix_web::{HttpResponse, ResponseError};
+use crate::{config::Config, model::Setting, auth::jwt_auth::AuthenticatedUser};
+use actix_web::{HttpResponse, ResponseError, error::ErrorUnauthorized,};
 use chrono::NaiveDate;
 use derive_more::Display;
 use sqlx::{MySql, Pool};
 
 /// Useful types for dealing with database pooled connections and errors
 pub type DbPool = Pool<MySql>;
-pub type DbError = sqlx::error::BoxDynError;// Box<dyn std::error::Error + Send + Sync>;
+pub type DbError = sqlx::error::BoxDynError;
 
 pub const ADMIN_ROLE: &str = "admin";
 
@@ -53,7 +53,7 @@ pub enum ServiceError {
     _Unauthorized,
 
     #[display(fmt = r#"{{"error":"{} not Found"}}"#, _0)]
-    _NotFound(String),
+    NotFound(String),
 }
 
 // Format the response as JSON instead of the default text
@@ -79,7 +79,7 @@ impl ResponseError for ServiceError {
             ServiceError::_Unauthorized => HttpResponse::Unauthorized()
                 .content_type("application/json")
                 .body(self.to_string()),
-            ServiceError::_NotFound(ref _message) => HttpResponse::NotFound()
+            ServiceError::NotFound(ref _message) => HttpResponse::NotFound()
                 .content_type("application/json")
                 .body(self.to_string()),
         }
@@ -114,5 +114,13 @@ pub fn get_date_from_map_or_default(map: &HashMap<String, String>, key: &str, de
     match date {
         Some(date) => NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap_or(default),
         None => default
+    }
+}
+
+pub fn has_admin_role(user: &AuthenticatedUser) -> Result<(), actix_web::Error> {
+    if user.role.eq(ADMIN_ROLE) {
+        return Err(ErrorUnauthorized("Only admins can accesss resource"));
+    } else {
+        return Ok(());
     }
 }

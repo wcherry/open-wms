@@ -72,6 +72,14 @@ impl FromRequest for AuthenticatedUser {
 
         let user_id = claims.sub;
         let user_id = user_id.parse::<u64>().unwrap();
+        // let method = req.method();
+        // if (method == "PUT" || 
+        //         method == "POST" || 
+        //         method == "DELETE" ||
+        //         method == "PATCH") && claims.role != "admin" {
+        //             return ready(Err(ErrorUnauthorized("{\"msg\": \"Invalid role\"}".to_string())));
+        // }
+
         req.extensions_mut().insert::<u64>(user_id);
 
         ready(Ok(AuthenticatedUser {

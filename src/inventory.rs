@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::auth::jwt_auth::{self, AuthenticatedUser};
-use crate::common::{AppState, DbError, ServiceError};
+use crate::common::{AppState, DbError, ServiceError, has_admin_role};
 use crate::model::{ItemSummary, Lot, LotItem, Item};
 use actix_web::{get, post, web, Error, HttpResponse};
 use crate::dto::CreateResponseDto;
@@ -100,8 +100,8 @@ pub async fn inventory_summary(warehouse_id: u64, app_state: &AppState) -> Resul
 #[get("/inventory")]
 pub async fn get_inventory(
     web::Query(query): web::Query<HashMap<String, String>>,
-    app_state: web::Data<AppState>,
     _jwt: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     let warehouse_id = query.get("warehouseId").unwrap_or(&"0".to_string()).parse::<u64>().unwrap_or_default();
     let inventory = inventory_summary(warehouse_id, &app_state)
@@ -125,8 +125,8 @@ pub async fn get_inventory(
 #[get("/inventory/{id}/lots")]
 pub async fn get_inventory_for_item(
     path: web::Path<String>,
-    app_state: web::Data<AppState>,
     _jwt: jwt_auth::AuthenticatedUser,
+    app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     let sku: String = path.into_inner();
     let lots = find_inventory_by_sku(sku, &app_state)
@@ -148,12 +148,13 @@ pub async fn get_inventory_for_item(
     ),
 )]
 #[post("/item")]
-pub async fn create_item(
+pub async fn post_item(
     web::Json(body): web::Json<Item>,
+    auth: jwt_auth::AuthenticatedUser,
     app_state: web::Data<AppState>,
-    user: jwt_auth::AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
-    let item_id = save_item(user, body, &app_state)
+    has_admin_role(&auth)?;
+    let item_id = save_item(auth, body, &app_state)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
 

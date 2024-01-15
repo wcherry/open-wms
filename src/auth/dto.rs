@@ -3,9 +3,7 @@
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-// Types that have defined converters
-use crate::model::User;
-
+use super::domain::User;
 #[derive(Debug, Serialize, Deserialize)]
 pub struct TokenClaims {
     pub sub: String,
@@ -16,9 +14,12 @@ pub struct TokenClaims {
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct RegisterUserDto {
-    pub name: String,
+    pub username: String,
     pub email: String,
+    pub first_name: String,
+    pub last_name: String,
     pub password: String,
 }
 

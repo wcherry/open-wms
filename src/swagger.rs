@@ -1,5 +1,6 @@
 use utoipa::OpenApi;
 
+use crate::auth::domain::User;
 use crate::auth::dto::*;
 use crate::model::*;
 use crate::dto::*;
@@ -10,33 +11,40 @@ use crate::loads;
 use crate::settings;
 use crate::warehouses;
 
-
 #[derive(OpenApi)]
 #[openapi(
     paths(
+        auth::get_all_users,
         auth::login_user_handler,
         auth::logout_handler,
-        auth::get_all_users, 
+        auth::pin_login_handler,
+        auth::register_user_handler,
 
         exceptions::get_all_exceptions,
         exceptions::get_resolve_actions,
-
-        inventory::create_item,
+        exceptions::put_exception_resolve,
+        
         inventory::get_inventory,
         inventory::get_inventory_for_item,
+        inventory::post_item,
 
-        loads::create_load,
-        loads::get_all_loads,
         loads::scan_pallet_for_load,
-
+        loads::get_all_loads,
+        loads::create_load,
         settings::get_all_settings,
         settings::get_all_settings_group_by_warehouse,
-
-        warehouses::create_worker,
         warehouses::get_all_schedules,
-        warehouses::get_all_warehouses,
+        warehouses::create_worker,
         warehouses::get_all_workers_for_warehouse,
-        ),
+        warehouses::get_all_warehouses,
+        warehouses::get_all_warehouses_summary,
+        warehouses::get_all_storages,
+        warehouses::get_storage,
+        warehouses::post_storage,
+        warehouses::put_storage,
+        warehouses::create_warehouse,
+        warehouses::patch_worker,        
+    ),
     components(
         schemas(
             CreateResponseDto, 
