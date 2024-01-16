@@ -1,14 +1,12 @@
-use std::collections::HashMap;
-
-use crate::auth::jwt_auth::{self, AuthenticatedUser};
-use crate::common::{AppState, DbError, ServiceError, has_admin_role};
-use crate::model::{ItemSummary, Lot, LotItem, Item};
-use actix_web::{get, post, web, Error, HttpResponse};
-use crate::dto::CreateResponseDto;
-use log::info;
+use crate::auth::jwt_auth::AuthenticatedUser;
+use crate::common::{AppState, DbError};
+use crate::loads::{Lot, LotDto};
+use crate::model::LotItem;
 use sqlx::{query, query_as, MySqlConnection};
 
-pub async fn add_to_inventory(user: &AuthenticatedUser, lot: &Lot, conn: &mut MySqlConnection) -> Result<u64, DbError> {
+use super::domain::*;
+
+pub async fn add_to_inventory(user: &AuthenticatedUser, lot: &LotDto, conn: &mut MySqlConnection) -> Result<u64, DbError> {
     let result = query(
         "INSERT INTO lots 
         (warehouse_id,sku,item_best_by_date,item_qty,scan_code,pallet_id,storage_id, created_by, updated_by) 
@@ -59,6 +57,9 @@ pub async fn save_item(user: AuthenticatedUser, body: Item, app_state: &AppState
     Ok(item_id)
 }
 
+///
+/// Finds all inventory for all warehouses
+/// 
 pub async fn find_all_inventory(app_state: &AppState) -> Result<Vec<LotItem>, DbError> {
     let exceptions = query_as("SELECT *,lots.id AS lot_id, items.id AS item_id FROM lots JOIN items ON lots.sku = items.sku WHERE warehouse_id is not NULL")
         .fetch_all(&app_state.pool).await?;
@@ -68,13 +69,13 @@ pub async fn find_all_inventory(app_state: &AppState) -> Result<Vec<LotItem>, Db
 pub async fn find_inventory_by_sku(
     sku: String,
     app_state: &AppState,
-) -> Result<Vec<Lot>, DbError> {
-    let exceptions =
+) -> Result<Vec<LotDto>, DbError> {
+    let inventory: Vec<Lot> =
         query_as("SELECT * FROM lots WHERE warehouse_id IS NOT NULL AND lots.sku = ?")
             .bind(sku)
             .fetch_all(&app_state.pool)
             .await?;
-    Ok(exceptions)
+    Ok(inventory.into_iter().map(|lot| lot.into()).collect())
 }
 
 pub async fn inventory_summary(warehouse_id: u64, app_state: &AppState) -> Result<Vec<ItemSummary>, DbError> {
@@ -86,81 +87,3 @@ pub async fn inventory_summary(warehouse_id: u64, app_state: &AppState) -> Resul
     Ok(summary)
 }
 
-///
-/// Get all loads
-///
-#[utoipa::path(
-    get,
-    tag = "Inventory",
-    path = "/api/inventory",    
-    responses(
-        (status = 200, description = "Successfully returned all inventory")
-    ),
-)]
-#[get("/inventory")]
-pub async fn get_inventory(
-    web::Query(query): web::Query<HashMap<String, String>>,
-    _jwt: jwt_auth::AuthenticatedUser,
-    app_state: web::Data<AppState>,
-) -> Result<HttpResponse, Error> {
-    let warehouse_id = query.get("warehouseId").unwrap_or(&"0".to_string()).parse::<u64>().unwrap_or_default();
-    let inventory = inventory_summary(warehouse_id, &app_state)
-        .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
-
-    info!("Returning {} inventory", inventory.len());
-    Ok(HttpResponse::Ok().json(inventory))
-}
-
-/// Get all loads
-///
-#[utoipa::path(
-    get,
-    tag = "Inventory",
-    path = "/api/inventory/{id}/lots",    
-    responses(
-        (status = 200, description = "Successfully returned all inventory")
-    ),
-)]
-#[get("/inventory/{id}/lots")]
-pub async fn get_inventory_for_item(
-    path: web::Path<String>,
-    _jwt: jwt_auth::AuthenticatedUser,
-    app_state: web::Data<AppState>,
-) -> Result<HttpResponse, Error> {
-    let sku: String = path.into_inner();
-    let lots = find_inventory_by_sku(sku, &app_state)
-        .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
-
-    info!("Returning {} inventory lots", lots.len());
-    Ok(HttpResponse::Ok().json(lots))
-}
-
-/// Define a new item
-///
-#[utoipa::path(
-    post,
-    tag = "Inventory",
-    path = "/api/item",    
-    responses(
-        (status = 200, description = "Successfully added an item")
-    ),
-)]
-#[post("/item")]
-pub async fn post_item(
-    web::Json(body): web::Json<Item>,
-    auth: jwt_auth::AuthenticatedUser,
-    app_state: web::Data<AppState>,
-) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth)?;
-    let item_id = save_item(auth, body, &app_state)
-        .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
-
-    info!("Created item with  {}", item_id);
-    Ok(HttpResponse::Ok().json(CreateResponseDto {
-        id: item_id,
-        message: String::from("Created new item"),
-    }))
-}

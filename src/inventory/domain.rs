@@ -1,0 +1,46 @@
+use serde::{Deserialize, Serialize};
+use sqlx::prelude::FromRow;
+use utoipa::ToSchema;
+
+#[derive(Debug, Clone, Deserialize, PartialEq, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    pub id: Option<u64>,
+    pub prefered_warehouse_id: Option<u64>,
+    pub sku: String,
+    pub name: String,
+    pub default_uom: Option<String>,
+    pub safety_stock_qty: Option<i32>,
+    pub saftey_stock_reorder_qty: Option<i32>,
+    pub prefered_vendor_id: Option<u64>,
+    pub default_uom_weight: Option<f32>,
+    pub default_uom_height: Option<f32>,
+    pub default_uom_width: Option<f32>,
+    pub default_uom_depth: Option<f32>,
+    pub temperture_max: Option<f32>,
+    pub temperture_min: Option<f32>,
+    pub image_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemSummary {
+    pub id: u64,
+    pub prefered_warehouse_id: Option<u64>,
+    pub sku: String,
+    pub name: String,
+    pub default_uom: Option<String>,
+    pub safety_stock_qty: Option<i32>,
+    pub saftey_stock_reorder_qty: Option<i32>,
+    pub prefered_vendor_id: Option<u64>,
+    pub default_uom_weight: Option<f32>,
+    pub default_uom_height: Option<f32>,
+    pub default_uom_width: Option<f32>,
+    pub default_uom_depth: Option<f32>,
+    pub temperture_max: Option<f32>,
+    pub temperture_min: Option<f32>,
+    pub image_id: Option<String>,
+    pub item_qty: i32,
+    pub num_of_lots: i32,
+    pub best_by_date: chrono::DateTime<chrono::Utc>,
+}

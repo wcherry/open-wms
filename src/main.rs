@@ -22,7 +22,7 @@ mod warehouses;
 use actix_cors::Cors;
 use actix_files::NamedFile;
 use actix_web::middleware::Logger;
-use actix_web::{get, http::header, web, App, HttpRequest, HttpServer, Responder, Result};
+use actix_web::{get, web, App, HttpRequest, HttpServer, Responder, Result};
 use config::Config;
 use rules::RulesEngine;
 use sqlx::mysql::MySqlPoolOptions;

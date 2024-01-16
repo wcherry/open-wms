@@ -1,5 +1,5 @@
 mod inventory_rules;
-use crate::{common::AppState, inventory};
+use crate::common::AppState;
 use log::info;
 
 pub struct RulesEngine {

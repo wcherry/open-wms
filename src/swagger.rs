@@ -2,14 +2,15 @@ use utoipa::OpenApi;
 
 use crate::auth::domain::User;
 use crate::auth::dto::*;
-use crate::model::*;
 use crate::dto::*;
 use crate::auth;
 use crate::exceptions;
 use crate::inventory;
 use crate::loads;
 use crate::settings;
-use crate::warehouses;
+use crate::warehouses::*;
+
+use crate::exceptions::*;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -33,17 +34,18 @@ use crate::warehouses;
         loads::create_load,
         settings::get_all_settings,
         settings::get_all_settings_group_by_warehouse,
-        warehouses::get_all_schedules,
-        warehouses::create_worker,
-        warehouses::get_all_workers_for_warehouse,
-        warehouses::get_all_warehouses,
-        warehouses::get_all_warehouses_summary,
-        warehouses::get_all_storages,
-        warehouses::get_storage,
-        warehouses::post_storage,
-        warehouses::put_storage,
-        warehouses::create_warehouse,
-        warehouses::patch_worker,        
+        
+        get_all_schedules,
+        create_worker,
+        get_all_workers_for_warehouse,
+        get_all_warehouses,
+        get_all_warehouses_summary,
+        get_all_storages,
+        get_storage,
+        post_storage,
+        put_storage,
+        create_warehouse,
+        patch_worker,        
     ),
     components(
         schemas(
@@ -54,11 +56,12 @@ use crate::warehouses;
             // UserDto,
             // ExceptionDto,
             User,
-            Exception,
-            Warehouse,
-            Load,
-            Schedule,
-            Worker,
+            ExceptionDto,
+            // WarehouseDto,
+            loads::LoadDto,
+            ScheduleDto,
+            CreateWarehouseDto,
+            loads::CreateLoadDto,
         ),
     ),
     security(

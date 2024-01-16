@@ -1,0 +1,94 @@
+mod domain;
+mod service;
+
+use std::collections::HashMap;
+
+use crate::auth::jwt_auth::AuthenticatedUser;
+use crate::common::{AppState, ServiceError, has_admin_role};
+use actix_web::{get, post, web, Error, HttpResponse};
+use crate::dto::CreateResponseDto;
+use log::info;
+
+use service::*;
+use domain::*;
+
+pub use service::{add_to_inventory, find_all_inventory};
+
+///
+/// Get all loads
+///
+#[utoipa::path(
+    get,
+    tag = "Inventory",
+    path = "/api/inventory",    
+    responses(
+        (status = 200, description = "Successfully returned all inventory")
+    ),
+)]
+#[get("/inventory")]
+pub async fn get_inventory(
+    web::Query(query): web::Query<HashMap<String, String>>,
+    _jwt: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    let warehouse_id = query.get("warehouseId").unwrap_or(&"0".to_string()).parse::<u64>().unwrap_or_default();
+    let inventory = inventory_summary(warehouse_id, &app_state)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+
+    info!("Returning {} inventory", inventory.len());
+    Ok(HttpResponse::Ok().json(inventory))
+}
+
+/// Get all loads
+///
+#[utoipa::path(
+    get,
+    tag = "Inventory",
+    path = "/api/inventory/{id}/lots",    
+    responses(
+        (status = 200, description = "Successfully returned all inventory")
+    ),
+)]
+#[get("/inventory/{id}/lots")]
+pub async fn get_inventory_for_item(
+    path: web::Path<String>,
+    _jwt: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    let sku: String = path.into_inner();
+    let lots = find_inventory_by_sku(sku, &app_state)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+
+    info!("Returning {} inventory lots", lots.len());
+    Ok(HttpResponse::Ok().json(lots))
+}
+
+/// Define a new item
+///
+#[utoipa::path(
+    post,
+    tag = "Inventory",
+    path = "/api/item",    
+    responses(
+        (status = 200, description = "Successfully added an item")
+    ),
+)]
+#[post("/item")]
+pub async fn post_item(
+    web::Json(body): web::Json<Item>,
+    auth: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    has_admin_role(&auth)?;
+    let item_id = save_item(auth, body, &app_state)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+
+    info!("Created item with  {}", item_id);
+    Ok(HttpResponse::Ok().json(CreateResponseDto {
+        id: item_id,
+        message: String::from("Created new item"),
+    }))
+}

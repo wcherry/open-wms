@@ -8,7 +8,7 @@ use log::info;
 
 use actix_web::{
     cookie::{time::Duration as ActixWebDuration, Cookie},
-    get, post, web, Error, HttpResponse, body,
+    get, post, web, Error, HttpResponse,
 };
 
 use argon2::{
@@ -61,7 +61,7 @@ pub async fn register_user_handler(
         ));
     }
 
-    let user = 
+    let _user = 
         create_user(
             &mut conn,
             body.username.to_owned(),
@@ -166,7 +166,7 @@ async fn pin_login_handler(
     let secret = app.config.jwt_secret.clone();
     let mut user = find_user_by_badge(&app.pool, body.badge_code, body.badge_pin, body.device_id)
         .await
-        .map_err(|err| ServiceError::BadRequest("Invalid User Credentials - {err}".to_string()))?;
+        .map_err(|err| ServiceError::BadRequest(format!("Invalid User Credentials - {err}").to_string()))?;
 
     let now = Utc::now();
     let iat = now.timestamp() as usize;

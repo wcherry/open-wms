@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::auth::jwt_auth;
+use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, DbError, ServiceError};
 use crate::model::Setting;
 use actix_web::{get, web, Error, HttpResponse};
@@ -46,7 +46,7 @@ pub async fn find_settings(app_state: &AppState) -> Result<Vec<Setting>, DbError
 #[get("/settings")]
 pub async fn get_all_settings(
     app_state: web::Data<AppState>,
-    _jwt: jwt_auth::AuthenticatedUser,
+    _jwt: AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
     let settings = find_settings(&app_state)
         .await
@@ -71,7 +71,7 @@ pub async fn get_all_settings(
 #[get("/settings/warehouse")]
 pub async fn get_all_settings_group_by_warehouse(
     app_state: web::Data<AppState>,
-    _jwt: jwt_auth::AuthenticatedUser,
+    _jwt: AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
     let settings = find_settings(&app_state)
         .await

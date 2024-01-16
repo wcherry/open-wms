@@ -1,22 +1,21 @@
-use crate::auth::jwt_auth::{self, AuthenticatedUser};
-use crate::common::{AppState, DbError, ServiceError, has_admin_role};
-use crate::dto::{CreateLoadDto, CreateResponseDto, PalletDto};
-use crate::exceptions::add_unique_exception;
-use crate::inventory::add_to_inventory;
-use crate::model::{Load, Pallet, Dock, Exception, Item, Schedule, ScheduleLoad, Lot};
-use actix_web::{get, post, put, web, Error, HttpResponse};
-use log::info;
+use crate::auth::jwt_auth::AuthenticatedUser;
+use crate::common::{AppState, DbError};
+use crate::exceptions::{add_unique_exception, ExceptionDto};
+use crate::model::ScheduleLoad;
+use crate::warehouses::{ScheduleDto, Schedule, Dock};
 use sqlx::{query, query_as, MySqlPool};
 
-async fn find_all_loads(pool: &MySqlPool) -> Result<Vec<Load>, DbError> {
+use super::{CreateLoadDto, LoadDto};
+use super::domain::{Load, Lot, Pallet};
+
+pub async fn find_all_loads(pool: &MySqlPool) -> Result<Vec<Load>, DbError> {
     let loads = query_as("SELECT loads.*, IFNULL(cnt.pallets, 0) number_of_pallets FROM loads LEFT JOIN 
         (SELECT load_id, COUNT(1) pallets FROM load_pallets GROUP BY load_id) cnt ON cnt.load_id = loads.id
-    ")
-                    .fetch_all(pool).await?;
+    ").fetch_all(pool).await?;
     Ok(loads)
 }
 
-async fn find_pallet_by_load_id_and_scan_code(load_id: u64, scan_code: String, pool: &MySqlPool) -> Result<Pallet, DbError> {
+pub async fn find_pallet_by_load_id_and_scan_code(load_id: u64, scan_code: String, pool: &MySqlPool) -> Result<Pallet, DbError> {
     let pallet = query_as("SELECT * FROM pallets WHERE scan_code = ? AND load_id = ?")
         .bind(&scan_code)
         .bind(&load_id)
@@ -24,7 +23,7 @@ async fn find_pallet_by_load_id_and_scan_code(load_id: u64, scan_code: String, p
     Ok(pallet)
 }
 
-async fn find_lots_for_pallet(pallet_id: u64, pool: &MySqlPool) -> Result<Vec<Lot>, DbError> {
+pub async fn find_lots_for_pallet(pallet_id: u64, pool: &MySqlPool) -> Result<Vec<Lot>, DbError> {
     let lots = query_as("SELECT * FROM lots WHERE pallet_id = ?")
         .bind(&pallet_id)
         .fetch_all(pool).await?;
@@ -33,7 +32,7 @@ async fn find_lots_for_pallet(pallet_id: u64, pool: &MySqlPool) -> Result<Vec<Lo
 
 /// Find all loads during the maximum time it takes to unload a truck.
 /// This is used to determine if a dock is available for a load.
-async fn find_all_loads_for_warehouse_during_timeframe(warehouse_id: u64, delivery_date: chrono::DateTime<chrono::Utc>, delivery_window: i32, pool: &MySqlPool) -> Result<Vec<Load>, DbError> {
+pub async fn find_all_loads_for_warehouse_during_timeframe(warehouse_id: u64, delivery_date: chrono::DateTime<chrono::Utc>, delivery_window: i32, pool: &MySqlPool) -> Result<Vec<Load>, DbError> {
     let window = format!("{}:00:00", delivery_window);
     
     let loads = query_as("SELECT loads.*, IFNULL(cnt.pallets, 0) number_of_pallets FROM loads LEFT JOIN 
@@ -49,7 +48,7 @@ async fn find_all_loads_for_warehouse_during_timeframe(warehouse_id: u64, delive
     Ok(loads)
 }
 
-async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut sqlx::MySqlConnection) -> Result<u64, DbError> {
+pub async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut sqlx::MySqlConnection) -> Result<u64, DbError> {
     let result = query("INSERT INTO loads (load_type, status, warehouse_id, customer_address_id, dock_id, reference_number, expected_delivery, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?)")
         .bind(&load.load_type)
         .bind(&load.status)
@@ -65,16 +64,16 @@ async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut sqlx::MyS
     Ok(result.last_insert_id())
 }
 
-async fn get_item_by_sku(sku: &str, conn: &MySqlPool) -> Result<Option<Item>, DbError> {
-    let item: Option<Item> = query_as("SELECT * FROM items WHERE sku = ?")
-        .bind(sku)
-        .fetch_optional(conn)
-        .await?;
+// pub async fn get_item_by_sku(sku: &str, conn: &MySqlPool) -> Result<Option<Item>, DbError> {
+//     let item: Option<Item> = query_as("SELECT * FROM items WHERE sku = ?")
+//         .bind(sku)
+//         .fetch_optional(conn)
+//         .await?;
 
-    Ok(item)
-}
+//     Ok(item)
+// }
 
-async fn insert_pallet(user: &AuthenticatedUser, pallet: &Pallet, conn: &mut sqlx::MySqlConnection) -> Result<u64, DbError> {
+pub async fn insert_pallet(user: &AuthenticatedUser, pallet: &Pallet, conn: &mut sqlx::MySqlConnection) -> Result<u64, DbError> {
     let result = query("INSERT INTO pallets (scan_code, warehouse_id, created_by, updated_by) VALUES (?,?,?,?)")
         .bind(&pallet.scan_code)
         .bind(&pallet.warehouse_id)
@@ -86,8 +85,8 @@ async fn insert_pallet(user: &AuthenticatedUser, pallet: &Pallet, conn: &mut sql
     Ok(result.last_insert_id())
 }
 
-async fn save_load(user: &AuthenticatedUser, create: CreateLoadDto, app_state: &AppState) -> Result<u64, DbError> {
-    let mut load = create.load;
+pub async fn save_load(user: &AuthenticatedUser, create: CreateLoadDto, app_state: &AppState) -> Result<u64, DbError> {
+    let mut load: Load = LoadDto::into(create.load);
     let mut trans: sqlx::Transaction<'_, sqlx::MySql> = app_state.pool.begin().await?;
     let conn: &mut sqlx::MySqlConnection = &mut trans;
 
@@ -103,26 +102,26 @@ async fn save_load(user: &AuthenticatedUser, create: CreateLoadDto, app_state: &
             let mut lot = lot.clone();
             lot.pallet_id = pallet_id;
             lot.warehouse_id = Some(load.warehouse_id);
-            let item = get_item_by_sku(&lot.sku, &app_state.pool).await?;
-            if let Some(item) = item {
-                lot.sku = item.sku;
-                add_to_inventory(&user,&lot, conn).await?;
-            } else {
-                // let ex = Exception::new(
-                //     format!("Item {} not found",lot.sku,),
-                //     load.warehouse_id,
-                //     0,
-                //     1,
-                //     load_id,
-                // );
-                // add_unique_exception(ex, &app_state).await?;
+            // let item = get_item_by_sku(&lot.sku, &app_state.pool).await?;
+            // if let Some(item) = item {
+            //     lot.sku = item.sku;
+            //     add_to_inventory(&user,&lot, conn).await?;
+            // } else {
+            //     // let ex = Exception::new(
+            //     //     format!("Item {} not found",lot.sku,),
+            //     //     load.warehouse_id,
+            //     //     0,
+            //     //     1,
+            //     //     load_id,
+            //     // );
+            //     // add_unique_exception(ex, &app_state).await?;
 
-                return Err(Box::new(sqlx::error::Error::RowNotFound{}));
+            //     return Err(Box::new(sqlx::error::Error::RowNotFound{}));
                     
-                //     DbError::from(<dyn core::error::Error>::Decode(
-                //     "Item not found".to_string(),
-                // )));
-            }
+            //     //     DbError::from(<dyn core::error::Error>::Decode(
+            //     //     "Item not found".to_string(),
+            //     // )));
+            // }
         }
     }
 
@@ -136,7 +135,7 @@ async fn save_load(user: &AuthenticatedUser, create: CreateLoadDto, app_state: &
             .execute(conn)
             .await?;
     } else {
-        let ex = Exception::new(
+        let ex = ExceptionDto::new(
             format!(
                 "No dock available for load {}",
                 load_id
@@ -266,15 +265,14 @@ pub async fn find_loads_for_warehouse_during_shift(warehouse_id: u64, shift_id: 
     Ok(loads)
 }
 
-pub async fn find_workers_for_warehouse_during_shift(warehouse_id: u64, shift_id: &String, pool: &MySqlPool) -> Result<Vec<Schedule>, DbError> {
-    let workers = query_as("SELECT * FROM schedule WHERE shift_id = ? AND loads.warehouse_id = ?
+pub async fn find_workers_for_warehouse_during_shift(warehouse_id: u64, shift_id: &String, pool: &MySqlPool) -> Result<Vec<ScheduleDto>, DbError> {
+    let schedules: Vec<Schedule> = query_as("SELECT * FROM schedule WHERE shift_id = ? AND loads.warehouse_id = ?
     ")
         .bind(&shift_id)
         .bind(&warehouse_id)
         .fetch_all(pool).await?;
-    Ok(workers)
+    Ok(schedules.into_iter().map(|it| it.into()).collect::<Vec<ScheduleDto>>())
 }
-
 
 /// Given all loads due during a shift, compute the the schedule for the loads
 /// loads may span multiple shifts
@@ -308,7 +306,7 @@ pub async fn build_schedule_for_loads(warehouse_id: u64, shift_id : &String, app
         let unload_start_date = std::cmp::max(start_time, load.expected_delivery);
         let unload_end_date = unload_start_date + chrono::Duration::minutes(unload_time);
         for worker in workers.iter() {
-            let schedule = ScheduleLoad::new(worker.id.unwrap(), 
+            let _schedule = ScheduleLoad::new(worker.id.unwrap(), 
                 load.id.unwrap(),
                 unload_start_date,
                 unload_end_date);
@@ -319,93 +317,4 @@ pub async fn build_schedule_for_loads(warehouse_id: u64, shift_id : &String, app
     //TODO: need to handle loads that span multiple shifts
 
     Ok(())
-}
-
-///
-/// Get all loads
-///
-#[utoipa::path(
-    get,
-    tag = "Load",
-    path = "/api/loads",    
-    responses(
-        (status = 200, description = "Successfully returned all loads")
-    ),
-)]
-#[get("/loads")]
-pub async fn get_all_loads(
-    app_state: web::Data<AppState>,
-    _jwt: jwt_auth::AuthenticatedUser,
-) -> Result<HttpResponse, Error> {
-    let all_loads = find_all_loads(&app_state.pool)
-        .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
-
-    info!("Returning {} loads", all_loads.len());
-    Ok(HttpResponse::Ok().json(all_loads))
-}
-
-#[utoipa::path(
-    post,
-    tag = "Load",
-    path = "/api/load",
-    request_body = CreateLoad,
-    responses(
-        (status = 200, description = "Successfully created a load")
-    ),
-    security(
-        ("api_key" = [])
-    ),
-)]
-#[post("/load")]
-pub async fn create_load(
-    app_state: web::Data<AppState>,
-    auth: jwt_auth::AuthenticatedUser,
-    web::Json(body): web::Json<CreateLoadDto>,
-) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth)?;
-    let id = save_load(&auth, body, &app_state)
-        .await
-        .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
-
-    Ok(HttpResponse::Ok().json(CreateResponseDto {
-        id,
-        message: String::from("Created new load"),
-    }))
-}
-
-#[utoipa::path(
-    put,
-    tag = "Load",
-    path = "/api/load/{id}/scan/{scan_code}",
-    responses(
-        (status = 200, description = "Successfully scanned a pallet")
-    ),
-    security(
-        ("api_key" = [])
-    ),
-)]
-#[put("/load/{id}/scan/{scan_code}")]
-pub async fn scan_pallet_for_load(
-    path: web::Path<(u64, String)> ,
-    app_state: web::Data<AppState>,
-    auth: jwt_auth::AuthenticatedUser,
-) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth)?;
-    let (load_id, scan_code): (u64, String) = path.into_inner();
-    let pallet = find_pallet_by_load_id_and_scan_code(load_id, scan_code, &app_state.pool)
-        .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;    
-    let lots = find_lots_for_pallet(pallet.id.unwrap(), &app_state.pool)
-        .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
-    
-    let pallet = PalletDto {
-        id: pallet.id,
-        scan_code: pallet.scan_code,
-        lots,
-        warehouse_id: pallet.warehouse_id,
-        load_id: pallet.load_id,
-    };
-    return Ok(HttpResponse::Ok().json(pallet));
 }

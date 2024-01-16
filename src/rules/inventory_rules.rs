@@ -1,10 +1,8 @@
 use chrono::{Duration, Utc};
 
-use super::inventory::find_all_inventory;
-use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, DbError};
-use crate::exceptions::add_unique_exception;
-use crate::model::*;
+use crate::exceptions::{add_unique_exception, ExceptionDto};
+use crate::inventory::find_all_inventory;
 use log::info;
 
 async fn inventory_best_buy_date_near_or_past(app_state: &AppState) -> Result<(), DbError> {
@@ -13,11 +11,11 @@ async fn inventory_best_buy_date_near_or_past(app_state: &AppState) -> Result<()
     let best_by_date_warning_days = app_state.get_setting_as_i64_or_default("best_by_date_warning_days", 7);
     let near = current + Duration::days(best_by_date_warning_days);
     let inventory = find_all_inventory(app_state).await?;
-    let exceptions: Vec<Exception> = inventory
+    let exceptions: Vec<ExceptionDto> = inventory
         .into_iter()
         .filter_map(|it| {
             if it.item_best_by_date.is_some() && it.item_best_by_date.unwrap() <= current {
-                Some(Exception::new(
+                Some(ExceptionDto::new(
                     format!(
                         "Item {} ({}) has expired on {}",
                         it.name,
@@ -30,7 +28,7 @@ async fn inventory_best_buy_date_near_or_past(app_state: &AppState) -> Result<()
                     it.lot_id,
                 ))
             } else if it.item_best_by_date.is_some() && it.item_best_by_date.unwrap() <= near {
-                Some(Exception::new(
+                Some(ExceptionDto::new(
                     format!(
                         "Item {} ({}) is close to expiring on {}",
                         it.name,
