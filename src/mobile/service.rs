@@ -1,0 +1,69 @@
+use crate::{common::{DbError, AppState}, auth::jwt_auth::AuthenticatedUser};
+use sqlx::{query, query_as, MySqlPool};
+
+use super::domain::MobileWorker;
+
+pub async fn get_worker_info(user_id: u64, pool: &MySqlPool) -> Result<MobileWorker, DbError> {
+    let worker = query_as!(MobileWorker, "SELECT 
+    w.id AS worker_id, user_id, role, username, first_name, last_name, 
+    email_address, ws.clock_in, ws.clock_out, s.start_time as shift_start, 
+    s.end_time as shift_end, s.id AS next_or_current_shift_id
+    FROM 
+        workers w 
+        left JOIN worker_shifts ws ON ws.worker_id = w.id 
+        left JOIN shifts s ON ws.shift_id = s.id 
+        join users u on w.user_id = u.id 
+    WHERE 
+        user_id = ?",user_id)
+        .fetch_one(pool).await?;
+    Ok(worker)
+}
+
+async fn clock_in(user_id: u64, shift_id: u64, pool: &MySqlPool) -> Result<u64, DbError> {
+    let result = query!("UPDATE worker_shifts ws
+    JOIN workers w ON w.id = ws.worker_id 
+    SET ws.clock_in = ?, ws.updated_by = ? WHERE w.user_id = ? AND ws.shift_id = ?;
+    ", Some(chrono::Utc::now()), user_id, user_id, shift_id)
+        .execute(pool).await?;
+    Ok(result.last_insert_id())
+}
+
+async fn clock_out(user_id: u64, shift_id: u64, pool: &MySqlPool) -> Result<u64, DbError> {
+    let result = query!("UPDATE worker_shifts ws
+    JOIN workers w ON w.id = ws.worker_id 
+    SET ws.clock_out = ?, ws.updated_by = ? WHERE w.user_id = ? AND ws.shift_id = ?;
+    ", Some(chrono::Utc::now()), user_id, user_id, shift_id)
+        .execute(pool).await?;
+    Ok(result.last_insert_id())
+}
+
+pub async fn update_worker_timecard(user: &AuthenticatedUser, direction: &String, app_state: &AppState) -> Result<u64, DbError> {
+    let pool = &app_state.pool;
+    // get user's current shift
+    let worker = get_worker_info(user.user_id, pool).await?;
+    let mut result: u64 = 0;
+
+    if worker.next_or_current_shift_id.is_none() {
+        return Err(DbError::from("No shift found for user".to_string()));
+    }
+
+    if direction == "IN" {
+        if worker.is_clocked_in() {
+            return Err(DbError::from("User is already clocked in".to_string()));
+        }
+        if worker.shift_start.unwrap() < chrono::Utc::now() - chrono::Duration::minutes(app_state.get_setting_as_i64_or_default("max_early_clock_in_min", 15)) {
+            return Err(DbError::from("Shift has not started yet".to_string()));
+        }
+        result = clock_in(user.user_id, worker.next_or_current_shift_id.unwrap(), pool).await?;
+    } else if direction == "OUT" {
+        if !worker.is_clocked_in() {
+            return Err(DbError::from("User is already clocked out".to_string()));
+        }
+        if worker.shift_end.unwrap() < chrono::Utc::now() - chrono::Duration::minutes(app_state.get_setting_as_i64_or_default("max_early_clock_in_min", 15)) {
+            return Err(DbError::from("Clock-out time is too early".to_string()));
+        }
+        result = clock_out(user.user_id, worker.next_or_current_shift_id.unwrap(), pool).await?;
+    }
+
+    Ok(result)
+}

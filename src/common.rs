@@ -5,6 +5,8 @@ use actix_web::{HttpResponse, ResponseError, error::ErrorUnauthorized,};
 use chrono::NaiveDate;
 use derive_more::Display;
 use sqlx::{MySql, Pool};
+use log::info;
+
 
 /// Useful types for dealing with database pooled connections and errors
 pub type DbPool = Pool<MySql>;
@@ -118,7 +120,8 @@ pub fn get_date_from_map_or_default(map: &HashMap<String, String>, key: &str, de
 }
 
 pub fn has_admin_role(user: &AuthenticatedUser) -> Result<(), actix_web::Error> {
-    if user.role.eq(ADMIN_ROLE) {
+    if !user.role.eq(ADMIN_ROLE) {
+        info!("User {} is not an admin", user.user_id);
         return Err(ErrorUnauthorized("Only admins can accesss resource"));
     } else {
         return Ok(());

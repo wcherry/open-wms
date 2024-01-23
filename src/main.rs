@@ -13,6 +13,7 @@ mod dto;
 mod exceptions;
 mod inventory;
 mod loads;
+mod mobile;
 mod model;
 mod rules;
 mod settings;
@@ -118,6 +119,9 @@ async fn main() -> io::Result<()> {
                     .service(loads::scan_pallet_for_load)
                     .service(loads::get_all_loads)
                     .service(loads::create_load)
+
+                    .service(mobile::get_mobile_worker)
+                    .service(mobile::put_worker_timecard)
 
                     .service(settings::get_all_settings)
                     .service(settings::get_all_settings_group_by_warehouse)

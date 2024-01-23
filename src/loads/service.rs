@@ -16,9 +16,8 @@ pub async fn find_all_loads(pool: &MySqlPool) -> Result<Vec<Load>, DbError> {
 }
 
 pub async fn find_pallet_by_load_id_and_scan_code(load_id: u64, scan_code: String, pool: &MySqlPool) -> Result<Pallet, DbError> {
-    let pallet = query_as("SELECT * FROM pallets WHERE scan_code = ? AND load_id = ?")
-        .bind(&scan_code)
-        .bind(&load_id)
+    let pallet = query_as("SELECT id, scan_code, warehouse_id, load_id, created_at, update_at, created_by, updated_by, active FROM pallets WHERE scan_code = ? AND load_id = ?")
+    .bind(&scan_code).bind(&load_id)
         .fetch_one(pool).await?;
     Ok(pallet)
 }

@@ -330,3 +330,34 @@ CREATE TABLE auth_events(
     updated_by BIGINT UNSIGNED NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true
 );
+
+CREATE TABLE shifts {
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    warehouse_id BIGINT UNSIGNED NOT NULL,
+    shift_id VARCHAR(16) NOT NULL,
+    start_time timestamp NOT NULL,
+    end_time timestamp NOT NULL,
+    -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
+    created_by BIGINT UNSIGNED NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
+    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
+};
+
+CREATE TABLE shift_workers {
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    shift_id BIGINT UNSIGNED NOT NULL,
+    worker_id BIGINT UNSIGNED NOT NULL,
+    clock_in timestamp NOT NULL,
+    clock_out timestamp NOT NULL,
+    -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
+    created_by BIGINT UNSIGNED NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
+    FOREIGN KEY (shift_id) REFERENCES shift(id),
+    FOREIGN KEY (worker_id) REFERENCES workers(id)
+};

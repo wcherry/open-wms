@@ -4,12 +4,13 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 class ScannerModal extends AlertDialog {
     final MobileScannerController scanner = MobileScannerController(
           detectionSpeed: DetectionSpeed.normal,
-          facing: CameraFacing.front,
+          facing: CameraFacing.back,
           torchEnabled: true,
           //autoStart: false,
         );
+    final Function qrCodeDetected;
 
-  ScannerModal({super.key});
+  ScannerModal({super.key, required this.qrCodeDetected});
   
   @override
   Widget build(BuildContext context) {
@@ -22,9 +23,9 @@ class ScannerModal extends AlertDialog {
             onDetect: (capture) {
               final List<Barcode> barcodes = capture.barcodes;
               // final Uint8List? image = capture.image;
-              for (final barcode in barcodes) {
-                debugPrint('Barcode found! ${barcode.rawValue}');
-              }
+              final barcode =  barcodes[0];
+              debugPrint('Barcode found! ${barcode.rawValue}');
+              qrCodeDetected(barcode.rawValue);
               Navigator.of(context).pop();
             
             },
