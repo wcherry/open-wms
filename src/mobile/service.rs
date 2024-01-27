@@ -1,10 +1,10 @@
 use crate::{common::{DbError, AppState}, auth::jwt_auth::AuthenticatedUser};
 use sqlx::{query, query_as, MySqlPool};
 
-use super::domain::MobileWorker;
+use super::domain::{MobileWorker, MobileShift};
 
-pub async fn get_worker_info(user_id: u64, pool: &MySqlPool) -> Result<MobileWorker, DbError> {
-    let worker = query_as!(MobileWorker, "SELECT 
+pub async fn find_worker_info(user_id: u64, pool: &MySqlPool) -> Result<MobileWorker, DbError> {
+    let worker = query_as("SELECT 
     w.id AS worker_id, user_id, role, username, first_name, last_name, 
     email_address, ws.clock_in, ws.clock_out, s.start_time as shift_start, 
     s.end_time as shift_end, s.id AS next_or_current_shift_id
@@ -14,7 +14,7 @@ pub async fn get_worker_info(user_id: u64, pool: &MySqlPool) -> Result<MobileWor
         left JOIN shifts s ON ws.shift_id = s.id 
         join users u on w.user_id = u.id 
     WHERE 
-        user_id = ?",user_id)
+        user_id = ?").bind(user_id)
         .fetch_one(pool).await?;
     Ok(worker)
 }
@@ -40,7 +40,7 @@ async fn clock_out(user_id: u64, shift_id: u64, pool: &MySqlPool) -> Result<u64,
 pub async fn update_worker_timecard(user: &AuthenticatedUser, direction: &String, app_state: &AppState) -> Result<u64, DbError> {
     let pool = &app_state.pool;
     // get user's current shift
-    let worker = get_worker_info(user.user_id, pool).await?;
+    let worker = find_worker_info(user.user_id, pool).await?;
     let mut result: u64 = 0;
 
     if worker.next_or_current_shift_id.is_none() {
@@ -66,4 +66,12 @@ pub async fn update_worker_timecard(user: &AuthenticatedUser, direction: &String
     }
 
     Ok(result)
+}
+
+pub async fn find_worker_shifts(user_id: u64, max_days: i64, pool: &MySqlPool) -> Result<Vec<MobileShift>, DbError> {
+    let worker = query_as("SELECT s.* FROM worker_shifts ws JOIN shifts s ON s.id = ws.shift_id JOIN workers w ON ws.worker_id = w.id WHERE w.user_id = ?  AND s.start_time between now() - INTERVAL 8 HOUR AND now() + INTERVAL ? DAY ORDER BY s.start_time ASC")
+        .bind(user_id)
+        .bind(max_days)
+        .fetch_all(pool).await?;
+    Ok(worker)
 }

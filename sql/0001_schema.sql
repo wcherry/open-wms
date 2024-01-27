@@ -160,13 +160,15 @@ CREATE TABLE loads(
     reference_number VARCHAR(256),
     expected_delivery timestamp,
     actual_delivery timestamp,
+    completed_at timestamp DEFAULT NULL,
     -- metadata
     created_at timestamp DEFAULT now(),
     updated_at timestamp DEFAULT now() ON UPDATE now(),
     created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
-    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
+    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
+    INDEX completed_at_indx (completed_at)
 );
 
 CREATE TABLE pallets(

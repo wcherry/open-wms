@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/login_notification.dart';
 import 'package:mobile/model.dart';
 import 'package:mobile/screens/landing_screen.dart';
 import 'package:mobile/screens/login_screen.dart';
@@ -14,24 +15,34 @@ class OpenWmsApp extends StatefulWidget {
   const OpenWmsApp({super.key});
 
   @override
-  State<StatefulWidget> createState() {
-    return OpenWmsState();  }
+  State<OpenWmsApp> createState() => _OpenWmsState();
 }
 
-class OpenWmsState extends State<OpenWmsApp> {
-  Service service = Service();
+class _OpenWmsState extends State<OpenWmsApp> {
+  final Service service = Service();
   User? user;
   String? token;
 
   @override
   Widget build(BuildContext context) {
-    return NotificationListener<SettingsNotification>(
-      onNotification: (SettingsNotification n) {
-        debugPrint('Notification Received: ${n.hostname}');
-        setState(() {
-          service.hostName = n.hostname;
-        });
-        return true;
+    return NotificationListener(
+      onNotification: (n) {
+        debugPrint('Notification Received: $n');
+        if (n is LoginNotification) {
+          setState(() {
+            user = n.user;
+            token = n.token;
+          });
+          service.token = n.token;
+          return true;
+        } else if (n is SettingsNotification) {
+          setState(() {
+            service.hostName = n.hostname;
+          });
+          return true;
+        }
+        
+        return false;
       },
       child: MaterialApp(
         title: 'OpenWMS Mobile',
@@ -43,7 +54,7 @@ class OpenWmsState extends State<OpenWmsApp> {
         routes: {
           "/": (context) => LoginScreen(title: 'OpenWMS Mobile', service: service),
           "/settings": (context) => const SettingsPanel(),
-          "/start": (context) => const LandingScreen(),
+          "/start": (context) => LandingScreen(service: service),
         },
       ),
     );

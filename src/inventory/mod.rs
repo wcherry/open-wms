@@ -26,13 +26,13 @@ pub use service::{add_to_inventory, find_all_inventory};
     ),
 )]
 #[get("/inventory")]
-pub async fn get_inventory(
+pub async fn get_all_inventory(
     web::Query(query): web::Query<HashMap<String, String>>,
     _jwt: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     let warehouse_id = query.get("warehouseId").unwrap_or(&"0".to_string()).parse::<u64>().unwrap_or_default();
-    let inventory = inventory_summary(warehouse_id, &app_state)
+    let inventory = find_all_inventory_summary(warehouse_id, &app_state)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
 
@@ -51,13 +51,13 @@ pub async fn get_inventory(
     ),
 )]
 #[get("/inventory/{id}/lots")]
-pub async fn get_inventory_for_item(
+pub async fn get_all_inventory_for_item(
     path: web::Path<String>,
     _jwt: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     let sku: String = path.into_inner();
-    let lots = find_inventory_by_sku(sku, &app_state)
+    let lots = find_all_inventory_by_sku(sku, &app_state)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
 

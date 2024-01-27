@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile/components/scanner.dart';
+import 'package:mobile/login_notification.dart';
 import 'package:mobile/service.dart';
 import 'package:mobile/screens/settings_screen.dart';
 
@@ -10,19 +11,23 @@ class LoginScreen extends StatefulWidget {
   final Service service;
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState(service);
+  State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
   bool _scannerVisible = false;
   String qrCode = '';
   String pin = '';
-  Service service;
+  late Service service;
 
   ColorScheme selectedColorScheme = const ColorScheme.light();
   
-  _LoginScreenState(this.service);
-  
+  @override
+  void initState() {
+    super.initState();
+    service = widget.service;
+  }
+
   void onPressed() {
     debugPrint('Button Pressed');
     setState(() {
@@ -30,7 +35,8 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     service.loginByPinA(qrCode, pin).then((value) {
-      debugPrint('Authenticated User: ${value.user?.username}');
+      debugPrint('Authenticated User: ${value.user.username}');
+      LoginNotification(value.user, value.token).dispatch(context);
       Navigator.pushReplacementNamed(context, '/start');
     });
   }

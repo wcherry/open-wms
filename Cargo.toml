@@ -24,4 +24,4 @@ argon2 = "0.5.0"
 rand_core = {version = "0.6.3", features = ["std"]}
 utoipa = {version = "4.1.0", features = ["actix_extras", "chrono", "uuid"] }
 utoipa-swagger-ui = { version = "5", features = ["actix-web"] }
-tokio = "1.35.1"
+tokio = {version = "1.35.1", features = ["full"] }

@@ -34,6 +34,17 @@ The frontend code is meant as an example of how to access the backend and has tw
 1. client/frontend is written in React/Typescript and is used to create users, roles, and permissions.
 2. client/usages is a collection of frontend and backend examples of usages <TBD>
 
+# Modules
+* mod - contains all of the API endpoints
+  * GET: get_xxx() or get_all_xxx()
+  * PUT: put_xxx()
+  * POST: post_xxx()
+* service - all service methods
+  * find_xxx() -> -> Result<u64, DbError>- find a single record
+  * find_all_xxx() - finds a collection of records
+  * save_xxx(r: xxxDto) -> Result<u64, DbError> saves a record returning its id
+  * update_xxx(id: u64, d: xxxDto) -> Result<u64, DbError> updates a record returning number of records update
+
 
 # HTTP Handler param order
 

@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'package:mobile/model.dart';
 
 class Service {
-  var hostName = 'http://';
+  var hostName = 'http://192.168.1.28:8080';
   var token = '';
 
   Future<AuthResponse> loginByPinA(String qrCode, String pin) async {
@@ -24,7 +24,7 @@ class Service {
       // If the server did return a 200 OK response,
       // then parse the JSON.
       AuthResponse auth = AuthResponse.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
-      debugPrint('Authenticated User: ${auth.user?.username}');
+      debugPrint('Authenticated User: ${auth.user.username}');
       return auth;
     } else {
       // If the server did not return a 200 OK response,
@@ -43,14 +43,29 @@ class Service {
     );
 
     if (response.statusCode == 200) {
-      // If the server did return a 200 OK response,
-      // then parse the JSON.
+      debugPrint('Worker Info: ${response.body}');
       WorkerInfo info = WorkerInfo.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
-      // debugPrint('Authenticated User: ${auth.user?.username}');
       return info;
     } else {
-      // If the server did not return a 200 OK response,
-      // then throw an exception.
+      throw Exception('Failed to load Authenticated User');
+    }
+  }
+
+  Future<List<Shift>> getMobileWorkerShifts() async {
+    final response = await http.get(Uri.parse('$hostName/api/mobile/worker/shifts'), 
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Cookie": "token=$token",
+      },
+    );
+
+    if (response.statusCode == 200) {
+      debugPrint('Shifts: ${response.body}');
+      List<dynamic> parsedListJson = jsonDecode(response.body);
+      List<Shift> shifts = List<Shift>.from(parsedListJson.map<Shift>((dynamic i) => Shift.fromJson(i)));
+      return shifts;
+    } else {
       throw Exception('Failed to load Authenticated User');
     }
   }

@@ -1,4 +1,6 @@
 mod inventory_rules;
+mod loading_rules;
+
 use crate::common::AppState;
 use log::info;
 
@@ -10,9 +12,13 @@ impl RulesEngine {
     pub async fn run_perodic_rules(&self) {
         info!("Running Perodic Rules");
 
-        let result = inventory_rules::inventory_rules(&self.app_state).await;
-        if result.is_err() {
-            info!("Error: {:?}", result.err());
+        let res = tokio::try_join!(
+            inventory_rules::inventory_rules(&self.app_state),
+            loading_rules::loading_rules(&self.app_state),
+        );
+
+        if res.is_err() {
+            info!("processing failed; error = {:?}", res.err());
         }
     }
 }

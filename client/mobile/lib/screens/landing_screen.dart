@@ -1,7 +1,51 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/model.dart';
+import 'package:mobile/service.dart';
+import 'package:intl/intl.dart';
 
-class LandingScreen extends StatelessWidget {
-  const LandingScreen({super.key});
+class LandingScreen extends StatefulWidget {
+  final Service service;
+
+  const LandingScreen({super.key, required this.service});
+
+  @override
+  State<LandingScreen> createState() => _LandingScreenState();
+}
+
+class _LandingScreenState extends State<LandingScreen> {
+  late Service service;
+  WorkerInfo? workerInfo;
+  List<Shift> shifts = [];
+  final DateFormat dateFormatter = DateFormat('yyyy-MM-dd');
+  final DateFormat timeFormatter = DateFormat('hh:mm a');
+  
+  @override
+  void initState() {
+    super.initState();
+    service = widget.service;
+    //your code here
+    getWorkerInfo();
+  }
+
+  handleClockIn() {
+    debugPrint('Clocking in');
+  }
+
+  getWorkerInfo(){
+    service.getMobileWorkerInfo().then((value) {
+      debugPrint('Worker Info: $value');
+      setState(() {
+        workerInfo = value;
+      });
+    });
+
+    service.getMobileWorkerShifts().then((value) {
+      debugPrint('Shifts: $value');
+      setState(() {
+        shifts = value;
+      });
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -9,13 +53,72 @@ class LandingScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Landing Page'),
       ),
-      body: Center(
-        child: ElevatedButton(
-          onPressed: () {
-            // Navigate to the second screen when tapped.
-          },
-          child: const Text('Launch screen'),
+      body: Padding(padding: const EdgeInsets.fromLTRB(40,0,20, 10),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Text('Welcome ${workerInfo?.firstName} ${workerInfo?.lastName}'),
+            Text("Your shift starts in ${DateTime.now().hour} minutes"),
+            ElevatedButton(onPressed: handleClockIn,
+              child: const Text('Clock In'),
+            ),
+            const SizedBox(height: 20,),
+            Table(
+          defaultColumnWidth: const FlexColumnWidth(1.0),
+          children: shifts
+              .asMap()
+              .entries
+              .map((shiftEntry) {
+            // final index = shiftEntry.key;
+            final shift = shiftEntry.value;
+            return TableRow(
+              children: [
+                TableCell(
+                  child: 
+                      Text(
+                        dateFormatter.format(shift.startTime),
+                        style: const TextStyle(
+                          fontSize: 16.0,
+                          // decoration: task.isCompleted
+                          //     ? TextDecoration.lineThrough
+                          //     : TextDecoration.none,
+                        ),
+                      ),),
+                TableCell(
+                  child: 
+                      Text(
+                        timeFormatter.format(shift.startTime),
+                        style: const TextStyle(
+                          fontSize: 16.0,
+                          // decoration: task.isCompleted
+                          //     ? TextDecoration.lineThrough
+                          //     : TextDecoration.none,
+                        ),
+                      ),),
+                  TableCell(
+                    child: 
+                      Text(
+                         timeFormatter.format(shift.endTime),
+                        style: const TextStyle(
+                          fontSize: 16.0,
+                          // decoration: task.isCompleted
+                          //     ? TextDecoration.lineThrough
+                          //     : TextDecoration.none,
+                        ),
+                      ),
+                      )
+                    ],
+            );
+          })
+              .toList(),
         ),
+
+
+
+
+          ],
+        ),
+        
       ),
     );
   }

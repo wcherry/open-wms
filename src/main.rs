@@ -46,7 +46,7 @@ async fn index(req: HttpRequest) -> Result<NamedFile> {
         filename = "index.html";
     }
     path.push(filename);
-    println!("{:?}", &path);
+    info!("{:?}", &path);
     Ok(NamedFile::open(path)?)
 }
 
@@ -61,11 +61,13 @@ async fn main() -> io::Result<()> {
     env_logger::init_from_env(env_logger::Env::new().default_filter_or("info"));
 
     let config = Config::init();
+    let polling_interval = config.polling_interval * 60;
+    let port = config.port;
 
     // set up database connection pool
     info!("Connecting to database at {}", config.database_url);
     let pool = MySqlPoolOptions::new()
-        .max_connections(200)
+        .max_connections(config.max_db_connections)
         .connect(&config.database_url)
         .await
         .expect("Invalid Database connection string");
@@ -84,8 +86,7 @@ async fn main() -> io::Result<()> {
     tokio::spawn(async move {
         loop {
             rules_engine.run_perodic_rules().await;
-            //sleep(Duration::from_secs(24 * 60 * 60)).await;
-            sleep(Duration::from_secs(60)).await;
+            sleep(Duration::from_secs(polling_interval)).await;
         }
     });
 
@@ -112,8 +113,8 @@ async fn main() -> io::Result<()> {
                     .service(exceptions::get_resolve_actions)
                     .service(exceptions::put_exception_resolve)
 
-                    .service(inventory::get_inventory)
-                    .service(inventory::get_inventory_for_item)
+                    .service(inventory::get_all_inventory)
+                    .service(inventory::get_all_inventory_for_item)
                     .service(inventory::post_item)
 
                     .service(loads::scan_pallet_for_load)
@@ -122,6 +123,7 @@ async fn main() -> io::Result<()> {
 
                     .service(mobile::get_mobile_worker)
                     .service(mobile::put_worker_timecard)
+                    .service(mobile::get_mobile_worker_shifts)
 
                     .service(settings::get_all_settings)
                     .service(settings::get_all_settings_group_by_warehouse)
@@ -145,7 +147,7 @@ async fn main() -> io::Result<()> {
             )
             .route("/{filename:.*}", web::get().to(index))
     })
-    .bind(("0.0.0.0", 8080))?
+    .bind(("0.0.0.0", port))?
     .run()
     .await
 }

@@ -66,7 +66,7 @@ pub async fn find_all_inventory(app_state: &AppState) -> Result<Vec<LotItem>, Db
     Ok(exceptions)
 }
 
-pub async fn find_inventory_by_sku(
+pub async fn find_all_inventory_by_sku(
     sku: String,
     app_state: &AppState,
 ) -> Result<Vec<LotDto>, DbError> {
@@ -78,7 +78,7 @@ pub async fn find_inventory_by_sku(
     Ok(inventory.into_iter().map(|lot| lot.into()).collect())
 }
 
-pub async fn inventory_summary(warehouse_id: u64, app_state: &AppState) -> Result<Vec<ItemSummary>, DbError> {
+pub async fn find_all_inventory_summary(warehouse_id: u64, app_state: &AppState) -> Result<Vec<ItemSummary>, DbError> {
     let summary = query_as("SELECT * FROM items JOIN
         (SELECT sku, CAST(SUM(item_qty) AS INT) AS item_qty, count(1) AS num_of_lots, min(item_best_by_date) best_by_date FROM lots WHERE warehouse_id = ? OR ? = 0 GROUP BY sku) lots ON lots.sku = items.sku")
             .bind(warehouse_id)
