@@ -92,3 +92,9 @@ pub async fn post_item(
         message: String::from("Created new item"),
     }))
 }
+
+pub fn configure(conf: &mut web::ServiceConfig) {
+    conf.service(get_all_inventory)
+        .service(get_all_inventory_for_item)
+        .service(post_item);
+}

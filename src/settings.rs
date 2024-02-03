@@ -78,7 +78,7 @@ pub async fn get_all_settings_group_by_warehouse(
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
     let mut map: HashMap<u64, HashMap<String, String>> = HashMap::new();
     for setting in settings {
-        let warehouse_id = setting.warehouse_id.unwrap_or_default();
+        let warehouse_id = setting.warehouse_id;
         let warehouse_settings = map.get_mut(&warehouse_id);
         if warehouse_settings.is_none() {
             let mut sub_map: HashMap<String, String> = HashMap::new();
@@ -92,4 +92,9 @@ pub async fn get_all_settings_group_by_warehouse(
 
     // info!("Returning {} settings", settings.len());
     Ok(HttpResponse::Ok().json(map))
+}
+
+pub fn configure(conf: &mut web::ServiceConfig) {
+    conf.service(get_all_settings)
+        .service(get_all_settings_group_by_warehouse);
 }

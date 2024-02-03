@@ -78,7 +78,7 @@ export default function InventoryPage(props : BaseProps) {
         <TimeFrameDropdown onTimeFrameChange={handleTimeframeChange}/>
         <SearchBar />
       </PanelBar>
-      <BasicTable loading={loading} refreshData={handleRefreshData} headers={headers} rows={inventory} onRowClick={handleInventoryDetails}/>
+      <BasicTable loading={loading} refreshData={handleRefreshData} headers={headers} data={inventory} onRowClick={handleInventoryDetails}/>
     </div>
   );
 }

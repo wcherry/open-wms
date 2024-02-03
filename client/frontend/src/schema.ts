@@ -12,12 +12,6 @@ export type Warehouse = {
     active: boolean;
 };
 
-export type Company = {
-    id: number;
-    name: string;
-    active: boolean;
-};
-
 export type Worker = {
   id?: number;
   userId: number;
@@ -169,6 +163,23 @@ export type Lot = {
   imageId?: string,
 }
 
+export type Pallet = {
+  id: number,
+  scanCode: string,
+  loadId: number,
+  warehouseId: number,
+  //METADATA: Created at timestamp
+  createdAt: Date,
+  //METADATA: Updated at timestamp
+  updatedAt: Date,
+  //METADATA: Created by user id
+  createdBy: number,
+  //METADATA: Updated by user id
+  updatedBy: number,
+  //METADATA: Active flag
+  active: boolean,
+}
+
 export type Schedule = {
   id: number,
   warehouseId: number,
@@ -225,6 +236,43 @@ export type WarehouseSummary = {
   updatedAt: Date,
   createdBy: number,
   updatedBy: number,
+}
+
+
+export type Address = {
+  id?: number,
+  address1: string,
+  address2?: string,
+  city: string,
+  state: string,
+  zip: string,
+  country: string,
+  createdAt?: Date,
+  updatedAt?: Date,
+  createdBy?: number,
+  updatedBy?: number,
+  active?: boolean,
+}
+
+export type Company = {
+    id?: number,
+    name: string,
+    addressId?: number,
+    address?: Address,
+    contactName?: string,
+    contactPhone?: string,
+    contactEmail?: string,
+    contactFax?: string,
+    contactUrl?: string,
+    is_carrier: boolean,
+    is_vendor: boolean,
+    is_customer: boolean,
+    // metadata
+    createdAt?: Date,
+    updatedAt?: Date,
+    createdBy?: number,
+    updatedBy?: number,
+    active?: boolean, 
 }
 
 export interface BaseProps {

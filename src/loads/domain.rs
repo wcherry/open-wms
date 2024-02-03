@@ -50,6 +50,7 @@ pub struct Load {
 #[serde(rename_all = "camelCase")]
 pub struct Lot {
     pub id: Option<u64>,
+    pub status: String,
     pub warehouse_id: Option<u64>,
     pub sku: String,
     pub item_best_by_date: Option<chrono::DateTime<chrono::Utc>>,

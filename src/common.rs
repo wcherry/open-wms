@@ -20,24 +20,31 @@ pub const ADMIN_ROLE: &str = "admin";
 pub struct AppState {
     pub pool: DbPool,
     pub config: Config,
-    pub settings: HashMap<String, Setting>,
+    pub settings: HashMap<u64, HashMap<String, String>>,
 }
 
 impl AppState {
-    pub fn _get_setting_as_string_or_default(&self, key: &str, default: &str) -> String {
-        let value = self.settings.get(key);
+    pub fn get_setting_as_string_or_default(&self, warehouse_id: u64, key: &str, default: &str) -> String {
+        let value = self.settings.get(&warehouse_id).and_then(|it| it.get(key));
         match value {
-            Some(v) => v.value.clone(),
-            None => default.to_string(),
+            Some(v) => v.clone(),
+            None => match self.settings.get(&0).and_then(|it| it.get(key)) {
+                Some(v) => v.clone(),
+                None => default.to_string(),
+            }
         }
     }
 
-    pub fn get_setting_as_i64_or_default(&self, key: &str, default: i64) -> i64 {
-        let value = self.settings.get(key);
-        match value {
-            Some(v) => v.value.parse::<i64>().unwrap_or(default),
-            None => default,
-        }
+    pub fn get_setting_as_i64_or_default(&self, warehouse_id: u64, key: &str, default: i64) -> i64 {
+        let value = self.settings.get(&warehouse_id).and_then(|it| it.get(key));
+        let value = match value {
+            Some(v) => v.clone(),
+            None => match self.settings.get(&0).and_then(|it| it.get(key)) {
+                Some(v) => v.clone(),
+                None => default.to_string(),
+            }
+        };
+        value.parse::<i64>().unwrap_or(default)
     }
 }
 
@@ -88,15 +95,19 @@ impl ResponseError for ServiceError {
     }
 }
 
-pub async fn load_settings(pool: &DbPool) -> Result<HashMap<String, Setting>, DbError> {
+pub async fn load_settings(pool: &DbPool) -> Result<HashMap<u64, HashMap<String, String>>, DbError> {
     let settings = sqlx::query_as::<_, Setting>("SELECT * FROM settings")
         .fetch_all(pool)
         .await?;
-    let settings = settings
+    let mut global: HashMap<u64, HashMap<String, String>> = HashMap::new();
+    settings
         .into_iter()
-        .map(|it| (it.name.clone(), it))
-        .collect::<HashMap<String, Setting>>();
-    Ok(settings)
+        .for_each(|it| {
+            let warehouse_id = it.warehouse_id; 
+            let map: &mut HashMap<String, String> = global.entry(warehouse_id).or_insert(HashMap::<String, String>::new());
+            map.insert(it.name, it.value);
+    });
+    Ok(global)
 }
 
 pub fn start_of_this_week() -> NaiveDate {

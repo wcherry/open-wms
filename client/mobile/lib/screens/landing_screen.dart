@@ -13,11 +13,14 @@ class LandingScreen extends StatefulWidget {
 }
 
 class _LandingScreenState extends State<LandingScreen> {
-  late Service service;
-  WorkerInfo? workerInfo;
-  List<Shift> shifts = [];
   final DateFormat dateFormatter = DateFormat('yyyy-MM-dd');
   final DateFormat timeFormatter = DateFormat('hh:mm a');
+
+  late Service service;
+
+  WorkerInfo? workerInfo;
+  List<Shift> shifts = [];
+  bool clockIn = true; 
   
   @override
   void initState() {
@@ -27,8 +30,13 @@ class _LandingScreenState extends State<LandingScreen> {
     getWorkerInfo();
   }
 
-  handleClockIn() {
-    debugPrint('Clocking in');
+  handleClockInOut() {
+    service.clockInClockOut(clockIn ? "IN" : "OUT").then((value) {
+      setState(() {
+        workerInfo = value;
+        clockIn = !clockIn;
+      });
+    });
   }
 
   getWorkerInfo(){
@@ -59,8 +67,8 @@ class _LandingScreenState extends State<LandingScreen> {
           children: <Widget>[
             Text('Welcome ${workerInfo?.firstName} ${workerInfo?.lastName}'),
             Text("Your shift starts in ${DateTime.now().hour} minutes"),
-            ElevatedButton(onPressed: handleClockIn,
-              child: const Text('Clock In'),
+            ElevatedButton(onPressed: handleClockInOut,
+              child: Text(clockIn ? "Clock In" : "Clock Out"),
             ),
             const SizedBox(height: 20,),
             Table(

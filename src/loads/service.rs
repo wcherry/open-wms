@@ -2,8 +2,9 @@ use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, DbError};
 use crate::exceptions::{add_unique_exception, ExceptionDto};
 use crate::model::ScheduleLoad;
-use crate::warehouses::{ScheduleDto, Schedule, Dock};
-use sqlx::{query, query_as, MySqlPool};
+use crate::warehouses::{Dock, Schedule, ScheduleDto, Storage};
+use sqlx::{query, query_as, MySqlPool, Row};
+use log::info;
 
 use super::{CreateLoadDto, LoadDto};
 use super::domain::{Load, Lot, Pallet};
@@ -16,16 +17,36 @@ pub async fn find_all_loads(pool: &MySqlPool) -> Result<Vec<Load>, DbError> {
 }
 
 pub async fn find_pallet_by_load_id_and_scan_code(load_id: u64, scan_code: String, pool: &MySqlPool) -> Result<Pallet, DbError> {
-    let pallet = query_as("SELECT id, scan_code, warehouse_id, load_id, created_at, update_at, created_by, updated_by, active FROM pallets WHERE scan_code = ? AND load_id = ?")
+    let pallet = query_as("SELECT id, scan_code, warehouse_id, load_id, created_at, updated_at, created_by, updated_by, active FROM pallets WHERE scan_code = ? AND load_id = ?")
     .bind(&scan_code).bind(&load_id)
         .fetch_one(pool).await?;
     Ok(pallet)
+}
+
+pub async fn find_all_pallets_for_load(load_id: u64, pool: &MySqlPool) -> Result<Vec<Pallet>, DbError> {
+    let pallets = query_as("SELECT * FROM pallets WHERE load_id = ?")
+        .bind(&load_id)
+        .fetch_all(pool).await?;
+    Ok(pallets)
 }
 
 pub async fn find_lots_for_pallet(pallet_id: u64, pool: &MySqlPool) -> Result<Vec<Lot>, DbError> {
     let lots = query_as("SELECT * FROM lots WHERE pallet_id = ?")
         .bind(&pallet_id)
         .fetch_all(pool).await?;
+    Ok(lots)
+}
+
+pub async fn find_lots_for_pallets(pallet_ids: Vec<u64>, pool: &MySqlPool) -> Result<Vec<Lot>, DbError> {
+    let id_in = pallet_ids.iter().map(|id| id.to_string()).collect::<Vec<String>>().join(",");
+    let lots = query_as(format!("SELECT * FROM lots WHERE pallet_id IN ({})", id_in).as_str())
+        .fetch_all(pool).await?;
+
+    //FORNOW: In the future SQLx will support binding arrays as a comma-separated list for every database
+    // ref: https://github.com/launchbadge/sqlx/blob/main/FAQ.md#how-can-i-do-a-select--where-foo-in--query
+    // let lots = query_as("SELECT * FROM lots WHERE pallet_id IN (?)")
+    //     .bind(pallet_ids)
+    //     .fetch_all(pool).await?;
     Ok(lots)
 }
 
@@ -72,9 +93,19 @@ pub async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut sqlx:
 //     Ok(item)
 // }
 
+pub async fn find_pallet_by_scan_code(scan_code: &String, conn: &MySqlPool) -> Result<Pallet, DbError> {
+    let pallet: Pallet = query_as("SELECT * FROM pallets WHERE scan_code = ?")
+        .bind(scan_code)
+        .fetch_one(conn)
+        .await?;
+
+    Ok(pallet)
+}
+
 pub async fn insert_pallet(user: &AuthenticatedUser, pallet: &Pallet, conn: &mut sqlx::MySqlConnection) -> Result<u64, DbError> {
-    let result = query("INSERT INTO pallets (scan_code, warehouse_id, created_by, updated_by) VALUES (?,?,?,?)")
+    let result = query("INSERT INTO pallets (scan_code, load_id, warehouse_id, created_by, updated_by) VALUES (?,?,?,?,?)")
         .bind(&pallet.scan_code)
+        .bind(&pallet.load_id)
         .bind(&pallet.warehouse_id)
         .bind(&user.user_id)
         .bind(&user.user_id)
@@ -94,33 +125,15 @@ pub async fn save_load(user: &AuthenticatedUser, create: CreateLoadDto, app_stat
     // create pallets
     for mut pallet in create.pallets {
         pallet.warehouse_id = Some(load.warehouse_id);
+        pallet.load_id = Some(load_id);
         let pallet_id = insert_pallet(&user, &pallet.clone().into(), conn).await?;
         // add items to inventory checking that they exist
         let lots = &pallet.lots;
         for lot in lots.into_iter() {
             let mut lot = lot.clone();
-            lot.pallet_id = pallet_id;
+            lot.pallet_id = Some(pallet_id);
             lot.warehouse_id = Some(load.warehouse_id);
-            // let item = get_item_by_sku(&lot.sku, &app_state.pool).await?;
-            // if let Some(item) = item {
-            //     lot.sku = item.sku;
-            //     add_to_inventory(&user,&lot, conn).await?;
-            // } else {
-            //     // let ex = Exception::new(
-            //     //     format!("Item {} not found",lot.sku,),
-            //     //     load.warehouse_id,
-            //     //     0,
-            //     //     1,
-            //     //     load_id,
-            //     // );
-            //     // add_unique_exception(ex, &app_state).await?;
-
-            //     return Err(Box::new(sqlx::error::Error::RowNotFound{}));
-                    
-            //     //     DbError::from(<dyn core::error::Error>::Decode(
-            //     //     "Item not found".to_string(),
-            //     // )));
-            // }
+            save_lot(&user, &lot, conn).await?;
         }
     }
 
@@ -144,7 +157,7 @@ pub async fn save_load(user: &AuthenticatedUser, create: CreateLoadDto, app_stat
             1,
             load_id,
         );
-        add_unique_exception(ex, &app_state).await?;
+        //add_unique_exception(ex, &app_state).await?;
     }
 
 
@@ -154,12 +167,30 @@ pub async fn save_load(user: &AuthenticatedUser, create: CreateLoadDto, app_stat
     Ok(load_id)
 }
 
+async fn save_lot(user: &AuthenticatedUser, lot: &super::LotDto, conn: &mut sqlx::MySqlConnection) -> Result<u64, DbError> {
+    let result = query("INSERT INTO lots
+    (warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by)
+    VALUES(?,?,?,?,?,?,?,?);")
+        .bind(&lot.warehouse_id)
+        .bind(&lot.sku)
+        .bind(&lot.item_best_by_date)
+        .bind(&lot.item_qty)
+        .bind(&lot.scan_code)
+        .bind(&lot.pallet_id)
+        .bind(&user.user_id)
+        .bind(&user.user_id)
+        .execute(conn)
+        .await?;
+
+    Ok(result.last_insert_id())
+}
+
 fn compute_overlapping_delivery_windows(load1: &Load, load2: &Load, app_state: &AppState) -> bool {
-    if load1.id == load2.id {
+    if load1.id == load2.id || load1.warehouse_id != load2.warehouse_id{
         return false;
     }
-    let unload_time = app_state.get_setting_as_i64_or_default("pallet_unload_time_min", 10 as i64);
-    let max_unload_time = app_state.get_setting_as_i64_or_default("max_load_unload_time_min", 240 as i64);
+    let unload_time = app_state.get_setting_as_i64_or_default(load1.warehouse_id, "pallet_unload_time_min", 10 as i64);
+    let max_unload_time = app_state.get_setting_as_i64_or_default(load1.warehouse_id, "max_load_unload_time_min", 240 as i64);
 
     if load1.expected_delivery < load2.expected_delivery {
         let time_window_minutes = if let Some(pallets) = load1.number_of_pallets {
@@ -290,8 +321,8 @@ pub async fn build_schedule_for_loads(warehouse_id: u64, shift_id : &String, app
     
     //TODO: Assumes all workers can load or unload any load
     let workers = find_workers_for_warehouse_during_shift(warehouse_id, &shift_id, &app_state.pool).await?;
-    let unload_time = app_state.get_setting_as_i64_or_default("pallet_unload_time_min", 10 as i64);
-    let max_unload_time = app_state.get_setting_as_i64_or_default("max_load_unload_time_min", 240 as i64);
+    let unload_time = app_state.get_setting_as_i64_or_default(warehouse_id, "pallet_unload_time_min", 10 as i64);
+    let max_unload_time = app_state.get_setting_as_i64_or_default(warehouse_id, "max_load_unload_time_min", 240 as i64);
     let mut start_time = build_shift_start_from_shift_id(shift_id);
     let num_workers = workers.len() as i64;
     for load in loads {
@@ -316,4 +347,80 @@ pub async fn build_schedule_for_loads(warehouse_id: u64, shift_id : &String, app
     //TODO: need to handle loads that span multiple shifts
 
     Ok(())
+}
+
+/// Given a load, compute the storage location for each pallet
+pub async fn compute_storage_location_for_scaned_item(scan_code : &String, app_state: &AppState) -> Result<Option<Storage>, DbError>{
+    let pallet = find_pallet_by_scan_code(scan_code, &app_state.pool).await?;
+    let lots = find_lots_for_pallet(pallet.id.unwrap(),&app_state.pool).await?;
+    
+    let mut storage_location = None;
+    for lot in lots {
+        storage_location = Some(compute_storage_location_for_lot(&lot, &app_state).await?);
+    }
+    Ok(storage_location)
+}
+
+async fn compute_storage_location_for_lot(lot: &Lot, app_state: &AppState) -> Result<Storage, DbError> {
+    // find the preferred storage region from the item, if not available, then find the storage region from the previous lot
+    // default to the default storage region for the company
+    let storage_region = find_preferred_storage_region_for_item_by_sku(&lot.sku, &app_state.pool).await?;
+    let storage_region = match storage_region {
+        Some(storage_region) => storage_region,
+        None => match find_storage_region_from_previous_lot(&lot.sku, &app_state.pool).await? {
+            Some(storage_region) => storage_region,
+            None => app_state.get_setting_as_string_or_default(lot.warehouse_id.unwrap_or(0), "default_storage_region", "A1")
+        }
+    };
+
+    // get the next available storage location in the preferred storage region
+    // if no storage location is available, then find the next available location
+    let storage_location = find_next_available_storage_location_in_region(&storage_region, &app_state.pool).await?;
+
+    Ok(storage_location)
+}
+
+async fn find_next_available_storage_location_in_region(preferred_storage_region: &str, pool: &sqlx::Pool<sqlx::MySql>) -> Result<Storage, DbError> {
+    todo!()
+}
+
+async fn find_preferred_storage_region_for_item_by_sku(sku: &str, pool: &sqlx::Pool<sqlx::MySql>) -> Result<Option<String>, DbError> {
+    let row = query("SELECT preferred_storage_region FROM items WHERE sku = ?")
+        .bind(sku)
+        .fetch_optional(pool)
+        .await?;
+    match row {
+        Some(row) => {
+            let preferred_storage_region = row.get::<String, _>(0);
+            Ok(Some(preferred_storage_region))
+        },
+        None => Ok(None)        
+    }
+}
+
+async fn find_storage_region_from_previous_lot(sku: &str, pool: &sqlx::Pool<sqlx::MySql>) -> Result<Option<String>, DbError> {
+    let row = query("SELECT ss.storage_region FROM lots
+    JOIN storage_space ss ON lots.storage_id = ss.id
+    WHERE sku = ?")
+        .bind(sku)
+        .fetch_optional(pool)
+        .await?;
+
+    match row {
+        Some(row) => {
+            let storage_region = row.get::<String, _>(0);
+            Ok(Some(storage_region))
+        },
+        None => Ok(None)
+    }
+}
+
+pub async fn receive_pallet_for_load(load_id: u64, pallet_id: u64, user_id: u64, pool: &MySqlPool) -> Result<u64, DbError> {
+    let result = query("UPDATE lots JOIN pallets ON lots.pallet_id = pallets.id set status = 'RECEIVED', lots.updated_by = ? WHERE pallets.id = ? AND pallets.load_id = ?")
+        .bind(user_id)
+        .bind(pallet_id)
+        .bind(load_id)
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected())
 }

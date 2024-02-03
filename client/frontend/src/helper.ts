@@ -12,6 +12,11 @@ export function formatShortTime(d : Date) : string {
     return `${date.getHours()}:${(date.getMinutes()).toString().padStart(2, '0')}`
 }
 
+export function formatShortDateTime(d : Date) : string {
+    if(!d) return "";
+    return `${formatShortDate(d)} ${formatShortTime(d)}`;
+}
+
 export function formatPhoneNumber(phone : String) : String {
     if(!phone) return "";
     return phone.replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3');

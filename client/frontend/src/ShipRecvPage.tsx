@@ -4,6 +4,7 @@ import { BaseProps, Load } from './schema';
 import {formatShortDate, formatShortTime} from './helper';
 import { fetchOne } from './service';
 import Title from './components/Title';
+import ReceiveDetailsModal from './ReceiveDetailsModal';
 
 export default function ShipRecvPage({setNotification}: BaseProps) {
   const [incomingLoads, setIncomingLoads] = useState<Load[]>([]);
@@ -29,6 +30,7 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
   const handleEdit = (p: Load) => {
     setSelectedLoad(p);
     setShowCreateModal(true);
+    console.log("Edit clicked");
   };
 
   const handleHelp = () => {
@@ -42,6 +44,7 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'row', marginTop: "20px"}}>
+      <ReceiveDetailsModal value={selectedLoad} show={showCreateModal} onClose={() => setShowCreateModal(false)} />
       <TableContainer component={Paper} style={{width: "100%"}}>
         <Title>Receiving</Title>
         <Table style={{ minWidth: 650 }}>

@@ -75,7 +75,7 @@ pub async fn find_all_inventory_by_sku(
             .bind(sku)
             .fetch_all(&app_state.pool)
             .await?;
-    Ok(inventory.into_iter().map(|lot| lot.into()).collect())
+    Ok(inventory.into_iter().map(|lot| (&lot).into()).collect())
 }
 
 pub async fn find_all_inventory_summary(warehouse_id: u64, app_state: &AppState) -> Result<Vec<ItemSummary>, DbError> {

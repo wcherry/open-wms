@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/components/scanner.dart';
 import 'package:mobile/login_notification.dart';
 import 'package:mobile/model.dart';
 import 'package:mobile/screens/landing_screen.dart';
 import 'package:mobile/screens/login_screen.dart';
+import 'package:mobile/screens/quick_scan.dart';
 import 'package:mobile/screens/settings_screen.dart';
 import 'package:mobile/service.dart';
 import 'package:mobile/settings_notification.dart';
@@ -55,6 +57,7 @@ class _OpenWmsState extends State<OpenWmsApp> {
           "/": (context) => LoginScreen(title: 'OpenWMS Mobile', service: service),
           "/settings": (context) => const SettingsPanel(),
           "/start": (context) => LandingScreen(service: service),
+          "/barCodeScanner": (context) => const QuickScanPanel(),
         },
       ),
     );

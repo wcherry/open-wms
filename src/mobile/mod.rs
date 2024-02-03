@@ -89,6 +89,17 @@ pub async fn put_worker_timecard(
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
 
-    info!("Returning {} mobile worker info", id);
-    Ok(HttpResponse::Ok().json(id))
+
+    let worker_info = find_worker_info(user.user_id, &app_state.pool)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+
+    info!("Returning {} mobile worker info", worker_info.worker_id);
+    Ok(HttpResponse::Ok().json(worker_info))
+}
+
+pub fn configure(conf: &mut web::ServiceConfig) {
+    conf.service(get_mobile_worker)
+        .service(get_mobile_worker_shifts)
+        .service(put_worker_timecard);
 }

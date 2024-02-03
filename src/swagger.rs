@@ -4,6 +4,7 @@ use crate::auth::domain::User;
 use crate::auth::dto::*;
 use crate::dto::*;
 use crate::auth;
+use crate::companies;
 use crate::exceptions;
 use crate::inventory;
 use crate::loads;
@@ -18,6 +19,8 @@ use crate::warehouses;
         auth::logout_handler,
         auth::pin_login_handler,
         auth::register_user_handler,
+
+        companies::get_all_companies,
 
         exceptions::get_all_exceptions,
         exceptions::get_resolve_actions,

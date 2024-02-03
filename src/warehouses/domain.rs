@@ -48,10 +48,6 @@ pub struct Worker {
     pub default_warehouse_id: u64,
     /// Comma-separated list of skills (e.g. forklift, pallet jack, etc)
     pub skills: String,         // TODO: add skill table, 
-    /// Badge (QR) code for the worker
-    pub badge_code: Option<String>,
-    /// Badge paired to QR code
-    pub badge_pin: Option<String>,
     /// METADATA: Created at timestamp
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Updated at timestamp

@@ -134,6 +134,7 @@ CREATE TABLE docks(
 CREATE TABLE storage_space (
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
     name VARCHAR(256) NOT NULL,
+    storage_region VARCHAR(64),
     space_type VARCHAR(16),   -- SHELF, BIN, PALLET, RACK, FLOOR
     scan_code VARCHAR(64) NOT NULL,
     warehouse_id BIGINT UNSIGNED NOT NULL,
@@ -186,6 +187,38 @@ CREATE TABLE pallets(
     FOREIGN KEY (load_id) REFERENCES loads(id)
 );
 
+CREATE TABLE pallets_history SELECT * FROM pallets WHERE 1=0;
+ALTER TABLE pallets_history ADD COLUMN version_id BIGINT BIGINT PRIMARY KEY AUTO_INCREMENT FIRST,
+	ADD COLUMN version_op TINYINT AFTER version_id;
+
+DELIMITER $$
+CREATE DEFINER=`root`@`%` TRIGGER pallets_ins_trg AFTER INSERT ON pallets
+	FOR EACH ROW 
+     	BEGIN
+			INSERT INTO pallets_history 
+				SELECT null,0,a.* FROM pallets a WHERE a.id=NEW.id;
+    	END$$
+
+CREATE DEFINER=`root`@`%` TRIGGER pallets_upd_trg AFTER UPDATE ON pallets
+	FOR EACH ROW 
+     	BEGIN
+			INSERT INTO pallets_history 
+				SELECT null,1,a.* FROM pallets a WHERE a.id=NEW.id;
+    	END$$
+
+CREATE DEFINER=`root`@`%` TRIGGER pallets_ins_trg BEFORE DELETE ON pallets
+	FOR EACH ROW 
+     	BEGIN
+			INSERT INTO pallets_history 
+				SELECT null,2,a.* FROM pallets a WHERE a.id=NEW.id;
+    	END$$
+
+DELIMTER ;
+
+
+
+
+
 CREATE TABLE load_pallets(
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
     load_id BIGINT UNSIGNED,
@@ -197,6 +230,7 @@ CREATE TABLE load_pallets(
 CREATE TABLE items(
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
     prefered_warehouse_id BIGINT UNSIGNED,
+    prefered_storage_region VARCHAR(64),
     sku VARCHAR(64) NOT NULL UNIQUE,
     name VARCHAR(128) NOT NULL,
     default_uom VARCHAR(64),
@@ -221,6 +255,7 @@ CREATE TABLE items(
 
 CREATE TABLE lots (
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    status VARCHAR(16) NOT NULL DEFAULT 'INCOMING', -- INCOMING, RECEIVED, OUTGOING, EXPIRED
     warehouse_id BIGINT UNSIGNED,
     sku VARCHAR(64) NOT NULL,
     item_best_by_date TIMESTAMP,
@@ -228,6 +263,12 @@ CREATE TABLE lots (
     scan_code VARCHAR(64), -- label barcode or RFID
     pallet_id BIGINT UNSIGNED,
     storage_id BIGINT UNSIGNED,
+            -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
+    created_by BIGINT UNSIGNED NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
     FOREIGN KEY (pallet_id) REFERENCES pallets(id),
     FOREIGN KEY (storage_id) REFERENCES storage_space(id)
@@ -306,7 +347,7 @@ CREATE TABLE exception_resolve_actions (
 
 CREATE TABLE settings(
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
-    warehouse_id BIGINT UNSIGNED,  -- NULL means global
+    warehouse_id BIGINT UNSIGNED NOT NULL DEFAULT 0,  -- 0 means global
     name VARCHAR(256) NOT NULL,
     value VARCHAR(256) NOT NULL,
     -- metadata
@@ -363,3 +404,76 @@ CREATE TABLE shift_workers {
     FOREIGN KEY (shift_id) REFERENCES shift(id),
     FOREIGN KEY (worker_id) REFERENCES workers(id)
 };
+
+CREATE TABLE company (
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(256) NOT NULL,
+    company_type varchar(64) NOT NULL, -- Carrier, Vendor, Customer
+    address_id BIGINT UNSIGNED,
+    contact_name VARCHAR(256),
+    contact_phone VARCHAR(64),
+    contact_email VARCHAR(256),
+    contact_fax VARCHAR(64),
+    contact_url VARCHAR(256),
+    is_carrier BOOL NOT NULL DEFAULT false,
+    is_vendor BOOL NOT NULL DEFAULT false,
+    is_customer BOOL NOT NULL DEFAULT false,
+    -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
+    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
+    FOREIGN KEY (address_id) REFERENCES addresses(id)
+);
+
+CREATE TABLE container_details (
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    container_type VARCHAR(64) NOT NULL,    -- Trailer, Container
+    plate_number VARCHAR(64),
+    number_of_containers INTEGER,
+    reference_number VARCHAR(256),
+    carrier_name VARCHAR(256),
+    carrier_reference_number VARCHAR(256),
+    carrier_compnay_id BIGINT UNSIGNED,
+    driver_name VARCHAR(256),
+    driver_phone VARCHAR(64),
+    driver_license VARCHAR(64),
+    driver_license_state VARCHAR(2),
+    driver_license_expiration timestamp,    
+    foreign key (load_id) references loads(id)
+);
+
+CREATE TABLE container_loads (
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    container_id BIGINT UNSIGNED NOT NULL,
+    load_id BIGINT UNSIGNED NOT NULL,
+    FOREIGN KEY (container_id) REFERENCES container_details(id),
+    FOREIGN KEY (load_id) REFERENCES loads(id)
+);
+
+CREATE TABLE maintenance_issues (
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    warehouse_id BIGINT UNSIGNED NOT NULL,
+    issue_type VARCHAR(64) NOT NULL, 
+    description VARCHAR(256),
+    status VARCHAR(64),
+    priority VARCHAR(64),
+    assigned_to BIGINT UNSIGNED,
+    assigned_by BIGINT UNSIGNED,
+    assigned_at timestamp,
+    resolved_by BIGINT UNSIGNED,
+    resolved_at timestamp,
+    resolved_notes VARCHAR(256),
+        -- metadata
+    created_at timestamp DEFAULT now(),
+    updated_at timestamp DEFAULT now() ON UPDATE now(),
+    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
+
+    FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
+    FOREIGN KEY (assigned_to) REFERENCES workers(id),
+    FOREIGN KEY (assigned_by) REFERENCES workers(id),
+    FOREIGN KEY (resolved_by) REFERENCES workers(id)
+);

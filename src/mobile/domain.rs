@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 pub struct MobileWorker {
     pub worker_id: u64,
     pub user_id: u64,
+    pub default_warehouse_id: u64,
     pub role: String,
     pub username: String,
     pub first_name: String,

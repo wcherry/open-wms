@@ -255,10 +255,9 @@ async fn get_all_users(auth_user: jwt_auth::AuthenticatedUser, web::Query(query)
 }
 
 
-// pub fn config(conf: &mut web::ServiceConfig) {
-//     let scope = web::scope("/auth")
-//         .service(register_user_handler)
-//         .service(login_user_handler)
-//         .service(logout_handler);
-//     conf.service(scope);
-// }
+pub fn configure(conf: &mut web::ServiceConfig) {
+    conf
+        .service(register_user_handler)
+        .service(login_user_handler)
+        .service(logout_handler);
+}

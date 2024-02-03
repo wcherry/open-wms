@@ -1,0 +1,30 @@
+use serde::{Deserialize, Serialize};
+use sqlx::prelude::FromRow;
+use utoipa::ToSchema;
+
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct Company {
+    pub id: Option<u64>,
+    pub name: String,
+    pub address_id: u64,
+    pub contact_name: Option<String>,
+    pub contact_phone: Option<String>,
+    pub contact_email: Option<String>,
+    pub contact_fax: Option<String>,
+    pub contact_url: Option<String>,
+    pub is_carrier: bool,
+    pub is_vendor: bool,
+    pub is_customer: bool,
+    /// METADATA: Created at timestamp
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// METADATA: Updated at timestamp
+    pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// METADATA: Created by user id
+    pub created_by: Option<u64>,
+    /// METADATA: Updated by user id
+    pub updated_by: Option<u64>,
+    /// METADATA: Active flag
+    pub active: Option<bool>,
+}

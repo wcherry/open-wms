@@ -80,12 +80,13 @@ impl Into <Load> for LoadDto {
 #[serde(rename_all = "camelCase")]
 pub struct LotDto {
     pub id: Option<u64>,
+    pub status: Option<String>,
     pub warehouse_id: Option<u64>,
     pub sku: String,
     pub item_best_by_date: Option<chrono::DateTime<chrono::Utc>>,
     pub item_qty: u64,
     pub scan_code: Option<String>,
-    pub pallet_id: u64,
+    pub pallet_id: Option<u64>,
     pub storage_id: Option<u64>,
 }
 
@@ -93,27 +94,29 @@ impl Into<Lot> for LotDto {
     fn into(self) -> Lot {
         Lot {
             id: self.id,
+            status: self.status.unwrap_or("INCOMING".to_string()),
             warehouse_id: self.warehouse_id,
             sku: self.sku,
             item_best_by_date: self.item_best_by_date,
             item_qty: self.item_qty,
             scan_code: self.scan_code,
-            pallet_id: self.pallet_id,
+            pallet_id: self.pallet_id.unwrap_or_default(),
             storage_id: self.storage_id,
         }
     }
 }
 
-impl From<Lot> for LotDto {
-    fn from(lot: Lot) -> Self {
+impl From<&Lot> for LotDto {
+    fn from(lot: &Lot) -> Self {
         LotDto {
             id: lot.id,
+            status: Some(lot.status.clone()),
             warehouse_id: lot.warehouse_id,
-            sku: lot.sku,
+            sku: lot.sku.clone(),
             item_best_by_date: lot.item_best_by_date,
             item_qty: lot.item_qty,
-            scan_code: lot.scan_code,
-            pallet_id: lot.pallet_id,
+            scan_code: lot.scan_code.clone(),
+            pallet_id: Some(lot.pallet_id),
             storage_id: lot.storage_id,
         }
     }
@@ -128,6 +131,25 @@ pub struct PalletDto {
     pub lots: Vec<LotDto>,
     pub warehouse_id: Option<u64>,
     pub load_id: Option<u64>,
+}
+
+impl PalletDto {
+    pub fn add_lots(mut self, lots: Vec<LotDto>) -> Self{
+        self.lots = lots.clone();
+        self
+    }
+}
+
+impl From<&Pallet> for PalletDto {
+    fn from(pallet: &Pallet) -> Self {
+        PalletDto {
+            id: pallet.id,
+            scan_code: pallet.scan_code.clone(),
+            lots: vec![],
+            warehouse_id: pallet.warehouse_id,
+            load_id: pallet.load_id,
+        }
+    }
 }
 
 impl Into<Pallet> for PalletDto {

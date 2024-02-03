@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile/components/scanner.dart';
 import 'package:mobile/login_notification.dart';
+import 'package:mobile/screens/quick_scan.dart';
 import 'package:mobile/service.dart';
 import 'package:mobile/screens/settings_screen.dart';
 
@@ -71,6 +72,18 @@ class _LoginScreenState extends State<LoginScreen> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(builder: (context) => const SettingsPanel()),
+                );
+                // Navigator.pop(context);
+                }
+              
+            ),
+            ListTile(
+              title: const Text('Quick Scan'),
+              onTap: () {
+                // display the settings panel
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const QuickScanPanel()),
                 );
                 // Navigator.pop(context);
                 }

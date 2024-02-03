@@ -66,7 +66,7 @@ pub async fn get_all_exceptions(
         (status = 200, description = "Successfully returned exception resolve actions")
     ),
 )]
-#[get("/exception/{id}/actions")]
+#[get("/exceptions/{id}/actions")]
 pub async fn get_resolve_actions(
     path: web::Path<u64>,
     _jwt: AuthenticatedUser,
@@ -98,7 +98,7 @@ pub async fn get_resolve_actions(
         ("api_key" = [])
     ),
 )]
-#[put("/exception/{id}")]
+#[put("/exceptions/{id}")]
 pub async fn put_exception_resolve(
     path: web::Path<u64>,
     web::Json(body): web::Json<ResolveActionResponse>,
@@ -110,4 +110,10 @@ pub async fn put_exception_resolve(
     resolve_exception(&auth, id, body, &app_state.pool).await.map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
     Ok(HttpResponse::Ok().json("Saved Exception Resolve Action"))
+}
+
+pub fn configure(conf: &mut web::ServiceConfig) {
+    conf.service(get_all_exceptions)
+        .service(get_resolve_actions)
+        .service(put_exception_resolve);
 }

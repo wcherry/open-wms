@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, ServiceError, start_of_this_week, end_of_this_week, get_date_from_map_or_default, has_admin_role};
-use crate::dto::{CreateResponseDto};
+use crate::dto::CreateResponseDto;
 use actix_web::web::Query;
 use actix_web::{get, patch, post, put, web, Error, HttpResponse};
 use log::info;
@@ -335,4 +335,19 @@ pub async fn get_storage(
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
     Ok(HttpResponse::Ok().json(storage))
+}
+
+pub fn configure(conf: &mut web::ServiceConfig) {
+    conf
+        .service(get_all_warehouses)
+        .service(get_all_warehouses_summary)
+        .service(get_all_workers_for_warehouse)
+        .service(get_all_schedules)
+        .service(patch_worker)
+        .service(create_worker)
+        .service(create_warehouse)
+        .service(get_all_storages)
+        .service(post_storage)
+        .service(put_storage)
+        .service(get_storage);
 }

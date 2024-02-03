@@ -6,7 +6,7 @@ type BasicTableHeader = {
     label: string;
     minWidth?: number;
     align?: 'right';
-    format?: (value: number) => string;
+    format?: (value: any) => any;
 }
 
 interface BasicTableAction {
@@ -16,7 +16,7 @@ interface BasicTableAction {
 }
 interface BasicTableProps {
     headers : BasicTableHeader[];
-    rows : any[];
+    data : any[];
     rowId? : string;
     onRowClick?: (row: any) => void;
     loading?: boolean;
@@ -25,7 +25,7 @@ interface BasicTableProps {
     actions?: BasicTableAction[];
 }
 
-const BasicTable: React.FC<BasicTableProps> = ({headers, rows, rowId, onRowClick, loading, refreshData, style, actions}) => {
+const BasicTable: React.FC<BasicTableProps> = ({headers, data, rowId, onRowClick, loading, refreshData, style, actions}) => {
   const aRowId = rowId || "id";
     return (
         <TableContainer component={Paper} style={{height: "75vh", ...style}}>
@@ -39,12 +39,12 @@ const BasicTable: React.FC<BasicTableProps> = ({headers, rows, rowId, onRowClick
               </TableRow>
             </TableHead>
             <TableBody>
-            {rows.length === 0 && loading === false ? 
+            {data.length === 0 && loading === false ? 
               (<TableRow key={-1} onClick={refreshData} style={{ cursor: 'pointer' }}>
                 <TableCell component="th" scope="row" colSpan={headers.length} style={{ textAlign: 'center' }}>No data found. Click to refresh.</TableCell>
                 </TableRow>)
                 :
-              rows.map((it, rowNum) => (
+              data.map((it, rowNum) => (
                 <TableRow role="checkbox" tabIndex={-1} key={it[aRowId]} style={{ cursor: 'pointer' }} onClick={() => onRowClick && onRowClick(it)}>
                     {headers.map((header) =>
                       <TableCell key={`${header.id}-${it[aRowId]}`} component={rowNum==1? "th": "td"} scope={rowNum==1 ? "row" : ""}>{header.format ? header.format(it[header.id]) : it[header.id]}</TableCell>

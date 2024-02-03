@@ -8,10 +8,10 @@ use utoipa::ToSchema;
 pub struct Address {
     pub id: Option<u64>,
     pub street1: String,
-    pub street2: String,
+    pub street2: Option<String>,
     pub city: String,
     pub state: String,
-    pub region: String,
+    pub region: Option<String>,
     pub country: String,
     pub postal_code: String,
     pub latitude: Option<f32>,
@@ -120,7 +120,7 @@ pub struct SchedulePallet {
 #[serde(rename_all = "camelCase")]
 pub struct Setting {
     pub id: Option<u64>,
-    pub warehouse_id: Option<u64>,  // None means global
+    pub warehouse_id: u64,  // 0 means company-wide
     pub name: String,
     pub value: String,
 }

@@ -8,7 +8,7 @@ use log::info;
 async fn inventory_best_buy_date_near_or_past(app_state: &AppState) -> Result<(), DbError> {
     info!("....Running inventory_best_buy_date_near_or_past Rule");
     let current = Utc::now();
-    let best_by_date_warning_days = app_state.get_setting_as_i64_or_default("best_by_date_warning_days", 7);
+    let best_by_date_warning_days = app_state.get_setting_as_i64_or_default(0,"best_by_date_warning_days", 7);
     let near = current + Duration::days(best_by_date_warning_days);
     let inventory = find_all_inventory(app_state).await?;
     let exceptions: Vec<ExceptionDto> = inventory

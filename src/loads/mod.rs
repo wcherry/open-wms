@@ -1,5 +1,6 @@
 mod dto;
 mod domain;
+mod helper;
 mod service;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
@@ -11,6 +12,7 @@ use log::info;
 pub use dto::*;
 pub use domain::*;
 use service::*;
+use helper::*;
 
 ///
 /// Get all loads
@@ -82,7 +84,6 @@ pub async fn scan_pallet_for_load(
     app_state: web::Data<AppState>,
     auth: AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth)?;
     let (load_id, scan_code): (u64, String) = path.into_inner();
     let pallet = find_pallet_by_load_id_and_scan_code(load_id, scan_code, &app_state.pool)
         .await
@@ -94,9 +95,73 @@ pub async fn scan_pallet_for_load(
     let pallet = PalletDto {
         id: pallet.id,
         scan_code: pallet.scan_code,
-        lots: lots.into_iter().map(|lot| LotDto::from(lot)).collect(),
+        lots: lots.into_iter().map(|lot| LotDto::from(&lot)).collect(),
         warehouse_id: pallet.warehouse_id,
         load_id: pallet.load_id,
     };
     return Ok(HttpResponse::Ok().json(pallet));
+}
+
+#[utoipa::path(
+    put,
+    tag = "Load",
+    path = "/api/load/{load_id}/receive/{pallet_id}",
+    responses(
+        (status = 200, description = "Successfully received a pallet")
+    ),
+    security(
+        ("api_key" = [])
+    ),
+)]
+
+#[put("/load/{load_id}/receive/{pallet_id}")]
+pub async fn put_load_receive_pallet(
+    path: web::Path<(u64, u64)> ,
+    user: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    let (load_id, pallet_id) = path.into_inner();
+    let result = receive_pallet_for_load(load_id, pallet_id, user.user_id, &app_state.pool)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;    
+    
+    return Ok(HttpResponse::Ok().json(result));
+}
+
+#[utoipa::path(
+    get,
+    tag = "Load",
+    path = "/api/load/{load_id}/pallets}",
+    responses(
+        (status = 200, description = "Successfully got all pallets")
+    ),
+    security(
+        ("api_key" = [])
+    ),
+)]
+#[get("/load/{load_id}/pallets")]
+pub async fn get_all_pallets_for_load(
+    path: web::Path<u64> ,
+    _user: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    let load_id= path.into_inner();
+    let pallets = find_all_pallets_for_load(load_id, &app_state.pool)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    let lots = find_lots_for_pallets(pallets.iter().map(|pallet| pallet.id.unwrap()).collect(), &app_state.pool)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+
+    let pallets:Vec<PalletDto> = pallets.into_iter().map(|pallet| PalletDto::from(&pallet).add_lots(filter_lots_by_pallet_id(pallet.id.unwrap_or_default(), &lots))).collect();
+    
+    Ok(HttpResponse::Ok().json(pallets))
+}
+
+pub fn configure(conf: &mut web::ServiceConfig) {
+    conf.service(get_all_loads)
+        .service(create_load)
+        .service(put_load_receive_pallet)
+        .service(get_all_pallets_for_load)
+        .service(scan_pallet_for_load);
 }

@@ -18,6 +18,7 @@ import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 import WarehousePage from './WarehousePage';
 import WarehousesPage from './WarehousesPage';
 import UsersPage from './UsersPage';
+import CompaniesPage from './CompaniesPage';
 
 function App() {
   const [user, setUser] = useState<AuthUser|null>(null)
@@ -75,6 +76,7 @@ function App() {
           <Route path="/ship-receive" element={<ShipRecvPage setNotification={applyNotification} />} />
           <Route path="/workers" element={<WorkersPage setNotification={applyNotification} />} />
           <Route path="/users" element={<UsersPage setNotification={applyNotification} />} />
+          <Route path="/companies" element={<CompaniesPage setNotification={applyNotification}/>} />
         </Routes>
       </div>
     </Router>

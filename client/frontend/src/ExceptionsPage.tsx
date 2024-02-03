@@ -9,6 +9,7 @@ import TimeFrameDropdown from './components/TimeFrameDropdown';
 import Title from './components/Title';
 import SearchBar from './components/SearchBar';
 import PanelBar from './components/PanelBar';
+import { formatShortDateTime } from './helper';
 
 
 export default function ExceptionsPage(props : BaseProps) {
@@ -89,7 +90,7 @@ export default function ExceptionsPage(props : BaseProps) {
     { id: 'id', label: 'Id', minWidth: 100 },
     { id: 'status', label: 'Status', minWidth: 100 },
     { id: 'message', label: 'Message', minWidth: 100 },
-    { id: 'timestamp', label: 'Timestamp', minWidth: 100, format: (v: any) => v.toLocaleString() },
+    { id: 'timestamp', label: 'Timestamp', minWidth: 100, format: (v: any) => formatShortDateTime(v) },
   ]
 
   return (
@@ -113,7 +114,7 @@ export default function ExceptionsPage(props : BaseProps) {
           <TimeFrameDropdown onTimeFrameChange={handleTimeframeChange}/>
           <SearchBar />
           </PanelBar>
-          <BasicTable headers={headers} rows={exceptions} onRowClick={handleEditException} loading={loading} refreshData={handleRefreshData} />
+          <BasicTable headers={headers} data={exceptions} onRowClick={handleEditException} loading={loading} refreshData={handleRefreshData} />
       </div>
   );
 }

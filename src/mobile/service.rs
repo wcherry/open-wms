@@ -7,14 +7,19 @@ pub async fn find_worker_info(user_id: u64, pool: &MySqlPool) -> Result<MobileWo
     let worker = query_as("SELECT 
     w.id AS worker_id, user_id, role, username, first_name, last_name, 
     email_address, ws.clock_in, ws.clock_out, s.start_time as shift_start, 
-    s.end_time as shift_end, s.id AS next_or_current_shift_id
+    s.end_time as shift_end, s.id AS next_or_current_shift_id, null AS allowed_early_clock_in_min,
+    w.default_warehouse_id
     FROM 
         workers w 
         left JOIN worker_shifts ws ON ws.worker_id = w.id 
         left JOIN shifts s ON ws.shift_id = s.id 
         join users u on w.user_id = u.id 
     WHERE 
-        user_id = ?").bind(user_id)
+        user_id = ?
+    ORDER BY 
+    	shift_start
+	LIMIT 1")
+        .bind(user_id)
         .fetch_one(pool).await?;
     Ok(worker)
 }
@@ -51,7 +56,7 @@ pub async fn update_worker_timecard(user: &AuthenticatedUser, direction: &String
         if worker.is_clocked_in() {
             return Err(DbError::from("User is already clocked in".to_string()));
         }
-        if worker.shift_start.unwrap() < chrono::Utc::now() - chrono::Duration::minutes(app_state.get_setting_as_i64_or_default("max_early_clock_in_min", 15)) {
+        if worker.shift_start.unwrap() < chrono::Utc::now() - chrono::Duration::minutes(app_state.get_setting_as_i64_or_default(worker.default_warehouse_id, "max_early_clock_in_min", 15)) {
             return Err(DbError::from("Shift has not started yet".to_string()));
         }
         result = clock_in(user.user_id, worker.next_or_current_shift_id.unwrap(), pool).await?;
@@ -59,7 +64,7 @@ pub async fn update_worker_timecard(user: &AuthenticatedUser, direction: &String
         if !worker.is_clocked_in() {
             return Err(DbError::from("User is already clocked out".to_string()));
         }
-        if worker.shift_end.unwrap() < chrono::Utc::now() - chrono::Duration::minutes(app_state.get_setting_as_i64_or_default("max_early_clock_in_min", 15)) {
+        if worker.shift_end.unwrap() < chrono::Utc::now() - chrono::Duration::minutes(app_state.get_setting_as_i64_or_default(worker.default_warehouse_id,"max_early_clock_in_min", 15)) {
             return Err(DbError::from("Clock-out time is too early".to_string()));
         }
         result = clock_out(user.user_id, worker.next_or_current_shift_id.unwrap(), pool).await?;

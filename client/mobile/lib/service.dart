@@ -29,6 +29,7 @@ class Service {
     } else {
       // If the server did not return a 200 OK response,
       // then throw an exception.
+      debugPrint('Failed to load Authenticated User ${response.body}');
       throw Exception('Failed to load Authenticated User');
     }
   }
@@ -71,6 +72,23 @@ class Service {
   }
 
   // TODO: Clock In/Out
+  Future<WorkerInfo> clockInClockOut(String direction) async {
+    final response = await http.put(Uri.parse('$hostName/api/mobile/worker/timecard/$direction'), 
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Cookie": "token=$token",
+      },
+    );
+
+    if (response.statusCode == 200) {
+      debugPrint('Worker Info: ${response.body}');
+      WorkerInfo info = WorkerInfo.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+      return info;
+    } else {
+      throw Exception('Failed to load Authenticated User ${response.body}');
+    }
+  }
 
   // TODO: Get Next Task
 }

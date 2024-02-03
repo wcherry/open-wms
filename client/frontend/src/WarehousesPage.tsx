@@ -45,7 +45,7 @@ export default function WarehousesPage(props : BaseProps) {
       <PanelBar title={'Warehouses'} style={{flexDirection: "row"}}>
         <Button variant="contained" color="primary" onClick={() => setShowDetailsModal(true)} style={{marginRight: "24px"}}>Create New</Button>
       </PanelBar>
-      <BasicTable headers={headers} rows={warehouses} onRowClick={handleWarehouseDetails} style={{height: "85vh"}}/>
+      <BasicTable headers={headers} data={warehouses} onRowClick={handleWarehouseDetails} style={{height: "85vh"}}/>
     </div>
   );
 }

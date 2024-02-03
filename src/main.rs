@@ -8,11 +8,13 @@
 
 mod auth;
 mod common;
+mod companies;
 mod config;
 mod dto;
 mod exceptions;
 mod inventory;
 mod loads;
+mod maintenance;
 mod mobile;
 mod model;
 mod rules;
@@ -103,42 +105,15 @@ async fn main() -> io::Result<()> {
             .wrap(Logger::default())
             .service(
                 web::scope("/api")
-                    .service(auth::get_all_users) 
-                    .service(auth::login_user_handler)
-                    .service(auth::logout_handler)
-                    .service(auth::pin_login_handler)
-                    .service(auth::register_user_handler)
-
-                    .service(exceptions::get_all_exceptions)
-                    .service(exceptions::get_resolve_actions)
-                    .service(exceptions::put_exception_resolve)
-
-                    .service(inventory::get_all_inventory)
-                    .service(inventory::get_all_inventory_for_item)
-                    .service(inventory::post_item)
-
-                    .service(loads::scan_pallet_for_load)
-                    .service(loads::get_all_loads)
-                    .service(loads::create_load)
-
-                    .service(mobile::get_mobile_worker)
-                    .service(mobile::put_worker_timecard)
-                    .service(mobile::get_mobile_worker_shifts)
-
-                    .service(settings::get_all_settings)
-                    .service(settings::get_all_settings_group_by_warehouse)
-
-                    .service(warehouses::get_all_schedules)
-                    .service(warehouses::create_worker)
-                    .service(warehouses::get_all_workers_for_warehouse)
-                    .service(warehouses::get_all_warehouses)
-                    .service(warehouses::get_all_warehouses_summary)
-                    .service(warehouses::get_all_storages)
-                    .service(warehouses::get_storage)
-                    .service(warehouses::post_storage)
-                    .service(warehouses::put_storage)
-                    .service(warehouses::create_warehouse)
-                    .service(warehouses::patch_worker)
+                    .configure(auth::configure)
+                    .configure(companies::configure)
+                    .configure(exceptions::configure)
+                    .configure(inventory::configure)
+                    .configure(maintenance::configure)
+                    .configure(mobile::configure)
+                    .configure(loads::configure)
+                    .configure(settings::configure)
+                    .configure(warehouses::configure)
             )
             .service(health_check)
             .service(

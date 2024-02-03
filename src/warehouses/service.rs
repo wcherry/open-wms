@@ -29,16 +29,16 @@ pub async fn find_workers_for_warehouse(
 ) -> Result<Vec<WorkerSummary>, DbError> {
     let workers: Vec<WorkerSummary> = query_as("SELECT 
         w.id
-        ,user_id
-        ,username
-        ,email_address
+        ,w.user_id
+        ,u.username
+        ,u.email_address
         ,role
         ,first_name
         ,last_name
         ,phone_number
         ,default_shift_number
-        ,badge_code
-        ,badge_pin
+        ,d.badge_code
+        ,d.badge_pin
         ,case when default_shift_number = 1 then 'Morning' when default_shift_number = 2 then 'Swing' when default_shift_number = 3 then 'Overnight' else 'Unspecified' end AS shift
         ,default_warehouse_id
         ,wh.name AS warehouse
@@ -59,6 +59,7 @@ pub async fn find_workers_for_warehouse(
     FROM workers w 
     JOIN users u ON w.user_id = u.id
     JOIN warehouses wh ON w.default_warehouse_id = wh.id
+    LEFT JOIN user_devices d ON w.user_id = d.user_id
     LEFT JOIN addresses a ON w.address_id = a.id
     WHERE ? = 0 OR default_warehouse_id = ?")
         .bind(&warehouse_id)
