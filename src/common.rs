@@ -1,4 +1,7 @@
 use std::collections::HashMap;
+use std::hash::Hash;
+use std::cmp::Eq;
+
 
 use crate::{config::Config, model::Setting, auth::jwt_auth::AuthenticatedUser};
 use actix_web::{HttpResponse, ResponseError, error::ErrorUnauthorized,};
@@ -138,3 +141,44 @@ pub fn has_admin_role(user: &AuthenticatedUser) -> Result<(), actix_web::Error> 
         return Ok(());
     }
 }
+
+// pub fn bucket<T, U>(items: Vec<T>, c: impl Fn(&T) -> U) -> Vec<Vec<U>> {
+//     let mut vec: Vec<Vec<U>> = Vec::new();
+
+//     for item in items {
+//         let result = c(&item);
+//         let mut inner_vec = vec.iter_mut().find(|v| v[0] == result);
+
+//         if let Some(inner_vec) = inner_vec {
+//             inner_vec.push(result);
+//         } else {
+//             vec.push(vec![result]);
+//         }
+//     }
+
+//     vec
+// }
+
+
+
+pub fn bucket<T : Sized,U: Hash + Eq>(items: Vec<T> , c: impl Fn(&T) -> U ) -> Vec<Vec<T>> {
+    let vec: Vec<Vec<T>> = bucket_map(items, c).into_iter().map(|(_, v)| v).collect();
+
+    return vec; 
+}
+
+pub fn bucket_map<T : Sized,U: Hash + Eq>(items: Vec<T> , c: impl Fn(&T) -> U ) -> HashMap<U, Vec<T>> {
+    let mut map: HashMap<U, Vec<T>> = HashMap::new();
+    for item in items {
+        let result = c(&item);
+        let mut inner_vec = map.get_mut(&result);
+        if let Some(inner_vec) = inner_vec {
+            inner_vec.push(item);
+        } else {
+            map.insert(result, vec![item]);
+        }
+    }
+
+    return map; 
+}
+

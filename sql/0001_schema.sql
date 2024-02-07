@@ -477,3 +477,11 @@ CREATE TABLE maintenance_issues (
     FOREIGN KEY (assigned_by) REFERENCES workers(id),
     FOREIGN KEY (resolved_by) REFERENCES workers(id)
 );
+
+CREATE TABLE timeclock (
+    id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
+    user_id BIGINT UNSIGNED NOT NULL,
+    clock_in timestamp NOT NULL,
+    clock_out timestamp DEFAULT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);

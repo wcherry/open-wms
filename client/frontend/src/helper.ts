@@ -91,3 +91,9 @@ export function getShiftForWorker(workerId: number, date: string, schedules: Sch
     return '';
 }
 
+export function startOfWeek(date: any): Date {
+    date = new Date(date);
+    var diff = date.getDate() - date.getDay() + (date.getDay() === 0 ? -6 : 1);
+    return new Date(date.setDate(diff));
+  } 
+  

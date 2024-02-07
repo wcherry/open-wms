@@ -8,7 +8,7 @@ use log::info;
 use super::{domain::*, ExceptionDto};
 
 pub async fn add_unique_exception(ex: ExceptionDto, app_state: &AppState) -> Result<bool, DbError> {
-    let possible_matches = find_all_exceptions(&app_state.pool, ex.warehouse_id, 0, &"NEW".to_string()).await?;
+    let possible_matches = find_all_exceptions( ex.warehouse_id, 0, &"NEW".to_string(), 0, i32::MAX, &app_state.pool).await?;
     let matched = possible_matches.into_iter().find(|other| ex.eq(other));
     let mut added_record = false;
     if matched.is_none() {
@@ -19,16 +19,20 @@ pub async fn add_unique_exception(ex: ExceptionDto, app_state: &AppState) -> Res
 }
 
 pub async fn find_all_exceptions(
-    pool: &MySqlPool,
     warehouse_id: u64,
     _timeframe_id: u64,
     status: &String,
+    page_number: i32,
+    page_size: i32,
+    pool: &MySqlPool,
 ) -> Result<Vec<Exception>, DbError> {
-    let exceptions = query_as("SELECT * FROM exceptions WHERE (? = 0 or warehouse_id = ?) AND (? = 'ALL' OR status = ?)")
+    let exceptions = query_as("SELECT * FROM exceptions WHERE (? = 0 or warehouse_id = ?) AND (? = 'ALL' OR status = ?) LIMIT ?,?")
         .bind(warehouse_id)
         .bind(warehouse_id)
         .bind(status)
         .bind(status)
+        .bind(page_number * page_size)
+        .bind(page_size)
         .fetch_all(pool)
         .await?;
     Ok(exceptions)

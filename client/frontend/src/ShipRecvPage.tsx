@@ -5,6 +5,10 @@ import {formatShortDate, formatShortTime} from './helper';
 import { fetchOne } from './service';
 import Title from './components/Title';
 import ReceiveDetailsModal from './ReceiveDetailsModal';
+import { minWidth } from '@mui/system';
+import BasicTable from './components/BasicTable';
+import Spacer from './components/Spacer';
+import Page from './components/Page';
 
 export default function ShipRecvPage({setNotification}: BaseProps) {
   const [incomingLoads, setIncomingLoads] = useState<Load[]>([]);
@@ -42,70 +46,35 @@ export default function ShipRecvPage({setNotification}: BaseProps) {
     setRefreshWhen(new Date());
   }
 
+  const headers = [
+    {id: "id", label: "Load#", minWidth: "10%", format: (v: number) => v.toString().padStart(6,'0')},
+    {id: "expectedDelivery", key: "expectedDeliveryDate", label: "Date", minWidth: "22%", format: (v: Date) => formatShortDate(v)},
+    {id: "expectedDelivery", key: "expectedDeliveryTime", label: "Time", minWidth: "8%", format: (v: Date) => formatShortTime(v)},
+    {id: "dock", label: "Dock", minWidth: "8%"},
+    {id: "numberOfPallets", label: "Pallets", minWidth: "8%"},
+    {id: "referenceNumber", label: "Notes", minWidth: "44%", format: (v: string) => v ? `Ref #${v}` :''},
+  ];
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'row', marginTop: "20px"}}>
+    <Page display="row">
+    {/* <div style={{ display: 'flex', flexDirection: 'row', marginTop: "20px", width: "70%"}}> */}
       <ReceiveDetailsModal value={selectedLoad} show={showCreateModal} onClose={() => setShowCreateModal(false)} />
-      <TableContainer component={Paper} style={{width: "100%"}}>
+      <TableContainer component={Paper}>
         <Title>Receiving</Title>
-        <Table style={{ minWidth: 650 }}>
-          <TableHead>
-            <TableRow>
-              <TableCell width={"10%"}>Load#</TableCell>
-              <TableCell width={"22%"}>Date</TableCell>
-              <TableCell width={"8%"}>Time</TableCell>
-              <TableCell width={"8%"}>Dock</TableCell>
-              <TableCell width={"8%"}>Pallets</TableCell>
-              <TableCell width={"44%"}>Notes</TableCell>              
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {incomingLoads.map((it) => (
-              <TableRow role="checkbox" tabIndex={-1} key={it.id} onClick={() => handleEdit(it)} style={{ cursor: 'pointer' }}>
-                <TableCell component="th" scope="row">{it.id.toString().padStart(6,'0')}</TableCell>
-                <TableCell>{formatShortDate(it.expectedDelivery)}</TableCell>
-                <TableCell>{formatShortTime(it.expectedDelivery)}</TableCell>
-                <TableCell>{it.dock}</TableCell>
-                <TableCell>{it.numberOfPallets}</TableCell>
-                <TableCell>{it.referenceNumber ? `Ref #${it.referenceNumber}` :''}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <BasicTable headers={headers} data={incomingLoads} onRowClick={handleEdit} refreshData={refreshData} />
         <span>
         Last Updated: {refreshWhen.toLocaleTimeString()}
         </span>
       </TableContainer>
-      <div style={{minWidth: "24px", height: "100vh"}}></div>
-      <TableContainer component={Paper} style={{width: "100%"}}>
-      <Title>Shipping</Title>
-        <Table style={{ minWidth: 650 }}>
-          <TableHead>
-            <TableRow>
-              <TableCell width={"10%"}>Load#</TableCell>
-              <TableCell width={"22%"}>Date</TableCell>
-              <TableCell width={"8%"}>Time</TableCell>
-              <TableCell width={"8%"}>Dock</TableCell>
-              <TableCell width={"8%"}>Pallets</TableCell>
-              <TableCell width={"44%"}>Notes</TableCell>              
-            </TableRow>
-          </TableHead>
-          <TableBody>
-          {outgoingLoads.map((it) => (
-              <TableRow role="checkbox" tabIndex={-1} key={it.id} onClick={() => handleEdit(it)} style={{ cursor: 'pointer' }}>
-                <TableCell component="th" scope="row">{it.id.toString().padStart(6,'0')}</TableCell>
-                <TableCell>{formatShortDate(it.expectedDelivery)}</TableCell>
-                <TableCell>{formatShortTime(it.expectedDelivery)}</TableCell>
-                <TableCell>{it.dock}</TableCell>
-                <TableCell>{it.numberOfPallets}</TableCell>
-                <TableCell>{it.referenceNumber ? `Ref #${it.referenceNumber}` :''}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      <Spacer width="24px"/>
+      <TableContainer component={Paper}>
+        <Title>Shipping</Title>
+        <BasicTable headers={headers} data={outgoingLoads} onRowClick={handleEdit} refreshData={refreshData} />
         <span>
         Last Updated: {refreshWhen.toLocaleTimeString()}
         </span>
       </TableContainer>
-    </div>
+    {/* </div> */}
+    </Page>
   );
 }

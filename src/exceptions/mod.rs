@@ -34,6 +34,9 @@ pub async fn get_all_exceptions(
     const DEFAULT_WAREHOUSE: u64 = 0;
     const DEFAULT_TIMEFRAME: u64 = 0;
     // const _auth_id = jwt.user_id;
+    let page_number = query.get("pageNumber").unwrap_or(&0.to_string()).parse::<i32>().unwrap_or(0);
+    let page_size = query.get("pageSize").unwrap_or(&200.to_string()).parse::<i32>().unwrap_or(200);
+
     let warehouse_id = match query.get("warehouseId") {
         Some(n) => {
             n.parse().expect("Not a valid number")
@@ -47,7 +50,7 @@ pub async fn get_all_exceptions(
         _ => DEFAULT_TIMEFRAME,
     };
 
-    let all_exceptions = find_all_exceptions(&app_state.pool, warehouse_id, timeframe_id, query.get("status").unwrap_or(&"ALL".to_string()))
+    let all_exceptions = find_all_exceptions(warehouse_id, timeframe_id, query.get("status").unwrap_or(&"ALL".to_string()), page_number, page_size, &app_state.pool)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
 
@@ -61,12 +64,12 @@ pub async fn get_all_exceptions(
 #[utoipa::path(
     get,
     tag = "Exceptions",
-    path = "/api/exceptions{id}/actions",    
+    path = "/api/exception/{id}/actions",    
     responses(
         (status = 200, description = "Successfully returned exception resolve actions")
     ),
 )]
-#[get("/exceptions/{id}/actions")]
+#[get("/exception/{id}/actions")]
 pub async fn get_resolve_actions(
     path: web::Path<u64>,
     _jwt: AuthenticatedUser,
@@ -98,7 +101,7 @@ pub async fn get_resolve_actions(
         ("api_key" = [])
     ),
 )]
-#[put("/exceptions/{id}")]
+#[put("/exception/{id}")]
 pub async fn put_exception_resolve(
     path: web::Path<u64>,
     web::Json(body): web::Json<ResolveActionResponse>,

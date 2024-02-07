@@ -7,6 +7,7 @@ import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import { ExpandLess, ExpandMore } from '@mui/icons-material';
 import NavItem from './components/NavItem';
+import CollapsableListItem from './components/CollapsableListItem';
 
 const useStyles = makeStyles((theme) => ({ 
   root: { 
@@ -56,38 +57,30 @@ function NavBar() {
     setOpen(opens);
   };
   return (
-    <div style={{ float: 'left', width: '280px', margin: "20px", padding: "8px", height: '90vh', backgroundColor: 'lightyellow' }}>
+    <div style={{ float: 'left', width: '280px', margin: "20px", padding: "8px", height: '90vh', backgroundColor: 'lightyellow', overflowY: 'scroll', scrollBehavior: 'auto' }}>
       <Stack spacing={1} direction="column" justifyContent="center">
         <h1>OpenWMS</h1>
         <List className={classes.menu}>
           <ListItem to="/exceptions" activeClassName={classes.selected} component={NavItem}>Exceptions</ListItem>
           <ListItem to="/inventory" activeClassName={classes.selected} component={NavItem}>Inventory</ListItem>
           <ListItem to="/ship-receive" activeClassName={classes.selected} component={NavItem}>Shipping & Receiving</ListItem>
-          <ListItemButton onClick={() => handleClick(0)}>
-            <ListItemText primary="Schedule"  className={classes.subMenu} />
-            {open[0] ? <ExpandLess /> : <ExpandMore />}
-          </ListItemButton>
-          <Collapse in={open[0]} timeout="auto" unmountOnExit>
-            <List component="div" disablePadding  className={classes.subMenu}>
+          <CollapsableListItem title="Schedules">
               <ListItem to="/schedule" activeClassName={classes.selected} component={NavItem}>Workers</ListItem>
               <ListItem to="/schedule" activeClassName={classes.selected} component={NavItem}>Loads</ListItem>
-            </List>
-          </Collapse>
+          </CollapsableListItem>
           <ListItem to="/reports" activeClassName={classes.selected} component={NavItem}>Reports & Printables</ListItem>
           <ListItem to="/maintenance" activeClassName={classes.selected} component={NavItem}>Maintenance Issues</ListItem>
           <ListItem to="/warehouses" activeClassName={classes.selected} component={NavItem}>Warehouses</ListItem>
-          <ListItemButton onClick={() => handleClick(1)}>
-            <ListItemText primary="Settings"  className={classes.subMenu} />
-            {open[1] ? <ExpandLess /> : <ExpandMore />}
-          </ListItemButton>
-          <Collapse in={open[1]} timeout="auto" unmountOnExit>
-            <List component="div" disablePadding  className={classes.subMenu}>
-              <ListItem to="/settings" activeClassName={classes.selected} component={NavItem}>Settings</ListItem>
-              <ListItem to="/companies" activeClassName={classes.selected} component={NavItem}>Companies</ListItem>
-            </List>
-          </Collapse>
-          <ListItem to="/workers" activeClassName={classes.selected} component={NavItem}>HR</ListItem>
-          <ListItem to="/users" activeClassName={classes.selected} component={NavItem}>Users</ListItem>
+          <CollapsableListItem title="HR">
+            <ListItem to="/workers" activeClassName={classes.selected} component={NavItem}>Workers</ListItem>
+            <ListItem to="/users" activeClassName={classes.selected} component={NavItem}>Users</ListItem>
+            <ListItem to="/timesheets" activeClassName={classes.selected} component={NavItem}>Timesheets</ListItem>
+            <ListItem to="/reports" activeClassName={classes.selected} component={NavItem}>Reports</ListItem>
+          </CollapsableListItem>
+          <CollapsableListItem title="Settings">
+            <ListItem to="/settings" activeClassName={classes.selected} component={NavItem}>Settings</ListItem>
+            <ListItem to="/companies" activeClassName={classes.selected} component={NavItem}>Companies</ListItem>
+          </CollapsableListItem>
           <ListItem to="/logout" activeClassName={classes.selected} component={NavItem}>Logout</ListItem>
         </List>
       </Stack>

@@ -19,6 +19,7 @@ import WarehousePage from './WarehousePage';
 import WarehousesPage from './WarehousesPage';
 import UsersPage from './UsersPage';
 import CompaniesPage from './CompaniesPage';
+import TimesheetPage from './TimesheetPage';
 
 function App() {
   const [user, setUser] = useState<AuthUser|null>(null)
@@ -51,7 +52,7 @@ function App() {
   return (
     <LocalizationProvider dateAdapter={AdapterDayjs}>
     <Router>
-      <div style={{ display: 'flex', flexDirection: 'row' }}>
+      <div style={{ display: 'flex', flexDirection: 'row', overflow: 'hidden',  }}>
         {user ? (
           <NavBar />
         ) : ''}
@@ -77,6 +78,7 @@ function App() {
           <Route path="/workers" element={<WorkersPage setNotification={applyNotification} />} />
           <Route path="/users" element={<UsersPage setNotification={applyNotification} />} />
           <Route path="/companies" element={<CompaniesPage setNotification={applyNotification}/>} />
+          <Route path="/timesheets" element={<TimesheetPage setNotification={applyNotification}/>} />
         </Routes>
       </div>
     </Router>
