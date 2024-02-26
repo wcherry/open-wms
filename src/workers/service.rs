@@ -1,6 +1,5 @@
 use std::cmp::{min, max};
 
-use actix_rt::time;
 use chrono::NaiveDate;
 use chrono::Duration;
 use itertools::Itertools;
@@ -75,7 +74,7 @@ pub fn convert_user_punches(timeclocks: Vec<Timeclock>) -> TimesheetDto {
         let day_clocks = map.get(date).unwrap();
         let mut day = TimesheetDayDto {
             punch_times: Vec::new(),
-            date: *date,
+            date: date.naive_utc().into(),
             normal_time_worked: 0,
             overtime_worked: 0,
             total_time_hours: 0.0,

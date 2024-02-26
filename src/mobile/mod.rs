@@ -1,5 +1,6 @@
 mod service;
 mod domain;
+mod dto;
 
 use std::collections::HashMap;
 
@@ -8,8 +9,9 @@ use actix_web::{get, put, web, Error};
 use log::info;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::AppState;
+use crate::common::{end_of_this_week, start_of_this_week, AppState};
 use crate::common::ServiceError;
+use crate::mobile::service::{convert_timeclocks_to_timecard, find_worker_timecard};
 
 use service::{find_worker_info, update_worker_timecard, find_worker_shifts};
 
@@ -96,6 +98,33 @@ pub async fn put_worker_timecard(
 
     info!("Returning {} mobile worker info", worker_info.worker_id);
     Ok(HttpResponse::Ok().json(worker_info))
+}
+
+/// Get timecard for worker
+#[utoipa::path(
+    get,
+    tag = "Mobile",
+    path = "/api/mobile/worker/timecard",    
+    responses(
+        (status = 200, description = "Successfully returned timecard for worker mobile"),
+    ),
+)]
+#[get("/mobile/worker/timecard")]
+pub async fn get_worker_timecard(
+    web::Query(query): web::Query<HashMap<String, String>>,
+    user: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    let start_date = query.get("start_date").unwrap_or(&start_of_this_week().to_string()).parse().expect("Not a valid date");
+    let end_date = query.get("end_date").unwrap_or(&end_of_this_week().to_string()).parse().expect("Not a valid date");
+    let timeclocks = find_worker_timecard(user.user_id, start_date, end_date, &app_state.pool)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+
+    let timecard = convert_timeclocks_to_timecard(timeclocks);
+
+    info!("Returning {} mobile worker timecard", user.user_id);
+    Ok(HttpResponse::Ok().json(timecard))
 }
 
 pub fn configure(conf: &mut web::ServiceConfig) {

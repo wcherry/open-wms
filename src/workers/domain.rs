@@ -1,4 +1,4 @@
-use chrono::NaiveTime;
+use chrono::{DateTime, NaiveTime, Utc};
 use serde::{Serialize, Deserialize};
 use utoipa::ToSchema;
 use sqlx::prelude::FromRow;
@@ -12,7 +12,7 @@ pub struct Timeclock {
     pub user_id: u64,
     pub username: String,
     pub full_name: String,
-    pub date: chrono::NaiveDate,
+    pub date: DateTime<Utc>,
     pub clock_in_time: NaiveTime,
     pub clock_out_time: Option<NaiveTime>,
     pub time_worked: i32,

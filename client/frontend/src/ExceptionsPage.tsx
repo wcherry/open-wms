@@ -23,7 +23,7 @@ export default function ExceptionsPage(props : BaseProps) {
   const [selectedException, setSelectedException] = useState<Exception|null>(null);
   const [pageNumber, setPageNumber] = useState(0);
 
-  const pageSize = 10;
+  const pageSize = 25;
 
   const getExceptions = async (pageNumber: number, pageSize: number) => {
     setLoading(true);
