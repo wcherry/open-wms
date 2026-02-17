@@ -6,7 +6,7 @@ use utoipa::ToSchema;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Address {
-    pub id: Option<u64>,
+    pub id: Option<i64>,
     pub street1: String,
     pub street2: Option<String>,
     pub city: String,
@@ -23,8 +23,8 @@ pub struct Address {
     pub contact_url: Option<String>,
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
-    pub created_by: Option<u64>,
-    pub updated_by: Option<u64>,
+    pub created_by: Option<i64>,
+    pub updated_by: Option<i64>,
     pub active: Option<bool>,
 }
 
@@ -32,13 +32,13 @@ pub struct Address {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Carrier {
-    pub id: Option<u64>,
+    pub id: Option<i64>,
     pub name: String,
-    pub address_id: Option<u64>,
+    pub address_id: Option<i64>,
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
-    pub created_by: Option<u64>,
-    pub updated_by: Option<u64>,
+    pub created_by: Option<i64>,
+    pub updated_by: Option<i64>,
     pub active: Option<bool>,
 }
 
@@ -46,22 +46,22 @@ pub struct Carrier {
 #[serde(rename_all = "camelCase")]
 pub struct LotItem {
     #[serde(rename = "ignore")]
-    pub id: Option<u64>,
-    pub lot_id: u64,
-    pub item_id: u64,
-    pub warehouse_id: Option<u64>,
+    pub id: Option<i64>,
+    pub lot_id: i64,
+    pub item_id: i64,
+    pub warehouse_id: Option<i64>,
     pub sku: String,
     pub item_best_by_date: Option<chrono::DateTime<chrono::Utc>>,
-    pub item_qty: u64,
+    pub item_qty: i64,
     pub scan_code: Option<String>,
-    pub pallet_id: u64,
-    pub storage_id: Option<u64>,
-    pub prefered_warehouse_id: Option<u64>,
+    pub pallet_id: i64,
+    pub storage_id: Option<i64>,
+    pub prefered_warehouse_id: Option<i64>,
     pub name: String,
     pub default_uom: Option<String>,
     pub safety_stock_qty: Option<i32>,
     pub saftey_stock_reorder_qty: Option<i32>,
-    pub prefered_vendor_id: Option<u64>,
+    pub prefered_vendor_id: Option<i64>,
     pub default_uom_weight: Option<f32>,
     pub default_uom_height: Option<f32>,
     pub default_uom_width: Option<f32>,
@@ -76,11 +76,11 @@ pub struct LotItem {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct ScheduleLoad {
-    pub id: Option<u64>,
+    pub id: Option<i64>,
     /// The schedule id
-    pub schedule_id: u64,
+    pub schedule_id: i64,
     /// The load od
-    pub load_id: u64,
+    pub load_id: i64,
     /// The scheduled start date and time when the load will start being unloaded
     pub start_date: chrono::DateTime<chrono::Utc>,
     /// The expected end date and time when the unloading will be completed
@@ -88,7 +88,7 @@ pub struct ScheduleLoad {
 }
 
 impl ScheduleLoad {
-    pub fn new(schedule_id: u64, load_id: u64, start_date: chrono::DateTime<chrono::Utc>, end_date: chrono::DateTime<chrono::Utc>) -> Self {
+    pub fn new(schedule_id: i64, load_id: i64, start_date: chrono::DateTime<chrono::Utc>, end_date: chrono::DateTime<chrono::Utc>) -> Self {
         Self {
             id: None,
             schedule_id,
@@ -103,24 +103,24 @@ impl ScheduleLoad {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct SchedulePallet {
-    pub id: Option<u64>,
+    pub id: Option<i64>,
     /// The schedule id
-    pub schedule_id: u64,
+    pub schedule_id: i64,
     /// The load od
-    pub load_id: u64,
+    pub load_id: i64,
     /// The pallet id
-    pub pallet_id: u64,
+    pub pallet_id: i64,
     /// The starting location for loading/ending location for unloading of the pallet
-    pub storage_id: u64,
+    pub storage_id: i64,
     /// The ending location for loading/starting location for unloading of the pallet
-    pub dock_id: u64,
+    pub dock_id: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Setting {
-    pub id: Option<u64>,
-    pub warehouse_id: u64,  // 0 means company-wide
+    pub id: Option<i64>,
+    pub warehouse_id: i64,  // 0 means company-wide
     pub name: String,
     pub value: String,
 }

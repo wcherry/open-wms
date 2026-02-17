@@ -6,18 +6,27 @@ use derive_more::From;
 use super::Load;
 use super::domain::{Lot, Pallet};
 
+/// Data Transfer Object for Load
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, From)]
 #[serde(rename_all = "camelCase")]
 pub struct LoadDto {
-    pub id: Option<u64>,
+    /// The unique identifier for the load
+    pub id: Option<i64>,
     #[serde(rename = "type")]
     pub load_type: String,
+    /// The status of the load (INCOMING, OUTGOING, IN_TRANSIT)
     pub status: String,
-    pub warehouse_id: u64,
-    pub customer_address_id: Option<u64>,
-    pub dock_id: Option<u64>,
+    /// The warehouse id where the load is to be delivered or picked up
+    pub warehouse_id: i64,
+    /// The customer address id where the load is to be delivered or picked up
+    pub customer_address_id: Option<i64>,
+    /// The dock id where the load is to be delivered or picked up
+    pub dock_id: Option<i64>,
+    /// Customer specified reference number for the load, not guaranteed to be unique
     pub reference_number: String,
+    /// When the load is expected to be delivered
     pub expected_delivery: chrono::DateTime<chrono::Utc>,
+    /// When the load was actually delivered
     pub actual_delivery: Option<chrono::DateTime<chrono::Utc>>,
     pub number_of_pallets: Option<i64>,
     /// METADATA: Created at timestamp
@@ -25,9 +34,9 @@ pub struct LoadDto {
     /// METADATA: Updated at timestamp
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Created by user id
-    pub created_by: Option<u64>,
+    pub created_by: Option<i64>,
     /// METADATA: Updated by user id
-    pub updated_by: Option<u64>,
+    pub updated_by: Option<i64>,
     /// METADATA: Active flag
     pub active: Option<bool>,
 }
@@ -79,15 +88,15 @@ impl Into <Load> for LoadDto {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LotDto {
-    pub id: Option<u64>,
+    pub id: Option<i64>,
     pub status: Option<String>,
-    pub warehouse_id: Option<u64>,
+    pub warehouse_id: Option<i64>,
     pub sku: String,
     pub item_best_by_date: Option<chrono::DateTime<chrono::Utc>>,
-    pub item_qty: u64,
+    pub item_qty: i64,
     pub scan_code: Option<String>,
-    pub pallet_id: Option<u64>,
-    pub storage_id: Option<u64>,
+    pub pallet_id: Option<i64>,
+    pub storage_id: Option<i64>,
 }
 
 impl Into<Lot> for LotDto {
@@ -126,11 +135,11 @@ impl From<&Lot> for LotDto {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PalletDto {
-    pub id: Option<u64>,
+    pub id: Option<i64>,
     pub scan_code: String,
     pub lots: Vec<LotDto>,
-    pub warehouse_id: Option<u64>,
-    pub load_id: Option<u64>,
+    pub warehouse_id: Option<i64>,
+    pub load_id: Option<i64>,
 }
 
 impl PalletDto {
@@ -173,4 +182,11 @@ impl Into<Pallet> for PalletDto {
 pub struct CreateLoadDto {
     pub load: LoadDto,
     pub pallets: Vec<PalletDto>,
+}
+#[derive(Debug, Clone, Serialize, PartialEq, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateLoadResponseDto {
+    pub id: i64,
+    pub dock_id: Option<i64>,
+    pub message: String,
 }

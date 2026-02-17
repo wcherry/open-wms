@@ -71,10 +71,10 @@ INSERT INTO items (id,prefered_warehouse_id,sku,name,default_uom) VALUES
   (4,1,'1000-1002-01','Blueberries','Case');
 
 INSERT INTO lots (warehouse_id,sku,item_best_by_date,item_qty,pallet_id) VALUES
-  (1,'1000-1000-01','2023-12-25',100,1),
-  (1,'1000-1000-02','2023-12-27',100,2),
-  (1,'1000-1000-03','2024-01-02',100,3),
-  (1,'1000-1002-01','2023-01-30',100,4);
+  (1,'1000-1000-01','2023-12-25 00:00:00',100,1),
+  (1,'1000-1000-02','2023-12-27 00:00:00',100,2),
+  (1,'1000-1000-03','2024-01-02 00:00:00',100,3),
+  (1,'1000-1002-01','2023-01-30 00:00:00',100,4);
 
 INSERT INTO timeclock VALUES 
 	(1,3,'2024-02-05 12:00:00', '2024-02-05 16:00:00'),
@@ -97,3 +97,16 @@ INSERT INTO timeclock VALUES
 	(18,5,'2024-02-08 16:30:00', '2024-02-08 20:30:00'),
 	(19,5,'2024-02-09 12:00:00', '2024-02-09 16:00:00'),
 	(20,5,'2024-02-09 16:30:00', '2024-02-09 20:30:00');
+
+
+--  VARCHAR(16),   -- SHELF, BIN, PALLET, RACK, FLOOR
+INSERT INTO storage_space (id, name, storage_region, space_type, scan_code, warehouse_id, shelf_width, shelf_height, shelf_depth, temperture) VALUES
+  (1, 'Fresh Veggies', 'Produce', 'SHELF', '123-123-123', 1, 48.0, 48.0, 48.0, '32°F-40°F'),
+  (2, 'Frozen Veggies', 'Produce', 'SHELF', '123-123-124', 1, 48.0, 48.0, 48.0, '0°F-32°F'),
+  (3, 'Dry Goods', 'Produce', 'SHELF', '123-123-125', 1, 48.0, 48.0, 48.0, '60°F-80°F'),
+  (4, 'Fresh Veggies', 'Produce', 'SHELF', '123-123-126', 2, 48.0, 48.0, 48.0, '32°F-40°F'),
+  (5, 'Frozen Veggies', 'Produce', 'SHELF', '123-123-127', 2, 48.0, 48.0, 48.0, '0°F-32°F'),
+  (6, 'Dry Goods', 'Produce', 'SHELF', '123-123-128', 2, 48.0, 48.0, 48.0, '60°F-80°F'),
+  (7, 'Fresh Veggies', 'Produce', 'SHELF', '123-123-129', 3, 48.0, 48.0, 48.0, '32°F-40°F'),
+  (8, 'Frozen Veggies', 'Produce', 'SHELF', '123-123-130', 3, 48.0, 48.0, 48.0, '0°F-32°F'),
+  (9, 'Dry Goods', 'Produce', 'SHELF', '123-123-131', 3, 48.0, 48.0, 48.0, '60°F-80°F');

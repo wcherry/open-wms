@@ -15,7 +15,7 @@ INSERT INTO settings (warehouse_id, name, value) VALUES
   (0, 'max_late_clock_in_min', '10'),
   (0, 'max_early_clock_out_min', '10'),
   (0, 'max_late_clock_out_min', '10'),
-  (0, 'best_by_date_warning_days', '7')
+  (0, 'best_by_date_warning_days', '7'),
   (0, 'pallet_unload_time_min', '10'),
   (0, 'pallet_load_time_min', '10'),
   (0, 'max_load_unload_time_min', '240'),

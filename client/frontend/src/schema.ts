@@ -14,6 +14,8 @@ export type Warehouse = {
     id: number;
     name: string;
     active: boolean;
+    address?: Address;
+    storage?: Storage[];
 };
 
 export type Worker = {
@@ -245,11 +247,11 @@ export type WarehouseSummary = {
 
 export type Address = {
   id?: number,
-  address1: string,
-  address2?: string,
+  street1: string,
+  street2?: string,
   city: string,
   state: string,
-  zip: string,
+  postalCode: string,
   country: string,
   createdAt?: Date,
   updatedAt?: Date,

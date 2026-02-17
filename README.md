@@ -43,7 +43,7 @@ The frontend code is meant as an example of how to access the backend and has tw
   * find_xxx() -> -> Result<u64, DbError>- find a single record
   * find_all_xxx() - finds a collection of records
   * save_xxx(r: xxxDto) -> Result<u64, DbError> saves a record returning its id
-  * update_xxx(id: u64, d: xxxDto) -> Result<u64, DbError> updates a record returning number of records update
+  * update_xxx(id: i64, d: xxxDto) -> Result<u64, DbError> updates a record returning number of records update
 
 
 # HTTP Handler param order

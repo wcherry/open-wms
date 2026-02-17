@@ -10,7 +10,7 @@ use log::info;
 
 use service::*;
 // use domain::*;
-// pub use dto::*;
+pub use dto::*;
 
 ///
 /// Get all companies
@@ -20,7 +20,7 @@ use service::*;
     tag = "Companies",
     path = "/api/companies",    
     responses(
-        (status = 200, description = "Successfully returned all companies")
+        (status = 200, body = Vec<CompanyDto>, description = "Successfully returned all companies")
     ),
 )]
 #[get("/companies")]

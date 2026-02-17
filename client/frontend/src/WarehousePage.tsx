@@ -16,7 +16,7 @@ export default function WarehousePage(props : WarehousePageProps) {
   const [warehouse, setWarehouse] = useState<Warehouse>({} as Warehouse);
   
   const getWarehouse = async () => {
-    const warehouse = await fetchOne(`/api/warehouse/${location.state.warehouseId}`);
+    const warehouse = await fetchOne(`/api/warehouse/${location.state.warehouseId}?embed=address`);
     setWarehouse(warehouse);
   };
 
@@ -27,9 +27,24 @@ export default function WarehousePage(props : WarehousePageProps) {
     console.log('Loading done', location.state);
   }, [location.state.warehouseId]);
 
+  const handleWarehouseStorage = () => {
+    console.log('Warehouse Storage clicked');
+    nav("/warehouse/storage", {state:{warehouseId: location.state.warehouseId}});
+  }
+
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', width: "65%", backgroundColor: "white" }}>
-      <Title>{location.state.warehouseId} Warehouse</Title>
+      <Title>{warehouse.name}</Title>
+      <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: "10px" }}>
+        <TextField label="Street 1" value={warehouse.address?.street1 || ''} disabled />
+        <TextField label="Street 2" value={warehouse.address?.street2 || ''} disabled />
+        <TextField label="City" value={warehouse.address?.city || ''} disabled />
+        <TextField label="State" value={warehouse.address?.state || ''} disabled />
+        <TextField label="Zip" value={warehouse.address?.postalCode || ''} disabled />
     </div>
+    <Button variant="contained" color="primary" onClick={handleWarehouseStorage}>View Storage</Button>
+  </div>
   );
 }
+

@@ -22,7 +22,7 @@ impl fmt::Display for ErrorResponse {
 }
 
 pub struct AuthenticatedUser {
-    pub user_id: u64,
+    pub user_id: i64,
     pub role: String,
 }
 
@@ -71,7 +71,7 @@ impl FromRequest for AuthenticatedUser {
         };
 
         let user_id = claims.sub;
-        let user_id = user_id.parse::<u64>().unwrap();
+        let user_id = user_id.parse::<i64>().unwrap();
         // let method = req.method();
         // if (method == "PUT" || 
         //         method == "POST" || 
@@ -80,7 +80,7 @@ impl FromRequest for AuthenticatedUser {
         //             return ready(Err(ErrorUnauthorized("{\"msg\": \"Invalid role\"}".to_string())));
         // }
 
-        req.extensions_mut().insert::<u64>(user_id);
+        req.extensions_mut().insert::<i64>(user_id);
 
         ready(Ok(AuthenticatedUser {
             user_id,

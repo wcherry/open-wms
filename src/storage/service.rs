@@ -1,0 +1,64 @@
+use crate::{auth::jwt_auth::AuthenticatedUser, common::IdResult};
+use crate::common::DbError;
+use sqlx::{query, query_as, SqlitePool};
+
+use super::domain::*;
+
+
+
+
+
+
+
+pub async fn find_all_storages_for_warehouse(warehouse_id: i64, conn: &SqlitePool) -> Result<Vec<Storage>, DbError> {
+    let warehouses = query_as("SELECT id,name,storage_region,space_type,scan_code,warehouse_id,CAST(shelf_width AS FLOAT) AS shelf_width,CAST(shelf_height AS FLOAT) AS shelf_height,CAST(shelf_depth AS FLOAT) AS shelf_depth,CAST(temperture AS FLOAT) AS temperture,created_at,updated_at,created_by,updated_by,active FROM storage_space WHERE warehouse_id=?")
+    .bind(warehouse_id)
+    .fetch_all(conn).await?;
+    Ok(warehouses)
+}
+
+pub async fn find_storage(warehouse_id: i64, id: i64, conn: &SqlitePool) -> Result<Storage, DbError> {
+    let warehouses = query_as("SELECT id,name,storage_region,space_type,scan_code,warehouse_id,CAST(shelf_width AS FLOAT) AS shelf_width,CAST(shelf_height AS FLOAT) AS shelf_height,CAST(shelf_depth AS FLOAT) AS shelf_depth,CAST(temperture AS FLOAT) AS temperture,created_at,updated_at,created_by,updated_by,active FROM storage_space WHERE warehouse_id=? AND id=?")
+    .bind(warehouse_id)
+    .bind(id)
+    .fetch_one(conn).await?;
+    Ok(warehouses)
+}
+
+
+pub async fn save_storage(user: &AuthenticatedUser, warehouse_id: i64, storage: &Storage, pool: &SqlitePool) -> IdResult {
+    let result = query("INSERT INTO storage_space 
+        (name, space_type, scan_code, warehouse_id, shelf_width, shelf_height, shelf_depth, temperture, created_by, updated_by) VALUES 
+        (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(&storage.name)
+        .bind(&storage.space_type)
+        .bind(&storage.scan_code)
+        .bind(&warehouse_id)
+        .bind(&storage.shelf_width)
+        .bind(&storage.shelf_height)
+        .bind(&storage.shelf_depth)
+        .bind(&storage.temperture)
+        .bind(&user.user_id)
+        .bind(&user.user_id)
+        .execute(pool).await?;
+    Ok(result.last_insert_rowid())
+}
+
+pub async fn update_storage(user: &AuthenticatedUser, warehouse_id: i64, id: i64, storage: &Storage, pool: &SqlitePool) -> IdResult {
+    let _old: Storage = find_storage(warehouse_id, id, pool).await?;
+    let result = query("UPDATE storage_space SET
+        name=?, space_type=?, scan_code=?, shelf_width=?, shelf_height=?, shelf_depth=?, temperture=?, updated_by=?
+        WHERE id = ? AND warehouse_id = ?") 
+        .bind(&storage.name)
+        .bind(&storage.space_type)
+        .bind(&storage.scan_code)
+        .bind(&storage.shelf_width)
+        .bind(&storage.shelf_height)
+        .bind(&storage.shelf_depth)
+        .bind(&storage.temperture)
+        .bind(&user.user_id)
+        .bind(&id)
+        .bind(&warehouse_id)
+        .execute(pool).await?;
+    Ok(result.last_insert_rowid() as i64)
+}

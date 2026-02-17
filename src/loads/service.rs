@@ -1,43 +1,42 @@
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{AppState, DbError};
+use crate::common::{AppState, DbError, IdResult};
 use crate::exceptions::{add_unique_exception, ExceptionDto};
 use crate::model::ScheduleLoad;
 use crate::warehouses::{Dock, Schedule, ScheduleDto, Storage};
-use sqlx::{query, query_as, MySqlPool, Row};
-use log::info;
+use sqlx::{query, query_as, SqlitePool, Row};
 
 use super::{CreateLoadDto, LoadDto};
 use super::domain::{Load, Lot, Pallet};
 
-pub async fn find_all_loads(pool: &MySqlPool) -> Result<Vec<Load>, DbError> {
+pub async fn find_all_loads(pool: &SqlitePool) -> Result<Vec<Load>, DbError> {
     let loads = query_as("SELECT loads.*, IFNULL(cnt.pallets, 0) number_of_pallets FROM loads LEFT JOIN 
         (SELECT load_id, COUNT(1) pallets FROM load_pallets GROUP BY load_id) cnt ON cnt.load_id = loads.id
     ").fetch_all(pool).await?;
     Ok(loads)
 }
 
-pub async fn find_pallet_by_load_id_and_scan_code(load_id: u64, scan_code: String, pool: &MySqlPool) -> Result<Pallet, DbError> {
+pub async fn find_pallet_by_load_id_and_scan_code(load_id: i64, scan_code: String, pool: &SqlitePool) -> Result<Pallet, DbError> {
     let pallet = query_as("SELECT id, scan_code, warehouse_id, load_id, created_at, updated_at, created_by, updated_by, active FROM pallets WHERE scan_code = ? AND load_id = ?")
     .bind(&scan_code).bind(&load_id)
         .fetch_one(pool).await?;
     Ok(pallet)
 }
 
-pub async fn find_all_pallets_for_load(load_id: u64, pool: &MySqlPool) -> Result<Vec<Pallet>, DbError> {
+pub async fn find_all_pallets_for_load(load_id: i64, pool: &SqlitePool) -> Result<Vec<Pallet>, DbError> {
     let pallets = query_as("SELECT * FROM pallets WHERE load_id = ?")
         .bind(&load_id)
         .fetch_all(pool).await?;
     Ok(pallets)
 }
 
-pub async fn find_lots_for_pallet(pallet_id: u64, pool: &MySqlPool) -> Result<Vec<Lot>, DbError> {
+pub async fn find_lots_for_pallet(pallet_id: i64, pool: &SqlitePool) -> Result<Vec<Lot>, DbError> {
     let lots = query_as("SELECT * FROM lots WHERE pallet_id = ?")
         .bind(&pallet_id)
         .fetch_all(pool).await?;
     Ok(lots)
 }
 
-pub async fn find_lots_for_pallets(pallet_ids: Vec<u64>, pool: &MySqlPool) -> Result<Vec<Lot>, DbError> {
+pub async fn find_lots_for_pallets(pallet_ids: Vec<i64>, pool: &SqlitePool) -> Result<Vec<Lot>, DbError> {
     let id_in = pallet_ids.iter().map(|id| id.to_string()).collect::<Vec<String>>().join(",");
     let lots = query_as(format!("SELECT * FROM lots WHERE pallet_id IN ({})", id_in).as_str())
         .fetch_all(pool).await?;
@@ -52,15 +51,19 @@ pub async fn find_lots_for_pallets(pallet_ids: Vec<u64>, pool: &MySqlPool) -> Re
 
 /// Find all loads during the maximum time it takes to unload a truck.
 /// This is used to determine if a dock is available for a load.
-pub async fn find_all_loads_for_warehouse_during_timeframe(warehouse_id: u64, delivery_date: chrono::DateTime<chrono::Utc>, delivery_window: i32, pool: &MySqlPool) -> Result<Vec<Load>, DbError> {
+pub async fn find_all_loads_for_warehouse_during_timeframe(warehouse_id: i64, delivery_date: chrono::DateTime<chrono::Utc>, delivery_window: i32, pool: &SqlitePool) -> Result<Vec<Load>, DbError> {
     let window = format!("{}:00:00", delivery_window);
     
+    // let loads = query_as("SELECT loads.*, IFNULL(cnt.pallets, 0) number_of_pallets FROM loads LEFT JOIN 
+    //     (SELECT load_id, COUNT(1) pallets FROM load_pallets GROUP BY load_id) cnt ON cnt.load_id = loads.id
+    //     WHERE loads.expected_delivery between subtime(?, ?) AND addtime(?, ?) AND loads.warehouse_id = ?
+    // ")
     let loads = query_as("SELECT loads.*, IFNULL(cnt.pallets, 0) number_of_pallets FROM loads LEFT JOIN 
         (SELECT load_id, COUNT(1) pallets FROM load_pallets GROUP BY load_id) cnt ON cnt.load_id = loads.id
-        WHERE loads.expected_delivery between subtime(?, ?) AND addtime(?, ?) AND loads.warehouse_id = ?
+        WHERE loads.expected_delivery between DATETIME(?, ?) AND DATETIME(?, ?) AND loads.warehouse_id = ?
     ")
         .bind(&delivery_date)
-        .bind(&window)
+        .bind(format!("-{}", &window))
         .bind(&delivery_date)
         .bind(&window)
         .bind(&warehouse_id)
@@ -68,7 +71,7 @@ pub async fn find_all_loads_for_warehouse_during_timeframe(warehouse_id: u64, de
     Ok(loads)
 }
 
-pub async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut sqlx::MySqlConnection) -> Result<u64, DbError> {
+pub async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut sqlx::SqliteConnection) -> Result<i64, DbError> {
     let result = query("INSERT INTO loads (load_type, status, warehouse_id, customer_address_id, dock_id, reference_number, expected_delivery, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?)")
         .bind(&load.load_type)
         .bind(&load.status)
@@ -81,10 +84,10 @@ pub async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut sqlx:
         .bind(user.user_id)
         .execute(conn).await?;
 
-    Ok(result.last_insert_id())
+    Ok(result.last_insert_rowid())
 }
 
-// pub async fn get_item_by_sku(sku: &str, conn: &MySqlPool) -> Result<Option<Item>, DbError> {
+// pub async fn get_item_by_sku(sku: &str, conn: &SqlitePool) -> Result<Option<Item>, DbError> {
 //     let item: Option<Item> = query_as("SELECT * FROM items WHERE sku = ?")
 //         .bind(sku)
 //         .fetch_optional(conn)
@@ -93,7 +96,7 @@ pub async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut sqlx:
 //     Ok(item)
 // }
 
-pub async fn find_pallet_by_scan_code(scan_code: &String, conn: &MySqlPool) -> Result<Pallet, DbError> {
+pub async fn find_pallet_by_scan_code(scan_code: &String, conn: &SqlitePool) -> Result<Pallet, DbError> {
     let pallet: Pallet = query_as("SELECT * FROM pallets WHERE scan_code = ?")
         .bind(scan_code)
         .fetch_one(conn)
@@ -102,7 +105,7 @@ pub async fn find_pallet_by_scan_code(scan_code: &String, conn: &MySqlPool) -> R
     Ok(pallet)
 }
 
-pub async fn insert_pallet(user: &AuthenticatedUser, pallet: &Pallet, conn: &mut sqlx::MySqlConnection) -> Result<u64, DbError> {
+pub async fn insert_pallet(user: &AuthenticatedUser, pallet: &Pallet, conn: &mut sqlx::SqliteConnection) -> IdResult {
     let result = query("INSERT INTO pallets (scan_code, load_id, warehouse_id, created_by, updated_by) VALUES (?,?,?,?,?)")
         .bind(&pallet.scan_code)
         .bind(&pallet.load_id)
@@ -112,13 +115,13 @@ pub async fn insert_pallet(user: &AuthenticatedUser, pallet: &Pallet, conn: &mut
         .execute(conn)
         .await?;
 
-    Ok(result.last_insert_id())
+    Ok(result.last_insert_rowid())
 }
 
-pub async fn save_load(user: &AuthenticatedUser, create: CreateLoadDto, app_state: &AppState) -> Result<u64, DbError> {
+pub async fn save_load(user: &AuthenticatedUser, create: CreateLoadDto, app_state: &AppState) -> Result<(i64, Option<i64>), DbError> {
     let mut load: Load = LoadDto::into(create.load);
-    let mut trans: sqlx::Transaction<'_, sqlx::MySql> = app_state.pool.begin().await?;
-    let conn: &mut sqlx::MySqlConnection = &mut trans;
+    let mut trans: sqlx::Transaction<'_, sqlx::Sqlite> = app_state.pool.begin().await?;
+    let conn: &mut sqlx::SqliteConnection = &mut trans;
 
     let load_id = insert_load(&user, &load, conn).await?;
 
@@ -157,17 +160,15 @@ pub async fn save_load(user: &AuthenticatedUser, create: CreateLoadDto, app_stat
             1,
             load_id,
         );
-        //add_unique_exception(ex, &app_state).await?;
+        add_unique_exception(ex, &app_state).await?;
     }
-
-
 
     trans.commit().await?;
 
-    Ok(load_id)
+    Ok((load_id, dock_id))
 }
 
-async fn save_lot(user: &AuthenticatedUser, lot: &super::LotDto, conn: &mut sqlx::MySqlConnection) -> Result<u64, DbError> {
+async fn save_lot(user: &AuthenticatedUser, lot: &super::LotDto, conn: &mut sqlx::SqliteConnection) -> IdResult {
     let result = query("INSERT INTO lots
     (warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by)
     VALUES(?,?,?,?,?,?,?,?);")
@@ -182,7 +183,7 @@ async fn save_lot(user: &AuthenticatedUser, lot: &super::LotDto, conn: &mut sqlx
         .execute(conn)
         .await?;
 
-    Ok(result.last_insert_id())
+    Ok(result.last_insert_rowid())
 }
 
 fn compute_overlapping_delivery_windows(load1: &Load, load2: &Load, app_state: &AppState) -> bool {
@@ -220,7 +221,7 @@ fn compute_overlapping_delivery_windows(load1: &Load, load2: &Load, app_state: &
 pub async fn compute_dock_for_load(
     load: &Load,
     app_state: &AppState
-) -> Result<Option<u64>, DbError> {
+) -> Result<Option<i64>, DbError> {
     //TODO: Cache and pre-load docks
     let docks: Vec<Dock> = query_as("SELECT * FROM docks WHERE warehouse_id = ?")
         .bind(load.warehouse_id)
@@ -277,7 +278,7 @@ pub fn build_shift_end_from_shift_id(shift_id: &String) -> chrono::DateTime<chro
     chrono::DateTime::from_naive_utc_and_offset(date, chrono::Utc)
 }
 
-pub async fn find_loads_for_warehouse_during_shift(warehouse_id: u64, shift_id: &String, pool: &MySqlPool) -> Result<Vec<Load>, DbError> {
+pub async fn find_loads_for_warehouse_during_shift(warehouse_id: i64, shift_id: &String, pool: &SqlitePool) -> Result<Vec<Load>, DbError> {
     let shift_start = build_shift_start_from_shift_id(&shift_id);
     let shift_end = build_shift_end_from_shift_id(&shift_id);
     
@@ -295,7 +296,7 @@ pub async fn find_loads_for_warehouse_during_shift(warehouse_id: u64, shift_id: 
     Ok(loads)
 }
 
-pub async fn find_workers_for_warehouse_during_shift(warehouse_id: u64, shift_id: &String, pool: &MySqlPool) -> Result<Vec<ScheduleDto>, DbError> {
+pub async fn find_workers_for_warehouse_during_shift(warehouse_id: i64, shift_id: &String, pool: &SqlitePool) -> Result<Vec<ScheduleDto>, DbError> {
     let schedules: Vec<Schedule> = query_as("SELECT * FROM schedule WHERE shift_id = ? AND loads.warehouse_id = ?
     ")
         .bind(&shift_id)
@@ -310,7 +311,7 @@ pub async fn find_workers_for_warehouse_during_shift(warehouse_id: u64, shift_id
 /// 2. compute the number of workers needed for each load
 /// 3. compute the number of workers available for each shift
 /// 4. once a worker starts loading/unloading a load, they are not available for another load
-pub async fn build_schedule_for_loads(warehouse_id: u64, shift_id : &String, app_state: &AppState) -> Result<(), DbError> {
+pub async fn build_schedule_for_loads(warehouse_id: i64, shift_id : &String, app_state: &AppState) -> Result<(), DbError> {
     // TODO: start by deleting the previous schedule for the shift
     // make sure that if a load spans multiple shifts, that the schedule is deleted for subsequent shift
 
@@ -380,11 +381,11 @@ async fn compute_storage_location_for_lot(lot: &Lot, app_state: &AppState) -> Re
     Ok(storage_location)
 }
 
-async fn find_next_available_storage_location_in_region(preferred_storage_region: &str, pool: &sqlx::Pool<sqlx::MySql>) -> Result<Storage, DbError> {
+async fn find_next_available_storage_location_in_region(preferred_storage_region: &str, pool: &SqlitePool) -> Result<Storage, DbError> {
     todo!()
 }
 
-async fn find_preferred_storage_region_for_item_by_sku(sku: &str, pool: &sqlx::Pool<sqlx::MySql>) -> Result<Option<String>, DbError> {
+async fn find_preferred_storage_region_for_item_by_sku(sku: &str, pool: &SqlitePool) -> Result<Option<String>, DbError> {
     let row = query("SELECT preferred_storage_region FROM items WHERE sku = ?")
         .bind(sku)
         .fetch_optional(pool)
@@ -398,7 +399,7 @@ async fn find_preferred_storage_region_for_item_by_sku(sku: &str, pool: &sqlx::P
     }
 }
 
-async fn find_storage_region_from_previous_lot(sku: &str, pool: &sqlx::Pool<sqlx::MySql>) -> Result<Option<String>, DbError> {
+async fn find_storage_region_from_previous_lot(sku: &str, pool: &SqlitePool) -> Result<Option<String>, DbError> {
     let row = query("SELECT ss.storage_region FROM lots
     JOIN storage_space ss ON lots.storage_id = ss.id
     WHERE sku = ?")
@@ -415,12 +416,20 @@ async fn find_storage_region_from_previous_lot(sku: &str, pool: &sqlx::Pool<sqlx
     }
 }
 
-pub async fn receive_pallet_for_load(load_id: u64, pallet_id: u64, user_id: u64, pool: &MySqlPool) -> Result<u64, DbError> {
-    let result = query("UPDATE lots JOIN pallets ON lots.pallet_id = pallets.id set status = 'RECEIVED', lots.updated_by = ? WHERE pallets.id = ? AND pallets.load_id = ?")
+pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64, pool: &SqlitePool) -> IdResult {
+    // let result = query("UPDATE lots JOIN pallets ON lots.pallet_id = pallets.id set status = 'RECEIVED', lots.updated_by = ? WHERE pallets.id = ? AND pallets.load_id = ?")
+    let result = query("UPDATE lots 
+    SET status = 'RECEIVED', 
+        lots.updated_by = ? 
+    WHERE lots.pallet_id IN (
+        SELECT pallets.id 
+        FROM pallets 
+        WHERE pallets.id = ? AND pallets.load_id = ?
+    )")
         .bind(user_id)
         .bind(pallet_id)
         .bind(load_id)
         .execute(pool)
         .await?;
-    Ok(result.rows_affected())
+    Ok(result.rows_affected() as i64)
 }

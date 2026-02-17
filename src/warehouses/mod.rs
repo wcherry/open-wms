@@ -16,6 +16,53 @@ pub use domain::*;
 pub use dto::*;
 
 ///
+/// Get warehouse details and optional embeded objects [address]
+///
+#[utoipa::path(
+    get,
+    tag = "Warehouse",
+    path = "/api/warehouse/{warehouse_id}",    
+    responses(
+        (status = 200, description = "Successfully returned a warehouse")
+    ),
+)]
+#[get("/warehouse/{warehouse_id}")]
+pub async fn get_warehouse(
+    path: web::Path<i64>,
+    _jwt: AuthenticatedUser,
+    Query(query): Query<HashMap<String, String>>,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    let warehouse_id = path.into_inner();
+    let embed_str_op = query.get("embed");
+    match embed_str_op {
+        Some(embed_str) => {
+            let embed = embed_str.split(",").collect::<Vec<&str>>();
+            let warehouse = find_warehouse_with_embed(warehouse_id, &embed, &app_state.pool)
+                .await
+                .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+            info!("Returning warehouse {}", warehouse_id);
+            Ok(HttpResponse::Ok().json(warehouse))
+        },
+        None => {
+            let warehouse = find_warehouse(warehouse_id, &app_state.pool)
+                .await
+                .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+            info!("Returning warehouse {}", warehouse_id);
+            Ok(HttpResponse::Ok().json(warehouse))
+        }
+    }
+    // // let warehouse = find_warehouse(warehouse_id, &app_state.pool)
+    // //     .await
+    // //     .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+
+    // info!("Returning warehouse {}", warehouse_id);
+    // Ok(HttpResponse::Ok().json(warehouse))
+}
+
+
+
+///
 /// Get all warehouses
 ///
 #[utoipa::path(
@@ -73,7 +120,7 @@ pub async fn get_all_warehouses_summary(
 )]
 #[get("/warehouses/{warehouse_id}/workers")]
 pub async fn get_all_workers_for_warehouse(
-    path: web::Path<u64>,
+    path: web::Path<i64>,
     _jwt: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
@@ -107,7 +154,7 @@ pub async fn get_all_schedules(
     _jwt: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let warehouse_id = query.get("warehouseId").unwrap_or(&"0".to_string()).parse::<u64>().unwrap_or_default(); 
+    let warehouse_id = query.get("warehouseId").unwrap_or(&"0".to_string()).parse::<i64>().unwrap_or_default(); 
     let start_date = get_date_from_map_or_default(&query, "startDate", start_of_this_week());
     let end_date = get_date_from_map_or_default(&query, "endDate", end_of_this_week());
 
@@ -133,7 +180,7 @@ pub async fn get_all_schedules(
 )]
 #[patch("/workers/{id}/pin")]
 pub async fn patch_worker(
-    path: web::Path<u64>,
+    path: web::Path<i64>,
     web::Json(body): web::Json<WorkerPin>,
     auth: AuthenticatedUser,
     app_state: web::Data<AppState>,
@@ -225,7 +272,7 @@ pub async fn create_warehouse(
 )]
 #[get("/warehouse/{id}/storage")]
 pub async fn get_all_storages(
-    path: web::Path<u64>,
+    path: web::Path<i64>,
     _jwt: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
@@ -256,7 +303,7 @@ pub async fn get_all_storages(
 )]
 #[post("/warehouse/{id}/storage")]
 pub async fn post_storage(
-    path: web::Path<u64>,
+    path: web::Path<i64>,
     web::Json(body): web::Json<Storage>,
     auth: AuthenticatedUser,
     app_state: web::Data<AppState>,
@@ -292,7 +339,7 @@ pub async fn post_storage(
 )]
 #[put("/warehouse/{warehouseId}/storage/{storageId}")]
 pub async fn put_storage(
-    path: web::Path<(u64,u64)>,
+    path: web::Path<(i64,i64)>,
     web::Json(body): web::Json<Storage>,
     auth: AuthenticatedUser,
     app_state: web::Data<AppState>,
@@ -325,7 +372,7 @@ pub async fn put_storage(
 )]
 #[get("/warehouse/{warehouseId}/storage/{storageId}")]
 pub async fn get_storage(
-    path: web::Path<(u64,u64)>,
+    path: web::Path<(i64,i64)>,
     app_state: web::Data<AppState>,
     _auth: AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
@@ -339,6 +386,7 @@ pub async fn get_storage(
 
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf
+        .service(get_warehouse)
         .service(get_all_warehouses)
         .service(get_all_warehouses_summary)
         .service(get_all_workers_for_warehouse)

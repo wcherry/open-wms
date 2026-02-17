@@ -1,0 +1,16 @@
+{
+    "load": {
+        "type": "String",
+        "status": "INCOMING",
+        "warehouseId": 1,
+        "referenceNumber": "1111-1111",
+        "expectedDelivery": "2025-11-07 00:00:000",
+        "numberOfPallets": 20
+    },
+    "pallets": [
+        {
+            "scanCode": "12313123123123123123",
+            "lots": []
+        }
+    ]
+}

@@ -6,9 +6,9 @@ use utoipa::ToSchema;
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Company {
-    pub id: Option<u64>,
+    pub id: Option<i64>,
     pub name: String,
-    pub address_id: u64,
+    pub address_id: i64,
     pub contact_name: Option<String>,
     pub contact_phone: Option<String>,
     pub contact_email: Option<String>,
@@ -22,9 +22,9 @@ pub struct Company {
     /// METADATA: Updated at timestamp
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Created by user id
-    pub created_by: Option<u64>,
+    pub created_by: Option<i64>,
     /// METADATA: Updated by user id
-    pub updated_by: Option<u64>,
+    pub updated_by: Option<i64>,
     /// METADATA: Active flag
     pub active: Option<bool>,
 }

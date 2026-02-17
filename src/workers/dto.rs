@@ -6,7 +6,7 @@ use derive_more::From;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, From)]
 #[serde(rename_all = "camelCase")]
 pub struct TimesheetDto {
-    pub user_id: u64,
+    pub user_id: i64,
     pub username: String,
     pub full_name: String,
     pub normal_time_worked: i32,
@@ -29,7 +29,7 @@ pub struct TimesheetDayDto {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, From)]
 #[serde(rename_all = "camelCase")]
 pub struct PunchTimeDto {
-    pub id: u64,
+    pub id: i64,
     pub clock_in_time: chrono::NaiveTime,
     pub clock_out_time: Option<chrono::NaiveTime>,
     pub time_worked: i32,

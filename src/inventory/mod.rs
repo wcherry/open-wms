@@ -1,18 +1,19 @@
 mod domain;
+mod dto;
 mod service;
 
 use std::collections::HashMap;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, ServiceError, has_admin_role};
-use actix_web::{get, post, web, Error, HttpResponse};
+use actix_web::{get, patch, post, web, Error, HttpResponse};
 use crate::dto::CreateResponseDto;
 use log::info;
 
 use service::*;
 use domain::*;
 
-pub use service::{add_to_inventory, find_all_inventory};
+pub use service::find_all_inventory;
 
 ///
 /// Get all loads
@@ -31,7 +32,7 @@ pub async fn get_all_inventory(
     _jwt: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let warehouse_id = query.get("warehouseId").unwrap_or(&"0".to_string()).parse::<u64>().unwrap_or_default();
+    let warehouse_id = query.get("warehouseId").unwrap_or(&"0".to_string()).parse::<i64>().unwrap_or_default();
     let inventory = find_all_inventory_summary(warehouse_id, &app_state)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
@@ -93,8 +94,27 @@ pub async fn post_item(
     }))
 }
 
+#[patch("/items/")]
+pub async fn patch_items(
+    web::Json(body): web::Json<Vec<dto::ItemDto>>,
+    auth: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    has_admin_role(&auth)?;
+    let (number_created, number_updated) = sync_items(auth, body, &app_state)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+
+    info!("Created {} items and updated {} items", number_created, number_updated);
+    Ok(HttpResponse::Ok().json(CreateResponseDto {
+        id: 0,
+        message: format!("Created {} items and updated {} items", number_created, number_updated),
+    }))
+}
+
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf.service(get_all_inventory)
         .service(get_all_inventory_for_item)
-        .service(post_item);
+        .service(post_item)
+        .service(patch_items);
 }
