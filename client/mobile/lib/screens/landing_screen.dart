@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mobile/model.dart';
 import 'package:mobile/service.dart';
 import 'package:intl/intl.dart';
@@ -30,7 +30,7 @@ class _LandingScreenState extends State<LandingScreen> {
     getWorkerInfo();
   }
 
-  handleClockInOut() {
+  void handleClockInOut() {
     service.clockInClockOut(clockIn ? "IN" : "OUT").then((value) {
       setState(() {
         workerInfo = value;
@@ -39,7 +39,7 @@ class _LandingScreenState extends State<LandingScreen> {
     });
   }
 
-  getWorkerInfo(){
+  void getWorkerInfo(){
     service.getMobileWorkerInfo().then((value) {
       debugPrint('Worker Info: $value');
       setState(() {
