@@ -29,3 +29,6 @@ utoipa-swagger-ui = { version = "10", features = ["actix-web"] }
 tokio = {version = "1.54.1", features = ["full"] }
 itertools = "0.15.0"
 
+
+[dev-dependencies]
+actix-http = "3"

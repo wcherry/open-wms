@@ -53,6 +53,20 @@ the database with sqlx-cli 0.9 instead of starting the app:
 Run `cargo run` to run the backend -or-
 Use the docker-compose.yaml file to run the application and all of it dependencies
 
+### Testing
+
+Backend tests live in `src/tests/`. Each test gets its own in-memory SQLite database, built from
+`migrations/` plus the demo data, and calls the real routes:
+
+- `cargo test`: run the test suite.
+- `cargo test -- --ignored`: run the known-failing tests in `src/tests/broken_endpoints.rs`, one per
+  broken endpoint. Each is ignored with the fix task that will make it pass (see
+  `agent_docs/fix-tasks.md`); remove the `#[ignore]` when the fix lands.
+
+Use the helpers in `src/tests/harness.rs` for new tests: `test_state()` and `test_app()` build the
+app, `login_admin()` / `login_user()` log in through `POST /api/login`, `bearer()` builds the auth
+header, and `expect_status()` checks a response and includes the body in the failure message.
+
 #### Modifying and Contributing Code
 
 The backend is located in the src directory, it is written in Rust and currently uses the Actix web framework, the Diesel ORM framework, and Serde for JSON parsing.

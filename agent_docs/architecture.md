@@ -121,6 +121,10 @@ There is no middleware-level authorization. Each handler is responsible for its 
   - `migrations/seed/9000_demo_data.sql`: demo data, applied only when `SEED_DEMO_DATA=true` and the DB has no users.
 - **Legacy:** `sql/0001_schema.sql` is the old MySQL/MariaDB schema used by `start_db`; the app no longer uses it.
 
+### Tests
+- `src/tests/` (compiled only for `cargo test`). `harness.rs` builds an isolated in-memory SQLite DB per test from the migrations and demo data, and an app wired by the same `configure_app()` as `main`. Seeded users get the password `test-password`.
+- `smoke.rs`: working endpoints. `broken_endpoints.rs`: one known-failing (`#[ignore]`d) test per broken endpoint, run with `cargo test -- --ignored`.
+
 ### Core entities
 
 ```mermaid

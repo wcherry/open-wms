@@ -21,20 +21,23 @@ An ordered list of work to fix the problems in [known-issues.md](known-issues.md
   - Move the schema and seed scripts into `migrations/`. Run them at startup or through `sqlx migrate run`.
   - **Done when:** a fresh checkout can create the DB with one command, and the README says so.
 
-- [ ] **T3. Add a backend test harness** (KI-41)
+- [x] **T3. Add a backend test harness** (KI-41)
   - Write `#[actix_web::test]` tests against an in-memory SQLite pool, built from the migrations and seeded.
   - Add a helper that logs in as `admin` and as a regular user.
   - **Done when:** `cargo test` runs one passing smoke test (for example `GET /api/warehouses`).
 
-- [ ] **T4. Add a failing smoke test for each broken endpoint**
+- [x] **T4. Add a failing smoke test for each broken endpoint**
   - Cover every endpoint marked ❌ or 🔌 in [feature-index.md](feature-index.md).
   - **Done when:** the tests exist and fail. Phase 2 makes them pass.
+  - They live in `src/tests/broken_endpoints.rs`, each `#[ignore]`d with its task, so `cargo test` stays green. Run them with `cargo test -- --ignored`.
 
 - [x] **T5. Commit sqlx offline data and fix the Docker build** (KI-37)
   - Run `cargo sqlx prepare` and commit `.sqlx/`.
   - **Done when:** `docker build .` succeeds without a live DB.
 
 ## Phase 2: Fix broken user flows (P1)
+
+Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (its `#[ignore]` reason names the task). A task is done when that test passes: delete its `#[ignore]` line in the same change.
 
 - [ ] **T6. Decide on one punch model and one schedule model** (KI-20). *This is a decision; record it in `design.md`.*
   - Punches: use `timeclock`, or use `shift_workers` with nullable clock columns.
@@ -181,10 +184,10 @@ An ordered list of work to fix the problems in [known-issues.md](known-issues.md
 
 | Phase | Tasks | Done |
 |---|---|---|
-| 1 Foundation | T1–T5 | 3 / 5 |
+| 1 Foundation | T1–T5 | 5 / 5 |
 | 2 Broken flows | T6–T16 | 0 / 11 |
 | 3 Security | T17–T21 | 0 / 5 |
 | 4 Data correctness | T22–T28 | 0 / 7 |
 | 5 Robustness | T29–T32 | 0 / 4 |
 | 6 Cleanup | T33–T39 | 0 / 7 |
-| **Total** | | **3 / 39** |
+| **Total** | | **5 / 39** |
