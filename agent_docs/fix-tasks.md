@@ -12,7 +12,7 @@ An ordered list of work to fix the problems in [known-issues.md](known-issues.md
 
 ## Phase 1: Foundation
 
-- [ ] **T1. Make the SQLite schema rebuild from scratch** (KI-36)
+- [x] **T1. Make the SQLite schema rebuild from scratch** (KI-36)
   - Port `sql/sqlite/0001_schema.sql` to valid SQLite. Remove `UNSIGNED`, `CREATE TABLE … SELECT`, `ALTER … FIRST` and `default(uuid())`. Rewrite the `pallets_history` triggers in SQLite syntax or drop them.
   - Make it match the columns in `temp.db`.
   - **Done when:** `sqlite3 new.db < schema.sql && sqlite3 new.db < 9000_data.sql` runs without errors.
@@ -181,10 +181,10 @@ An ordered list of work to fix the problems in [known-issues.md](known-issues.md
 
 | Phase | Tasks | Done |
 |---|---|---|
-| 1 Foundation | T1–T5 | 0 / 5 |
+| 1 Foundation | T1–T5 | 1 / 5 |
 | 2 Broken flows | T6–T16 | 0 / 11 |
 | 3 Security | T17–T21 | 0 / 5 |
 | 4 Data correctness | T22–T28 | 0 / 7 |
 | 5 Robustness | T29–T32 | 0 / 4 |
 | 6 Cleanup | T33–T39 | 0 / 7 |
-| **Total** | | **0 / 39** |
+| **Total** | | **1 / 39** |

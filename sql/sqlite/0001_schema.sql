@@ -1,20 +1,14 @@
 --
--- The 0001_schema.sql file contains your schema building SQL statements
+-- SQLite schema for Open WMS.
 --
--- For Local Development:
---  Create a mariadb or mysql docker container.
---    Example MariaDB docker command
---      `docker run -p "3306:3306"  \ # open up the default mysql ports
---       --name {project_db}    \ # a friendly name to run the container as
---       --rm                       \ # [Optional] remove the database when you shutdown the container      
---       --env MARIADB_ROOT_PASSWORD={root_password} \ # root password (only for development)
---       --env MARIADB_DATABASE={database_name} \ # the same name as used in the .env file
---       -v ./sql/:/docker-entrypoint-initdb.d/  \ # the important part, runs all the files in the sql directory
---       mariadb:latest         \ # use mariadb or mysql, specify version if known
--- 
-
--- If you are using the auth module to host your own user authenication 
--- include the block below
+-- Builds an empty database from scratch:
+--   sqlite3 new.db < sql/sqlite/0001_schema.sql
+--   sqlite3 new.db < sql/9000_data.sql        # optional demo/seed data (development only)
+--
+-- Only portable SQLite syntax is used here (no MySQL types or functions), so the
+-- schema works with any SQLite build, including the one bundled into sqlx.
+-- The MySQL/MariaDB version of this schema is sql/0001_schema.sql.
+--
 
 --
 -- Security and Authentication Section
@@ -38,8 +32,8 @@ CREATE TABLE addresses (
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_by BIGINT NOT NULL DEFAULT 0,
+    updated_by BIGINT NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true
 );
 
@@ -54,39 +48,39 @@ CREATE TABLE users(
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_by BIGINT NOT NULL DEFAULT 0,
+    updated_by BIGINT NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true
 );
 
 CREATE TABLE workers(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id BIGINT UNSIGNED NOT NULL UNIQUE,
+    user_id BIGINT NOT NULL UNIQUE,
     phone_number VARCHAR(64),
-    address_id BIGINT UNSIGNED,
+    address_id BIGINT,
     default_shift_number INTEGER,
-    default_warehouse_id BIGINT UNSIGNED,
+    default_warehouse_id BIGINT,
     default_job VARCHAR(64),
     skills VARCHAR(256),
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_by BIGINT NOT NULL DEFAULT 0,
+    updated_by BIGINT NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true
 );
 
 CREATE TABLE user_devices(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id BIGINT UNSIGNED NOT NULL,
-    badge_code VARCHAR(64) default(uuid()),
+    user_id BIGINT NOT NULL,
+    badge_code VARCHAR(64) DEFAULT (lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', 1 + (abs(random()) % 4), 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)))),  -- random UUID v4
     badge_pin VARCHAR(8),
     device_id VARCHAR(256),
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_by BIGINT NOT NULL DEFAULT 0,
+    updated_by BIGINT NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (user_id) REFERENCES users(id)
 );
@@ -94,26 +88,26 @@ CREATE TABLE user_devices(
 CREATE TABLE warehouses(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name VARCHAR(256),
-    address_id BIGINT UNSIGNED,
+    address_id BIGINT,
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_by BIGINT NOT NULL DEFAULT 0,
+    updated_by BIGINT NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (address_id) REFERENCES addresses(id)
 );
 
 CREATE TABLE warehouse_layouts(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    warehouse_id BIGINT UNSIGNED NOT NULL,
+    warehouse_id BIGINT NOT NULL,
     layout_width INTEGER NOT NULL, -- in inches
     layout_height INTEGER NOT NULL, -- in inches
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_by BIGINT NOT NULL DEFAULT 0,
+    updated_by BIGINT NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
 );
@@ -121,12 +115,12 @@ CREATE TABLE warehouse_layouts(
 CREATE TABLE docks(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name VARCHAR(12) NOT NULL,
-    warehouse_id BIGINT UNSIGNED NOT NULL,
+    warehouse_id BIGINT NOT NULL,
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_by BIGINT NOT NULL DEFAULT 0,
+    updated_by BIGINT NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
 );
@@ -137,7 +131,7 @@ CREATE TABLE storage_space (
     storage_region VARCHAR(64),
     space_type VARCHAR(16),   -- SHELF, BIN, PALLET, RACK, FLOOR
     scan_code VARCHAR(64) NOT NULL,
-    warehouse_id BIGINT UNSIGNED NOT NULL,
+    warehouse_id BIGINT NOT NULL,
     shelf_width DECIMAL NOT NULL,
     shelf_height DECIMAL NOT NULL,
     shelf_depth DECIMAL NOT NULL,
@@ -145,8 +139,8 @@ CREATE TABLE storage_space (
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_by BIGINT NOT NULL DEFAULT 0,
+    updated_by BIGINT NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
 );
@@ -155,9 +149,9 @@ CREATE TABLE loads(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     load_type VARCHAR(16),   -- RECEIVING, SHIPPING, TRANSFER
     status VARCHAR(16), -- TRANSENT, DOCK, LOADING, UNLOADING, 
-    warehouse_id BIGINT UNSIGNED, -- sending warehouse if SHIPPING
-    customer_address_id BIGINT UNSIGNED, -- address to ship to 
-    dock_id BIGINT UNSIGNED,   -- the dock to receive to or send from
+    warehouse_id BIGINT, -- sending warehouse if SHIPPING
+    customer_address_id BIGINT, -- address to ship to 
+    dock_id BIGINT,   -- the dock to receive to or send from
     reference_number VARCHAR(256),
     expected_delivery timestamp,
     actual_delivery timestamp,
@@ -165,8 +159,8 @@ CREATE TABLE loads(
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_by BIGINT NOT NULL DEFAULT 0,
+    updated_by BIGINT NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
 );
@@ -176,68 +170,70 @@ CREATE INDEX completed_at_indx on loads(completed_at);
 CREATE TABLE pallets(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     scan_code VARCHAR(64), -- label barcode or RFID
-    warehouse_id BIGINT UNSIGNED,
-    load_id BIGINT UNSIGNED,
+    warehouse_id BIGINT,
+    load_id BIGINT,
         -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_by BIGINT NOT NULL DEFAULT 0,
+    updated_by BIGINT NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
     FOREIGN KEY (load_id) REFERENCES loads(id)
 );
 
-CREATE TABLE pallets_history SELECT * FROM pallets WHERE 1=0;
-ALTER TABLE pallets_history ADD COLUMN version_id BIGINT PRIMARY KEY AUTO_INCREMENT FIRST,
-	ADD COLUMN version_op TINYINT AFTER version_id;
+-- Audit trail of every change to a pallet. version_op: 0 = insert, 1 = update, 2 = delete.
+CREATE TABLE pallets_history(
+    version_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    version_op TINYINT NOT NULL,
+    id BIGINT,
+    scan_code VARCHAR(64),
+    warehouse_id BIGINT,
+    load_id BIGINT,
+    -- metadata
+    created_at timestamp,
+    updated_at timestamp,
+    created_by BIGINT,
+    updated_by BIGINT,
+    active BOOL
+);
 
--- DELIMITER $$
--- CREATE DEFINER=`root`@`%` TRIGGER pallets_ins_trg AFTER INSERT ON pallets
--- 	FOR EACH ROW 
---      	BEGIN
--- 			INSERT INTO pallets_history 
--- 				SELECT null,0,a.* FROM pallets a WHERE a.id=NEW.id;
---     	END$$
+CREATE TRIGGER pallets_ins_trg AFTER INSERT ON pallets
+BEGIN
+    INSERT INTO pallets_history (version_op, id, scan_code, warehouse_id, load_id, created_at, updated_at, created_by, updated_by, active)
+    VALUES (0, NEW.id, NEW.scan_code, NEW.warehouse_id, NEW.load_id, NEW.created_at, NEW.updated_at, NEW.created_by, NEW.updated_by, NEW.active);
+END;
 
--- CREATE DEFINER=`root`@`%` TRIGGER pallets_upd_trg AFTER UPDATE ON pallets
--- 	FOR EACH ROW 
---      	BEGIN
--- 			INSERT INTO pallets_history 
--- 				SELECT null,1,a.* FROM pallets a WHERE a.id=NEW.id;
---     	END$$
+CREATE TRIGGER pallets_upd_trg AFTER UPDATE ON pallets
+BEGIN
+    INSERT INTO pallets_history (version_op, id, scan_code, warehouse_id, load_id, created_at, updated_at, created_by, updated_by, active)
+    VALUES (1, NEW.id, NEW.scan_code, NEW.warehouse_id, NEW.load_id, NEW.created_at, NEW.updated_at, NEW.created_by, NEW.updated_by, NEW.active);
+END;
 
--- CREATE DEFINER=`root`@`%` TRIGGER pallets_del_trg BEFORE DELETE ON pallets
--- 	FOR EACH ROW 
---      	BEGIN
--- 			INSERT INTO pallets_history 
--- 				SELECT null,2,a.* FROM pallets a WHERE a.id=OLD.id;
---     	END$$
-
--- DELIMTER ;
-
-
-
-
+CREATE TRIGGER pallets_del_trg BEFORE DELETE ON pallets
+BEGIN
+    INSERT INTO pallets_history (version_op, id, scan_code, warehouse_id, load_id, created_at, updated_at, created_by, updated_by, active)
+    VALUES (2, OLD.id, OLD.scan_code, OLD.warehouse_id, OLD.load_id, OLD.created_at, OLD.updated_at, OLD.created_by, OLD.updated_by, OLD.active);
+END;
 
 CREATE TABLE load_pallets(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    load_id BIGINT UNSIGNED,
-    pallet_id BIGINT UNSIGNED,
+    load_id BIGINT,
+    pallet_id BIGINT,
     FOREIGN KEY (load_id) REFERENCES loads(id),
     FOREIGN KEY (pallet_id) REFERENCES pallets(id)
 );
 
 CREATE TABLE items(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    prefered_warehouse_id BIGINT UNSIGNED,
+    prefered_warehouse_id BIGINT,
     prefered_storage_region VARCHAR(64),
     sku VARCHAR(64) NOT NULL UNIQUE,
     name VARCHAR(128) NOT NULL,
     default_uom VARCHAR(64),
     safety_stock_qty INTEGER,
     saftey_stock_reorder_qty INTEGER,
-    prefered_vendor_id BIGINT UNSIGNED,
+    prefered_vendor_id BIGINT,
     default_uom_weight DECIMAL, 
     default_uom_height DECIMAL,
     default_uom_width DECIMAL,
@@ -248,8 +244,8 @@ CREATE TABLE items(
         -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    created_by BIGINT NULL DEFAULT 0,
+    updated_by BIGINT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (prefered_warehouse_id) REFERENCES warehouses(id)
 );
@@ -257,18 +253,18 @@ CREATE TABLE items(
 CREATE TABLE lots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     status VARCHAR(16) NOT NULL DEFAULT 'INCOMING', -- INCOMING, RECEIVED, OUTGOING, EXPIRED
-    warehouse_id BIGINT UNSIGNED,
+    warehouse_id BIGINT,
     sku VARCHAR(64) NOT NULL,
     item_best_by_date TIMESTAMP,
-    item_qty BIGINT UNSIGNED NOT NULL,
+    item_qty BIGINT NOT NULL,
     scan_code VARCHAR(64), -- label barcode or RFID
-    pallet_id BIGINT UNSIGNED,
-    storage_id BIGINT UNSIGNED,
+    pallet_id BIGINT,
+    storage_id BIGINT,
             -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    created_by BIGINT NULL DEFAULT 0,
+    updated_by BIGINT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
     FOREIGN KEY (pallet_id) REFERENCES pallets(id),
@@ -277,16 +273,16 @@ CREATE TABLE lots (
 
 CREATE TABLE schedules (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    warehouse_id BIGINT UNSIGNED NOT NULL,
+    warehouse_id BIGINT NOT NULL,
     shift_id VARCHAR(16) NOT NULL,
-    worker_id BIGINT UNSIGNED NOT NULL,
+    worker_id BIGINT NOT NULL,
     start_date timestamp NOT NULL,
     end_date timestamp NOT NULL,
         -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    created_by BIGINT NULL DEFAULT 0,
+    updated_by BIGINT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
     FOREIGN KEY (worker_id) REFERENCES workers(id)
@@ -294,16 +290,16 @@ CREATE TABLE schedules (
 
 CREATE TABLE schedule_pallets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    schedule_id BIGINT UNSIGNED NOT NULL,
-    pallet_id BIGINT UNSIGNED NOT NULL,
-    load_id BIGINT UNSIGNED NOT NULL,
-    storage_id BIGINT UNSIGNED NOT NULL,
-    dock_id BIGINT UNSIGNED NOT NULL,   -- this may not be needed - it is on the load
+    schedule_id BIGINT NOT NULL,
+    pallet_id BIGINT NOT NULL,
+    load_id BIGINT NOT NULL,
+    storage_id BIGINT NOT NULL,
+    dock_id BIGINT NOT NULL,   -- this may not be needed - it is on the load
         -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    created_by BIGINT NULL DEFAULT 0,
+    updated_by BIGINT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (schedule_id) REFERENCES schedules(id),
     FOREIGN KEY (pallet_id) REFERENCES pallets(id),
@@ -314,54 +310,54 @@ CREATE TABLE schedule_pallets (
 
 CREATE TABLE exceptions(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    warehouse_id BIGINT UNSIGNED NOT NULL,
+    warehouse_id BIGINT NOT NULL,
     location_details VARCHAR(256),
     status VARCHAR(64) NOT NULL,
     level INTEGER,  -- 0=Critical, 1=Warn
     code INTEGER,
-    ref_id BIGINT UNSIGNED,
+    ref_id BIGINT,
     message VARCHAR(256),
     resolve_action_id INTEGER,
-    resolve_ref_id BIGINT UNSIGNED,
+    resolve_ref_id BIGINT,
     resolve_note VARCHAR(256),
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    created_by BIGINT NULL DEFAULT 0,
+    updated_by BIGINT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id));
 
 CREATE TABLE exception_resolve_actions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    exception_id BIGINT UNSIGNED, 
-    action_id BIGINT UNSIGNED, 
+    exception_id BIGINT, 
+    action_id BIGINT, 
     text VARCHAR(256), 
-    ref_id BIGINT UNSIGNED, 
+    ref_id BIGINT, 
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    created_by BIGINT NULL DEFAULT 0,
+    updated_by BIGINT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (exception_id) REFERENCES exceptions(id));
 
 CREATE TABLE settings(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    warehouse_id BIGINT UNSIGNED NOT NULL DEFAULT 0,  -- 0 means global
+    warehouse_id BIGINT NOT NULL DEFAULT 0,  -- 0 means global
     name VARCHAR(256) NOT NULL,
     value VARCHAR(256) NOT NULL,
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_by BIGINT NOT NULL DEFAULT 0,
+    updated_by BIGINT NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true
 );
 
 CREATE TABLE auth_events(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id BIGINT UNSIGNED,
+    user_id BIGINT,
     type VARCHAR(64) NOT NULL,  -- LOGIN, LOGOUT, FAILED, PASSWORD_CHANGE, PASSWORD_RESET, ACCOUNT_LOCKED, ACCOUNT_UNLOCKED
     mobile_sign_in BOOL NOT NULL DEFAULT false,
     latitude DECIMAL,
@@ -370,37 +366,37 @@ CREATE TABLE auth_events(
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    created_by BIGINT NULL DEFAULT 0,
+    updated_by BIGINT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true
 );
 
 CREATE TABLE shifts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    warehouse_id BIGINT UNSIGNED NOT NULL,
+    warehouse_id BIGINT NOT NULL,
     shift_id VARCHAR(16) NOT NULL,
     start_time timestamp NOT NULL,
     end_time timestamp NOT NULL,
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    created_by BIGINT NULL DEFAULT 0,
+    updated_by BIGINT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
 );
 
 CREATE TABLE shift_workers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    shift_id BIGINT UNSIGNED NOT NULL,
-    worker_id BIGINT UNSIGNED NOT NULL,
+    shift_id BIGINT NOT NULL,
+    worker_id BIGINT NOT NULL,
     clock_in timestamp NOT NULL,
     clock_out timestamp NOT NULL,
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NULL DEFAULT 0,
+    created_by BIGINT NULL DEFAULT 0,
+    updated_by BIGINT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (shift_id) REFERENCES shifts(id),
     FOREIGN KEY (worker_id) REFERENCES workers(id)
@@ -410,7 +406,7 @@ CREATE TABLE companies (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name VARCHAR(256) NOT NULL,
     company_type varchar(64) NOT NULL, -- Carrier, Vendor, Customer
-    address_id BIGINT UNSIGNED,
+    address_id BIGINT,
     contact_name VARCHAR(256),
     contact_phone VARCHAR(64),
     contact_email VARCHAR(256),
@@ -422,8 +418,8 @@ CREATE TABLE companies (
     -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_by BIGINT NOT NULL DEFAULT 0,
+    updated_by BIGINT NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (address_id) REFERENCES addresses(id)
 );
@@ -436,7 +432,7 @@ CREATE TABLE container_details (
     reference_number VARCHAR(256),
     carrier_name VARCHAR(256),
     carrier_reference_number VARCHAR(256),
-    carrier_company_id BIGINT UNSIGNED,
+    carrier_company_id BIGINT,
     driver_name VARCHAR(256),
     driver_phone VARCHAR(64),
     driver_license VARCHAR(64),
@@ -447,30 +443,30 @@ CREATE TABLE container_details (
 
 CREATE TABLE container_loads (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    container_id BIGINT UNSIGNED NOT NULL,
-    load_id BIGINT UNSIGNED NOT NULL,
+    container_id BIGINT NOT NULL,
+    load_id BIGINT NOT NULL,
     FOREIGN KEY (container_id) REFERENCES container_details(id),
     FOREIGN KEY (load_id) REFERENCES loads(id)
 );
 
 CREATE TABLE maintenance_issues (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    warehouse_id BIGINT UNSIGNED NOT NULL,
+    warehouse_id BIGINT NOT NULL,
     issue_type VARCHAR(64) NOT NULL, 
     description VARCHAR(256),
     status VARCHAR(64) DEFAULT NULL,
     priority VARCHAR(64),
-    assigned_to BIGINT UNSIGNED DEFAULT NULL,
-    assigned_by BIGINT UNSIGNED DEFAULT NULL,
+    assigned_to BIGINT DEFAULT NULL,
+    assigned_by BIGINT DEFAULT NULL,
     assigned_at timestamp DEFAULT NULL,
-    resolved_by BIGINT UNSIGNED DEFAULT NULL,
+    resolved_by BIGINT DEFAULT NULL,
     resolved_at timestamp DEFAULT NULL,
     resolved_notes VARCHAR(256) DEFAULT NULL,
         -- metadata
     created_at timestamp DEFAULT CURRENT_TIMESTAMP,
     updated_at timestamp DEFAULT CURRENT_TIMESTAMP, -- ON UPDATE CURRENT_TIMESTAMP,
-    created_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    updated_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    created_by BIGINT NOT NULL DEFAULT 0,
+    updated_by BIGINT NOT NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id),
     FOREIGN KEY (assigned_to) REFERENCES workers(id),
@@ -480,7 +476,7 @@ CREATE TABLE maintenance_issues (
 
 CREATE TABLE timeclock (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT NOT NULL,
     clock_in timestamp NOT NULL,
     clock_out timestamp DEFAULT NULL,
     FOREIGN KEY (user_id) REFERENCES users(id)

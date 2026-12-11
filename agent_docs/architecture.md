@@ -116,7 +116,7 @@ There is no middleware-level authorization. Each handler is responsible for its 
 ### Storage engine
 - **Current branch (`sql-lite_db`):** SQLite through `sqlx` features `sqlite, offline, macros, chrono, bigdecimal`. `DATABASE_URL=sqlite://./temp.db`. The `query!` macros are checked against that live DB at compile time. No `.sqlx/` offline data is committed.
 - **`main` branch:** MySQL/MariaDB, run in Docker by `start_db` and initialised from the `sql/` scripts.
-- **Schema scripts:** `sql/0001_schema.sql` (MySQL), `sql/sqlite/0001_schema.sql` (a partial SQLite port that still has MySQL syntax in places), `sql/bootstrap/0002_bootstrap.sql`, `sql/9000_data.sql` (seed/demo data). There is **no migration tool**: scripts run once at DB creation.
+- **Schema scripts:** `sql/0001_schema.sql` (MySQL), `sql/sqlite/0001_schema.sql` (SQLite; builds a fresh DB matching `temp.db`, plus `pallets_history` and its audit triggers), `sql/bootstrap/0002_bootstrap.sql`, `sql/9000_data.sql` (seed/demo data). There is **no migration tool**: scripts run once at DB creation.
 
 ### Core entities
 
