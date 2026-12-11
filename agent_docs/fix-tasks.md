@@ -17,7 +17,7 @@ An ordered list of work to fix the problems in [known-issues.md](known-issues.md
   - Make it match the columns in `temp.db`.
   - **Done when:** `sqlite3 new.db < schema.sql && sqlite3 new.db < 9000_data.sql` runs without errors.
 
-- [ ] **T2. Adopt `sqlx migrate`** (KI-37)
+- [x] **T2. Adopt `sqlx migrate`** (KI-37)
   - Move the schema and seed scripts into `migrations/`. Run them at startup or through `sqlx migrate run`.
   - **Done when:** a fresh checkout can create the DB with one command, and the README says so.
 
@@ -30,7 +30,7 @@ An ordered list of work to fix the problems in [known-issues.md](known-issues.md
   - Cover every endpoint marked ❌ or 🔌 in [feature-index.md](feature-index.md).
   - **Done when:** the tests exist and fail. Phase 2 makes them pass.
 
-- [ ] **T5. Commit sqlx offline data and fix the Docker build** (KI-37)
+- [x] **T5. Commit sqlx offline data and fix the Docker build** (KI-37)
   - Run `cargo sqlx prepare` and commit `.sqlx/`.
   - **Done when:** `docker build .` succeeds without a live DB.
 
@@ -181,10 +181,10 @@ An ordered list of work to fix the problems in [known-issues.md](known-issues.md
 
 | Phase | Tasks | Done |
 |---|---|---|
-| 1 Foundation | T1–T5 | 1 / 5 |
+| 1 Foundation | T1–T5 | 3 / 5 |
 | 2 Broken flows | T6–T16 | 0 / 11 |
 | 3 Security | T17–T21 | 0 / 5 |
 | 4 Data correctness | T22–T28 | 0 / 7 |
 | 5 Robustness | T29–T32 | 0 / 4 |
 | 6 Cleanup | T33–T39 | 0 / 7 |
-| **Total** | | **1 / 39** |
+| **Total** | | **3 / 39** |

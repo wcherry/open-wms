@@ -114,9 +114,12 @@ There is no middleware-level authorization. Each handler is responsible for its 
 ## 5. Data architecture
 
 ### Storage engine
-- **Current branch (`sql-lite_db`):** SQLite through `sqlx` features `sqlite, offline, macros, chrono, bigdecimal`. `DATABASE_URL=sqlite://./temp.db`. The `query!` macros are checked against that live DB at compile time. No `.sqlx/` offline data is committed.
-- **`main` branch:** MySQL/MariaDB, run in Docker by `start_db` and initialised from the `sql/` scripts.
-- **Schema scripts:** `sql/0001_schema.sql` (MySQL), `sql/sqlite/0001_schema.sql` (SQLite; builds a fresh DB matching `temp.db`, plus `pallets_history` and its audit triggers), `sql/bootstrap/0002_bootstrap.sql`, `sql/9000_data.sql` (seed/demo data). There is **no migration tool**: scripts run once at DB creation.
+- **Engine:** SQLite through `sqlx` 0.9 (`sqlite, macros, chrono, bigdecimal`). The `query!` macros compile against `DATABASE_URL`, or against the committed `.sqlx/` data when `SQLX_OFFLINE=true` (as in Docker).
+- **Migrations:** `src/db.rs` runs `sqlx::migrate!()` at startup; the app creates the DB file if it is missing.
+  - `migrations/0001_schema.sql`: the schema (`IF NOT EXISTS`, so a pre-migration DB such as `temp.db` is adopted).
+  - `migrations/0002_bootstrap.sql`: required global settings (inserted only if missing).
+  - `migrations/seed/9000_demo_data.sql`: demo data, applied only when `SEED_DEMO_DATA=true` and the DB has no users.
+- **Legacy:** `sql/0001_schema.sql` is the old MySQL/MariaDB schema used by `start_db`; the app no longer uses it.
 
 ### Core entities
 

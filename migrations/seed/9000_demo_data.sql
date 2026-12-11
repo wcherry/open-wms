@@ -1,4 +1,8 @@
 --
+-- Demo/seed data (version 9000), kept apart from the schema migrations.
+-- Applied at startup only when SEED_DEMO_DATA=true and the database has no users yet,
+-- or by hand with: sqlx migrate run --source migrations/seed --ignore-missing
+--
 -- This file contains the example data that should be used only for 
 -- development and testing. This file should not be used in a PRODUCTION
 -- enviornment 

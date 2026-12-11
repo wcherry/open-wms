@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends lld clang \
     && rm -rf /var/lib/apt/lists/*
 
 FROM chef AS planner
-COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY Cargo.toml Cargo.lock rust-toolchain.toml build.rs ./
 COPY src ./src
 # Compute a lock-like file for our project
 RUN cargo chef prepare --recipe-path recipe.json
@@ -24,8 +24,10 @@ FROM chef AS builder
 COPY --from=planner /app/recipe.json recipe.json
 # Build our project dependencies, not our application!
 RUN cargo chef cook --release --recipe-path recipe.json
-COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY Cargo.toml Cargo.lock rust-toolchain.toml build.rs ./
 COPY .sqlx ./.sqlx
+# Migrations are embedded into the binary by sqlx::migrate!()
+COPY migrations ./migrations
 COPY src ./src
 # Use the checked-in .sqlx query data instead of a live database
 ENV SQLX_OFFLINE=true

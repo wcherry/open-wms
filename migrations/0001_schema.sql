@@ -1,19 +1,19 @@
 --
--- SQLite schema for Open WMS.
+-- Migration 0001: SQLite schema for Open WMS.
 --
--- Builds an empty database from scratch:
---   sqlite3 new.db < sql/sqlite/0001_schema.sql
---   sqlite3 new.db < sql/9000_data.sql        # optional demo/seed data (development only)
+-- Applied automatically at startup (sqlx::migrate!), or with `sqlx migrate run`.
+-- Statements use IF NOT EXISTS so a database that was built by hand before
+-- migrations existed (e.g. the old temp.db) is adopted without errors.
 --
--- Only portable SQLite syntax is used here (no MySQL types or functions), so the
+-- Only portable SQLite syntax is used (no MySQL types or functions), so the
 -- schema works with any SQLite build, including the one bundled into sqlx.
--- The MySQL/MariaDB version of this schema is sql/0001_schema.sql.
+-- The legacy MySQL/MariaDB schema is sql/0001_schema.sql.
 --
 
 --
 -- Security and Authentication Section
 --
-CREATE TABLE addresses (
+CREATE TABLE IF NOT EXISTS addresses (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     street1 VARCHAR(256) NOT NULL,
     street2 VARCHAR(256),
@@ -37,7 +37,7 @@ CREATE TABLE addresses (
     active BOOL NOT NULL DEFAULT true
 );
 
-CREATE TABLE users(
+CREATE TABLE IF NOT EXISTS users(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username VARCHAR(256) NOT NULL UNIQUE,
     password VARCHAR(256) NOT NULL, --  COMMENT 'hashed password'
@@ -53,7 +53,7 @@ CREATE TABLE users(
     active BOOL NOT NULL DEFAULT true
 );
 
-CREATE TABLE workers(
+CREATE TABLE IF NOT EXISTS workers(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id BIGINT NOT NULL UNIQUE,
     phone_number VARCHAR(64),
@@ -70,7 +70,7 @@ CREATE TABLE workers(
     active BOOL NOT NULL DEFAULT true
 );
 
-CREATE TABLE user_devices(
+CREATE TABLE IF NOT EXISTS user_devices(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id BIGINT NOT NULL,
     badge_code VARCHAR(64) DEFAULT (lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2) || '-' || substr('89ab', 1 + (abs(random()) % 4), 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)))),  -- random UUID v4
@@ -85,7 +85,7 @@ CREATE TABLE user_devices(
     FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
-CREATE TABLE warehouses(
+CREATE TABLE IF NOT EXISTS warehouses(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name VARCHAR(256),
     address_id BIGINT,
@@ -98,7 +98,7 @@ CREATE TABLE warehouses(
     FOREIGN KEY (address_id) REFERENCES addresses(id)
 );
 
-CREATE TABLE warehouse_layouts(
+CREATE TABLE IF NOT EXISTS warehouse_layouts(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     warehouse_id BIGINT NOT NULL,
     layout_width INTEGER NOT NULL, -- in inches
@@ -112,7 +112,7 @@ CREATE TABLE warehouse_layouts(
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
 );
 
-CREATE TABLE docks(
+CREATE TABLE IF NOT EXISTS docks(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name VARCHAR(12) NOT NULL,
     warehouse_id BIGINT NOT NULL,
@@ -125,7 +125,7 @@ CREATE TABLE docks(
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
 );
 
-CREATE TABLE storage_space (
+CREATE TABLE IF NOT EXISTS storage_space (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name VARCHAR(256) NOT NULL,
     storage_region VARCHAR(64),
@@ -145,7 +145,7 @@ CREATE TABLE storage_space (
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
 );
 
-CREATE TABLE loads(
+CREATE TABLE IF NOT EXISTS loads(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     load_type VARCHAR(16),   -- RECEIVING, SHIPPING, TRANSFER
     status VARCHAR(16), -- TRANSENT, DOCK, LOADING, UNLOADING, 
@@ -164,10 +164,10 @@ CREATE TABLE loads(
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
 );
-CREATE INDEX completed_at_indx on loads(completed_at);
+CREATE INDEX IF NOT EXISTS completed_at_indx on loads(completed_at);
 
 
-CREATE TABLE pallets(
+CREATE TABLE IF NOT EXISTS pallets(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     scan_code VARCHAR(64), -- label barcode or RFID
     warehouse_id BIGINT,
@@ -183,7 +183,7 @@ CREATE TABLE pallets(
 );
 
 -- Audit trail of every change to a pallet. version_op: 0 = insert, 1 = update, 2 = delete.
-CREATE TABLE pallets_history(
+CREATE TABLE IF NOT EXISTS pallets_history(
     version_id INTEGER PRIMARY KEY AUTOINCREMENT,
     version_op TINYINT NOT NULL,
     id BIGINT,
@@ -198,25 +198,25 @@ CREATE TABLE pallets_history(
     active BOOL
 );
 
-CREATE TRIGGER pallets_ins_trg AFTER INSERT ON pallets
+CREATE TRIGGER IF NOT EXISTS pallets_ins_trg AFTER INSERT ON pallets
 BEGIN
     INSERT INTO pallets_history (version_op, id, scan_code, warehouse_id, load_id, created_at, updated_at, created_by, updated_by, active)
     VALUES (0, NEW.id, NEW.scan_code, NEW.warehouse_id, NEW.load_id, NEW.created_at, NEW.updated_at, NEW.created_by, NEW.updated_by, NEW.active);
 END;
 
-CREATE TRIGGER pallets_upd_trg AFTER UPDATE ON pallets
+CREATE TRIGGER IF NOT EXISTS pallets_upd_trg AFTER UPDATE ON pallets
 BEGIN
     INSERT INTO pallets_history (version_op, id, scan_code, warehouse_id, load_id, created_at, updated_at, created_by, updated_by, active)
     VALUES (1, NEW.id, NEW.scan_code, NEW.warehouse_id, NEW.load_id, NEW.created_at, NEW.updated_at, NEW.created_by, NEW.updated_by, NEW.active);
 END;
 
-CREATE TRIGGER pallets_del_trg BEFORE DELETE ON pallets
+CREATE TRIGGER IF NOT EXISTS pallets_del_trg BEFORE DELETE ON pallets
 BEGIN
     INSERT INTO pallets_history (version_op, id, scan_code, warehouse_id, load_id, created_at, updated_at, created_by, updated_by, active)
     VALUES (2, OLD.id, OLD.scan_code, OLD.warehouse_id, OLD.load_id, OLD.created_at, OLD.updated_at, OLD.created_by, OLD.updated_by, OLD.active);
 END;
 
-CREATE TABLE load_pallets(
+CREATE TABLE IF NOT EXISTS load_pallets(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     load_id BIGINT,
     pallet_id BIGINT,
@@ -224,7 +224,7 @@ CREATE TABLE load_pallets(
     FOREIGN KEY (pallet_id) REFERENCES pallets(id)
 );
 
-CREATE TABLE items(
+CREATE TABLE IF NOT EXISTS items(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     prefered_warehouse_id BIGINT,
     prefered_storage_region VARCHAR(64),
@@ -250,7 +250,7 @@ CREATE TABLE items(
     FOREIGN KEY (prefered_warehouse_id) REFERENCES warehouses(id)
 );
 
-CREATE TABLE lots (
+CREATE TABLE IF NOT EXISTS lots (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     status VARCHAR(16) NOT NULL DEFAULT 'INCOMING', -- INCOMING, RECEIVED, OUTGOING, EXPIRED
     warehouse_id BIGINT,
@@ -271,7 +271,7 @@ CREATE TABLE lots (
     FOREIGN KEY (storage_id) REFERENCES storage_space(id)
 );
 
-CREATE TABLE schedules (
+CREATE TABLE IF NOT EXISTS schedules (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     warehouse_id BIGINT NOT NULL,
     shift_id VARCHAR(16) NOT NULL,
@@ -288,7 +288,7 @@ CREATE TABLE schedules (
     FOREIGN KEY (worker_id) REFERENCES workers(id)
 );
 
-CREATE TABLE schedule_pallets (
+CREATE TABLE IF NOT EXISTS schedule_pallets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     schedule_id BIGINT NOT NULL,
     pallet_id BIGINT NOT NULL,
@@ -308,7 +308,7 @@ CREATE TABLE schedule_pallets (
     FOREIGN KEY (dock_id) REFERENCES docks(id)
 );
 
-CREATE TABLE exceptions(
+CREATE TABLE IF NOT EXISTS exceptions(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     warehouse_id BIGINT NOT NULL,
     location_details VARCHAR(256),
@@ -328,7 +328,7 @@ CREATE TABLE exceptions(
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id));
 
-CREATE TABLE exception_resolve_actions (
+CREATE TABLE IF NOT EXISTS exception_resolve_actions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     exception_id BIGINT, 
     action_id BIGINT, 
@@ -342,7 +342,7 @@ CREATE TABLE exception_resolve_actions (
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (exception_id) REFERENCES exceptions(id));
 
-CREATE TABLE settings(
+CREATE TABLE IF NOT EXISTS settings(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     warehouse_id BIGINT NOT NULL DEFAULT 0,  -- 0 means global
     name VARCHAR(256) NOT NULL,
@@ -355,7 +355,7 @@ CREATE TABLE settings(
     active BOOL NOT NULL DEFAULT true
 );
 
-CREATE TABLE auth_events(
+CREATE TABLE IF NOT EXISTS auth_events(
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id BIGINT,
     type VARCHAR(64) NOT NULL,  -- LOGIN, LOGOUT, FAILED, PASSWORD_CHANGE, PASSWORD_RESET, ACCOUNT_LOCKED, ACCOUNT_UNLOCKED
@@ -371,7 +371,7 @@ CREATE TABLE auth_events(
     active BOOL NOT NULL DEFAULT true
 );
 
-CREATE TABLE shifts (
+CREATE TABLE IF NOT EXISTS shifts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     warehouse_id BIGINT NOT NULL,
     shift_id VARCHAR(16) NOT NULL,
@@ -386,7 +386,7 @@ CREATE TABLE shifts (
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
 );
 
-CREATE TABLE shift_workers (
+CREATE TABLE IF NOT EXISTS shift_workers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     shift_id BIGINT NOT NULL,
     worker_id BIGINT NOT NULL,
@@ -402,7 +402,7 @@ CREATE TABLE shift_workers (
     FOREIGN KEY (worker_id) REFERENCES workers(id)
 );
 
-CREATE TABLE companies (
+CREATE TABLE IF NOT EXISTS companies (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name VARCHAR(256) NOT NULL,
     company_type varchar(64) NOT NULL, -- Carrier, Vendor, Customer
@@ -424,7 +424,7 @@ CREATE TABLE companies (
     FOREIGN KEY (address_id) REFERENCES addresses(id)
 );
 
-CREATE TABLE container_details (
+CREATE TABLE IF NOT EXISTS container_details (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     container_type VARCHAR(64) NOT NULL,    -- Trailer, Container
     plate_number VARCHAR(64),
@@ -441,7 +441,7 @@ CREATE TABLE container_details (
     -- foreign key (load_id) references loads(id)
 );
 
-CREATE TABLE container_loads (
+CREATE TABLE IF NOT EXISTS container_loads (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     container_id BIGINT NOT NULL,
     load_id BIGINT NOT NULL,
@@ -449,7 +449,7 @@ CREATE TABLE container_loads (
     FOREIGN KEY (load_id) REFERENCES loads(id)
 );
 
-CREATE TABLE maintenance_issues (
+CREATE TABLE IF NOT EXISTS maintenance_issues (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     warehouse_id BIGINT NOT NULL,
     issue_type VARCHAR(64) NOT NULL, 
@@ -474,7 +474,7 @@ CREATE TABLE maintenance_issues (
     FOREIGN KEY (resolved_by) REFERENCES workers(id)
 );
 
-CREATE TABLE timeclock (
+CREATE TABLE IF NOT EXISTS timeclock (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id BIGINT NOT NULL,
     clock_in timestamp NOT NULL,

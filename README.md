@@ -18,17 +18,35 @@ query data checked into `.sqlx/`. After adding or changing a `query!`/`query_as!
 it against a local database with `cargo sqlx prepare` (sqlx-cli 0.9) and commit the result.
 
 The image contains the backend binary and the built web frontend, served together on port 8080.
-At runtime pass `DATABASE_URL`, `JWT_SECRET`,
-`JWT_EXPIRED_IN` and `JWT_MAXAGE`, and mount the database, e.g.
-`docker run -p 8080:8080 -v $PWD/temp.db:/app/data.db -e DATABASE_URL=sqlite:///app/data.db ... open-wms`.
+At runtime pass `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRED_IN` and `JWT_MAXAGE`, and mount a
+directory for the database. The database is created and migrated on first start, e.g.
+`docker run -p 8080:8080 -v open-wms-data:/data -e DATABASE_URL=sqlite:///data/open_wms.db ... open-wms`.
 
 ### Run
 
-1. Use the scripts in the sql directory to migrate and bootstrap the database
-2. Create a .env file from the .env.example file replacing
-3. DATABASE_URL with the database username, password, hostname and port, and schema
-4. Run `cargo run` to build and run locally -or-
-5. Run `target/permission` to run the production deployable
+1. Create a `.env` file from `.env.example` (`cp .env.example .env`) and change `JWT_SECRET`.
+2. Run `cargo run`. On startup the app creates the SQLite database at `DATABASE_URL` if it
+   doesn't exist and applies any pending migrations. With `SEED_DEMO_DATA=true` (the default in
+   `.env.example`) it also loads demo data into an empty database.
+
+For production, run the release binary (`target/release/open-wms`) with `SEED_DEMO_DATA` unset.
+
+### Database
+
+The schema is managed with [sqlx migrations](https://docs.rs/sqlx/latest/sqlx/macro.migrate.html),
+which are embedded in the binary and applied automatically at startup:
+
+- `migrations/0001_schema.sql`: the SQLite schema.
+- `migrations/0002_bootstrap.sql`: settings the app needs to run.
+- `migrations/seed/9000_demo_data.sql`: demo data for development. Applied only when
+  `SEED_DEMO_DATA=true` and the database has no users yet.
+
+To change the schema, add a new numbered file to `migrations/` (for example
+`0003_add_widgets.sql`); never edit a migration that has already been applied. You can also manage
+the database with sqlx-cli 0.9 instead of starting the app:
+
+- `sqlx database setup`: create the database and apply the migrations.
+- `sqlx migrate run --source migrations/seed --ignore-missing`: load the demo data.
 
 ### Development
 
