@@ -106,11 +106,11 @@ pub async fn put_storage(
     let (warehouse_id, id) = path.into_inner();
     let id = update_storage(&auth, warehouse_id, id, &body, &app_state.pool)
         .await
-        .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
+        .map_err(|err| ServiceError::NotFound(err.to_string()))?;
 
     Ok(HttpResponse::Ok().json(CreateResponseDto {
         id,
-        message: String::from("Created new storage space"),
+        message: String::from("Updated storage space"),
     }))
 }
 

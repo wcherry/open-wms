@@ -210,6 +210,7 @@ export type ResolveAction = {
 export type Storage = {
   id?: number,
   name?: string,
+  storageRegion?: string,
   spaceType?: string,
   scanCode?: string,
   warehouseId?: number,

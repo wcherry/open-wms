@@ -115,6 +115,10 @@ export default function WorkerDetailsModal({
           <Input placeholder='Enter scan code' value={storage.scanCode} onChange={(event) => setStorage({...storage,scanCode: event.target.value})}></Input>
         </FormControl> 
         <FormControl fullWidth margin='normal'>
+          <InputLabel id="region-label">Storage Region</InputLabel>
+          <Input placeholder='Enter putaway region, e.g. A1' value={storage.storageRegion ?? ''} onChange={(event) => setStorage({...storage, storageRegion: event.target.value})}></Input>
+        </FormControl> 
+        <FormControl fullWidth margin='normal'>
           <InputLabel id="name-label">Shelf Width</InputLabel>
           <Input placeholder='Enter shelf width' value={storage.shelfWidth} onChange={(event) => setStorage({...storage, shelfWidth: parseFloat(event.target.value||"0")})}></Input>
         </FormControl> 
@@ -128,7 +132,7 @@ export default function WorkerDetailsModal({
         </FormControl> 
         <FormControl fullWidth margin='normal'>
           <InputLabel id="name-label">Temperture</InputLabel>
-          <Input placeholder='Enter shelf name' value={storage.temperture} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
+          <Input placeholder='Enter temperature' value={storage.temperture} onChange={(event) => setStorage({...storage, temperture: Number(event.target.value)})}></Input>
         </FormControl> 
       </DialogContent>
       <DialogActions>

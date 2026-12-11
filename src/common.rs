@@ -204,3 +204,46 @@ pub fn bucket_map<T : Sized,U: Hash + Eq>(items: Vec<T> , c: impl Fn(&T) -> U ) 
     return map; 
 }
 
+/// Parses a shift setting such as `08:00` or `24:00` into minutes after midnight.
+fn shift_time_min(value: &str) -> Option<i64> {
+    let (h, m) = value.trim().split_once(':')?;
+    let (h, m): (i64, i64) = (h.parse().ok()?, m.parse().ok()?);
+    ((0..=24).contains(&h) && (0..60).contains(&m)).then_some(h * 60 + m)
+}
+
+pub type TimeWindow = (chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>);
+
+/// The default shift windows (settings `shift_N_start_time` / `shift_N_end_time`, N = 1..3)
+/// for the day before, the day of and the day after `around`, sorted by start. `24:00` is
+/// midnight at the end of the day, and a shift that ends at or before its start ends a day later.
+pub fn default_shift_windows(app_state: &AppState, warehouse_id: i64, around: chrono::DateTime<chrono::Utc>) -> Vec<TimeWindow> {
+    use chrono::{Duration, TimeZone, Utc};
+    let defaults = [("08:00", "16:00"), ("16:00", "24:00"), ("24:00", "08:00")];
+    let today = around.date_naive();
+    let mut windows = Vec::new();
+    for day_offset in -1..=1 {
+        let day = Utc.from_utc_datetime(&(today + Duration::days(day_offset)).and_hms_opt(0, 0, 0).unwrap());
+        for (n, (default_start, default_end)) in defaults.iter().enumerate() {
+            let setting = |name: String, default: &str| {
+                let value = app_state.get_setting_as_string_or_default(warehouse_id, &name, default);
+                shift_time_min(&value).or_else(|| shift_time_min(default)).unwrap()
+            };
+            let start = setting(format!("shift_{}_start_time", n + 1), default_start);
+            let mut end = setting(format!("shift_{}_end_time", n + 1), default_end);
+            if end <= start {
+                end += 24 * 60;
+            }
+            windows.push((day + Duration::minutes(start), day + Duration::minutes(end)));
+        }
+    }
+    windows.sort();
+    windows
+}
+
+/// The default shift containing `now`, and the one before it.
+pub fn current_and_prior_shift(app_state: &AppState, warehouse_id: i64, now: chrono::DateTime<chrono::Utc>) -> Option<(TimeWindow, TimeWindow)> {
+    let windows = default_shift_windows(app_state, warehouse_id, now);
+    let current = *windows.iter().find(|(start, end)| *start <= now && now < *end)?;
+    let prior = *windows.iter().filter(|(_, end)| *end <= current.0).max_by_key(|(_, end)| *end)?;
+    Some((current, prior))
+}

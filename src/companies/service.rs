@@ -18,14 +18,17 @@ pub async fn find_all_companies(
         .bind(type_name)
         .fetch_all(pool)
         .await?;
-    let address_ids = companies.iter().map(|c| c.address_id).collect::<Vec<i64>>();
-    let addresses = find_addresses_by_ids(address_ids, pool).await?;
+    let mut address_ids = companies.iter().filter_map(|c| c.address_id).collect::<Vec<i64>>();
+    address_ids.sort_unstable();
+    address_ids.dedup();
+    let addresses = find_addresses_by_ids(&address_ids, pool).await?;
     let companies = companies
         .into_iter()
         .map(|c| {
-            let address = addresses.iter().find(|a| a.id.unwrap_or(i64::MAX) == c.address_id).unwrap();
+            // A company may have no address, or point at one that no longer exists.
+            let address = c.address_id.and_then(|id| addresses.iter().find(|a| a.id == Some(id)));
             CompanyDto {
-                address: Some(AddressDto::from(address)),
+                address: address.map(AddressDto::from),
                 ..CompanyDto::from(&c)
             }
         })
@@ -34,17 +37,14 @@ pub async fn find_all_companies(
     Ok(companies)
 }
 
-async fn find_addresses_by_ids(address_ids: Vec<i64>, pool: &sqlx::SqlitePool) -> Result<Vec<Address>, DbError>  {
-    let address_ids_str = address_ids.iter().map(|id| id.to_string()).collect::<Vec<String>>().join(",");
-    let addresses: Vec<Address> = query_as(sqlx::AssertSqlSafe(format!("SELECT * FROM addresses WHERE id IN ({})", address_ids_str)))
-        .fetch_all(pool)
-        .await?;
-    // TODO: In the future SQLx will support binding arrays as a comma-separated list for every database
-    // let addresses: Vec<Address> = query_as("SELECT * FROM addresses WHERE id IN (?)")
-    //     .bind(address_ids_str)
-    //     .fetch_all(pool)
-    //     .await?;
-
-    Ok(addresses)
+async fn find_addresses_by_ids(address_ids: &[i64], pool: &sqlx::SqlitePool) -> Result<Vec<Address>, DbError>  {
+    if address_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let placeholders = vec!["?"; address_ids.len()].join(",");
+    let mut q = query_as(sqlx::AssertSqlSafe(format!("SELECT * FROM addresses WHERE id IN ({placeholders})")));
+    for id in address_ids {
+        q = q.bind(id);
+    }
+    Ok(q.fetch_all(pool).await?)
 }
-

@@ -2,6 +2,26 @@ use serde::{Deserialize, Serialize};
 use sqlx::prelude::FromRow;
 use utoipa::ToSchema;
 
+/// What an exception is about. Stored as `exceptions.code`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
+pub enum ExceptionCode {
+    /// A lot is past, or close to, its best-by date (`ref_id` = lot id).
+    LotExpiry = 1,
+    /// A load is late arriving or late finishing loading (`ref_id` = load id).
+    LoadOverdue = 2,
+    /// No dock was free for a new load (`ref_id` = load id).
+    NoDockAvailable = 3,
+}
+
+/// How serious an exception is. Stored as `exceptions.level`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
+pub enum ExceptionLevel {
+    Error = 0,
+    Warning = 1,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Exception {

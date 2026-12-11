@@ -8,6 +8,8 @@ use derive_more::Into;
 pub struct Storage {
     pub id: Option<i64>,
     pub name: String,
+    /// The putaway region this space belongs to
+    pub storage_region: Option<String>,
     pub space_type: String,
     pub scan_code: String,
     pub warehouse_id: i64,

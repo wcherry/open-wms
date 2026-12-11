@@ -75,37 +75,37 @@ This is the core design idea of the system. Rules **never mutate business data**
 loop every POLLING_INTERVAL minutes:
   try_join!(inventory_rules, loading_rules)
     → compute candidate ExceptionDto{message, warehouse_id, level, code, ref_id}
-    → add_unique_exception(): skip if a NEW exception already matches (warehouse, level, code, ref_id, active)
-    → insert_exception()
+    → add_unique_exception(): one INSERT … WHERE NOT EXISTS, skipped if a NEW exception already
+      matches (warehouse, level, code, ref_id, active)
 ```
 
 | Code | Rule | Level |
 |---|---|---|
 | 1 | Lot best-by date has passed (level 0) or falls within `best_by_date_warning_days` (level 1) | 0/1 |
 | 2 | RECEIVING load still `TRANSIT`, or SHIPPING load still `DOCK`, past `expected_delivery` | 0 |
-| 1 (reused) | Load creation found no free dock (raised inline in `loads::save_load`, not by the engine) | 0 |
+| 3 | Load creation found no free dock (raised by `loads::save_load` after its transaction commits, not by the engine; `created_by` is the user who created the load) | 0 |
 
-Exception codes are bare integers with no enum. Code `1` is reused for two different meanings.
+Codes and levels are the `ExceptionCode` and `ExceptionLevel` enums in `exceptions/domain.rs`. Rules raise exceptions with `created_by = 0` (the system). Migration 0005 moved old "no dock" exceptions from code 1 to 3.
 
 Resolution: `GET /exception/{id}/actions` returns the possible actions. Today the only one is "Manually resolved". `PUT /exception/{id}` sets the exception to `RESOLVED` and writes `exception_resolve_actions`.
 
 ## 7. Load scheduling & dock assignment design
 
 `loads::save_load`:
-1. Insert the load, then each pallet, then each lot, in one transaction.
-2. `compute_dock_for_load` loads every dock in the warehouse and every load within ±4h of the new load's `expected_delivery`. It picks the first dock with no overlapping load. Overlap uses `number_of_pallets × pallet_unload_time_min`, falling back to `max_load_unload_time_min`.
-3. If no dock is free, it raises an exception and leaves `dock_id` null.
+1. Insert the load, then each pallet, then each lot, in one transaction. A load's pallet count is always `COUNT(pallets WHERE load_id)`.
+2. In the same transaction, `compute_dock_for_load` picks the first dock (by id) with no overlapping load. A load occupies its dock for `[expected_delivery, expected_delivery + dock time)`, where dock time is `pallets × pallet_unload_time_min`, capped at `max_load_unload_time_min` (also used when there are no pallets). Two loads overlap when each starts before the other ends, so a load may arrive exactly when the previous one is done.
+3. If no dock is free, the load is saved without one and, after the commit, a "no dock available" exception (code 3) is raised.
 
-Designed but unfinished (code with `TODO`/`todo!()`):
-- `build_schedule_for_loads` splits workers across the loads in a shift. It doesn't save anything.
-- `compute_storage_location_for_scaned_item` picks a putaway location from the item's preferred region, then the previous lot's region, then the `default_storage_region` setting. `find_next_available_storage_location_in_region` is `todo!()`.
+Designed but unfinished (code with `TODO`s):
+- `build_schedule_for_loads(warehouse_id, shift_code)` reads the shift from `shifts`, its loads, and its workers from `shift_workers`; each load's dock time is split across the crew. It returns the `ScheduleLoad`s (by `shift_worker_id`) but doesn't save them. A shift with no workers is an error.
+- `compute_storage_location_for_scaned_item` picks a putaway region from the item's preferred region, then the previous lot's region, then the `default_storage_region` setting. Choosing a location in the region isn't implemented and returns an error.
 
 ## 8. API conventions
 
 - Prefix `/api`. JSON bodies and responses use **camelCase**.
 - Creation returns `CreateResponseDto { id, message }`.
 - Embedding: `GET /warehouse/{id}?embed=address`.
-- Paging: `pageNumber` and `pageSize` on `/exceptions` (LIMIT offset,size), with an `x-total_count` header that actually holds the page length, not the total.
+- Paging: `pageNumber` and `pageSize` on `/exceptions` (LIMIT offset,size), with an `x-total_count` header holding the number of exceptions matching the filter. `timeframeId`: 0 all, 1 last 24 hours, 2 current shift, 3 prior shift (from the `shift_N_*_time` settings)..
 - Date filters: `startDate`/`endDate` (default: the current ISO week), `startWeek`.
 - URL naming is inconsistent: singular for mutations (`POST /warehouse`, `POST /load`, `POST /worker`) and plural for lists. The standard (`agent-os/standards/backend/api-urls.md`) says plural from now on.
 

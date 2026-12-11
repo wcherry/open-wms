@@ -12,6 +12,8 @@ use log::info;
 pub use dto::*;
 pub use domain::*;
 use service::*;
+#[cfg(test)]
+pub(crate) use service::{build_schedule_for_loads, compute_storage_location_for_scaned_item};
 use helper::*;
 
 ///

@@ -1,7 +1,7 @@
 use chrono::{Duration, Utc};
 
 use crate::common::{AppState, DbError};
-use crate::exceptions::{add_unique_exception, ExceptionDto};
+use crate::exceptions::{add_unique_exception, ExceptionCode, ExceptionDto, ExceptionLevel};
 use crate::inventory::find_all_inventory;
 use log::info;
 
@@ -23,8 +23,8 @@ async fn inventory_best_buy_date_near_or_past(app_state: &AppState) -> Result<()
                         it.item_best_by_date.unwrap().format("%Y-%m-%d")
                     ),
                     it.warehouse_id.unwrap_or(0),
-                    0,
-                    1,
+                    ExceptionLevel::Error,
+                    ExceptionCode::LotExpiry,
                     it.lot_id,
                 ))
             } else if it.item_best_by_date.is_some() && it.item_best_by_date.unwrap() <= near {
@@ -36,8 +36,8 @@ async fn inventory_best_buy_date_near_or_past(app_state: &AppState) -> Result<()
                         it.item_best_by_date.unwrap().format("%Y-%m-%d")
                     ),
                     it.warehouse_id.unwrap_or(0),
-                    1,
-                    1,
+                    ExceptionLevel::Warning,
+                    ExceptionCode::LotExpiry,
                     it.lot_id,
                 ))
             } else {

@@ -77,8 +77,8 @@ pub struct LotItem {
 #[serde(rename_all = "camelCase")]
 pub struct ScheduleLoad {
     pub id: Option<i64>,
-    /// The schedule id
-    pub schedule_id: i64,
+    /// The worker's shift assignment (`shift_workers.id`)
+    pub shift_worker_id: i64,
     /// The load od
     pub load_id: i64,
     /// The scheduled start date and time when the load will start being unloaded
@@ -88,10 +88,10 @@ pub struct ScheduleLoad {
 }
 
 impl ScheduleLoad {
-    pub fn new(schedule_id: i64, load_id: i64, start_date: chrono::DateTime<chrono::Utc>, end_date: chrono::DateTime<chrono::Utc>) -> Self {
+    pub fn new(shift_worker_id: i64, load_id: i64, start_date: chrono::DateTime<chrono::Utc>, end_date: chrono::DateTime<chrono::Utc>) -> Self {
         Self {
             id: None,
-            schedule_id,
+            shift_worker_id,
             load_id,
             start_date,
             end_date,
@@ -104,8 +104,8 @@ impl ScheduleLoad {
 #[serde(rename_all = "camelCase")]
 pub struct SchedulePallet {
     pub id: Option<i64>,
-    /// The schedule id
-    pub schedule_id: i64,
+    /// The worker's shift assignment (`shift_workers.id`)
+    pub shift_worker_id: i64,
     /// The load od
     pub load_id: i64,
     /// The pallet id

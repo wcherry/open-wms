@@ -128,35 +128,35 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
 
 ## Phase 4: Data correctness
 
-- [ ] **T22. Fix the pallet count** (KI-12)
+- [x] **T22. Fix the pallet count** (KI-12)
   - Count pallets from `pallets.load_id`, and drop the unused `load_pallets` table (or fill it).
   - **Done when:** `/loads` shows real pallet counts, and dock time windows use them.
 
-- [ ] **T23. Fix the bulk item sync** (KI-13)
+- [x] **T23. Fix the bulk item sync** (KI-13)
   - File: `inventory::sync_items`. Build a proper `IN` list, or use one query per SKU.
   - **Done when:** syncing a mix of new and existing SKUs creates and updates the right rows, with no duplicates.
 
-- [ ] **T24. Fix storage updates** (KI-14)
+- [x] **T24. Fix storage updates** (KI-14)
   - Return the real id after an update.
   - Save `storage_region` on both create and update.
 
-- [ ] **T25. Fix dock assignment** (KI-15)
+- [x] **T25. Fix dock assignment** (KI-15)
   - Run it inside the load's transaction.
   - Fix the overlap check so it is symmetric.
   - Write the "no dock available" exception after the transaction commits.
   - Add tests for adjacent and overlapping loads.
 
-- [ ] **T26. Fix the companies crash** (KI-19)
+- [x] **T26. Fix the companies crash** (KI-19)
   - Handle companies with no address and an empty id list without panicking.
 
-- [ ] **T27. Fix the exception list and codes** (KI-18)
+- [x] **T27. Fix the exception list and codes** (KI-18)
   - Return a real total count in `x-total_count`.
   - Apply the `timeframeId` filter.
   - Add an exception-code enum and give "no dock" its own code.
   - Set `created_by` on new exceptions.
   - Deduplicate with a targeted query instead of fetching every NEW exception.
 
-- [ ] **T28. Guard the unfinished scheduling and putaway code** (KI-16, KI-17)
+- [x] **T28. Guard the unfinished scheduling and putaway code** (KI-16, KI-17)
   - Point `build_schedule_for_loads` at `shifts` + `shift_workers` (it queries a `schedule` table, and `schedules` is gone after T8). `ScheduleLoad.schedule_id` becomes a `shift_worker_id`.
   - Prevent division by zero when there are no workers.
   - Replace `todo!()` with an error until putaway is implemented.
@@ -190,7 +190,7 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
 | 1 Foundation | T1–T5 | 5 / 5 |
 | 2 Broken flows | T6–T16 | 6 / 11 |
 | 3 Security | T17–T21 | 5 / 5 |
-| 4 Data correctness | T22–T28 | 0 / 7 |
+| 4 Data correctness | T22–T28 | 7 / 7 |
 | 5 Robustness | T29–T32 | 0 / 4 |
 | 6 Cleanup | T33–T39 | 0 / 7 |
-| **Total** | | **16 / 39** |
+| **Total** | | **23 / 39** |

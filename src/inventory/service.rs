@@ -88,24 +88,43 @@ pub async fn find_all_inventory_summary(warehouse_id: i64, app_state: &AppState)
     Ok(summary)
 }
 
+/// Creates items whose SKU is new and updates the ones that exist, in one transaction.
+/// If a SKU appears more than once in `items`, the last entry wins. Returns (created, updated).
 pub async fn sync_items(user: AuthenticatedUser, items : Vec<ItemDto>, app_state: &AppState) -> Result<(usize, usize), DbError> {
+    // One entry per SKU, the last one winning, in first-seen order.
+    let mut unique: Vec<ItemDto> = Vec::with_capacity(items.len());
+    for item in items {
+        match unique.iter_mut().find(|it| it.sku == item.sku) {
+            Some(existing) => *existing = item,
+            None => unique.push(item),
+        }
+    }
+    if unique.is_empty() {
+        return Ok((0, 0));
+    }
+
     let mut conn: sqlx::Transaction<'_, sqlx::Sqlite> = app_state.pool.begin().await?;
 
-    let skus = items.iter().map(|item| item.sku.clone()).collect::<Vec<String>>();
-
-    let existing_items: Vec<Item> = query_as("SELECT * FROM items WHERE sku IN (?)")
-        .bind(skus.join(","))
-        .fetch_all(&app_state.pool)
-        .await?;
+    let mut existing_items: Vec<Item> = Vec::new();
+    // SQLite allows up to 32766 bound values; stay well under it.
+    for chunk in unique.chunks(500) {
+        let placeholders = vec!["?"; chunk.len()].join(",");
+        let sql = format!("SELECT * FROM items WHERE sku IN ({placeholders})");
+        let mut q = query_as::<_, Item>(sqlx::AssertSqlSafe(sql));
+        for item in chunk {
+            q = q.bind(&item.sku);
+        }
+        existing_items.extend(q.fetch_all(&mut *conn).await?);
+    }
     let existing_skus = existing_items.iter().map(|item| item.sku.clone()).collect::<Vec<String>>(); 
-    let new_items = items.iter().filter(|item| !existing_skus.contains(&item.sku)).collect::<Vec<&ItemDto>>();
-    let sync_items = items.iter().filter(|item| existing_skus.contains(&item.sku)).collect::<Vec<&ItemDto>>();
+    let new_items = unique.iter().filter(|item| !existing_skus.contains(&item.sku)).collect::<Vec<&ItemDto>>();
+    let sync_items = unique.iter().filter(|item| existing_skus.contains(&item.sku)).collect::<Vec<&ItemDto>>();
     let number_created = new_items.len();
     for item in new_items {
-        query("INSERT OR REPLACE INTO items 
-        (id, prefered_warehouse_id,sku,name,default_uom,safety_stock_qty,saftey_stock_reorder_qty,prefered_vendor_id,default_uom_weight,default_uom_height,default_uom_width,default_uom_depth,temperture_max,temperture_min, created_by, updated_by) 
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-        .bind(item.id)
+        // The database assigns the id; an id in the request is ignored for new items.
+        query("INSERT INTO items 
+        (prefered_warehouse_id,sku,name,default_uom,safety_stock_qty,saftey_stock_reorder_qty,prefered_vendor_id,default_uom_weight,default_uom_height,default_uom_width,default_uom_depth,temperture_max,temperture_min, created_by, updated_by) 
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
         .bind(item.prefered_warehouse_id)
         .bind(&item.sku)
         .bind(&item.name)

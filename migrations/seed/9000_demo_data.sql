@@ -65,9 +65,6 @@ INSERT INTO loads (load_type, status, warehouse_id, customer_address_id, dock_id
 INSERT INTO pallets (id, scan_code,warehouse_id,load_id) VALUES
   (1,'123123-132123',1,1),(2,'123123-132124',1,1),(3,'123123-132125',1,1),(4,'123123-132126',1,1), (5,'123125-132126',1,1);
 
-INSERT INTO load_pallets (load_id, pallet_id) VALUES
-  (1,1), (2,2), (3,3), (3,4), (1,5);
-
 INSERT INTO items (id,prefered_warehouse_id,sku,name,default_uom) VALUES
   (1,1,'1000-1000-01','Strawberries 10lb','Case'),
   (2,1,'1000-1000-02','Strawberries Lrg','Case'),

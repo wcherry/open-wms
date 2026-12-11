@@ -8,7 +8,7 @@ use utoipa::ToSchema;
 pub struct Company {
     pub id: Option<i64>,
     pub name: String,
-    pub address_id: i64,
+    pub address_id: Option<i64>,
     pub contact_name: Option<String>,
     pub contact_phone: Option<String>,
     pub contact_email: Option<String>,
