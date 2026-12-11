@@ -2,7 +2,8 @@
 #[derive(Debug, Clone)]
 pub struct Config {
     pub database_url: String,
-    pub polling_interval: i64,
+    /// Minutes between runs of the rules engine (`POLLING_INTERVAL_MIN`, e.g. `60` or `1h`).
+    pub polling_interval_min: i64,
     pub jwt_secret: String,
     /// How long a login token is valid, in minutes (`JWT_EXPIRED_IN`, e.g. `12h`, `720m`, `720`).
     pub jwt_expires_in_min: i64,
@@ -56,6 +57,28 @@ pub fn parse_origins(value: &str) -> Vec<String> {
         .collect()
 }
 
+/// Default minutes between runs of the rules engine.
+pub const DEFAULT_POLLING_INTERVAL_MIN: i64 = 60;
+
+/// `POLLING_INTERVAL_MIN`, or the older name `POLLING_INTERVAL` (also minutes), read with `var`.
+fn polling_interval_min_from(var: impl Fn(&str) -> Option<String>) -> Result<i64, String> {
+    let (name, value) = match (var("POLLING_INTERVAL_MIN"), var("POLLING_INTERVAL")) {
+        (Some(value), _) => ("POLLING_INTERVAL_MIN", value),
+        (None, Some(value)) => {
+            log::warn!("POLLING_INTERVAL is deprecated; rename it to POLLING_INTERVAL_MIN");
+            ("POLLING_INTERVAL", value)
+        }
+        (None, None) => return Ok(DEFAULT_POLLING_INTERVAL_MIN),
+    };
+    parse_duration_min(&value)
+        .filter(|minutes| *minutes >= 1)
+        .ok_or_else(|| format!("{name} must be a duration of at least a minute, such as 60, 60m or 1h, not {value:?}"))
+}
+
+fn polling_interval_min() -> i64 {
+    polling_interval_min_from(|name| std::env::var(name).ok()).unwrap_or_else(|err| panic!("{err}"))
+}
+
 impl Config {
     pub fn init() -> Config {
         let duration = |name: &str| match std::env::var(name) {
@@ -70,9 +93,11 @@ impl Config {
             jwt_maxage_min: duration("JWT_MAXAGE"),
             allowed_origins: parse_origins(&std::env::var("ALLOWED_ORIGINS").unwrap_or_default()),
             cookie_secure: env_flag("COOKIE_SECURE", true),
-            polling_interval: std::env::var("POLLING_INTERVAL").unwrap_or("60".to_string()).parse().unwrap(),
-            max_db_connections: std::env::var("MAX_DB_CONNECTIONS").unwrap_or("200".to_string()).parse().unwrap(),
-            port: std::env::var("PORT").unwrap_or("8080".to_string()).parse().unwrap(),
+            polling_interval_min: polling_interval_min(),
+            max_db_connections: std::env::var("MAX_DB_CONNECTIONS").unwrap_or("200".to_string()).parse()
+                .expect("MAX_DB_CONNECTIONS must be a whole number"),
+            port: std::env::var("PORT").unwrap_or("8080".to_string()).parse()
+                .expect("PORT must be a port number"),
             client_path: std::env::var("CLIENT_PATH").unwrap_or("./client/frontend/build/".to_string()),
             seed_demo_data: env_flag("SEED_DEMO_DATA", false),
         }
@@ -92,6 +117,20 @@ mod tests {
         assert_eq!(parse_duration_min("12x"), None);
         assert_eq!(parse_duration_min("0"), None);
         assert_eq!(parse_duration_min(""), None);
+    }
+
+    #[test]
+    fn polling_interval_prefers_the_minutes_name_and_accepts_the_old_one() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| pairs.iter().find(|(k, _)| *k == name).map(|(_, v)| v.to_string())
+        };
+        assert_eq!(polling_interval_min_from(env(&[])), Ok(DEFAULT_POLLING_INTERVAL_MIN));
+        assert_eq!(polling_interval_min_from(env(&[("POLLING_INTERVAL_MIN", "5")])), Ok(5));
+        assert_eq!(polling_interval_min_from(env(&[("POLLING_INTERVAL_MIN", "2h")])), Ok(120));
+        assert_eq!(polling_interval_min_from(env(&[("POLLING_INTERVAL", "15")])), Ok(15));
+        assert_eq!(polling_interval_min_from(env(&[("POLLING_INTERVAL_MIN", "5"), ("POLLING_INTERVAL", "15")])), Ok(5));
+        assert!(polling_interval_min_from(env(&[("POLLING_INTERVAL_MIN", "soon")])).is_err());
+        assert!(polling_interval_min_from(env(&[("POLLING_INTERVAL_MIN", "0")])).is_err());
     }
 
     #[test]

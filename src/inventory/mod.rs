@@ -5,7 +5,7 @@ mod service;
 use std::collections::HashMap;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{AppState, ServiceError, has_admin_role};
+use crate::common::{query_i64, AppState, ServiceError, has_admin_role};
 use actix_web::{get, patch, post, web, Error, HttpResponse};
 use crate::dto::CreateResponseDto;
 use log::info;
@@ -32,7 +32,7 @@ pub async fn get_all_inventory(
     _jwt: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let warehouse_id = query.get("warehouseId").unwrap_or(&"0".to_string()).parse::<i64>().unwrap_or_default();
+    let warehouse_id = query_i64(&query, "warehouseId", 0)?;
     let inventory = find_all_inventory_summary(warehouse_id, &app_state)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;

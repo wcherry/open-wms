@@ -163,10 +163,10 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
 
 ## Phase 5: Robustness
 
-- [ ] **T29. Return 400 for bad query parameters** (KI-28). Replace each `.expect()` on request input with a 400 response.
-- [ ] **T30. Fix the polling interval setting** (KI-29). Use the same environment variable name in `.env` and `config.rs`, and add it to `.env.example`.
-- [ ] **T31. Allow settings to reload** (KI-30). Wrap the settings cache in `RwLock`, and add an admin reload endpoint or refresh on a timer.
-- [ ] **T32. Fix page refresh in the web app** (KI-31). Serve `index.html` for unknown non-`/api` paths.
+- [x] **T29. Return 400 for bad query parameters** (KI-28). Replace each `.expect()` on request input with a 400 response.
+- [x] **T30. Fix the polling interval setting** (KI-29). Use the same environment variable name in `.env` and `config.rs`, and add it to `.env.example`.
+- [x] **T31. Allow settings to reload** (KI-30). Wrap the settings cache in `RwLock`, and add an admin reload endpoint or refresh on a timer.
+- [x] **T32. Fix page refresh in the web app** (KI-31). Serve `index.html` for unknown non-`/api` paths.
 
 ## Phase 6: Cleanup & consistency
 
@@ -191,6 +191,6 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
 | 2 Broken flows | T6–T16 | 6 / 11 |
 | 3 Security | T17–T21 | 5 / 5 |
 | 4 Data correctness | T22–T28 | 7 / 7 |
-| 5 Robustness | T29–T32 | 0 / 4 |
+| 5 Robustness | T29–T32 | 4 / 4 |
 | 6 Cleanup | T33–T39 | 0 / 7 |
-| **Total** | | **23 / 39** |
+| **Total** | | **27 / 39** |

@@ -95,13 +95,14 @@ All endpoints are under `/api` and need an authenticated user (JWT cookie or Bea
 |---|---|---|---|
 | GET | `/settings` | `get_all_settings` | ✅ |
 | GET | `/settings/warehouse` | `get_all_settings_group_by_warehouse` | ✅ |
+| POST | `/settings/reload` | `post_reload_settings` | ✅ Admin only. Reloads the settings cache from the database. |
 
 ### Non-API routes (`src/main.rs`)
 | Path | Status | Notes |
 |---|---|---|
 | `/healthcheck` | ❌ | The handler extracts a `web::Path<String>` the route doesn't have, and it doesn't check the DB |
 | `/swagger-ui/` and `/api-docs/openapi.json` | ⚠️ | `swagger.rs` doesn't list the maintenance, mobile, storage or workers endpoints, or several load endpoints |
-| `/{filename:.*}` | ✅ | Serves the SPA files. Deep-link refresh doesn't fall back to `index.html`. |
+| `/{filename:.*}` | ✅ | Serves the SPA files. Paths with no file extension outside `/api/` fall back to `index.html`, so a refresh on a client route works. |
 
 ## 2. Web UI pages (`client/frontend/src`)
 

@@ -50,10 +50,10 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 
 | # | Sev | Problem |
 |---|---|---|
-| 28 | P2 | Query-param parsing uses `.expect()` (`/exceptions`, `/mobile/worker/shifts`, `/mobile/worker/timecard`). Bad input panics the worker thread. |
-| 29 | P3 | `POLLING_INTERVAL` is read, but `.env` sets `POLLING_INTERVAL_MIN`, so the rules run hourly no matter what. |
-| 30 | P3 | Settings are cached once at startup, so changing them requires a restart |
-| 31 | P3 | The SPA catch-all has no `index.html` fallback for unknown paths, so a browser refresh on `/inventory` returns 404 |
+| 28 | P2 | Query-param parsing uses `.expect()` (`/exceptions`, `/mobile/worker/shifts`, `/mobile/worker/timecard`). Bad input panics the worker thread. **Fixed (T29).** |
+| 29 | P3 | `POLLING_INTERVAL` is read, but `.env` sets `POLLING_INTERVAL_MIN`, so the rules run hourly no matter what. **Fixed (T30).** |
+| 30 | P3 | Settings are cached once at startup, so changing them requires a restart **Fixed (T31).** |
+| 31 | P3 | The SPA catch-all has no `index.html` fallback for unknown paths, so a browser refresh on `/inventory` returns 404 **Fixed (T32 (fallback shipped in #11)).** |
 
 ## Duplication & consistency
 

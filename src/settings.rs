@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{AppState, DbError, ServiceError};
+use crate::common::{has_admin_role, AppState, DbError, ServiceError};
 use crate::model::Setting;
-use actix_web::{get, web, Error, HttpResponse};
+use actix_web::{get, post, web, Error, HttpResponse};
 use log::info;
 use sqlx::query_as;
 
@@ -94,7 +94,34 @@ pub async fn get_all_settings_group_by_warehouse(
     Ok(HttpResponse::Ok().json(map))
 }
 
+///
+/// Reload the settings cache from the database. Admin only.
+///
+#[utoipa::path(
+    post,
+    tag = "Settings",
+    path = "/api/settings/reload",
+    responses(
+        (status = 200, description = "Settings reloaded; returns how many were loaded"),
+        (status = 403, description = "The caller is not an admin"),
+    ),
+)]
+#[post("/settings/reload")]
+pub async fn post_reload_settings(
+    app_state: web::Data<AppState>,
+    auth: AuthenticatedUser,
+) -> Result<HttpResponse, Error> {
+    has_admin_role(&auth)?;
+    let count = app_state
+        .reload_settings()
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    info!("User {} reloaded {} settings", auth.user_id, count);
+    Ok(HttpResponse::Ok().json(serde_json::json!({ "status": "success", "settings": count })))
+}
+
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf.service(get_all_settings)
-        .service(get_all_settings_group_by_warehouse);
+        .service(get_all_settings_group_by_warehouse)
+        .service(post_reload_settings);
 }

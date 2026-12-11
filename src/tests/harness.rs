@@ -64,7 +64,7 @@ fn test_password_hash() -> &'static str {
 pub fn test_config() -> Config {
     Config {
         database_url: "sqlite::memory:".to_string(),
-        polling_interval: 60,
+        polling_interval_min: 60,
         jwt_secret: TEST_JWT_SECRET.to_string(),
         jwt_expires_in_min: 60,
         jwt_maxage_min: 90,
@@ -81,7 +81,7 @@ pub fn test_config() -> Config {
 pub async fn test_state() -> AppState {
     let pool = test_pool().await;
     let settings = load_settings(&pool).await.expect("load settings");
-    AppState { pool, config: test_config(), settings }
+    AppState::new(pool, test_config(), settings)
 }
 
 /// The app under test, with every route registered exactly as in `main`.
