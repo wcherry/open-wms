@@ -1,0 +1,191 @@
+# Architecture
+
+## 1. System overview
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    W[React Web Admin<br/>client/frontend]
+    M[Flutter Mobile App<br/>client/mobile]
+    S[Swagger UI<br/>/swagger-ui/]
+  end
+
+  subgraph Server["open-wms (single Rust binary)"]
+    H[Actix-web HttpServer<br/>:8080]
+    A["/api scope<br/>11 feature modules"]
+    F["Static file handler<br/>/{filename:.*} → CLIENT_PATH"]
+    R[Rules Engine<br/>tokio background task]
+    ST[(AppState<br/>pool + config + settings)]
+  end
+
+  DB[(SQLite<br/>temp.db)]
+
+  W -- "fetch /api/* (cookie: token)" --> H
+  M -- "http /api/* (Cookie header)" --> H
+  S --> H
+  H --> A
+  H --> F
+  A --> ST
+  R --> ST
+  ST --> DB
+```
+
+Open-WMS is a **modular monolith**. A single Actix-web process does three jobs:
+
+1. It serves the JSON REST API under `/api`.
+2. It serves the compiled React SPA from `CLIENT_PATH` (default `./client/frontend/build/`) through a catch-all GET route.
+3. It runs a **periodic rules engine** as a detached Tokio task. The engine scans the database and raises *exceptions*: operational alerts that humans resolve.
+
+The Flutter mobile app is a separate client for warehouse floor workers (badge login, clock in/out, scanning). It talks to the same API.
+
+## 2. Runtime & startup (`src/main.rs`)
+
+1. Load `.env` (`dotenv`) and initialise `env_logger` (default level `info`).
+2. `Config::init()` reads env vars (see §7).
+3. Create the `SqlitePool` (`max_connections = MAX_DB_CONNECTIONS`, default 200).
+4. `load_settings()` reads the whole `settings` table into a `HashMap<warehouse_id, HashMap<name, value>>`. This happens **once at boot**. Later changes need a restart.
+5. Build `AppState { pool, config, settings }`. It is `Clone` and shared through `web::Data`.
+6. Spawn the rules loop: `run_perodic_rules()` runs, then the task sleeps `polling_interval * 60` seconds.
+7. Start `HttpServer` on `0.0.0.0:PORT` with permissive CORS (any origin, method and header, plus credentials) and the request `Logger`.
+
+Route registration order inside `/api`: auth, companies, exceptions, inventory, maintenance, mobile, loads, settings, storage, warehouses, workers. Other routes: `/healthcheck` (see known issues), `/swagger-ui/{_:.*}` and `/api-docs/openapi.json`.
+
+## 3. Backend module layout
+
+```
+src/
+├── main.rs          # bootstrap, server, route wiring, static files
+├── config.rs        # env → Config
+├── common.rs        # AppState, DbPool/DbError/IdResult, ServiceError, settings helpers,
+│                    #   week/date helpers, has_admin_role, bucket/bucket_map
+├── model.rs         # shared domain structs: Address, Carrier, LotItem, ScheduleLoad, SchedulePallet, Setting
+├── dto.rs           # shared DTOs: CreateResponseDto, BadgeSignInDto, AddressDto
+├── settings.rs      # /settings endpoints (single-file module)
+├── swagger.rs       # utoipa OpenApi aggregation
+├── rules/           # periodic rules engine
+│   ├── mod.rs           RulesEngine::run_perodic_rules (try_join! of rule groups)
+│   ├── inventory_rules.rs   best-by-date near/past
+│   └── loading_rules.rs     overdue loads
+└── <feature>/       # one folder per bounded area
+    ├── mod.rs       # HTTP handlers + utoipa annotations + configure()
+    ├── service.rs   # SQL and business logic (async fns taking &SqlitePool or &AppState)
+    ├── domain.rs    # FromRow structs mirroring tables
+    └── dto.rs       # request/response shapes (camelCase serde)
+```
+
+Feature modules: `auth`, `companies`, `exceptions`, `inventory`, `loads`, `maintenance`, `mobile`, `storage`, `warehouses`, `workers`.
+
+Cross-module dependencies (simplified):
+
+```mermaid
+flowchart TD
+  rules --> exceptions
+  rules --> inventory
+  loads --> exceptions
+  loads --> warehouses
+  loads --> model
+  inventory --> loads
+  mobile --> workers
+  warehouses --> model
+  companies --> model
+  all[every handler] --> auth/jwt_auth
+  all --> common
+```
+
+## 4. Request flow
+
+```
+HTTP request
+  → CORS / Logger middleware
+  → /api scope route match
+  → handler extractors (order per README): Path → Query → Json body → AuthenticatedUser → Data<AppState>
+       AuthenticatedUser::from_request:
+         token = cookie "token"  OR  "Authorization: Bearer <jwt>"
+         decode HS256 with JWT_SECRET → TokenClaims{sub,role,tenant_id,iat,exp}
+         → 401 JSON if missing/invalid
+  → optional has_admin_role(&auth)   (role == "admin")
+  → service fn (raw SQL via sqlx::query / query_as, a few compile-checked query! macros)
+  → map DbError → ServiceError::{InternalServerError|BadRequest|NotFound}
+  → HttpResponse::Ok().json(...)
+```
+
+There is no middleware-level authorization. Each handler is responsible for its own checks by including the `AuthenticatedUser` extractor and calling `has_admin_role`.
+
+## 5. Data architecture
+
+### Storage engine
+- **Current branch (`sql-lite_db`):** SQLite through `sqlx` features `sqlite, offline, macros, chrono, bigdecimal`. `DATABASE_URL=sqlite://./temp.db`. The `query!` macros are checked against that live DB at compile time. No `.sqlx/` offline data is committed.
+- **`main` branch:** MySQL/MariaDB, run in Docker by `start_db` and initialised from the `sql/` scripts.
+- **Schema scripts:** `sql/0001_schema.sql` (MySQL), `sql/sqlite/0001_schema.sql` (a partial SQLite port that still has MySQL syntax in places), `sql/bootstrap/0002_bootstrap.sql`, `sql/9000_data.sql` (seed/demo data). There is **no migration tool**: scripts run once at DB creation.
+
+### Core entities
+
+```mermaid
+erDiagram
+  users ||--o| workers : "is"
+  users ||--o{ user_devices : "badge/pin/device"
+  users ||--o{ timeclock : punches
+  addresses ||--o{ warehouses : ""
+  addresses ||--o{ companies : ""
+  warehouses ||--o{ docks : ""
+  warehouses ||--o{ storage_space : ""
+  warehouses ||--o{ loads : ""
+  warehouses ||--o{ shifts : ""
+  shifts ||--o{ shift_workers : ""
+  workers ||--o{ shift_workers : ""
+  workers ||--o{ schedules : ""
+  loads ||--o{ pallets : "load_id"
+  loads ||--o{ load_pallets : "(unused join)"
+  pallets ||--o{ lots : ""
+  items ||--o{ lots : "sku"
+  storage_space ||--o{ lots : "storage_id"
+  exceptions ||--o{ exception_resolve_actions : ""
+  warehouses ||--o{ maintenance_issues : ""
+  warehouses ||--o{ settings : "0 = global"
+  container_details ||--o{ container_loads : ""
+  loads ||--o{ container_loads : ""
+```
+
+The inventory model is **Load → Pallet → Lot → Item(sku)**. A lot is a quantity of one SKU with a best-by date, sitting on a pallet, and optionally placed in a `storage_space`. Inventory is the sum of lots grouped by SKU.
+
+Every table carries the same **metadata columns**: `created_at`, `updated_at`, `created_by`, `updated_by`, `active`. Soft-delete through `active` is designed but not used.
+
+The full column list is in `ERD.md`.
+
+## 6. Clients
+
+### Web admin (`client/frontend`)
+- CRA + TypeScript, React Router v6 and MUI. `package.json` `proxy` → `http://127.0.0.1:8080/` for dev.
+- `App.tsx` holds the auth user (persisted in `localStorage`), a global `Notification` snackbar and the route table. `NavBar` appears only when the user is logged in.
+- `service.ts` is a thin `fetch` wrapper (`fetchAll`, `fetchOne`, `create`, `update`, `patch`, `remove`). On a 401 it clears storage and redirects to `/login`. Auth relies on the `token` **cookie** that `/api/login` sets.
+- `schema.ts` holds the TypeScript mirrors of the backend DTOs.
+- Page components are under `src/*.tsx`, shared components under `src/components/`. Each page takes `BaseProps { setNotification }`.
+
+### Mobile (`client/mobile`)
+- Flutter 3 / Material 3. Routes: `/` (Login), `/settings`, `/start` (Landing), `/barCodeScanner`.
+- `Service` class holds `hostName` (hard-coded default `http://192.168.1.28:8080`) and `token`. Requests send `Cookie: token=...`.
+- State moves up the widget tree through custom `Notification`s (`LoginNotification`, `SettingsNotification`) caught in `main.dart`.
+
+## 7. Configuration
+
+| Env var | Required | Default | Used for |
+|---|---|---|---|
+| `DATABASE_URL` | yes | – | SQLx connection string |
+| `JWT_SECRET` | yes | – | HS256 signing key |
+| `JWT_EXPIRED_IN` | yes | – | Read but **unused** (expiry is hard-coded to 12h) |
+| `JWT_MAXAGE` | yes | – | Read but **unused** (cookie max-age is hard-coded to 24h) |
+| `POLLING_INTERVAL` | no | `60` | Rules engine interval, in minutes. The `.env` file sets `POLLING_INTERVAL_MIN`, which the code ignores. |
+| `MAX_DB_CONNECTIONS` | no | `200` | Pool size |
+| `PORT` | no | `8080` | HTTP port |
+| `CLIENT_PATH` | no | `./client/frontend/build/` | SPA static files |
+
+Runtime business settings live in the `settings` table (see `feature-index.md`). They resolve by warehouse first, then global (`warehouse_id = 0`), then a hard-coded default.
+
+## 8. Build & deployment
+
+- `cargo build --release` builds the backend binary `open-wms`. The `cargo check` run during this analysis succeeded with 42 warnings.
+- `yarn build` in `client/frontend` builds the SPA that the backend serves.
+- The `Dockerfile` is a multi-stage build: `cargo-chef` (Rust 1.90) caches dependencies, then the image runs on `debian:bookworm-slim`. It sets `SQLX_OFFLINE=true`, but no offline query data is committed, so the Docker build will probably fail on the `query!` macros (see known-issues). The image doesn't contain the frontend build or a database.
+- The README mentions a `docker-compose.yaml`, but the repo doesn't have one (issue #4 is still open).
+- No CI is configured.
+- Repo hygiene: `client.tar` (12 MB) and `temp.db` are committed.

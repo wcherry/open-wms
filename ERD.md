@@ -1,0 +1,327 @@
+# Entity Relationship Diagram
+
+```mermaid
+erDiagram
+    addresses {
+        int id PK
+        varchar street1
+        varchar street2
+        varchar city
+        varchar state
+        varchar country
+        varchar postal_code
+        decimal latitude
+        decimal longitude
+        varchar contact_name
+        varchar contact_phone
+        varchar contact_email
+        varchar contact_fax
+        varchar contact_url
+    }
+
+    users {
+        int id PK
+        varchar username
+        varchar password
+        varchar email_address
+        varchar first_name
+        varchar last_name
+        varchar role
+    }
+
+    workers {
+        int id PK
+        bigint user_id FK
+        varchar phone_number
+        bigint address_id FK
+        int default_shift_number
+        bigint default_warehouse_id
+        varchar default_job
+        varchar skills
+    }
+
+    user_devices {
+        int id PK
+        bigint user_id FK
+        varchar badge_code
+        varchar badge_pin
+        varchar device_id
+    }
+
+    auth_events {
+        int id PK
+        bigint user_id FK
+        varchar type
+        bool mobile_sign_in
+        decimal latitude
+        decimal longitude
+        varchar device_id
+    }
+
+    timeclock {
+        int id PK
+        bigint user_id FK
+        timestamp clock_in
+        timestamp clock_out
+    }
+
+    warehouses {
+        int id PK
+        varchar name
+        bigint address_id FK
+    }
+
+    warehouse_layouts {
+        int id PK
+        bigint warehouse_id FK
+        int layout_width
+        int layout_height
+    }
+
+    docks {
+        int id PK
+        varchar name
+        bigint warehouse_id FK
+    }
+
+    storage_space {
+        int id PK
+        varchar name
+        varchar storage_region
+        varchar space_type
+        varchar scan_code
+        bigint warehouse_id FK
+        decimal shelf_width
+        decimal shelf_height
+        decimal shelf_depth
+        decimal temperture
+    }
+
+    shifts {
+        int id PK
+        bigint warehouse_id FK
+        varchar shift_id
+        timestamp start_time
+        timestamp end_time
+    }
+
+    shift_workers {
+        int id PK
+        bigint shift_id FK
+        bigint worker_id FK
+        timestamp clock_in
+        timestamp clock_out
+    }
+
+    schedules {
+        int id PK
+        bigint warehouse_id FK
+        varchar shift_id
+        bigint worker_id FK
+        timestamp start_date
+        timestamp end_date
+    }
+
+    schedule_pallets {
+        int id PK
+        bigint schedule_id FK
+        bigint pallet_id FK
+        bigint load_id FK
+        bigint storage_id FK
+        bigint dock_id FK
+    }
+
+    items {
+        int id PK
+        bigint prefered_warehouse_id FK
+        varchar prefered_storage_region
+        varchar sku
+        varchar name
+        varchar default_uom
+        int safety_stock_qty
+        int saftey_stock_reorder_qty
+        bigint prefered_vendor_id
+        decimal default_uom_weight
+        decimal default_uom_height
+        decimal default_uom_width
+        decimal default_uom_depth
+        decimal temperture_max
+        decimal temperture_min
+        varchar image_id
+    }
+
+    loads {
+        int id PK
+        varchar load_type
+        varchar status
+        bigint warehouse_id FK
+        bigint customer_address_id
+        bigint dock_id
+        varchar reference_number
+        timestamp expected_delivery
+        timestamp actual_delivery
+        timestamp completed_at
+    }
+
+    pallets {
+        int id PK
+        varchar scan_code
+        bigint warehouse_id FK
+        bigint load_id FK
+    }
+
+    load_pallets {
+        int id PK
+        bigint load_id FK
+        bigint pallet_id FK
+    }
+
+    lots {
+        int id PK
+        varchar status
+        bigint warehouse_id FK
+        varchar sku
+        timestamp item_best_by_date
+        bigint item_qty
+        varchar scan_code
+        bigint pallet_id FK
+        bigint storage_id FK
+    }
+
+    companies {
+        int id PK
+        varchar name
+        varchar company_type
+        bigint address_id FK
+        varchar contact_name
+        varchar contact_phone
+        varchar contact_email
+        varchar contact_fax
+        varchar contact_url
+        bool is_carrier
+        bool is_vendor
+        bool is_customer
+    }
+
+    container_details {
+        int id PK
+        varchar container_type
+        varchar plate_number
+        int number_of_containers
+        varchar reference_number
+        varchar carrier_name
+        varchar carrier_reference_number
+        bigint carrier_company_id
+        varchar driver_name
+        varchar driver_phone
+        varchar driver_license
+        varchar driver_license_state
+        timestamp driver_license_expiration
+    }
+
+    container_loads {
+        int id PK
+        bigint container_id FK
+        bigint load_id FK
+    }
+
+    exceptions {
+        int id PK
+        bigint warehouse_id FK
+        varchar location_details
+        varchar status
+        int level
+        int code
+        bigint ref_id
+        varchar message
+        int resolve_action_id
+        bigint resolve_ref_id
+        varchar resolve_note
+    }
+
+    exception_resolve_actions {
+        int id PK
+        bigint exception_id FK
+        bigint action_id
+        varchar text
+        bigint ref_id
+    }
+
+    maintenance_issues {
+        int id PK
+        bigint warehouse_id FK
+        varchar issue_type
+        varchar description
+        varchar status
+        varchar priority
+        bigint assigned_to FK
+        bigint assigned_by FK
+        timestamp assigned_at
+        bigint resolved_by FK
+        timestamp resolved_at
+        varchar resolved_notes
+    }
+
+    settings {
+        int id PK
+        bigint warehouse_id
+        varchar name
+        varchar value
+    }
+
+    %% Auth & Identity
+    users ||--o{ user_devices : "registered on"
+    users ||--o{ auth_events : "generates"
+    users ||--o{ timeclock : "tracked by"
+    users ||--|| workers : "profile"
+
+    %% Workers
+    workers }o--o| addresses : "lives at"
+    workers ||--o{ schedules : "assigned in"
+    workers ||--o{ shift_workers : "works"
+    workers ||--o{ maintenance_issues : "assigned_to"
+    workers ||--o{ maintenance_issues : "assigned_by"
+    workers ||--o{ maintenance_issues : "resolved_by"
+
+    %% Addresses
+    addresses ||--o{ warehouses : "location of"
+    addresses ||--o{ companies : "location of"
+
+    %% Warehouses
+    warehouses ||--o{ warehouse_layouts : "has"
+    warehouses ||--o{ docks : "has"
+    warehouses ||--o{ storage_space : "has"
+    warehouses ||--o{ loads : "handles"
+    warehouses ||--o{ pallets : "stores"
+    warehouses ||--o{ schedules : "hosts"
+    warehouses ||--o{ shifts : "defines"
+    warehouses ||--o{ lots : "holds"
+    warehouses ||--o{ exceptions : "raises"
+    warehouses ||--o{ maintenance_issues : "has"
+    warehouses ||--o{ items : "preferred for"
+
+    %% Shifts & Scheduling
+    shifts ||--o{ shift_workers : "staffed by"
+    schedules ||--o{ schedule_pallets : "assigns"
+
+    %% Loads & Pallets
+    loads ||--o{ pallets : "contains"
+    loads ||--o{ load_pallets : "linked via"
+    loads ||--o{ schedule_pallets : "referenced in"
+    loads ||--o{ container_loads : "transported via"
+    pallets ||--o{ load_pallets : "linked via"
+    pallets ||--o{ schedule_pallets : "assigned in"
+    pallets ||--o{ lots : "holds"
+
+    %% Storage & Inventory
+    storage_space ||--o{ lots : "stores"
+    storage_space ||--o{ schedule_pallets : "targeted by"
+    docks ||--o{ schedule_pallets : "used in"
+
+    %% Exceptions
+    exceptions ||--o{ exception_resolve_actions : "resolved by"
+
+    %% Shipping & Carriers
+    container_details ||--o{ container_loads : "carries"
+    companies ||--o{ container_details : "operates"
+```

@@ -1,0 +1,57 @@
+# Suggested Features & Improvements
+
+These suggestions are ordered by how much value they unlock given where the app is now. The schema already anticipates many of them (tables with no code), which keeps them cheap to build. Open GitHub issues are cross-referenced as `#n`. Defect fixes are listed in [known-issues.md](known-issues.md) and referenced here as `KI-n`.
+
+## Phase 0: Stabilize what exists (do first)
+
+The best return comes from finishing the half-built flows, before adding new surface area.
+
+1. **Fix the floor-worker loop end to end.** This covers badge login, the worker profile, clock in/out and timesheets (KI-1 to KI-6). It is the only mobile journey and is entirely broken right now. Decide on a single punch store (`timeclock`, or `shift_workers` with nullable clock columns) and a single schedule model (`shifts` + `shift_workers`, or `schedules`).
+2. **Make SQLite a first-class target.** Replace the MySQL-isms, port `sql/sqlite/0001_schema.sql` so it really runs, adopt `sqlx migrate` (`migrations/`), and commit `.sqlx/` offline data so the Docker build works (KI-36, KI-37).
+3. **Add a backend test harness.** Use `#[actix_web::test]` with an in-memory SQLite pool, seeded from the migrations. Start with the handlers listed as ❌ in the feature index. A smoke test per endpoint would have caught most of the P1 issues.
+4. **Harden auth.** Tighten CORS to a configured origin list. Make the cookie `HttpOnly`/`Secure`/`SameSite`. Honour `JWT_EXPIRED_IN`. Return a generic message for login failures. Require admin for `/register`. Add a lockout for badge PINs and write to `auth_events` (KI-21 to KI-26).
+5. **Remove the duplicate storage code** from `warehouses` and finish the Swagger coverage (KI-32, KI-33).
+6. **Use one error envelope** (`{status, message, code}`) everywhere, and replace `expect()` on input with 400 responses (KI-28, KI-34).
+
+## Phase 1: Complete the core WMS workflows
+
+| Feature | Why | Builds on |
+|---|---|---|
+| **Receiving workflow** (mobile + web) | Scan the pallet, then receive it (lots go to RECEIVED and `actual_delivery` is set), then get a putaway suggestion and scan the storage location to confirm. This is the core WMS loop. | `scan_pallet_for_load`, `receive_pallet_for_load` (KI-8), `compute_storage_location_for_lot` (finish `find_next_available_storage_location_in_region`) |
+| **Putaway & location assignment** | Fill `lots.storage_id`. Respect item temperature range vs. location temperature, and the dimensions. | `items.temperture_*`, `storage_space.*` |
+| **Load lifecycle & status transitions** | Define a status enum (`SCHEDULED` → `IN_TRANSIT` → `AT_DOCK` → `UNLOADING` → `COMPLETED`). Add endpoints to advance a load. Set `actual_delivery`/`completed_at`. The overdue rule then works correctly. | `loads.status`, `completed_at` index |
+| **Load creation UI** | Today a load can only be created through the API with JSON. A web form (with a CSV/ASN import) is needed. | `POST /load`, `ReceiveDetailsModal` |
+| **Shipping / picking** | Pick lists by FEFO (first-expired-first-out) from `lots.item_best_by_date`, pallet build, load out. | lots, `SHIPPING` loads |
+| **Maintenance issues UI** | The `/maintenance` page is a placeholder. Fix the SQL (KI-7) and add list, create, assign and resolve, plus a mobile "report issue" with photo. | `maintenance_issues` |
+| **Dock & layout management** | CRUD for docks. Use `warehouse_layouts` for a visual floor map of storage regions. | `docks`, `warehouse_layouts` |
+| **Schedule by load page** (#2) | Show the load schedule with the workers assigned to unload/load each one. Finish `build_schedule_for_loads` and persist to `schedule_pallets`. | `build_schedule_for_loads`, `ScheduleLoad`, `schedule_pallets` |
+| **Worker schedule editing** | Create, copy-week and drag-assign shifts on the weekly grid. | `SchedulePage`, `shifts`, `shift_workers` |
+| **Settings editor** | Edit global and per-warehouse settings in the UI, with a hot reload of `AppState.settings` (use `RwLock` or re-read on change). | `settings` |
+
+## Phase 2: Operational intelligence
+
+| Feature | Notes |
+|---|---|
+| **More rules** | Low stock (`safety_stock_qty`, then raise a reorder exception), temperature mismatch (lot stored outside the item's range), a worker didn't clock in for a scheduled shift, a dock idle or over capacity, lots received but never put away, loads with no pallets. Each needs a documented exception code. |
+| **Exception code enum & richer resolve actions** | Replace the bare integers with an enum. Offer actions that depend on the code, for example "reschedule load", "mark lot expired/dispose", "move to dock N". Let actions trigger domain changes. |
+| **Notifications** | Push (mobile), email or webhook when a level-0 exception is raised. A per-user subscription by warehouse. |
+| **Dashboard / landing page** | `/` is empty today. Show KPIs: open exceptions by level, today's inbound/outbound loads, dock utilization, inventory near expiry, workers on shift. |
+| **Reports & printables** | `/reports` is a placeholder. Add pallet and location labels (the `BarCode`/`QRCode` components already exist), worker badge printing, inventory valuation, timesheet export (CSV), and a load manifest/BOL. |
+| **Cycle counting** | Scheduled counts per location. Variances go to exceptions. |
+| **Audit history** | Finish the `pallets_history` triggers in SQLite syntax and extend them to lots and loads. Fill `created_by`/`updated_by` everywhere (#5). |
+
+## Phase 3: Platform & integration
+
+| Feature | Notes |
+|---|---|
+| **Docker & deployment** (#4) | A `docker-compose.yaml` (app + volume for SQLite, or Postgres), an image that includes the frontend build, a health check, and GitHub Actions CI (cargo test/clippy, frontend build, flutter analyze). |
+| **SSO** (#3) | OIDC (Azure AD/Google/Okta) for office users. Keep badge+PIN for the floor. |
+| **Proper RBAC** | Roles such as admin, supervisor, receiver, picker, maintenance and HR, with permissions on each route. The project began as a copy of a "permissions" project (see history), so that model could be brought back. |
+| **Multi-tenancy** | `tenant_id` is already in the JWT claims. Add `tenant_id` to the tables, or use one DB per tenant. |
+| **Database portability** | Abstract over SQLite and Postgres (sqlx `Any`, or feature flags) for production scale. Move business settings to typed config. |
+| **ERP / integration APIs** | Finish `PATCH /items/` bulk sync, add ASN (advance ship notice) import for inbound loads, webhooks for load and receipt events, and carrier integration using `companies.is_carrier` + `container_details`. |
+| **Container/trailer & driver check-in** | The `container_details` and `container_loads` tables exist. Add a gate check-in kiosk/mobile flow that captures the plate, driver and license. |
+| **Generated API client** | Generate the TypeScript types and Dart models from the utoipa OpenAPI spec instead of the hand-written `schema.ts`/`model.dart`. |
+| **Mobile hardening** | Persist settings and the token (secure storage), use real device ids, support offline scanning with a sync queue, and add a "Get next task" work queue (a TODO in `service.dart`). |
+| **Frontend modernization** | Finish the move to MUI v5, fix NavBar collapse/expand and styling (#1), add React Query for data fetching, add route guards, and migrate CRA to Vite. |
+| **i18n / time zones** | The `time_zone` and `country_code` settings exist but aren't used. All times are UTC today, and shift times are hard-coded. |

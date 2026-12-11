@@ -1,0 +1,71 @@
+# Known Issues
+
+These issues were found by reading the code on branch `sql-lite_db` (`277ecf5`) and comparing it against the live `temp.db` schema. `cargo check` passes, so every item below is a **runtime or logic** defect. None of them are tracked as GitHub issues yet.
+
+Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security weakness · **P3** cleanup, consistency or tech debt.
+
+## Backend: broken flows
+
+| # | Sev | Where | Problem | Fix |
+|---|---|---|---|---|
+| 1 | P1 | `src/auth/mod.rs` `configure()` | `pin_login_handler` isn't registered, so mobile login (`POST /api/pin/login`) returns 404 | Add `.service(pin_login_handler)` |
+| 2 | P1 | `src/mobile/service.rs` `find_worker_info` | Joins `worker_shifts`, but the table is `shift_workers`. Every mobile worker call fails. | Rename the table in the query. Also filter to current/future shifts instead of `ORDER BY shift_start LIMIT 1`. |
+| 3 | P1 | `src/mobile/service.rs` `update_worker_timecard` | The early clock-in check is inverted (`shift_start < now - N`). Clock-out reuses `max_early_clock_in_min`. Punches go to `shift_workers`, not `timeclock`, so timesheets never see them. | Change the check to `shift_start - N > now` and use `max_early_clock_out_min`. Decide which table is the source of truth (see #20). |
+| 4 | P1 | `src/mobile/mod.rs` | `get_worker_timecard` isn't registered, and `map_timeclocks_to_punch` always returns `Vec::new()` | Register the route and implement the mapping |
+| 5 | P1 | `src/mobile/service.rs` `find_worker_shifts` | `date('now - 8 hours')` isn't valid SQLite and evaluates to NULL | `datetime('now','-8 hours')` |
+| 6 | P1 | `src/workers/service.rs` `find_all_timeclocks` | `TIMESTAMPDIFF(MINUTE, …)` is MySQL-only, so the timesheets page fails | `CAST((julianday(clock_out)-julianday(clock_in))*1440 AS INTEGER)` |
+| 7 | P1 | `src/maintenance/service.rs` | create: 13 `?` placeholders for 7 binds. assign/resolve: mismatched quote `'ASSIGNED\``, MySQL `now()`, `select worker_id from workers` (the column is `id`), an extra `)`, a missing comma before `updated_by`. assign/resolve also return `last_insert_rowid`. | Rewrite the three queries. Use `rows_affected`. Ideally use `query!` so they're compile-checked. |
+| 8 | P1 | `src/loads/service.rs` `receive_pallet_for_load` | `SET lots.updated_by` (a qualified column) is a syntax error in SQLite | `SET updated_by = ?` |
+| 9 | P1 | `src/warehouses/service.rs` `update_pin` | Updates `workers.badge_pin/badge_code`, but those columns are in `user_devices` | Upsert into `user_devices` by `user_id` |
+| 10 | P1 | `client/frontend/src/StorageDetailsModal.tsx` | The save handler POSTs the storage object to `/api/worker` | POST to `/api/warehouse/{id}/storage`, or PUT for an edit |
+| 11 | P2 | `src/main.rs` `health_check` | Takes a `web::Path<String>` the route doesn't have, so extraction fails. It also reports the DB as "Ok" without checking it. | Remove the param. Run `SELECT 1`. |
+
+## Backend: data correctness
+
+| # | Sev | Where | Problem |
+|---|---|---|---|
+| 12 | P2 | `loads::find_all_loads` and others | `number_of_pallets` is counted from `load_pallets`, but `save_load` only sets `pallets.load_id`, so the count is always 0. Dock-window estimates then fall back to the 240-minute maximum. |
+| 13 | P2 | `inventory::sync_items` | `WHERE sku IN (?)` bound to `"a,b,c"` matches nothing when there are several SKUs, so existing items take the "new" path (`INSERT OR REPLACE` with `id = NULL`). That duplicates rows or fails on the UNIQUE sku. |
+| 14 | P2 | `storage::update_storage` | Returns `last_insert_rowid()` after an UPDATE. Neither insert nor update writes `storage_region`. |
+| 15 | P2 | `loads::compute_dock_for_load` | It runs on the pool while the load is still uncommitted inside a transaction. The overlap check is asymmetric: it adds the *other* load's window to the wrong side. A failed dock search writes an exception outside the transaction. |
+| 16 | P2 | `loads::find_workers_for_warehouse_during_shift` | Queries the table `schedule` (it should be `schedules`) and references `loads.warehouse_id` without a join. Unused today, but `build_schedule_for_loads` depends on it, and that function divides by `num_workers`, which can be 0. |
+| 17 | P2 | `loads::find_next_available_storage_location_in_region` | `todo!()` panics if anything reaches it |
+| 18 | P2 | `exceptions` | `x-total_count` holds the page length, not the total. `timeframeId` is ignored. `add_unique_exception` fetches every NEW exception on each call (O(n) per candidate). Exception code `1` is reused for "no dock". `insert_exception` writes `created_by = 0`. |
+| 19 | P2 | `companies::find_all_companies` | `.unwrap()` on the address lookup panics when a company has no address, and `IN ()` with an empty list is invalid SQL |
+| 20 | P3 | Schema | Two models for the same thing: `timeclock` and `shift_workers.clock_in/out` for punches, and `schedules` (string `shift_id`) and `shifts` (table) for scheduling. `shift_workers.clock_in/clock_out` are `NOT NULL`, which makes "scheduled but not clocked in" impossible to represent. |
+
+## Security
+
+| # | Sev | Problem |
+|---|---|---|
+| 21 | P2 | The CORS policy is `allow_any_origin()` together with `supports_credentials()`, which lets any site make authenticated requests from the browser |
+| 22 | P2 | The JWT cookie isn't `HttpOnly` or `Secure` and has no `SameSite`. The token is also returned in the body and kept by the web client. |
+| 23 | P2 | Login with an unknown username returns the raw DB error as a 400 (user enumeration). If a user has a NULL password, `user.password.unwrap()` and `PasswordHash::new(..).unwrap()` panic. |
+| 24 | P2 | `/register` needs only *some* authenticated user, not an admin. Maintenance writes, pallet receive and the scan endpoints have no role checks. |
+| 25 | P2 | A badge PIN is a 4-digit plaintext string compared in SQL, with no rate limiting or lockout. `auth_events` exists but nothing writes to it. |
+| 26 | P3 | `JWT_EXPIRED_IN`/`JWT_MAXAGE` are required but ignored (12h and 24h are hard-coded). The authorization header parse uses `split_at(7)` and `to_str().unwrap()`, so a short or invalid header panics. |
+| 27 | P3 | All seed users share one password hash. (Not an issue: `.env` is correctly git-ignored, and git history shows it has never been committed. It must stay that way.) |
+
+## Robustness
+
+| # | Sev | Problem |
+|---|---|---|
+| 28 | P2 | Query-param parsing uses `.expect()` (`/exceptions`, `/mobile/worker/shifts`, `/mobile/worker/timecard`). Bad input panics the worker thread. |
+| 29 | P3 | `POLLING_INTERVAL` is read, but `.env` sets `POLLING_INTERVAL_MIN`, so the rules run hourly no matter what. |
+| 30 | P3 | Settings are cached once at startup, so changing them requires a restart |
+| 31 | P3 | The SPA catch-all has no `index.html` fallback for unknown paths, so a browser refresh on `/inventory` returns 404 |
+
+## Duplication & consistency
+
+| # | Sev | Problem |
+|---|---|---|
+| 32 | P3 | The storage endpoints are defined in both `warehouses/mod.rs` and `storage/mod.rs`, with matching service functions and a `Storage` struct in each. The `storage` registration wins. The `warehouses` copies are dead code and also lack the DECIMAL→FLOAT casts. |
+| 33 | P3 | `swagger.rs` leaves out maintenance, mobile, storage, workers, `put_load_receive_pallet`, `get_all_pallets_for_load` and `get_warehouse`. Some annotations have the wrong paths or descriptions (for example `get_all_users` is documented as `/api/logout`). |
+| 34 | P3 | Two error JSON shapes (`{"error"}` and `{"status","message"}`), plus some plain-string responses (`put_exception_resolve`) |
+| 35 | P3 | Singular and plural routes are mixed (see `agent-os/standards/backend/api-urls.md`) |
+| 36 | P3 | `sql/sqlite/0001_schema.sql` still has MySQL syntax: `UNSIGNED`, `CREATE TABLE … SELECT`, `ALTER … FIRST`, `default(uuid())`. It can't recreate `temp.db` cleanly. The SQLite DB seems to have been built by hand. |
+| 37 | P3 | There's no migration tooling (`sqlx migrate` isn't used). The Dockerfile sets `SQLX_OFFLINE=true`, but no `.sqlx/` data is committed. |
+| 38 | P3 | The frontend mixes `@material-ui/core` v4 and `@mui/material` v5, and `NavItem` relies on v4 `activeClassName` |
+| 39 | P3 | The mobile app hard-codes `hostName` and `deviceId` (`1111-2222-3333-4444`), so every device presents the same id |
+| 40 | P3 | Large artifacts are committed: `client.tar` (12 MB) and `temp.db`. `.DS_Store` and the Flutter `build/` folder are untracked but not git-ignored. |
+| 41 | P3 | There are no automated tests: backend, frontend and mobile have only the default scaffold tests |
