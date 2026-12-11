@@ -43,9 +43,9 @@ The Flutter mobile app is a separate client for warehouse floor workers (badge l
 1. Load `.env` (`dotenv`) and initialise `env_logger` (default level `info`).
 2. `Config::init()` reads env vars (see §7).
 3. Create the `SqlitePool` (`max_connections = MAX_DB_CONNECTIONS`, default 200).
-4. `load_settings()` reads the whole `settings` table into a `HashMap<warehouse_id, HashMap<name, value>>`. This happens **once at boot**. Later changes need a restart.
+4. `load_settings()` reads the whole `settings` table into a `HashMap<warehouse_id, HashMap<name, value>>`. It is held in an `Arc<RwLock<…>>` shared by every copy of `AppState`, and reloaded before each rules run and by `POST /api/settings/reload` (admin).
 5. Build `AppState { pool, config, settings }`. It is `Clone` and shared through `web::Data`.
-6. Spawn the rules loop: `run_perodic_rules()` runs, then the task sleeps `polling_interval * 60` seconds.
+6. Spawn the rules loop: `run_perodic_rules()` runs, then the task sleeps `POLLING_INTERVAL_MIN` minutes.
 7. Start `HttpServer` on `0.0.0.0:PORT` with permissive CORS (any origin, method and header, plus credentials) and the request `Logger`.
 
 Route registration order inside `/api`: auth, companies, exceptions, inventory, maintenance, mobile, loads, settings, storage, warehouses, workers. Other routes: `/healthcheck` (see known issues), `/swagger-ui/{_:.*}` and `/api-docs/openapi.json`.
@@ -126,7 +126,7 @@ There is no middleware-level authorization. Each handler is responsible for its 
 
 ### Tests
 - `src/tests/` (compiled only for `cargo test`). `harness.rs` builds an isolated in-memory SQLite DB per test from the migrations and demo data, and an app wired by the same `configure_app()` as `main`. Seeded users get the password `test-password`.
-- `smoke.rs`, `mobile.rs` (badge login, worker profile, shifts, clock in/out rules, timecard), `security.rs` (CORS, cookie, login errors, roles, lockout), `data_correctness.rs` (pallet counts, item sync, storage, docks, companies, exceptions, scheduling) and `timesheets.rs`: working endpoints. `broken_endpoints.rs`: one known-failing (`#[ignore]`d) test per broken endpoint, run with `cargo test -- --ignored`.
+- `smoke.rs`, `mobile.rs` (badge login, worker profile, shifts, clock in/out rules, timecard), `security.rs` (CORS, cookie, login errors, roles, lockout), `data_correctness.rs` (pallet counts, item sync, storage, docks, companies, exceptions, scheduling), `robustness.rs` (400s for bad input, settings reload, SPA fallback) and `timesheets.rs`: working endpoints. `broken_endpoints.rs`: one known-failing (`#[ignore]`d) test per broken endpoint, run with `cargo test -- --ignored`.
 
 ### Core entities
 
@@ -183,7 +183,7 @@ The full column list is in `ERD.md`.
 | `JWT_SECRET` | yes | – | HS256 signing key |
 | `JWT_EXPIRED_IN` | yes | – | Read but **unused** (expiry is hard-coded to 12h) |
 | `JWT_MAXAGE` | yes | – | Read but **unused** (cookie max-age is hard-coded to 24h) |
-| `POLLING_INTERVAL` | no | `60` | Rules engine interval, in minutes. The `.env` file sets `POLLING_INTERVAL_MIN`, which the code ignores. |
+| `POLLING_INTERVAL_MIN` | no | `60` | Rules engine interval: minutes, or `1h`/`30m`. At least 1. The old name `POLLING_INTERVAL` is still read, with a warning. |
 | `MAX_DB_CONNECTIONS` | no | `200` | Pool size |
 | `PORT` | no | `8080` | HTTP port |
 | `CLIENT_PATH` | no | `./client/frontend/build/` | SPA static files |

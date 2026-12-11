@@ -5,6 +5,7 @@ mod broken_endpoints;
 mod data_correctness;
 mod harness;
 mod mobile;
+mod robustness;
 mod security;
 mod smoke;
 mod timesheets;

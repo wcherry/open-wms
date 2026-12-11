@@ -5,7 +5,7 @@ mod dto;
 use std::collections::HashMap;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{AppState, ServiceError, start_of_this_week, end_of_this_week, get_date_from_map_or_default, has_admin_role};
+use crate::common::{AppState, ServiceError, start_of_this_week, end_of_this_week, query_date, query_i64, has_admin_role};
 use crate::dto::CreateResponseDto;
 use actix_web::web::Query;
 use actix_web::{get, patch, post, put, web, Error, HttpResponse};
@@ -154,9 +154,9 @@ pub async fn get_all_schedules(
     _jwt: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let warehouse_id = query.get("warehouseId").unwrap_or(&"0".to_string()).parse::<i64>().unwrap_or_default(); 
-    let start_date = get_date_from_map_or_default(&query, "startDate", start_of_this_week());
-    let end_date = get_date_from_map_or_default(&query, "endDate", end_of_this_week());
+    let warehouse_id = query_i64(&query, "warehouseId", 0)?;
+    let start_date = query_date(&query, "startDate", start_of_this_week())?;
+    let end_date = query_date(&query, "endDate", end_of_this_week())?;
 
     let all_schedules: Vec<Schedule> = find_schedules_for_timeframe(warehouse_id, &start_date, &end_date, &app_state.pool)
         .await

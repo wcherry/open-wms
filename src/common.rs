@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
 use std::hash::Hash;
 use std::cmp::Eq;
 
@@ -18,85 +19,82 @@ pub type IdResult = Result<i64, DbError>;
 
 pub const ADMIN_ROLE: &str = "admin";
 
+pub type SettingsMap = HashMap<i64, HashMap<String, String>>;
+
 /// The Application state that is injected into every API service handlers
 /// parameters. Add addtional state here as required.
 #[derive(Clone)]
 pub struct AppState {
     pub pool: DbPool,
     pub config: Config,
-    pub settings: HashMap<i64, HashMap<String, String>>,
+    /// The `settings` table, cached by warehouse id (0 = global). Shared by every clone of the
+    /// state, and replaced by [`AppState::reload_settings`].
+    pub settings: Arc<RwLock<SettingsMap>>,
 }
 
 impl AppState {
+    pub fn new(pool: DbPool, config: Config, settings: SettingsMap) -> Self {
+        Self { pool, config, settings: Arc::new(RwLock::new(settings)) }
+    }
+
+    /// Re-reads the settings from the database. Returns how many settings were loaded.
+    pub async fn reload_settings(&self) -> Result<usize, DbError> {
+        let settings = load_settings(&self.pool).await?;
+        let count = settings.values().map(HashMap::len).sum();
+        *self.settings.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = settings;
+        Ok(count)
+    }
+
+    /// The warehouse's value for a setting, else the global one.
+    fn setting(&self, warehouse_id: i64, key: &str) -> Option<String> {
+        let settings = self.settings.read().unwrap_or_else(|poisoned| poisoned.into_inner());
+        settings
+            .get(&warehouse_id)
+            .and_then(|it| it.get(key))
+            .or_else(|| settings.get(&0).and_then(|it| it.get(key)))
+            .cloned()
+    }
+
     pub fn get_setting_as_string_or_default(&self, warehouse_id: i64, key: &str, default: &str) -> String {
-        let value = self.settings.get(&warehouse_id).and_then(|it| it.get(key));
-        match value {
-            Some(v) => v.clone(),
-            None => match self.settings.get(&0).and_then(|it| it.get(key)) {
-                Some(v) => v.clone(),
-                None => default.to_string(),
-            }
-        }
+        self.setting(warehouse_id, key).unwrap_or_else(|| default.to_string())
     }
 
     pub fn get_setting_as_i64_or_default(&self, warehouse_id: i64, key: &str, default: i64) -> i64 {
-        let value = self.settings.get(&warehouse_id).and_then(|it| it.get(key));
-        let value = match value {
-            Some(v) => v.clone(),
-            None => match self.settings.get(&0).and_then(|it| it.get(key)) {
-                Some(v) => v.clone(),
-                None => default.to_string(),
-            }
-        };
-        value.parse::<i64>().unwrap_or(default)
+        self.setting(warehouse_id, key).and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(default)
     }
 }
 
-/// The supported error types, each supported error is formatted and then
-/// converted into JSON.
+/// The supported error types. Each is sent as `{"error": "<message>"}`, with the message
+/// JSON-escaped (it can quote request input).
 #[derive(Debug, Display)]
 pub enum ServiceError {
-    #[display(r#"{{"error":"Internal Server Error - {}"}}"#, _0)]
+    #[display("Internal Server Error - {}", _0)]
     InternalServerError(String),
 
-    #[display(r#"{{"error":"{}"}}"#, _0)]
+    #[display("{}", _0)]
     BadRequest(String),
 
-    #[display(r#"{{"error":"Unauthorized"}}"#)]
+    #[display("Unauthorized")]
     _Unauthorized,
 
-    #[display(r#"{{"error":"{} not Found"}}"#, _0)]
+    #[display("{} not Found", _0)]
     NotFound(String),
 }
 
-// Format the response as JSON instead of the default text
-// actix_web::error::ErrorBadRequest(err)
-// ref: https://stackoverflow.com/questions/64291039/how-to-return-the-error-description-in-a-invalid-json-request-body-to-the-client
-// also see the following url for solution for all errors:
-// ref: https://stackoverflow.com/questions/57878917/why-does-an-actix-web-service-send-text-plain-instead-of-json-for-an-auth-error
-// actix_web::error::InternalError::from_response(
-//     "",
-//     HttpResponse::BadRequest()
-//         .content_type("application/json")
-//         .body(format!(r#"{{"error":"{}"}}"#, err)),
-// )
 impl ResponseError for ServiceError {
+    fn status_code(&self) -> actix_web::http::StatusCode {
+        use actix_web::http::StatusCode;
+        match self {
+            ServiceError::InternalServerError(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            ServiceError::BadRequest(_) => StatusCode::BAD_REQUEST,
+            ServiceError::_Unauthorized => StatusCode::UNAUTHORIZED,
+            ServiceError::NotFound(_) => StatusCode::NOT_FOUND,
+        }
+    }
+
     fn error_response(&self) -> HttpResponse {
         log::error!("Error reported: {}", self);
-        match *self {
-            ServiceError::InternalServerError(ref _message) => HttpResponse::InternalServerError()
-                .content_type("application/json")
-                .body(self.to_string()),
-            ServiceError::BadRequest(ref _message) => HttpResponse::BadRequest()
-                .content_type("application/json")
-                .body(self.to_string()),
-            ServiceError::_Unauthorized => HttpResponse::Unauthorized()
-                .content_type("application/json")
-                .body(self.to_string()),
-            ServiceError::NotFound(ref _message) => HttpResponse::NotFound()
-                .content_type("application/json")
-                .body(self.to_string()),
-        }
+        HttpResponse::build(self.status_code()).json(serde_json::json!({ "error": self.to_string() }))
     }
 }
 
@@ -127,11 +125,24 @@ pub fn end_of_this_week() -> NaiveDate {
     NaiveDate::from_isoywd_opt(week.year(), week.week(), chrono::Weekday::Sun).expect("Invaid Date")
 }
 
-pub fn get_date_from_map_or_default(map: &HashMap<String, String>, key: &str, default: NaiveDate) -> NaiveDate {
-    let date = map.get(key);
-    match date {
-        Some(date) => NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap_or(default),
-        None => default
+/// The query parameter as a date (`YYYY-MM-DD`), or `default` if it's absent. A value that
+/// isn't a date is a 400.
+pub fn query_date(query: &HashMap<String, String>, key: &str, default: NaiveDate) -> Result<NaiveDate, ServiceError> {
+    match query.get(key) {
+        Some(value) => NaiveDate::parse_from_str(value.trim(), "%Y-%m-%d")
+            .map_err(|_| ServiceError::BadRequest(format!("{key} must be a date (YYYY-MM-DD): {value}"))),
+        None => Ok(default),
+    }
+}
+
+/// The query parameter as a whole number, or `default` if it's absent. Anything else is a 400.
+pub fn query_i64(query: &HashMap<String, String>, key: &str, default: i64) -> Result<i64, ServiceError> {
+    match query.get(key) {
+        Some(value) => value
+            .trim()
+            .parse()
+            .map_err(|_| ServiceError::BadRequest(format!("{key} must be a whole number: {value}"))),
+        None => Ok(default),
     }
 }
 

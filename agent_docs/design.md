@@ -53,6 +53,8 @@ The layering is handler → service → SQL. There is no repository abstraction 
 
 Services return `Result<T, DbError>` where `DbError = sqlx::error::BoxDynError`. Business-rule failures are usually raised as `DbError::from("message")`, which handlers turn into a 400 or 500. `mobile::update_worker_timecard` returns `ServiceError::BadRequest` directly, so rule violations are always 400. The auth extractor returns its own `{status:"fail", message}` JSON shape, so the API has **two error formats**. Some handlers `expect()` while parsing query params, so bad input causes a panic, which Actix turns into a 500.
 
+`ServiceError` bodies are built with `serde_json`, so messages that quote request input stay valid JSON. Bad request input is a 400, never a panic: query numbers and dates go through `common::query_i64` / `query_date`, and malformed path segments, query strings and JSON bodies are turned into `ServiceError::BadRequest` by the `PathConfig`, `QueryConfig` and `JsonConfig` error handlers in `configure_app`.
+
 ## 4. Authentication & authorization
 
 - **Password login** (`POST /api/login`): Argon2id verify, then an HS256 JWT `{sub: user_id, role, tenant_id: "0", iat, exp}`. `exp` comes from `JWT_EXPIRED_IN` (default 12h). The response sets the `token` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` unless `COOKIE_SECURE=false`, max-age `JWT_MAXAGE`) and also returns the token in the body for the mobile app and API clients. The web client keeps only the user profile, never the token.
@@ -65,14 +67,15 @@ Services return `Result<T, DbError>` where `DbError = sqlx::error::BoxDynError`.
 
 ## 5. Settings model
 
-`settings(warehouse_id, name, value)` is a key/value store with warehouse-level overrides. `AppState::get_setting_as_{string,i64}_or_default(warehouse_id, key, default)` resolves warehouse first, then global (`0`), then the default. The frontend mirrors this in `helper.ts::getDict`. Settings are cached in memory at startup, and the API exposes them read-only.
+`settings(warehouse_id, name, value)` is a key/value store with warehouse-level overrides. `AppState::get_setting_as_{string,i64}_or_default(warehouse_id, key, default)` resolves warehouse first, then global (`0`), then the default. The frontend mirrors this in `helper.ts::getDict`. Settings are cached in memory (`Arc<RwLock<…>>`) and reloaded before each rules run, or at once with `POST /api/settings/reload` (admin). The API doesn't edit them.
 
 ## 6. Rules engine (exception-driven operations)
 
 This is the core design idea of the system. Rules **never mutate business data**. They only raise exceptions, and people resolve them.
 
 ```
-loop every POLLING_INTERVAL minutes:
+loop every POLLING_INTERVAL_MIN minutes:
+  reload settings
   try_join!(inventory_rules, loading_rules)
     → compute candidate ExceptionDto{message, warehouse_id, level, code, ref_id}
     → add_unique_exception(): one INSERT … WHERE NOT EXISTS, skipped if a NEW exception already

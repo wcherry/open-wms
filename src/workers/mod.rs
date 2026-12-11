@@ -5,7 +5,7 @@ mod dto;
 use std::collections::HashMap;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{AppState, ServiceError, start_of_this_week, get_date_from_map_or_default};
+use crate::common::{AppState, ServiceError, start_of_this_week, query_date};
 use actix_web::web::Query;
 use actix_web::{get, web, Error, HttpResponse};
 
@@ -61,7 +61,7 @@ pub async fn get_all_timeclocks(
     _user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let start_week_day = get_date_from_map_or_default(&query, "startWeek", start_of_this_week());
+    let start_week_day = query_date(&query, "startWeek", start_of_this_week())?;
     let timeclocks = find_all_timeclocks(start_week_day, &app_state.pool)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;

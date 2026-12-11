@@ -4,7 +4,7 @@ mod service;
 
 use std::collections::HashMap;
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{has_admin_or_worker_role, has_admin_role, AppState, ServiceError};
+use crate::common::{has_admin_or_worker_role, has_admin_role, query_i64, AppState, ServiceError};
 use crate::dto::CreateResponseDto;
 use actix_web::web::Query;
 use actix_web::{get, post, put, web, Error, HttpResponse};
@@ -37,7 +37,7 @@ async fn get_all_maintenance_issues(
 ) -> Result<HttpResponse, Error> {
     info!("find_all_maintenance_issues");
     let default_status: String= String::from("ALL");
-    let warehouse_id = query.get("warehouseId").unwrap_or(&"0".to_string()).parse::<i64>().unwrap_or_default(); 
+    let warehouse_id = query_i64(&query, "warehouseId", 0)?;
     let status = query.get("status").unwrap_or(&default_status);
 
     let issues = find_all_maintenance_issues(warehouse_id, status, user, &app_state.pool)

@@ -113,7 +113,17 @@ fn is_same_origin(origin: &str, req: &actix_web::dev::RequestHead) -> bool {
 
 /// Registers every route: the `/api` scope, health check, Swagger UI and the frontend.
 /// Shared by the server and the tests so both exercise the same routing.
+fn bad_request(err: impl std::fmt::Display) -> actix_web::Error {
+    common::ServiceError::BadRequest(err.to_string()).into()
+}
+
 pub fn configure_app(cfg: &mut web::ServiceConfig) {
+    // Malformed path segments, query strings and JSON bodies are a 400 with the usual
+    // `{"error": ...}` body, never a panic or a plain-text error.
+    cfg.app_data(web::PathConfig::default().error_handler(|err, _| bad_request(err)))
+        .app_data(web::QueryConfig::default().error_handler(|err, _| bad_request(err)))
+        .app_data(web::JsonConfig::default().error_handler(|err, _| bad_request(err)));
+
     cfg.service(
         web::scope("/api")
             .configure(auth::configure)
@@ -142,7 +152,7 @@ async fn main() -> io::Result<()> {
     env_logger::init_from_env(env_logger::Env::new().default_filter_or("info"));
 
     let config = Config::init();
-    let polling_interval = config.polling_interval * 60;
+    let polling_interval_min = config.polling_interval_min;
     let port = config.port;
 
     // set up database connection pool
@@ -160,21 +170,20 @@ async fn main() -> io::Result<()> {
         .await
         .expect("Database migration failed");
 
-    let settings = load_settings(&pool).await.unwrap();
-
-    let app_state = common::AppState {
-        pool,
-        config,
-        settings,
-    };
+    let settings = load_settings(&pool).await.expect("Could not load settings");
+    let app_state = common::AppState::new(pool, config, settings);
 
     let rules_engine = RulesEngine {
         app_state: app_state.clone()
     };
     tokio::spawn(async move {
         loop {
+            // Pick up settings changed in the database since the last run.
+            if let Err(err) = rules_engine.app_state.reload_settings().await {
+                log::warn!("Could not reload settings: {err}");
+            }
             rules_engine.run_perodic_rules().await;
-            sleep(Duration::from_secs(polling_interval as u64)).await;
+            sleep(Duration::from_secs(polling_interval_min as u64 * 60)).await;
         }
     });
 

@@ -9,7 +9,7 @@ use actix_web::{get, put, web, Error};
 use log::info;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{end_of_this_week, get_date_from_map_or_default, start_of_this_week, AppState};
+use crate::common::{end_of_this_week, query_date, query_i64, start_of_this_week, AppState};
 use crate::common::ServiceError;
 use crate::mobile::service::{convert_timeclocks_to_timecard, find_worker_timecard};
 
@@ -60,10 +60,10 @@ pub async fn get_mobile_worker_shifts(
     web::Query(query): web::Query<HashMap<String, String>>,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let max_days: i64 = match query.get("daysMax") {
-        Some(days) => days.parse().map_err(|_| ServiceError::BadRequest(format!("daysMax is not a number: {days}")))?,
-        None => 7,
-    };
+    let max_days = query_i64(&query, "daysMax", 7)?;
+    if !(0..=366).contains(&max_days) {
+        return Err(ServiceError::BadRequest(format!("daysMax must be between 0 and 366: {max_days}")).into());
+    }
 
     let shifts = find_worker_shifts(user.user_id, max_days, chrono::Utc::now(), &app_state.pool)
         .await
@@ -123,8 +123,11 @@ pub async fn get_worker_timecard(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let start_date = get_date_from_map_or_default(&query, "startDate", start_of_this_week());
-    let end_date = get_date_from_map_or_default(&query, "endDate", end_of_this_week());
+    let start_date = query_date(&query, "startDate", start_of_this_week())?;
+    let end_date = query_date(&query, "endDate", end_of_this_week())?;
+    if end_date < start_date {
+        return Err(ServiceError::BadRequest("endDate is before startDate".to_string()).into());
+    }
     let timeclocks = find_worker_timecard(user.user_id, start_date, end_date, &app_state.pool)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;

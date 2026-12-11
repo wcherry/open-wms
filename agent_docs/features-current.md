@@ -63,7 +63,7 @@ This is a functional description of what Open-WMS does today, grouped by busines
 
 ## 6. Exceptions (operational alerts)
 
-- A background rules engine runs every `POLLING_INTERVAL` minutes and raises de-duplicated exceptions for:
+- A background rules engine runs every `POLLING_INTERVAL_MIN` minutes and raises de-duplicated exceptions for:
   - **Expired** lots (error) and lots **close to expiry** (warning, within `best_by_date_warning_days`).
   - **Overdue loads:** an inbound load still in transit, or an outbound load still at the dock, after its expected time.
   - **No dock available** when a load is created.

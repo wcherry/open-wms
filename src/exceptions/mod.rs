@@ -4,7 +4,7 @@ mod dto;
 
 use std::collections::HashMap;
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{current_and_prior_shift, AppState, ServiceError, has_admin_role};
+use crate::common::{current_and_prior_shift, query_i64, AppState, ServiceError, has_admin_role};
 use actix_web::{get, put, web, Error, HttpResponse};
 use log::info;
 
@@ -39,16 +39,10 @@ pub async fn get_all_exceptions(
     _jwt: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let number = |name: &str, default: i64| -> Result<i64, ServiceError> {
-        match query.get(name) {
-            Some(value) => value.parse().map_err(|_| ServiceError::BadRequest(format!("{name} is not a number: {value}"))),
-            None => Ok(default),
-        }
-    };
-    let page_number = number("pageNumber", 0)? as i32;
-    let page_size = number("pageSize", 200)?.clamp(1, 1000) as i32;
-    let warehouse_id = number("warehouseId", 0)?;
-    let timeframe_id = number("timeframeId", 0)?;
+    let page_number = query_i64(&query, "pageNumber", 0)?.clamp(0, i32::MAX as i64) as i32;
+    let page_size = query_i64(&query, "pageSize", 200)?.clamp(1, 1000) as i32;
+    let warehouse_id = query_i64(&query, "warehouseId", 0)?;
+    let timeframe_id = query_i64(&query, "timeframeId", 0)?;
 
     let now = chrono::Utc::now();
     let created_between = match timeframe_id {
