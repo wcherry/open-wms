@@ -13,6 +13,3 @@ const NavItem: React.FC<NavItemProps> = ({ activeClassName, ...props }) => {
 };
 
 export default NavItem;
-
-
-// 209-535-8589

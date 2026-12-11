@@ -7,6 +7,7 @@ import Title from './components/Title';
 import BasicTable from './components/BasicTable';
 import WarehouseCreateModal from './WarehouseCreateModel';
 import PanelBar from './components/PanelBar';
+import Page from './components/Page';
 
 export default function WarehousesPage(props : BaseProps) {
   const nav = useNavigate();
@@ -40,12 +41,12 @@ export default function WarehousesPage(props : BaseProps) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', width: "65%" }}>
+    <Page>
       <WarehouseCreateModal show={showDetailsModal} onClose={handleCloseDetailsModal} />
-      <PanelBar title={'Warehouses'} style={{flexDirection: "row"}}>
+      <PanelBar title="Warehouses" style={{flexDirection: "row"}}>
         <Button variant="contained" color="primary" onClick={() => setShowDetailsModal(true)} style={{marginRight: "24px"}}>Create New</Button>
       </PanelBar>
       <BasicTable headers={headers} data={warehouses} onRowClick={handleWarehouseDetails} style={{height: "85vh"}}/>
-    </div>
+    </Page>
   );
 }

@@ -15,6 +15,8 @@ const useStyles = makeStyles((theme) => ({
         marginBottom: theme.spacing(1),
         fontSize: "40px", 
         fontWeight: 900,
+        textAlign: "center",
+        backgroundColor: "#EEEEFF",
     },
     body: {
         display: 'flex',

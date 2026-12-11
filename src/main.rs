@@ -21,6 +21,7 @@ mod rules;
 mod settings;
 mod swagger;
 mod warehouses;
+mod workers;
 
 use actix_cors::Cors;
 use actix_files::NamedFile;
@@ -114,6 +115,7 @@ async fn main() -> io::Result<()> {
                     .configure(loads::configure)
                     .configure(settings::configure)
                     .configure(warehouses::configure)
+                    .configure(workers::configure),
             )
             .service(health_check)
             .service(

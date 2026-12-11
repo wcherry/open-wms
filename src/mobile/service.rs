@@ -1,7 +1,12 @@
-use crate::{common::{DbError, AppState}, auth::jwt_auth::AuthenticatedUser};
+use crate::{auth::jwt_auth::AuthenticatedUser, common::{DbError, AppState}, workers::Timeclock};
+use actix_rt::time;
+use actix_web::cookie::time::Time;
+use chrono::{NaiveDate, Weekday};
+use chrono::Datelike;
+use log::as_debug;
 use sqlx::{query, query_as, MySqlPool};
 
-use super::domain::{MobileWorker, MobileShift};
+use super::{domain::{MobileWorker, MobileShift}, dto::{MobilePunchTimeDto, MobileTimecardDto}};
 
 pub async fn find_worker_info(user_id: u64, pool: &MySqlPool) -> Result<MobileWorker, DbError> {
     let worker = query_as("SELECT 
@@ -79,4 +84,33 @@ pub async fn find_worker_shifts(user_id: u64, max_days: i64, pool: &MySqlPool) -
         .bind(max_days)
         .fetch_all(pool).await?;
     Ok(worker)
+}
+
+pub async fn find_worker_timecard(user_id: u64, start_date: NaiveDate, end_date: NaiveDate, pool: &MySqlPool) -> Result<Vec<Timeclock>, DbError> {
+    let timeclocks = query_as("SELECT * FROM timeclock t WHERE user_id = ? AND clock_in BETWEEN ? AND ?")
+        .bind(user_id)
+        .bind(start_date)
+        .bind(end_date)
+        .fetch_all(pool).await?;
+    Ok(timeclocks)
+}
+
+pub fn convert_timeclocks_to_timecard(timeclocks: Vec<Timeclock>) -> MobileTimecardDto {
+    MobileTimecardDto{
+        monday: map_timeclocks_to_punch(0, &timeclocks),
+        tuesday: map_timeclocks_to_punch(1, &timeclocks),
+        wenesday: map_timeclocks_to_punch(2, &timeclocks),
+        thursday: map_timeclocks_to_punch(3, &timeclocks),
+        friday: map_timeclocks_to_punch(4, &timeclocks),
+        saturday: map_timeclocks_to_punch(5, &timeclocks),
+        sunday: map_timeclocks_to_punch(6, &timeclocks),
+        normal_hours: 0.0,
+        overtime_hours: 0.0,
+    }
+}
+
+pub fn map_timeclocks_to_punch(i: u32, timeclocks: &Vec<Timeclock>) -> Vec<MobilePunchTimeDto> {
+    // let punches: Vec<Timeclock> = timeclocks.iter().filter(|t| t.date.weekday().num_days_from_monday() == i).map(|t| t).collect();
+    // punches.into_iter().map(|it| MobilePunchTimeDto{clock_in: it.clock_in_time, clock_out: it.clock_out_time, hours: it.time_worked as f32 / 60.0}).collect()
+    Vec::new()
 }

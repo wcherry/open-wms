@@ -1,3 +1,7 @@
+export interface BaseProps {
+  setNotification: (notification: string) => void; 
+}
+
 export type AuthUser = {
     id: number,
     username: string,
@@ -275,6 +279,27 @@ export type Company = {
     active?: boolean, 
 }
 
-export interface BaseProps {
-    setNotification: (notification: string) => void; 
+export type Timesheet = {
+  userId: number,
+  username: string,
+  fullName: string,
+  normalTimeWorked: number,
+  overtimeWorked: number,
+  totalTimeHours: number,
+  days: TimesheetDay[],
+}
+
+export type TimesheetDay = {
+  punchTimes: PunchTime[],
+  date: Date,
+  normalTimeWorked: number,
+  overtimeWorked: number,
+  totalTimeHours: number,
+}
+
+export type PunchTime = {
+  id: number,
+  clockTnTime: Date,
+  clockOutTime?: Date,
+  timeWorked: number,
 }
