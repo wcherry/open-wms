@@ -241,7 +241,8 @@ async fn mobile_worker_returns_the_logged_in_workers_info() {
     assert_eq!(info["workerId"].as_i64(), Some(WORKER_ID), "body: {info}");
 }
 
-/// T9 replaces this with on-time / early / late cases once T6 picks the punch store.
+/// T9 replaces this with on-time / early / late cases, following the rules in
+/// agent_docs/design.md §12 (punches go to `timeclock`, and clock-in requires a shift).
 #[actix_web::test]
 #[ignore = "T9 / KI-3: depends on find_worker_info (KI-2); writes shift_workers, not the punch store"]
 async fn mobile_clock_in_succeeds() {
