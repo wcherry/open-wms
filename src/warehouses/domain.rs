@@ -110,7 +110,7 @@ pub struct WorkerSummary {
 
 
 /// The schedule for each worker
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow, Into)]
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, Into, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Schedule {
     pub id: Option<i64>,

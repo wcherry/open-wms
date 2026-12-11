@@ -57,7 +57,7 @@ impl FromRequest for AuthenticatedUser {
 
         let claims = match decode::<TokenClaims>(
             &token.unwrap(),
-            &DecodingKey::from_secret(data.config.jwt_secret.as_ref()),
+            &DecodingKey::from_secret(data.config.jwt_secret.as_ref()).expect("invalid JWT secret"),
             &Validation::default(),
         ) {
             Ok(c) => c.claims,

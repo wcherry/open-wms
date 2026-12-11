@@ -53,7 +53,7 @@ pub async fn get_all_storages(
         ("id"=u64, description="Id of warehouse to create storage for"),
     ),
     responses(
-        (status = 200, body=CreateResponse, description = "Successfully created a storage shelf for warehouse")
+        (status = 200, body=crate::dto::CreateResponseDto, description = "Successfully created a storage shelf for warehouse")
     ),
     security(
         ("api_key" = [])
@@ -89,7 +89,7 @@ pub async fn post_storage(
         ("storage-id"=u64, description="Id of storage to update"),
     ),
     responses(
-        (status = 200, body=CreateResponse, description = "Successfully updated a storage shelf for warehouse")
+        (status = 200, body=crate::dto::CreateResponseDto, description = "Successfully updated a storage shelf for warehouse")
     ),
     security(
         ("api_key" = [])
@@ -122,7 +122,7 @@ pub async fn put_storage(
         ("storage-id"=u64, description="Id of storage to get"),
     ),
     responses(
-        (status = 200, body=CreateResponse, description = "Successfully get a storage shelf for warehouse")
+        (status = 200, body=crate::dto::CreateResponseDto, description = "Successfully get a storage shelf for warehouse")
     ),
     security(
         ("api_key" = [])

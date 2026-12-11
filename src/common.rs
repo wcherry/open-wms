@@ -56,16 +56,16 @@ impl AppState {
 /// converted into JSON.
 #[derive(Debug, Display)]
 pub enum ServiceError {
-    #[display(fmt = r#"{{"error":"Internal Server Error - {}"}}"#, _0)]
+    #[display(r#"{{"error":"Internal Server Error - {}"}}"#, _0)]
     InternalServerError(String),
 
-    #[display(fmt = r#"{{"error":"{}"}}"#, _0)]
+    #[display(r#"{{"error":"{}"}}"#, _0)]
     BadRequest(String),
 
-    #[display(fmt = r#"{{"error":"Unauthorized"}}"#)]
+    #[display(r#"{{"error":"Unauthorized"}}"#)]
     _Unauthorized,
 
-    #[display(fmt = r#"{{"error":"{} not Found"}}"#, _0)]
+    #[display(r#"{{"error":"{} not Found"}}"#, _0)]
     NotFound(String),
 }
 

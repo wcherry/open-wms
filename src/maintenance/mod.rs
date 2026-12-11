@@ -26,7 +26,7 @@ use service::*;
         ("status"=String, Query, description="The status of the issue (ALL, OPEN, ASSIGNED, RESOLVED)"),
     ),
     responses(
-        (status = 200, body=Vec<Schedule>, description = "Successfully returned all maintaince issues")
+        (status = 200, body=Vec<Mantainance>, description = "Successfully returned all maintaince issues")
     ),
 )]
 #[get("/maintenance")]
