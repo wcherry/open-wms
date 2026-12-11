@@ -21,18 +21,6 @@ use super::harness::*;
 const WORKER_USER_ID: i64 = 2;
 const WORKER_ID: i64 = 2;
 
-/// Gives `user_id` a badge that the badge login can use.
-async fn insert_badge(pool: &SqlitePool, user_id: i64, code: &str, pin: &str, device: &str) {
-    sqlx::query("INSERT INTO user_devices (user_id, badge_code, badge_pin, device_id) VALUES (?, ?, ?, ?)")
-        .bind(user_id)
-        .bind(code)
-        .bind(pin)
-        .bind(device)
-        .execute(pool)
-        .await
-        .expect("insert badge");
-}
-
 /// Inserts a maintenance issue directly (creating one through the API is itself broken).
 async fn insert_issue(pool: &SqlitePool, status: &str) -> i64 {
     sqlx::query(
@@ -54,26 +42,7 @@ async fn issue_status(pool: &SqlitePool, id: i64) -> Option<String> {
         .expect("read issue status")
 }
 
-// ---------------------------------------------------------------- Auth
-
-#[actix_web::test]
-#[ignore = "T7 / KI-1: POST /api/pin/login is not registered in auth::configure()"]
-async fn badge_pin_login_returns_a_token() {
-    let state = test_state().await;
-    insert_badge(&state.pool, WORKER_USER_ID, "BADGE-0002", "1234", "test-device").await;
-    let app = test_app(&state).await;
-
-    let req = test::TestRequest::post()
-        .uri("/api/pin/login")
-        .set_json(json!({ "badgeCode": "BADGE-0002", "badgePin": "1234", "deviceId": "test-device" }))
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-
-    let body = expect_status(resp, StatusCode::OK).await;
-    assert!(body["token"].as_str().is_some_and(|t| !t.is_empty()), "no token in {body}");
-}
-
-// ---------------------------------------------------------------- Warehouses / workers
+// ---------------------------------------------------------------- Workers
 
 #[actix_web::test]
 #[ignore = "T12 / KI-9: update_pin writes workers.badge_pin, but the PIN lives in user_devices"]
@@ -99,27 +68,6 @@ async fn setting_a_worker_badge_pin_saves_it_on_the_workers_device() {
     .unwrap()
     .flatten();
     assert_eq!(pin.as_deref(), Some("4321"));
-}
-
-#[actix_web::test]
-#[ignore = "T11 / KI-6: the timesheet query uses MySQL's TIMESTAMPDIFF, which SQLite lacks"]
-async fn timesheets_return_the_seeded_punches() {
-    let state = test_state().await;
-    let app = test_app(&state).await;
-    let admin = login_admin(&app).await;
-
-    // The seeded punches are in the week of Monday 5 February 2024.
-    let req = test::TestRequest::get()
-        .uri("/api/workers/timeclocks?startWeek=2024-02-05")
-        .insert_header(bearer(&admin))
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-
-    let timesheets = expect_status(resp, StatusCode::OK).await;
-    assert!(
-        timesheets.as_array().is_some_and(|t| !t.is_empty()),
-        "expected timesheets for the seeded punches, got {timesheets}"
-    );
 }
 
 // ---------------------------------------------------------------- Loads
@@ -220,59 +168,6 @@ async fn resolving_a_maintenance_issue_marks_it_resolved() {
 
     expect_status(resp, StatusCode::OK).await;
     assert_eq!(issue_status(&state.pool, issue).await.as_deref(), Some("RESOLVED"));
-}
-
-// ---------------------------------------------------------------- Mobile
-
-#[actix_web::test]
-#[ignore = "T8 / KI-2: find_worker_info joins `worker_shifts`; the table is `shift_workers`"]
-async fn mobile_worker_returns_the_logged_in_workers_info() {
-    let state = test_state().await;
-    let app = test_app(&state).await;
-    let user = login_user(&app).await;
-
-    let req = test::TestRequest::get()
-        .uri("/api/mobile/worker")
-        .insert_header(bearer(&user))
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-
-    let info = expect_status(resp, StatusCode::OK).await;
-    assert_eq!(info["workerId"].as_i64(), Some(WORKER_ID), "body: {info}");
-}
-
-/// T9 replaces this with on-time / early / late cases, following the rules in
-/// agent_docs/design.md §12 (punches go to `timeclock`, and clock-in requires a shift).
-#[actix_web::test]
-#[ignore = "T9 / KI-3: depends on find_worker_info (KI-2); writes shift_workers, not the punch store"]
-async fn mobile_clock_in_succeeds() {
-    let state = test_state().await;
-    let app = test_app(&state).await;
-    let user = login_user(&app).await;
-
-    let req = test::TestRequest::put()
-        .uri("/api/mobile/worker/timecard/IN")
-        .insert_header(bearer(&user))
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-
-    expect_status(resp, StatusCode::OK).await;
-}
-
-#[actix_web::test]
-#[ignore = "T10 / KI-4: get_worker_timecard is not registered in mobile::configure()"]
-async fn mobile_timecard_is_routed() {
-    let state = test_state().await;
-    let app = test_app(&state).await;
-    let user = login_user(&app).await;
-
-    let req = test::TestRequest::get()
-        .uri("/api/mobile/worker/timecard")
-        .insert_header(bearer(&user))
-        .to_request();
-    let resp = test::call_service(&app, req).await;
-
-    expect_status(resp, StatusCode::OK).await;
 }
 
 // ---------------------------------------------------------------- Health check

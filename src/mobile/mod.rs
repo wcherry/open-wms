@@ -9,7 +9,7 @@ use actix_web::{get, put, web, Error};
 use log::info;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{end_of_this_week, start_of_this_week, AppState};
+use crate::common::{end_of_this_week, get_date_from_map_or_default, start_of_this_week, AppState};
 use crate::common::ServiceError;
 use crate::mobile::service::{convert_timeclocks_to_timecard, find_worker_timecard};
 
@@ -31,9 +31,10 @@ pub async fn get_mobile_worker(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let worker_info = find_worker_info(user.user_id, &app_state.pool)
+    let worker_info = find_worker_info(user.user_id, chrono::Utc::now(), &app_state)
         .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?
+        .ok_or_else(|| ServiceError::NotFound(format!("User {} is not a worker", user.user_id)))?;
 
     info!("Returning {} mobile worker info", worker_info.worker_id);
     Ok(HttpResponse::Ok().json(worker_info))
@@ -59,9 +60,12 @@ pub async fn get_mobile_worker_shifts(
     web::Query(query): web::Query<HashMap<String, String>>,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let max_days = query.get("daysMax").unwrap_or(&String::from("7")).parse().expect("Not a valid number");
+    let max_days: i64 = match query.get("daysMax") {
+        Some(days) => days.parse().map_err(|_| ServiceError::BadRequest(format!("daysMax is not a number: {days}")))?,
+        None => 7,
+    };
 
-    let shifts = find_worker_shifts(user.user_id, max_days, &app_state.pool)
+    let shifts = find_worker_shifts(user.user_id, max_days, chrono::Utc::now(), &app_state.pool)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
 
@@ -87,14 +91,14 @@ pub async fn put_worker_timecard(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let id = update_worker_timecard(&user, &in_out, &app_state)
-        .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    let now = chrono::Utc::now();
+    let punch_id = update_worker_timecard(user.user_id, &in_out, now, &app_state).await?;
+    info!("User {} clocked {} (punch {})", user.user_id, in_out.as_str(), punch_id);
 
-
-    let worker_info = find_worker_info(user.user_id, &app_state.pool)
+    let worker_info = find_worker_info(user.user_id, now, &app_state)
         .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?
+        .ok_or_else(|| ServiceError::NotFound(format!("User {} is not a worker", user.user_id)))?;
 
     info!("Returning {} mobile worker info", worker_info.worker_id);
     Ok(HttpResponse::Ok().json(worker_info))
@@ -104,7 +108,11 @@ pub async fn put_worker_timecard(
 #[utoipa::path(
     get,
     tag = "Mobile",
-    path = "/api/mobile/worker/timecard",    
+    path = "/api/mobile/worker/timecard",
+    params (
+        ("startDate"=String, Query, description="First day, YYYY-MM-DD (default: Monday of this week)"),
+        ("endDate"=String, Query, description="Last day, YYYY-MM-DD (default: Sunday of this week)"),
+    ),
     responses(
         (status = 200, description = "Successfully returned timecard for worker mobile"),
     ),
@@ -115,8 +123,8 @@ pub async fn get_worker_timecard(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let start_date = query.get("start_date").unwrap_or(&start_of_this_week().to_string()).parse().expect("Not a valid date");
-    let end_date = query.get("end_date").unwrap_or(&end_of_this_week().to_string()).parse().expect("Not a valid date");
+    let start_date = get_date_from_map_or_default(&query, "startDate", start_of_this_week());
+    let end_date = get_date_from_map_or_default(&query, "endDate", end_of_this_week());
     let timeclocks = find_worker_timecard(user.user_id, start_date, end_date, &app_state.pool)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
@@ -130,5 +138,6 @@ pub async fn get_worker_timecard(
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf.service(get_mobile_worker)
         .service(get_mobile_worker_shifts)
-        .service(put_worker_timecard);
+        .service(put_worker_timecard)
+        .service(get_worker_timecard);
 }

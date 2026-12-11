@@ -35,7 +35,7 @@ The layering is handler → service → SQL. There is no repository abstraction 
 - **DTO (`dto.rs`)** holds API shapes. Conversions go through `From`/`Into` impls, for example `LoadDto → Load`, `&Lot → LotDto` and `PalletDto::add_lots`.
 
 ### SQL style
-- Most queries are runtime strings through `sqlx::query`/`query_as` with `?` binds. A few use the compile-checked `query!` macro: `maintenance::update_mantainance_issue` and `mobile::clock_in/clock_out`.
+- Most queries are runtime strings through `sqlx::query`/`query_as` with `?` binds. One uses the compile-checked `query!` macro: `maintenance::update_mantainance_issue`.
 - "Optional filter" idiom: `WHERE (? = 0 OR warehouse_id = ?)` with the same value bound twice. `'ALL'` plays the same role for status filters.
 - `IN (...)` lists are built with `format!` from `i64` ids. That is safe for numbers, but it doesn't scale and is inconsistent with the rest of the code.
 - Multi-step writes use `pool.begin()` transactions (`save_load`, `save_item`, `sync_items`, `resolve_exception`).
@@ -51,7 +51,7 @@ The layering is handler → service → SQL. There is no repository abstraction 
 | `_Unauthorized` | 401 (unused) |
 | `NotFound(String)` | 404 |
 
-Services return `Result<T, DbError>` where `DbError = sqlx::error::BoxDynError`. Business-rule failures are raised as `DbError::from("message")` (for example in `mobile::update_worker_timecard`). The auth extractor returns its own `{status:"fail", message}` JSON shape, so the API has **two error formats**. Some handlers `expect()` while parsing query params, so bad input causes a panic, which Actix turns into a 500.
+Services return `Result<T, DbError>` where `DbError = sqlx::error::BoxDynError`. Business-rule failures are usually raised as `DbError::from("message")`, which handlers turn into a 400 or 500. `mobile::update_worker_timecard` returns `ServiceError::BadRequest` directly, so rule violations are always 400. The auth extractor returns its own `{status:"fail", message}` JSON shape, so the API has **two error formats**. Some handlers `expect()` while parsing query params, so bad input causes a panic, which Actix turns into a 500.
 
 ## 4. Authentication & authorization
 

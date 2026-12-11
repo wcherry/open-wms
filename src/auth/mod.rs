@@ -259,6 +259,7 @@ pub fn configure(conf: &mut web::ServiceConfig) {
     conf
         .service(register_user_handler)
         .service(login_user_handler)
+        .service(pin_login_handler)
         .service(get_all_users)
         .service(logout_handler);
 }

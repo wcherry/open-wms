@@ -12,6 +12,7 @@ use actix_web::{get, web, Error, HttpResponse};
 use service::*;
 pub use domain::*;
 pub use dto::*;
+pub use service::{convert_user_punches, find_timeclocks};
 
 // #[utoipa::path(
 //     tag = "Warehouses",
