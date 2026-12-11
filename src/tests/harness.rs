@@ -17,7 +17,7 @@ use crate::config::Config;
 
 /// Password given to every seeded user in tests (the seed's own hash has no known plaintext).
 pub const TEST_PASSWORD: &str = "test-password";
-const TEST_JWT_SECRET: &str = "test-jwt-secret";
+pub const TEST_JWT_SECRET: &str = "test-jwt-secret";
 
 /// Seeded users (see migrations/seed/9000_demo_data.sql).
 pub const ADMIN_USERNAME: &str = "admin"; // id 1, role admin
@@ -66,8 +66,10 @@ pub fn test_config() -> Config {
         database_url: "sqlite::memory:".to_string(),
         polling_interval: 60,
         jwt_secret: TEST_JWT_SECRET.to_string(),
-        jwt_expires_in: "60m".to_string(),
-        jwt_maxage: 60,
+        jwt_expires_in_min: 60,
+        jwt_maxage_min: 90,
+        allowed_origins: vec!["https://allowed.example".to_string()],
+        cookie_secure: true,
         max_db_connections: 4,
         port: 0,
         client_path: "./client/frontend/build/".to_string(),

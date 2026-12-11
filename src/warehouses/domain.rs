@@ -86,8 +86,6 @@ pub struct WorkerSummary {
     pub skills: String,         // TODO: add skill table, FORNOW: forklift, pallet jack, etc
     /// Badge (QR) code for the worker
     pub badge_code: Option<String>,
-    /// Badge paired to QR code
-    pub badge_pin: Option<String>,    
     pub address_id: Option<i64>,
     pub street1: Option<String>,
     pub street2: Option<String>,

@@ -26,8 +26,15 @@ export default function LoginPage(props : LoginPageProps) {
     };
 
     const handleLogin = async () => {
-        const authUser: AuthUser = await create('/api/login', { username, password })
-        props.setUser(authUser); // Fix: Pass authUser to setUser
+        // The server sets the login token as an HttpOnly cookie, which the browser sends with
+        // every request. Keep only the user's profile; never store the token.
+        const response = await create('/api/login', { username, password });
+        if (!response?.user) {
+            props.setNotification('Invalid username or password');
+            return;
+        }
+        const authUser: AuthUser = response.user;
+        props.setUser(authUser);
         localStorage.setItem('user', JSON.stringify(authUser));
         nav("/exceptions")
     };

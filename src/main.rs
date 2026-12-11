@@ -81,6 +81,36 @@ async fn health_check(_name: web::Path<String>) -> impl Responder {
     format!("WebServer Status: {}\nDatabase Status {}\n", "Ok", "Ok")
 }
 
+/// CORS policy: the app's own origin and the origins in `ALLOWED_ORIGINS` may call the API
+/// from a browser, with credentials. Requests from any other origin are rejected.
+pub fn build_cors(allowed_origins: &[String]) -> Cors {
+    let allowed = allowed_origins.to_vec();
+    Cors::default()
+        .allowed_origin_fn(move |origin, req| {
+            let Ok(origin) = origin.to_str() else { return false };
+            allowed.iter().any(|o| o == origin) || is_same_origin(origin, req)
+        })
+        .allowed_methods(["GET", "POST", "PUT", "PATCH", "DELETE"])
+        .allowed_headers([
+            actix_web::http::header::AUTHORIZATION,
+            actix_web::http::header::CONTENT_TYPE,
+            actix_web::http::header::ACCEPT,
+        ])
+        .supports_credentials()
+        .block_on_origin_mismatch(true)
+        .max_age(3600)
+}
+
+/// Browsers send `Origin` on same-origin POSTs too; those come from the app itself.
+fn is_same_origin(origin: &str, req: &actix_web::dev::RequestHead) -> bool {
+    let Some(host) = req.headers().get(actix_web::http::header::HOST).and_then(|h| h.to_str().ok()) else {
+        return false;
+    };
+    origin
+        .split_once("://")
+        .is_some_and(|(scheme, authority)| matches!(scheme, "http" | "https") && authority.eq_ignore_ascii_case(host))
+}
+
 /// Registers every route: the `/api` scope, health check, Swagger UI and the frontend.
 /// Shared by the server and the tests so both exercise the same routing.
 pub fn configure_app(cfg: &mut web::ServiceConfig) {
@@ -150,11 +180,7 @@ async fn main() -> io::Result<()> {
 
     // Start HTTP server
     HttpServer::new(move || {
-        let cors = Cors::default()
-            .allow_any_origin()
-            .allow_any_method()
-            .allow_any_header()
-            .supports_credentials();
+        let cors = build_cors(&app_state.config.allowed_origins);
         App::new()
             .app_data(web::Data::new(app_state.clone()))
             .wrap(cors)

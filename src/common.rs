@@ -4,7 +4,7 @@ use std::cmp::Eq;
 
 
 use crate::{config::Config, model::Setting, auth::jwt_auth::AuthenticatedUser};
-use actix_web::{HttpResponse, ResponseError, error::ErrorUnauthorized,};
+use actix_web::{HttpResponse, ResponseError, error::ErrorForbidden};
 use chrono::NaiveDate;
 use derive_more::Display;
 use sqlx::{Sqlite, Pool};
@@ -135,12 +135,32 @@ pub fn get_date_from_map_or_default(map: &HashMap<String, String>, key: &str, de
     }
 }
 
+/// Fails with 403 unless the user is an admin.
 pub fn has_admin_role(user: &AuthenticatedUser) -> Result<(), actix_web::Error> {
-    if !user.role.eq(ADMIN_ROLE) {
-        info!("User {} is not an admin", user.user_id);
-        return Err(ErrorUnauthorized("Only admins can accesss resource"));
+    if user.role.eq(ADMIN_ROLE) {
+        Ok(())
     } else {
+        info!("User {} is not an admin", user.user_id);
+        Err(ErrorForbidden("Only admins can access this resource"))
+    }
+}
+
+/// Fails with 403 unless the user is an admin or has an active worker record (floor work
+/// such as receiving and scanning pallets).
+pub async fn has_admin_or_worker_role(user: &AuthenticatedUser, pool: &DbPool) -> Result<(), actix_web::Error> {
+    if user.role.eq(ADMIN_ROLE) {
         return Ok(());
+    }
+    let is_worker: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM workers WHERE user_id = ? AND active)")
+        .bind(user.user_id)
+        .fetch_one(pool)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    if is_worker {
+        Ok(())
+    } else {
+        info!("User {} is neither an admin nor a worker", user.user_id);
+        Err(ErrorForbidden("Only admins and workers can access this resource"))
     }
 }
 

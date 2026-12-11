@@ -26,65 +26,50 @@ pub struct AuthenticatedUser {
     pub role: String,
 }
 
+fn unauthorized(message: &str) -> ActixWebError {
+    ErrorUnauthorized(ErrorResponse {
+        status: "fail".to_string(),
+        message: message.to_string(),
+    })
+}
+
+/// The token from the `token` cookie, or from an `Authorization: Bearer <token>` header.
+/// A malformed header counts as no token.
+fn token_from_request(req: &HttpRequest) -> Option<String> {
+    if let Some(cookie) = req.cookie("token").filter(|c| !c.value().is_empty()) {
+        return Some(cookie.value().to_string());
+    }
+    let header = req.headers().get(http::header::AUTHORIZATION)?.to_str().ok()?;
+    let (scheme, token) = header.trim().split_once(' ')?;
+    let token = token.trim();
+    (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then(|| token.to_string())
+}
+
 impl FromRequest for AuthenticatedUser {
     type Error = ActixWebError;
     type Future = Ready<Result<Self, Self::Error>>;
     fn from_request(req: &HttpRequest, _: &mut Payload) -> Self::Future {
-        let data = req.app_data::<web::Data<AppState>>().unwrap();
-
-        let token = req
-            .cookie("token")
-            .map(|c| c.value().to_string())
-            .or_else(|| {
-                req.headers()
-                    .get(http::header::AUTHORIZATION)
-                    .map(|h| h.to_str().unwrap().split_at(7).1.to_string())
-            });
-
-        if token.is_none() {
-            // if req.method() == http::Method::OPTIONS || req.method() == http::Method::GET {
-            //     return ready(Ok(AuthenticatedUser {
-            //         user_id: GUEST_USER_ID,
-            //         is_guest: true,
-            //     }));
-            // }
-            let json_error = ErrorResponse {
-                status: "fail".to_string(),
-                message: "You are not logged in, please provide token".to_string(),
-            };
-            return ready(Err(ErrorUnauthorized(json_error)));
-        }
-
-        let claims = match decode::<TokenClaims>(
-            &token.unwrap(),
-            &DecodingKey::from_secret(data.config.jwt_secret.as_ref()).expect("invalid JWT secret"),
-            &Validation::default(),
-        ) {
-            Ok(c) => c.claims,
-            Err(_) => {
-                let json_error = ErrorResponse {
-                    status: "fail".to_string(),
-                    message: "Invalid token".to_string(),
-                };
-                return ready(Err(ErrorUnauthorized(json_error)));
-            }
-        };
-
-        let user_id = claims.sub;
-        let user_id = user_id.parse::<i64>().unwrap();
-        // let method = req.method();
-        // if (method == "PUT" || 
-        //         method == "POST" || 
-        //         method == "DELETE" ||
-        //         method == "PATCH") && claims.role != "admin" {
-        //             return ready(Err(ErrorUnauthorized("{\"msg\": \"Invalid role\"}".to_string())));
-        // }
-
-        req.extensions_mut().insert::<i64>(user_id);
-
-        ready(Ok(AuthenticatedUser {
-            user_id,
-            role: claims.role,
-        }))
+        ready(authenticate(req))
     }
+}
+
+fn authenticate(req: &HttpRequest) -> Result<AuthenticatedUser, ActixWebError> {
+    let data = req
+        .app_data::<web::Data<AppState>>()
+        .ok_or_else(|| actix_web::error::ErrorInternalServerError("application state is missing"))?;
+
+    let token = token_from_request(req).ok_or_else(|| unauthorized("You are not logged in, please provide token"))?;
+
+    let key = DecodingKey::from_secret(data.config.jwt_secret.as_ref())
+        .map_err(|_| actix_web::error::ErrorInternalServerError("invalid JWT secret"))?;
+    let claims = decode::<TokenClaims>(&token, &key, &Validation::default())
+        .map_err(|_| unauthorized("Invalid token"))?
+        .claims;
+    let user_id = claims.sub.parse::<i64>().map_err(|_| unauthorized("Invalid token"))?;
+
+    req.extensions_mut().insert::<i64>(user_id);
+    Ok(AuthenticatedUser {
+        user_id,
+        role: claims.role,
+    })
 }

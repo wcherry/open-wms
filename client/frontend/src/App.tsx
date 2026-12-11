@@ -40,7 +40,12 @@ function App() {
     if(!user){
     let localUser = localStorage.getItem('user');
     if(localUser){
-      let authUser : AuthUser = JSON.parse(localUser);
+      let stored = JSON.parse(localUser);
+      // Older versions stored the whole login response, token included.
+      let authUser : AuthUser = stored.user ?? stored;
+      if (stored.token || stored.user) {
+        localStorage.setItem('user', JSON.stringify(authUser));
+      }
       setUser(authUser);
     }    
   }

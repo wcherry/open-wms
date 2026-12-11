@@ -38,12 +38,12 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 
 | # | Sev | Problem |
 |---|---|---|
-| 21 | P2 | The CORS policy is `allow_any_origin()` together with `supports_credentials()`, which lets any site make authenticated requests from the browser |
-| 22 | P2 | The JWT cookie isn't `HttpOnly` or `Secure` and has no `SameSite`. The token is also returned in the body and kept by the web client. |
-| 23 | P2 | Login with an unknown username returns the raw DB error as a 400 (user enumeration). If a user has a NULL password, `user.password.unwrap()` and `PasswordHash::new(..).unwrap()` panic. |
-| 24 | P2 | `/register` needs only *some* authenticated user, not an admin. Maintenance writes, pallet receive and the scan endpoints have no role checks. |
-| 25 | P2 | A badge PIN is a 4-digit plaintext string compared in SQL, with no rate limiting or lockout. `auth_events` exists but nothing writes to it. |
-| 26 | P3 | `JWT_EXPIRED_IN`/`JWT_MAXAGE` are required but ignored (12h and 24h are hard-coded). The authorization header parse uses `split_at(7)` and `to_str().unwrap()`, so a short or invalid header panics. |
+| 21 | P2 | The CORS policy is `allow_any_origin()` together with `supports_credentials()`, which lets any site make authenticated requests from the browser **Fixed (T17).** |
+| 22 | P2 | The JWT cookie isn't `HttpOnly` or `Secure` and has no `SameSite`. The token is also returned in the body and kept by the web client. **Fixed (T18).** |
+| 23 | P2 | Login with an unknown username returns the raw DB error as a 400 (user enumeration). If a user has a NULL password, `user.password.unwrap()` and `PasswordHash::new(..).unwrap()` panic. **Fixed (T19).** |
+| 24 | P2 | `/register` needs only *some* authenticated user, not an admin. Maintenance writes, pallet receive and the scan endpoints have no role checks. **Fixed (T20).** |
+| 25 | P2 | A badge PIN is a 4-digit plaintext string compared in SQL, with no rate limiting or lockout. `auth_events` exists but nothing writes to it. **Fixed (T21).** |
+| 26 | P3 | `JWT_EXPIRED_IN`/`JWT_MAXAGE` are required but ignored (12h and 24h are hard-coded). The authorization header parse uses `split_at(7)` and `to_str().unwrap()`, so a short or invalid header panics. **Fixed (T18).** |
 | 27 | P3 | All seed users share one password hash. (Not an issue: `.env` is correctly git-ignored, and git history shows it has never been committed. It must stay that way.) |
 
 ## Robustness

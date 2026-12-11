@@ -32,3 +32,10 @@ itertools = "0.15.0"
 
 [dev-dependencies]
 actix-http = "3"
+
+# Argon2 is very slow unoptimized; tests and local logins hash passwords and PINs.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

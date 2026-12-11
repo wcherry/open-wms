@@ -12,11 +12,11 @@ All endpoints are under `/api` and need an authenticated user (JWT cookie or Bea
 ### Auth (`src/auth/mod.rs`, `src/auth/service.rs`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| POST | `/register` | `register_user_handler` | any user | ✅ | Argon2 hash. 409 if the username exists. |
-| POST | `/login` | `login_user_handler` | public | ✅ | Sets the `token` cookie and returns `{status, token, user}` |
-| POST | `/pin/login` | `pin_login_handler` | public | ✅ | Badge code + PIN + device id from `user_devices`. Demo badges are seeded. |
+| POST | `/register` | `register_user_handler` | admin | ✅ | Argon2 hash. 409 if the username exists. |
+| POST | `/login` | `login_user_handler` | public | ✅ | Sets the HttpOnly `token` cookie and returns `{status, token, user}`. Same 400 for an unknown user and a wrong password; 429 when locked out. |
+| POST | `/pin/login` | `pin_login_handler` | public | ✅ | Badge code + device id from `user_devices`, PIN checked against its Argon2 hash. 429 when the user is locked out or the device has too many failures. Demo badges are seeded. |
 | GET | `/logout` | `logout_handler` | any user | ✅ | Expires the cookie |
-| GET | `/users?filter=workers` | `get_all_users` | admin (inline) | ✅ | `filter=workers` returns users who are not yet workers |
+| GET | `/users?filter=workers` | `get_all_users` | admin | ✅ | `filter=workers` returns users who are not yet workers |
 
 ### Companies (`src/companies/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -49,9 +49,9 @@ All endpoints are under `/api` and need an authenticated user (JWT cookie or Bea
 |---|---|---|---|---|---|
 | GET | `/loads` | `get_all_loads` | any | ⚠️ | `number_of_pallets` is counted from `load_pallets`, which nothing ever fills, so it is always 0 |
 | POST | `/load` | `create_load` | admin | ✅ | Creates the load, pallets and lots in a transaction, then assigns a dock. Returns `{id, dockId, message}`. Sample: `samples/CreateLoad.json` |
-| PUT | `/load/{id}/scan/{scanCode}` | `scan_pallet_for_load` | any | ✅ | Returns the pallet with its lots |
+| PUT | `/load/{id}/scan/{scanCode}` | `scan_pallet_for_load` | admin or worker | ✅ | Returns the pallet with its lots |
 | GET | `/load/{id}/pallets` | `get_all_pallets_for_load` | any | ✅ | |
-| PUT | `/load/{id}/receive/{palletId}` | `put_load_receive_pallet` | any | ❌ | SQLite rejects the qualified `lots.updated_by` in SET |
+| PUT | `/load/{id}/receive/{palletId}` | `put_load_receive_pallet` | admin or worker | ❌ | SQLite rejects the qualified `lots.updated_by` in SET |
 
 ### Inventory (`src/inventory/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -72,9 +72,9 @@ All endpoints are under `/api` and need an authenticated user (JWT cookie or Bea
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
 | GET | `/maintenance?warehouseId&status` | `get_all_maintenance_issues` | any | ✅ | |
-| POST | `/maintenance` | `post_create_maintenance_issue` | any | ❌ | 13 placeholders for 7 binds |
-| PUT | `/maintenance/{id}/assign` | `put_assign_maintenance_issue` | any | ❌ | Mismatched quote `'ASSIGNED\``, MySQL `now()`, nonexistent `worker_id` column, extra `)` |
-| PUT | `/maintenance/{id}/resolve` | `put_resolve_maintenance_issue` | any | ❌ | Same quote/`now()` problems, plus a missing comma |
+| POST | `/maintenance` | `post_create_maintenance_issue` | admin or worker | ❌ | 13 placeholders for 7 binds |
+| PUT | `/maintenance/{id}/assign` | `put_assign_maintenance_issue` | admin | ❌ | Mismatched quote `'ASSIGNED\``, MySQL `now()`, nonexistent `worker_id` column, extra `)` |
+| PUT | `/maintenance/{id}/resolve` | `put_resolve_maintenance_issue` | admin | ❌ | Same quote/`now()` problems, plus a missing comma |
 | – | – | `update_mantainance_issue` (service) | – | 🔌 | Compile-checked `query!`, no route |
 
 ### Mobile (`src/mobile/`)
