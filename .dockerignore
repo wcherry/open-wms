@@ -1,0 +1,16 @@
+# Build outputs and dependencies
+target/
+**/node_modules/
+client/frontend/build/
+client/mobile/
+client.tar
+
+# Local secrets and data
+.env
+*.db
+*.db-*
+
+# Tooling
+.git/
+.claude/
+agent-os/
