@@ -1,0 +1,74 @@
+# Agent OS Standards Index
+
+database:
+  schema-conventions:
+    description: Table naming (plural), column naming (snake_case), FK conventions, and required audit fields
+  sqlx-queries:
+    description: query_as for reads, query for writes, transaction rules, and upsert pattern
+
+backend:
+  api:
+    description: Needs description - run /index-standards
+  authentication:
+    description: Route protection, JWT claims, role checks, and PIN vs password login
+  api-urls:
+    description: REST URL conventions and camelCase query param naming
+  dto-serialization:
+    description: Required derives and camelCase serde annotation for API structs
+  error-responses:
+    description: ServiceError variants, HTTP status mapping, and error format
+  migrations:
+    description: Needs description - run /index-standards
+  models:
+    description: Needs description - run /index-standards
+  module-structure:
+    description: Domain module file layout and configure() pattern
+  queries:
+    description: Needs description - run /index-standards
+  rules-engine:
+    description: Adding rules, exception-only output, settings lookup pattern
+  service-naming:
+    description: Service method verb conventions and error mapping to ServiceError
+
+frontend:
+  accessibility:
+    description: Needs description - run /index-standards
+  base-props:
+    description: Shared BaseProps interface for page components and modal prop conventions
+  components:
+    description: Needs description - run /index-standards
+  css:
+    description: Needs description - run /index-standards
+  responsive:
+    description: Needs description - run /index-standards
+  service-layer:
+    description: All API calls via service.ts functions, never direct fetch
+  typescript-types:
+    description: Domain types in schema.ts vs co-located component prop interfaces
+
+global:
+  coding-style:
+    description: Needs description - run /index-standards
+  commenting:
+    description: Needs description - run /index-standards
+  conventions:
+    description: Needs description - run /index-standards
+  error-handling:
+    description: Needs description - run /index-standards
+  tech-stack:
+    description: Needs description - run /index-standards
+  validation:
+    description: Needs description - run /index-standards
+
+mobile:
+  models:
+    description: Flutter model fromJson pattern and mobile-specific API endpoint paths
+  service-layer:
+    description: All HTTP calls in Service class; token as Cookie header; hostname override
+  state-management:
+    description: Notification bubble-up pattern for app-wide state (no Provider/Bloc)
+
+testing:
+  test-writing:
+    description: Needs description - run /index-standards
+
