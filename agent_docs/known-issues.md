@@ -24,14 +24,14 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 
 | # | Sev | Where | Problem |
 |---|---|---|---|
-| 12 | P2 | `loads::find_all_loads` and others | `number_of_pallets` is counted from `load_pallets`, but `save_load` only sets `pallets.load_id`, so the count is always 0. Dock-window estimates then fall back to the 240-minute maximum. |
-| 13 | P2 | `inventory::sync_items` | `WHERE sku IN (?)` bound to `"a,b,c"` matches nothing when there are several SKUs, so existing items take the "new" path (`INSERT OR REPLACE` with `id = NULL`). That duplicates rows or fails on the UNIQUE sku. |
-| 14 | P2 | `storage::update_storage` | Returns `last_insert_rowid()` after an UPDATE. Neither insert nor update writes `storage_region`. |
-| 15 | P2 | `loads::compute_dock_for_load` | It runs on the pool while the load is still uncommitted inside a transaction. The overlap check is asymmetric: it adds the *other* load's window to the wrong side. A failed dock search writes an exception outside the transaction. |
-| 16 | P2 | `loads::find_workers_for_warehouse_during_shift` | Queries the table `schedule` (it should be `schedules`) and references `loads.warehouse_id` without a join. Unused today, but `build_schedule_for_loads` depends on it, and that function divides by `num_workers`, which can be 0. |
-| 17 | P2 | `loads::find_next_available_storage_location_in_region` | `todo!()` panics if anything reaches it |
-| 18 | P2 | `exceptions` | `x-total_count` holds the page length, not the total. `timeframeId` is ignored. `add_unique_exception` fetches every NEW exception on each call (O(n) per candidate). Exception code `1` is reused for "no dock". `insert_exception` writes `created_by = 0`. |
-| 19 | P2 | `companies::find_all_companies` | `.unwrap()` on the address lookup panics when a company has no address, and `IN ()` with an empty list is invalid SQL |
+| 12 | P2 | `loads::find_all_loads` and others | `number_of_pallets` is counted from `load_pallets`, but `save_load` only sets `pallets.load_id`, so the count is always 0. Dock-window estimates then fall back to the 240-minute maximum. **Fixed (T22).** |
+| 13 | P2 | `inventory::sync_items` | `WHERE sku IN (?)` bound to `"a,b,c"` matches nothing when there are several SKUs, so existing items take the "new" path (`INSERT OR REPLACE` with `id = NULL`). That duplicates rows or fails on the UNIQUE sku. **Fixed (T23).** |
+| 14 | P2 | `storage::update_storage` | Returns `last_insert_rowid()` after an UPDATE. Neither insert nor update writes `storage_region`. **Fixed (T24).** |
+| 15 | P2 | `loads::compute_dock_for_load` | It runs on the pool while the load is still uncommitted inside a transaction. The overlap check is asymmetric: it adds the *other* load's window to the wrong side. A failed dock search writes an exception outside the transaction. **Fixed (T25).** |
+| 16 | P2 | `loads::find_workers_for_warehouse_during_shift` | Queries the table `schedule` (it should be `schedules`) and references `loads.warehouse_id` without a join. Unused today, but `build_schedule_for_loads` depends on it, and that function divides by `num_workers`, which can be 0. **Fixed (T28).** |
+| 17 | P2 | `loads::find_next_available_storage_location_in_region` | `todo!()` panics if anything reaches it **Fixed (T28).** |
+| 18 | P2 | `exceptions` | `x-total_count` holds the page length, not the total. `timeframeId` is ignored. `add_unique_exception` fetches every NEW exception on each call (O(n) per candidate). Exception code `1` is reused for "no dock". `insert_exception` writes `created_by = 0`. **Fixed (T27).** |
+| 19 | P2 | `companies::find_all_companies` | `.unwrap()` on the address lookup panics when a company has no address, and `IN ()` with an empty list is invalid SQL **Fixed (T26).** |
 | 20 | P3 | Schema | Two models for the same thing: `timeclock` and `shift_workers.clock_in/out` for punches, and `schedules` (string `shift_id`) and `shifts` (table) for scheduling. `shift_workers.clock_in/clock_out` are `NOT NULL`, which makes "scheduled but not clocked in" impossible to represent. **Fixed (T8–T10): see [design.md §12](design.md#12-decision-one-punch-model-and-one-schedule-model-t6-ki-20).** |
 
 ## Security

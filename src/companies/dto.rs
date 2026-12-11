@@ -15,7 +15,7 @@ pub struct CompanyDto {
     /// Company name
     pub name: String,
     /// Address id of primary address
-    pub address_id: i64,
+    pub address_id: Option<i64>,
     /// Contact name for company
     pub contact_name: Option<String>,
     /// Contact phone number for company

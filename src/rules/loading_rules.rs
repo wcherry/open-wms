@@ -1,5 +1,5 @@
 use crate::common::{AppState, DbError};
-use crate::exceptions::{add_unique_exception, ExceptionDto};
+use crate::exceptions::{add_unique_exception, ExceptionCode, ExceptionDto, ExceptionLevel};
 use log::info;
 
 async fn load_unload_is_overdue(app_state: &AppState) -> Result<(), DbError> {
@@ -8,16 +8,16 @@ async fn load_unload_is_overdue(app_state: &AppState) -> Result<(), DbError> {
     let results = sqlx::query_as::<_, (i64, i64, String)>(    
     "SELECT warehouse_id, id AS ref_id, 'Load ' || id || ' is running late, expected at ' || expected_delivery || ' unloading at dock ' || dock_id AS message 
     FROM loads 
-    WHERE load_type='RECEIVING' AND status='TRANSIT' AND actual_delivery IS NULL AND expected_delivery < date('now')
+    WHERE load_type='RECEIVING' AND status='TRANSIT' AND actual_delivery IS NULL AND datetime(expected_delivery) < datetime('now')
     UNION 
     SELECT warehouse_id, id AS ref_id, 'Load ' || id || ' has not completed loading, expected at ' || expected_delivery || ' loading at dock ' || dock_id AS message 
     FROM loads 
-    WHERE load_type='SHIPPING' AND status='DOCK' AND actual_delivery IS NULL AND expected_delivery < date('now')")
+    WHERE load_type='SHIPPING' AND status='DOCK' AND actual_delivery IS NULL AND datetime(expected_delivery) < datetime('now')")
     .fetch_all(&app_state.pool).await?;
 
     let exceptions: Vec<ExceptionDto> = results
         .into_iter()
-        .map(|it| ExceptionDto::new(it.2, it.0, 0, 2, it.1))
+        .map(|it| ExceptionDto::new(it.2, it.0, ExceptionLevel::Error, ExceptionCode::LoadOverdue, it.1))
         .collect();
 
     let mut new_exceptions_count = 0;

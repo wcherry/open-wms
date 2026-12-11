@@ -28,9 +28,10 @@ pub async fn find_storage(warehouse_id: i64, id: i64, conn: &SqlitePool) -> Resu
 
 pub async fn save_storage(user: &AuthenticatedUser, warehouse_id: i64, storage: &Storage, pool: &SqlitePool) -> IdResult {
     let result = query("INSERT INTO storage_space 
-        (name, space_type, scan_code, warehouse_id, shelf_width, shelf_height, shelf_depth, temperture, created_by, updated_by) VALUES 
-        (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        (name, storage_region, space_type, scan_code, warehouse_id, shelf_width, shelf_height, shelf_depth, temperture, created_by, updated_by) VALUES 
+        (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(&storage.name)
+        .bind(&storage.storage_region)
         .bind(&storage.space_type)
         .bind(&storage.scan_code)
         .bind(&warehouse_id)
@@ -44,12 +45,14 @@ pub async fn save_storage(user: &AuthenticatedUser, warehouse_id: i64, storage: 
     Ok(result.last_insert_rowid())
 }
 
+/// Updates a storage space and returns its id. Fails if it doesn't exist in the warehouse.
 pub async fn update_storage(user: &AuthenticatedUser, warehouse_id: i64, id: i64, storage: &Storage, pool: &SqlitePool) -> IdResult {
-    let _old: Storage = find_storage(warehouse_id, id, pool).await?;
     let result = query("UPDATE storage_space SET
-        name=?, space_type=?, scan_code=?, shelf_width=?, shelf_height=?, shelf_depth=?, temperture=?, updated_by=?
+        name=?, storage_region=?, space_type=?, scan_code=?, shelf_width=?, shelf_height=?, shelf_depth=?, temperture=?, updated_by=?,
+        updated_at=CURRENT_TIMESTAMP
         WHERE id = ? AND warehouse_id = ?") 
         .bind(&storage.name)
+        .bind(&storage.storage_region)
         .bind(&storage.space_type)
         .bind(&storage.scan_code)
         .bind(&storage.shelf_width)
@@ -60,5 +63,8 @@ pub async fn update_storage(user: &AuthenticatedUser, warehouse_id: i64, id: i64
         .bind(&id)
         .bind(&warehouse_id)
         .execute(pool).await?;
-    Ok(result.last_insert_rowid() as i64)
+    if result.rows_affected() == 0 {
+        return Err(DbError::from(format!("No storage space {id} in warehouse {warehouse_id}")));
+    }
+    Ok(id)
 }

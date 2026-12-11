@@ -13,7 +13,7 @@ const TimeFrameDropdown: React.FC<TimeFrameDropdownProps> = ({onTimeFrameChange}
     const handleTimeFrameChange = (event: any) => {
         const id = event.target.value;
         setSelectedTimeframe(id);
-        onTimeFrameChange && onTimeFrameChange(selectedTimeframe);
+        onTimeFrameChange && onTimeFrameChange(id);
     }
     
     return (

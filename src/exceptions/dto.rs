@@ -3,7 +3,7 @@ use utoipa::ToSchema;
 
 use derive_more::From;
 
-use super::domain::Exception;
+use super::domain::{Exception, ExceptionCode, ExceptionLevel};
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, From)]
 #[serde(rename_all = "camelCase")]
@@ -29,12 +29,13 @@ pub struct ExceptionDto {
 }
 
 impl ExceptionDto {
-    pub fn new(message: String, warehouse_id: i64, level: i32, code: i32, ref_id: i64) -> Self {
+    /// A new exception raised by the system (`created_by` 0); see [`ExceptionDto::created_by`].
+    pub fn new(message: String, warehouse_id: i64, level: ExceptionLevel, code: ExceptionCode, ref_id: i64) -> Self {
         Self {
             id: None,
             status: String::from("NEW"),
-            level,
-            code,
+            level: level as i32,
+            code: code as i32,
             ref_id: Some(ref_id),
             message,
             warehouse_id,
@@ -46,15 +47,13 @@ impl ExceptionDto {
         }
     }
 
-    pub fn eq(&self, other: &Exception) -> bool {
-        self.warehouse_id == other.warehouse_id
-            && self.level == other.level
-            && self.code == other.code
-            && self.ref_id == other.ref_id
-            && (self.active.unwrap_or(true) == other.active.unwrap_or(true))
+    /// Records the user whose action raised the exception.
+    pub fn created_by(mut self, user_id: i64) -> Self {
+        self.created_by = Some(user_id);
+        self.updated_by = Some(user_id);
+        self
     }
 }
-
 
 impl Into <Exception> for ExceptionDto {
     fn into(self) -> Exception {

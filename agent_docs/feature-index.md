@@ -21,7 +21,7 @@ All endpoints are under `/api` and need an authenticated user (JWT cookie or Bea
 ### Companies (`src/companies/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| GET | `/companies?type=ALL\|CARRIER\|VENDOR\|CUSTOMER` | `get_all_companies` | any | ⚠️ | Panics if a company's address is missing (`unwrap`) |
+| GET | `/companies?type=ALL\|CARRIER\|VENDOR\|CUSTOMER` | `get_all_companies` | any | ✅ | `address` is null for a company with no address |
 
 ### Warehouses (`src/warehouses/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -41,13 +41,13 @@ All endpoints are under `/api` and need an authenticated user (JWT cookie or Bea
 |---|---|---|---|---|---|
 | GET | `/warehouse/{id}/storage` | `get_all_storages` | any | ✅ | Casts DECIMAL to FLOAT |
 | GET | `/warehouse/{wid}/storage/{sid}` | `get_storage` | any | ✅ | |
-| POST | `/warehouse/{id}/storage` | `post_storage` | admin | ⚠️ | Doesn't save `storage_region` |
-| PUT | `/warehouse/{wid}/storage/{sid}` | `put_storage` | admin | ⚠️ | Returns `last_insert_rowid` instead of the id. Doesn't save `storage_region`. |
+| POST | `/warehouse/{id}/storage` | `post_storage` | admin | ✅ | Saves `storageRegion` |
+| PUT | `/warehouse/{wid}/storage/{sid}` | `put_storage` | admin | ✅ | Returns the id; 404 if the space isn't in the warehouse. Saves `storageRegion`. |
 
 ### Loads (`src/loads/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| GET | `/loads` | `get_all_loads` | any | ⚠️ | `number_of_pallets` is counted from `load_pallets`, which nothing ever fills, so it is always 0 |
+| GET | `/loads` | `get_all_loads` | any | ✅ | `numberOfPallets` is counted from `pallets.load_id` |
 | POST | `/load` | `create_load` | admin | ✅ | Creates the load, pallets and lots in a transaction, then assigns a dock. Returns `{id, dockId, message}`. Sample: `samples/CreateLoad.json` |
 | PUT | `/load/{id}/scan/{scanCode}` | `scan_pallet_for_load` | admin or worker | ✅ | Returns the pallet with its lots |
 | GET | `/load/{id}/pallets` | `get_all_pallets_for_load` | any | ✅ | |
@@ -59,12 +59,12 @@ All endpoints are under `/api` and need an authenticated user (JWT cookie or Bea
 | GET | `/inventory?warehouseId` | `get_all_inventory` | any | ✅ | SKU summary: total qty, lot count, earliest best-by date |
 | GET | `/inventory/{sku}/lots` | `get_all_inventory_for_item` | any | ✅ | |
 | POST | `/item` | `post_item` | admin | ✅ | |
-| PATCH | `/items/` | `patch_items` | admin | ⚠️ | Bulk upsert. `IN (?)` with a joined string only matches a single SKU, so existing items get re-inserted. |
+| PATCH | `/items/` | `patch_items` | admin | ✅ | Bulk upsert by SKU in one transaction. A repeated SKU: the last entry wins. New items get a new id. |
 
 ### Exceptions (`src/exceptions/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| GET | `/exceptions?warehouseId&timeframeId&status&pageNumber&pageSize` | `get_all_exceptions` | any | ✅ | `timeframeId` is ignored. Non-numeric input panics. |
+| GET | `/exceptions?warehouseId&timeframeId&status&pageNumber&pageSize` | `get_all_exceptions` | any | ✅ | Newest first. `x-total_count` is the number matching the filter. `timeframeId` 0 all, 1 last day, 2 current shift, 3 prior shift. Bad numbers are a 400. |
 | GET | `/exception/{id}/actions` | `get_resolve_actions` | any | 🚧 | Always returns one action, "Manually resolved" |
 | PUT | `/exception/{id}` | `put_exception_resolve` | admin | ✅ | Body: `{actionId, refId, note}` |
 
@@ -167,7 +167,6 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 | `timeclock` | workers (timesheets), mobile | The only punch store. Mobile clock in/out writes it; `shift_worker_id` links a punch to its shift. |
 | `warehouses`, `warehouse_layouts`, `docks`, `storage_space` | warehouses, storage, loads | `warehouse_layouts` isn't used |
 | `loads`, `pallets`, `lots`, `items` | loads, inventory, rules | |
-| `load_pallets` | `find_all_loads` (count) | Never written. Redundant with `pallets.load_id`. |
 | `pallets_history` | – | MySQL-only DDL. Its audit triggers are commented out. |
 | `schedule_pallets` | – | Not used yet. Points at `shift_workers` (T28). `schedules` was dropped in migration 0003. |
 | `shifts`, `shift_workers` | mobile, warehouses (`/schedules`) | The only schedule model. No API creates shifts yet; the demo data seeds a week of them. |
