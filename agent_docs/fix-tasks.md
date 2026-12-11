@@ -39,16 +39,18 @@ An ordered list of work to fix the problems in [known-issues.md](known-issues.md
 
 Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (its `#[ignore]` reason names the task). A task is done when that test passes: delete its `#[ignore]` line in the same change.
 
-- [ ] **T6. Decide on one punch model and one schedule model** (KI-20). *This is a decision; record it in `design.md`.*
+- [x] **T6. Decide on one punch model and one schedule model** (KI-20). *This is a decision; record it in `design.md`.*
   - Punches: use `timeclock`, or use `shift_workers` with nullable clock columns.
   - Schedules: use `shifts` + `shift_workers`, or use `schedules`.
   - T8 to T10 depend on this decision.
+  - **Decided** ([design.md §12](design.md#12-decision-one-punch-model-and-one-schedule-model-t6-ki-20)): punches in `timeclock`, linked to their assignment by a nullable `shift_worker_id`; schedules in `shifts` + `shift_workers`, and `schedules` is dropped; clock-in requires a shift.
 
 - [ ] **T7. Register the badge login route** (KI-1)
   - File: `src/auth/mod.rs` `configure()`. Add `.service(pin_login_handler)`.
   - **Done when:** `POST /api/pin/login` with seeded badge data returns a token.
 
 - [ ] **T8. Fix the mobile worker queries** (KI-2, KI-5)
+  - First apply the T6 model in one change (design.md §12): add migration `migrations/0003_*.sql` with the target schema, and move `GET /api/schedules` (`warehouses/service.rs`) onto `shifts` + `shift_workers`, keeping its JSON shape. Read clock state from `timeclock`, and make `clock_in`/`clock_out` write `timeclock` instead of `shift_workers`. Then run `cargo sqlx prepare`, because the `query!` macros change.
   - File: `src/mobile/service.rs`.
   - Change `worker_shifts` to `shift_workers`.
   - Select the current or next shift, not just the first one in the list.
@@ -58,7 +60,7 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
 - [ ] **T9. Fix the clock in/out logic** (KI-3)
   - The early clock-in check is backwards. Change it to `now >= shift_start - max_early_clock_in_min`.
   - Use `max_early_clock_out_min` for clock-out.
-  - Write punches to the store chosen in T6.
+  - Apply the clock-in/out rules in design.md §12: require a shift, refuse a second open punch, and link each punch to its `shift_worker_id`.
   - **Done when:** tests pass for on time, too early and late, for both IN and OUT.
 
 - [ ] **T10. Finish the mobile timecard** (KI-4)
@@ -154,7 +156,7 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
   - Deduplicate with a targeted query instead of fetching every NEW exception.
 
 - [ ] **T28. Guard the unfinished scheduling and putaway code** (KI-16, KI-17)
-  - Fix the `schedule` → `schedules` table name.
+  - Point `build_schedule_for_loads` at `shifts` + `shift_workers` (it queries a `schedule` table, and `schedules` is gone after T8). `ScheduleLoad.schedule_id` becomes a `shift_worker_id`.
   - Prevent division by zero when there are no workers.
   - Replace `todo!()` with an error until putaway is implemented.
 
@@ -185,9 +187,9 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
 | Phase | Tasks | Done |
 |---|---|---|
 | 1 Foundation | T1–T5 | 5 / 5 |
-| 2 Broken flows | T6–T16 | 0 / 11 |
+| 2 Broken flows | T6–T16 | 1 / 11 |
 | 3 Security | T17–T21 | 0 / 5 |
 | 4 Data correctness | T22–T28 | 0 / 7 |
 | 5 Robustness | T29–T32 | 0 / 4 |
 | 6 Cleanup | T33–T39 | 0 / 7 |
-| **Total** | | **5 / 39** |
+| **Total** | | **6 / 39** |

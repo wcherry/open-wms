@@ -16,7 +16,8 @@ This document covers the design decisions, conventions and patterns used in the 
 | **Item** | Catalog master data keyed by `sku`, with UOM dimensions, temperature range, safety stock and preferred warehouse/vendor/region. |
 | **Worker** | A `user` with HR attributes: default warehouse, default shift (1 = morning 08–16, 2 = swing 16–24, 3 = overnight 00–08) and skills. |
 | **Badge / device** | `user_devices` pairs a user with a badge QR code, a 4-digit PIN and a device id for mobile login. |
-| **Shift / schedule** | `shifts` are concrete time windows. `shift_workers` assigns workers to them and records clock in/out. `schedules` uses a string `shift_id` of the form `YYYY-MM-DD-N`. There are two parallel models (see known-issues). |
+| **Shift / schedule** | A `shift` is a concrete time window in one warehouse, identified by `shift_id` = `YYYY-MM-DD-N`. `shift_workers` assigns workers to shifts. This is the only schedule model (see §12). |
+| **Punch** | One clock-in/clock-out pair in `timeclock`, linked to the shift assignment it was made against. This is the only punch store (see §12). |
 | **Exception** | A system-generated alert with level (0 = error, 1 = warning), code, `ref_id` and status (`NEW`, `RESOLVED`). People resolve it with an action and a note. |
 | **Maintenance issue** | A facility problem ticket: open, then assigned, then resolved. |
 
@@ -128,3 +129,80 @@ Designed but unfinished (code with `TODO`/`todo!()`):
 - Every table has the metadata columns. GitHub issue #5 asks for `created_by`/`updated_by` to be filled on every save. Most inserts do this now. `insert_exception` hard-codes `0`.
 - Documentation goes through utoipa annotations on every handler, aggregated in `swagger.rs`.
 - Spelling quirks are part of the schema and API (`temperture`, `saftey_stock_reorder_qty`, `prefered_*`, `Mantainance`, `run_perodic_rules`, `wenesday`). Renaming them is a breaking change.
+
+## 12. Decision: one punch model and one schedule model (T6, KI-20)
+
+Decided 2026-12-11. The schema had two models for punches and two for schedules. This section picks one of each. T8 to T10 implement it.
+
+### Decisions
+
+1. **Punches live in `timeclock`.** It is an append-only log with one row per clock-in/clock-out pair; `clock_out` is `NULL` while the worker is clocked in. `shift_workers` stops storing clock times.
+2. **Schedules use `shifts` + `shift_workers`.** A shift is one record with one time window, shared by everyone assigned to it. `shift_workers` says who is assigned. The `schedules` table is dropped.
+3. **Each punch records its shift assignment** in a nullable `timeclock.shift_worker_id`. New punches always set it (see rule 4). It is `NULL` only for punches created before this change, such as the seeded ones.
+4. **Clock-in requires a shift.** A worker can clock in only if they are assigned to a shift whose clock-in window contains the current time. Otherwise the request is refused with "No shift found".
+
+### Why
+
+- **`timeclock` for punches:** it already holds the seeded punches and feeds both the web Timesheets page and the mobile timecard. It also allows several punches per shift (breaks, split shifts). Keeping punches apart from assignments separates what was planned from what happened, so "assigned but not clocked in" is simply an assignment with no punch. The old `NOT NULL` clock columns on `shift_workers` couldn't represent that.
+- **`shifts` + `shift_workers` for schedules:** a shift is a real entity that dock windows, load scheduling and "who is on shift" all need. `schedules` repeated each shift's times on every worker's row. The mobile code already uses `shifts` + `shift_workers`, and the web schedule page can keep its JSON shape through a join.
+- **Linking punches to assignments:** late and no-show rules, and per-shift reports, become exact lookups instead of guessing the shift from punch times. This matters most around adjacent shifts, such as 16:00 being both the end of shift 1 and the start of shift 2.
+- **Requiring a shift:** it keeps every punch tied to planned work and matches the mobile app's current behaviour. Call-ins are handled by adding the worker to a shift first.
+
+Nothing has to be migrated: `shifts`, `shift_workers`, `schedules` and `schedule_pallets` are empty in both the seed data and `temp.db`.
+
+### Target schema (migration `0003`, delivered with T8)
+
+```sql
+-- Punches: link each punch to the shift assignment it was made against.
+ALTER TABLE timeclock ADD COLUMN shift_worker_id BIGINT REFERENCES shift_workers(id);
+CREATE INDEX IF NOT EXISTS timeclock_user_clock_in_indx ON timeclock(user_id, clock_in);
+
+-- Assignments only: clock times now live in timeclock.
+ALTER TABLE shift_workers DROP COLUMN clock_in;
+ALTER TABLE shift_workers DROP COLUMN clock_out;
+CREATE UNIQUE INDEX IF NOT EXISTS shift_workers_shift_worker_uniq ON shift_workers(shift_id, worker_id);
+
+-- One record per shift per warehouse, e.g. ('2026-12-14-1', 08:00-16:00).
+CREATE UNIQUE INDEX IF NOT EXISTS shifts_warehouse_shift_uniq ON shifts(warehouse_id, shift_id);
+
+-- Retire the parallel schedule model. schedule_pallets is empty and referenced schedules(id),
+-- so recreate it against shift_workers.
+DROP TABLE schedule_pallets;
+DROP TABLE schedules;
+CREATE TABLE schedule_pallets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    shift_worker_id BIGINT NOT NULL,
+    pallet_id BIGINT NOT NULL,
+    load_id BIGINT NOT NULL,
+    storage_id BIGINT NOT NULL,
+    dock_id BIGINT NOT NULL,
+    -- metadata
+    created_at timestamp DEFAULT CURRENT_TIMESTAMP,
+    updated_at timestamp DEFAULT CURRENT_TIMESTAMP,
+    created_by BIGINT NULL DEFAULT 0,
+    updated_by BIGINT NULL DEFAULT 0,
+    active BOOL NOT NULL DEFAULT true,
+    FOREIGN KEY (shift_worker_id) REFERENCES shift_workers(id),
+    FOREIGN KEY (pallet_id) REFERENCES pallets(id),
+    FOREIGN KEY (load_id) REFERENCES loads(id),
+    FOREIGN KEY (storage_id) REFERENCES storage_space(id),
+    FOREIGN KEY (dock_id) REFERENCES docks(id)
+);
+```
+
+This is a new migration file. `0001` and `0002` are never edited.
+
+### Rules (implemented by T9)
+
+- **Which shift:** the worker's assignment where `now` is between `shift.start_time - max_early_clock_in_min` and `shift.end_time`. If more than one matches, use the earliest start.
+- **Clock in:** refused if there is no such assignment ("No shift found") or if the worker already has an open punch (`clock_out IS NULL`). Otherwise insert `timeclock(user_id, clock_in = now, shift_worker_id)`. A late clock-in is accepted, because the worker is still on shift. Flagging lateness beyond `max_late_clock_in_min` is a later rules-engine exception, not a refusal.
+- **Clock out:** closes the worker's open punch. Refused if there is no open punch, or if `now` is before `shift.end_time - max_early_clock_out_min` ("Clock-out time is too early").
+- **Breaks:** clocking in again during the same shift creates another punch linked to the same assignment.
+- **Settings:** the minute values above come from the warehouse's settings, falling back to the global ones (§5). When a shift is created, its default window comes from `shift_N_start_time` / `shift_N_end_time`.
+
+### API impact
+
+- **`GET /api/schedules`:** keeps its JSON shape, so the web Schedule page is unchanged. Each row is one `shift_workers` row joined to its shift: `id` = `shift_workers.id`, `shiftId` = `shifts.shift_id`, `startDate`/`endDate` = the shift's window.
+- **`GET /api/mobile/worker`:** keeps its JSON shape. The current or next shift comes from `shift_workers` + `shifts`, and `clockIn`/`clockOut` come from the worker's latest `timeclock` row for that assignment.
+- **Timesheets and the mobile timecard** keep reading `timeclock`.
+- **`ScheduleLoad.schedule_id`** and `build_schedule_for_loads` refer to a shift assignment (`shift_worker_id`); see T28.

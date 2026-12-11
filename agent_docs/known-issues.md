@@ -32,7 +32,7 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 17 | P2 | `loads::find_next_available_storage_location_in_region` | `todo!()` panics if anything reaches it |
 | 18 | P2 | `exceptions` | `x-total_count` holds the page length, not the total. `timeframeId` is ignored. `add_unique_exception` fetches every NEW exception on each call (O(n) per candidate). Exception code `1` is reused for "no dock". `insert_exception` writes `created_by = 0`. |
 | 19 | P2 | `companies::find_all_companies` | `.unwrap()` on the address lookup panics when a company has no address, and `IN ()` with an empty list is invalid SQL |
-| 20 | P3 | Schema | Two models for the same thing: `timeclock` and `shift_workers.clock_in/out` for punches, and `schedules` (string `shift_id`) and `shifts` (table) for scheduling. `shift_workers.clock_in/clock_out` are `NOT NULL`, which makes "scheduled but not clocked in" impossible to represent. |
+| 20 | P3 | Schema | Two models for the same thing: `timeclock` and `shift_workers.clock_in/out` for punches, and `schedules` (string `shift_id`) and `shifts` (table) for scheduling. `shift_workers.clock_in/clock_out` are `NOT NULL`, which makes "scheduled but not clocked in" impossible to represent. **Decided in [design.md §12](design.md#12-decision-one-punch-model-and-one-schedule-model-t6-ki-20); fixed by T8–T10.** |
 
 ## Security
 
