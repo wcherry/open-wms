@@ -46,7 +46,17 @@ async fn get_all_maintenance_issues(
     Ok(HttpResponse::Ok().json(issues))
 }
 
-/// Assignes a worker to a maintenance issue
+/// Assigns a worker to a maintenance issue. Admin only.
+#[utoipa::path(
+    tag = "Maintenance",
+    path = "/api/maintenance/{id}/assign",
+    params(("id" = i64, Path, description = "Id of the maintenance issue")),
+    request_body = AssignMantainanceIssueDto,
+    responses(
+        (status = 200, body = crate::dto::CreateResponseDto, description = "The issue was assigned"),
+        (status = 403, description = "The caller is not an admin"),
+    ),
+)]
 #[put("/maintenance/{id}/assign")]
 async fn put_assign_maintenance_issue(
     path: web::Path<i64>,
@@ -64,7 +74,17 @@ async fn put_assign_maintenance_issue(
     Ok(HttpResponse::Ok().json(CreateResponseDto { id: result, message: "Assigned".to_string() }))
 }
 
-/// Resolve a maintenance issue
+/// Resolves a maintenance issue. Admin only.
+#[utoipa::path(
+    tag = "Maintenance",
+    path = "/api/maintenance/{id}/resolve",
+    params(("id" = i64, Path, description = "Id of the maintenance issue")),
+    request_body = ResolveMantainanceIssueDto,
+    responses(
+        (status = 200, body = crate::dto::CreateResponseDto, description = "The issue was resolved"),
+        (status = 403, description = "The caller is not an admin"),
+    ),
+)]
 #[put("/maintenance/{id}/resolve")]
 async fn put_resolve_maintenance_issue(
     path: web::Path<i64>,
@@ -82,6 +102,16 @@ async fn put_resolve_maintenance_issue(
     Ok(HttpResponse::Ok().json(CreateResponseDto { id: result, message: "Assigned".to_string() }))
 }
 
+/// Reports a new maintenance issue. Admins and workers.
+#[utoipa::path(
+    tag = "Maintenance",
+    path = "/api/maintenance",
+    request_body = MantainanceDto,
+    responses(
+        (status = 200, body = crate::dto::CreateResponseDto, description = "The issue was created"),
+        (status = 403, description = "The caller is neither an admin nor a worker"),
+    ),
+)]
 #[post("/maintenance")]
 async fn post_create_maintenance_issue(
     body: web::Json<MantainanceDto>,

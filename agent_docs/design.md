@@ -42,16 +42,25 @@ The layering is handler → service → SQL. There is no repository abstraction 
 
 ## 3. Error handling
 
-`common::ServiceError` is a `derive_more::Display` enum whose display strings are JSON (`{"error":"..."}`). `ResponseError` maps it to:
+Every API error, including auth failures, role checks and unknown `/api` paths, is a `common::ServiceError`, sent as:
 
-| Variant | Status |
-|---|---|
-| `InternalServerError(String)` | 500 |
-| `BadRequest(String)` | 400 |
-| `_Unauthorized` | 401 (unused) |
-| `NotFound(String)` | 404 |
+```json
+{"status": "fail", "message": "pageSize must be a whole number: x", "code": "BAD_REQUEST"}
+```
 
-Services return `Result<T, DbError>` where `DbError = sqlx::error::BoxDynError`. Business-rule failures are usually raised as `DbError::from("message")`, which handlers turn into a 400 or 500. `mobile::update_worker_timecard` returns `ServiceError::BadRequest` directly, so rule violations are always 400. The auth extractor returns its own `{status:"fail", message}` JSON shape, so the API has **two error formats**. Some handlers `expect()` while parsing query params, so bad input causes a panic, which Actix turns into a 500.
+`status` is `"fail"` for 4xx and `"error"` for 5xx. `message` is for people; `code` is stable, for programs:
+
+| Variant | Status | `code` |
+|---|---|---|
+| `BadRequest(String)` | 400 | `BAD_REQUEST` |
+| `Unauthorized(String)` | 401 | `UNAUTHORIZED` |
+| `Forbidden(String)` | 403 | `FORBIDDEN` |
+| `NotFound(String)` | 404 | `NOT_FOUND` |
+| `Conflict(String)` | 409 | `CONFLICT` |
+| `TooManyRequests(String)` | 429 | `TOO_MANY_REQUESTS` |
+| `InternalServerError(String)` | 500 | `INTERNAL_ERROR` |
+
+Services return `Result<T, DbError>` where `DbError = sqlx::error::BoxDynError`. Business-rule failures are usually raised as `DbError::from("message")`, which handlers turn into a 400 or 500. `mobile::update_worker_timecard` returns `ServiceError::BadRequest` directly, so rule violations are always 400.
 
 `ServiceError` bodies are built with `serde_json`, so messages that quote request input stay valid JSON. Bad request input is a 400, never a panic: query numbers and dates go through `common::query_i64` / `query_date`, and malformed path segments, query strings and JSON bodies are turned into `ServiceError::BadRequest` by the `PathConfig`, `QueryConfig` and `JsonConfig` error handlers in `configure_app`.
 
@@ -90,7 +99,7 @@ loop every POLLING_INTERVAL_MIN minutes:
 
 Codes and levels are the `ExceptionCode` and `ExceptionLevel` enums in `exceptions/domain.rs`. Rules raise exceptions with `created_by = 0` (the system). Migration 0005 moved old "no dock" exceptions from code 1 to 3.
 
-Resolution: `GET /exception/{id}/actions` returns the possible actions. Today the only one is "Manually resolved". `PUT /exception/{id}` sets the exception to `RESOLVED` and writes `exception_resolve_actions`.
+Resolution: `GET /exceptions/{id}/actions` returns the possible actions. Today the only one is "Manually resolved". `PUT /exceptions/{id}` sets the exception to `RESOLVED` and writes `exception_resolve_actions`.
 
 ## 7. Load scheduling & dock assignment design
 
@@ -107,10 +116,11 @@ Designed but unfinished (code with `TODO`s):
 
 - Prefix `/api`. JSON bodies and responses use **camelCase**.
 - Creation returns `CreateResponseDto { id, message }`.
-- Embedding: `GET /warehouse/{id}?embed=address`.
+- Embedding: `GET /warehouses/{id}?embed=address`.
 - Paging: `pageNumber` and `pageSize` on `/exceptions` (LIMIT offset,size), with an `x-total_count` header holding the number of exceptions matching the filter. `timeframeId`: 0 all, 1 last 24 hours, 2 current shift, 3 prior shift (from the `shift_N_*_time` settings)..
 - Date filters: `startDate`/`endDate` (default: the current ISO week), `startWeek`.
-- URL naming is inconsistent: singular for mutations (`POST /warehouse`, `POST /load`, `POST /worker`) and plural for lists. The standard (`agent-os/standards/backend/api-urls.md`) says plural from now on.
+- Resource routes are plural (`agent-os/standards/backend/api-urls.md`): `POST /loads`, `POST /warehouses`, `POST /workers`, `PUT /exceptions/{id}`, `POST /items`. The old singular paths are deprecated aliases: `legacy_routes.rs` rewrites them before routing and adds `Deprecation: true` and `Link: <plural>; rel="successor-version"` to the response. Remove the aliases once no client sends them.
+- Every handler has a utoipa annotation and is listed in `swagger.rs`; `tests/cleanup.rs` checks the OpenAPI document against the full route list, so a new route must be added to both.
 
 ## 9. Frontend design
 

@@ -16,6 +16,14 @@ const menuSx = {
     color: 'text.secondary',
     textDecoration: "none",
   },
+  // NavLink adds the `active` class to the link for the current page.
+  '& a.active': {
+    color: 'primary.main',
+    backgroundColor: 'action.selected',
+    borderLeft: '4px solid',
+    borderColor: 'primary.main',
+    paddingLeft: '14px',
+  },
 } as const;
 
 

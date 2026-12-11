@@ -61,7 +61,7 @@ export default function WorkerDetailsModal({
       emailAddress: selectedUser?.emailAddress || '',
       defaultRole: 'worker'
     }
-    await create(`/api/worker`, newWorker);
+    await create(`/api/workers`, newWorker);
   }
 
   useEffect(() => {

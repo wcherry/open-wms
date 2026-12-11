@@ -34,7 +34,7 @@ where
         "load": { "type": "RECEIVING", "status": "TRANSIT", "warehouseId": 2, "referenceNumber": reference, "expectedDelivery": expected },
         "pallets": pallets,
     });
-    let resp = send(app, test::TestRequest::post().uri("/api/load").set_json(body), admin).await;
+    let resp = send(app, test::TestRequest::post().uri("/api/loads").set_json(body), admin).await;
     let created = expect_status(resp, StatusCode::OK).await;
     created["dockId"].as_i64()
 }
@@ -120,7 +120,7 @@ async fn syncing_items_creates_new_skus_and_updates_existing_ones_without_duplic
         item(None, "NEW-1", "First"),                              // same SKU again: last one wins
         item(None, "1000-1002-01", "Blueberries (renamed)"),       // exists
     ]);
-    let resp = send(&app, test::TestRequest::patch().uri("/api/items/").set_json(body), &admin).await;
+    let resp = send(&app, test::TestRequest::patch().uri("/api/items").set_json(body), &admin).await;
     let result = expect_status(resp, StatusCode::OK).await;
     assert_eq!(result["message"], "Created 2 items and updated 2 items");
 
@@ -141,7 +141,7 @@ async fn syncing_an_empty_list_changes_nothing() {
     let app = test_app(&state).await;
     let admin = login_admin(&app).await;
 
-    let resp = send(&app, test::TestRequest::patch().uri("/api/items/").set_json(json!([])), &admin).await;
+    let resp = send(&app, test::TestRequest::patch().uri("/api/items").set_json(json!([])), &admin).await;
     let result = expect_status(resp, StatusCode::OK).await;
     assert_eq!(result["message"], "Created 0 items and updated 0 items");
 }
@@ -156,7 +156,7 @@ async fn storage_region_is_saved_on_create_and_update_and_update_returns_the_id(
     let shelf = |region: &str| json!({ "name": "Shelf Z", "storageRegion": region, "spaceType": "SHELF", "scanCode": "Z-1", "warehouseId": 1,
         "shelfWidth": 40.0, "shelfHeight": 60.0, "shelfDepth": 48.0, "temperture": 34.0 });
 
-    let resp = send(&app, test::TestRequest::post().uri("/api/warehouse/1/storage").set_json(shelf("B2")), &admin).await;
+    let resp = send(&app, test::TestRequest::post().uri("/api/warehouses/1/storage").set_json(shelf("B2")), &admin).await;
     let id = expect_status(resp, StatusCode::OK).await["id"].as_i64().unwrap();
     let pool = state.pool.clone();
     let region = |id: i64| {
@@ -171,7 +171,7 @@ async fn storage_region_is_saved_on_create_and_update_and_update_returns_the_id(
     };
     assert_eq!(region(id).await.as_deref(), Some("B2"));
 
-    let uri = format!("/api/warehouse/1/storage/{id}");
+    let uri = format!("/api/warehouses/1/storage/{id}");
     let resp = send(&app, test::TestRequest::put().uri(&uri).set_json(shelf("C3")), &admin).await;
     let updated = expect_status(resp, StatusCode::OK).await;
     assert_eq!(updated["id"].as_i64(), Some(id));
@@ -186,7 +186,7 @@ async fn updating_a_missing_storage_space_is_not_found() {
 
     let body = json!({ "name": "Ghost", "spaceType": "SHELF", "scanCode": "G-1", "warehouseId": 1,
         "shelfWidth": 40.0, "shelfHeight": 60.0, "shelfDepth": 48.0, "temperture": 34.0 });
-    let resp = send(&app, test::TestRequest::put().uri("/api/warehouse/1/storage/99999").set_json(body), &admin).await;
+    let resp = send(&app, test::TestRequest::put().uri("/api/warehouses/1/storage/99999").set_json(body), &admin).await;
     assert_eq!(resp.status(), StatusCode::NOT_FOUND);
 }
 

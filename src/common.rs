@@ -5,7 +5,7 @@ use std::cmp::Eq;
 
 
 use crate::{config::Config, model::Setting, auth::jwt_auth::AuthenticatedUser};
-use actix_web::{HttpResponse, ResponseError, error::ErrorForbidden};
+use actix_web::{HttpResponse, ResponseError};
 use chrono::NaiveDate;
 use derive_more::Display;
 use sqlx::{Sqlite, Pool};
@@ -64,8 +64,12 @@ impl AppState {
     }
 }
 
-/// The supported error types. Each is sent as `{"error": "<message>"}`, with the message
-/// JSON-escaped (it can quote request input).
+/// Every API error. Each is sent as `{"status", "message", "code"}`:
+/// - `status` is `"fail"` for a problem with the request (4xx) and `"error"` for a server
+///   problem (5xx);
+/// - `message` is for people, JSON-escaped (it can quote request input);
+/// - `code` is stable, for programs: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`,
+///   `CONFLICT`, `TOO_MANY_REQUESTS` or `INTERNAL_ERROR`.
 #[derive(Debug, Display)]
 pub enum ServiceError {
     #[display("Internal Server Error - {}", _0)]
@@ -74,11 +78,34 @@ pub enum ServiceError {
     #[display("{}", _0)]
     BadRequest(String),
 
-    #[display("Unauthorized")]
-    _Unauthorized,
+    #[display("{}", _0)]
+    Unauthorized(String),
 
-    #[display("{} not Found", _0)]
+    #[display("{}", _0)]
+    Forbidden(String),
+
+    #[display("{} not found", _0)]
     NotFound(String),
+
+    #[display("{}", _0)]
+    Conflict(String),
+
+    #[display("{}", _0)]
+    TooManyRequests(String),
+}
+
+impl ServiceError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            ServiceError::InternalServerError(_) => "INTERNAL_ERROR",
+            ServiceError::BadRequest(_) => "BAD_REQUEST",
+            ServiceError::Unauthorized(_) => "UNAUTHORIZED",
+            ServiceError::Forbidden(_) => "FORBIDDEN",
+            ServiceError::NotFound(_) => "NOT_FOUND",
+            ServiceError::Conflict(_) => "CONFLICT",
+            ServiceError::TooManyRequests(_) => "TOO_MANY_REQUESTS",
+        }
+    }
 }
 
 impl ResponseError for ServiceError {
@@ -87,14 +114,26 @@ impl ResponseError for ServiceError {
         match self {
             ServiceError::InternalServerError(_) => StatusCode::INTERNAL_SERVER_ERROR,
             ServiceError::BadRequest(_) => StatusCode::BAD_REQUEST,
-            ServiceError::_Unauthorized => StatusCode::UNAUTHORIZED,
+            ServiceError::Unauthorized(_) => StatusCode::UNAUTHORIZED,
+            ServiceError::Forbidden(_) => StatusCode::FORBIDDEN,
             ServiceError::NotFound(_) => StatusCode::NOT_FOUND,
+            ServiceError::Conflict(_) => StatusCode::CONFLICT,
+            ServiceError::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
         }
     }
 
     fn error_response(&self) -> HttpResponse {
-        log::error!("Error reported: {}", self);
-        HttpResponse::build(self.status_code()).json(serde_json::json!({ "error": self.to_string() }))
+        let status = self.status_code();
+        if status.is_server_error() {
+            log::error!("Error reported: {}", self);
+        } else {
+            info!("Request failed ({}): {}", self.code(), self);
+        }
+        HttpResponse::build(status).json(serde_json::json!({
+            "status": if status.is_server_error() { "error" } else { "fail" },
+            "message": self.to_string(),
+            "code": self.code(),
+        }))
     }
 }
 
@@ -152,7 +191,7 @@ pub fn has_admin_role(user: &AuthenticatedUser) -> Result<(), actix_web::Error> 
         Ok(())
     } else {
         info!("User {} is not an admin", user.user_id);
-        Err(ErrorForbidden("Only admins can access this resource"))
+        Err(ServiceError::Forbidden("Only admins can access this resource".to_string()).into())
     }
 }
 
@@ -171,7 +210,7 @@ pub async fn has_admin_or_worker_role(user: &AuthenticatedUser, pool: &DbPool) -
         Ok(())
     } else {
         info!("User {} is neither an admin nor a worker", user.user_id);
-        Err(ErrorForbidden("Only admins and workers can access this resource"))
+        Err(ServiceError::Forbidden("Only admins and workers can access this resource".to_string()).into())
     }
 }
 

@@ -14,6 +14,7 @@ mod db;
 mod dto;
 mod exceptions;
 mod inventory;
+mod legacy_routes;
 mod loads;
 mod maintenance;
 mod mobile;
@@ -76,6 +77,12 @@ async fn index(req: HttpRequest, app_state: web::Data<AppState>) -> Result<Named
     Err(ErrorNotFound("Not Found"))
 }
 
+/// Reports whether the web server and the database are up.
+#[utoipa::path(
+    tag = "Health",
+    path = "/healthcheck",
+    responses((status = 200, description = "Plain-text status of the web server and the database")),
+)]
 #[get("/healthcheck")]
 async fn health_check(_name: web::Path<String>) -> impl Responder {
     format!("WebServer Status: {}\nDatabase Status {}\n", "Ok", "Ok")
@@ -119,13 +126,17 @@ fn bad_request(err: impl std::fmt::Display) -> actix_web::Error {
 
 pub fn configure_app(cfg: &mut web::ServiceConfig) {
     // Malformed path segments, query strings and JSON bodies are a 400 with the usual
-    // `{"error": ...}` body, never a panic or a plain-text error.
+    // `{"status", "message", "code"}` body, never a panic or a plain-text error.
     cfg.app_data(web::PathConfig::default().error_handler(|err, _| bad_request(err)))
         .app_data(web::QueryConfig::default().error_handler(|err, _| bad_request(err)))
         .app_data(web::JsonConfig::default().error_handler(|err, _| bad_request(err)));
 
     cfg.service(
         web::scope("/api")
+            .wrap_fn(legacy_routes::rewrite)
+            .default_service(web::to(|| async {
+                Err::<actix_web::HttpResponse, _>(common::ServiceError::NotFound("Endpoint".to_string()))
+            }))
             .configure(auth::configure)
             .configure(companies::configure)
             .configure(exceptions::configure)

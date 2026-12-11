@@ -73,7 +73,7 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
   - Replace `TIMESTAMPDIFF` with a `julianday` calculation in minutes.
   - **Done when:** the web `/timesheets` page shows the seeded punches with normal and overtime totals.
 
-- [ ] **T12. Fix setting a badge PIN** (KI-9)
+- [x] **T12. Fix setting a badge PIN** (KI-9)
   - File: `src/warehouses/service.rs` `update_pin`.
   - Upsert into `user_devices` by `user_id`, storing the PIN hashed with `auth::service::hash_secret` (T21: PINs are Argon2 hashes).
   - **Done when:** the PIN set in the web Workers modal works for the T7 login.
@@ -88,7 +88,7 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
   - Return `rows_affected`.
   - **Done when:** an issue can go OPEN → ASSIGNED → RESOLVED through the API.
 
-- [ ] **T15. Make the storage modal save to the storage endpoint** (KI-10)
+- [x] **T15. Make the storage modal save to the storage endpoint** (KI-10)
   - File: `client/frontend/src/StorageDetailsModal.tsx`.
   - POST for a new location, PUT for an edit, to `/api/warehouse/{id}/storage[/{sid}]`.
   - **Done when:** creating and editing a storage location works from the UI.
@@ -170,13 +170,13 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
 
 ## Phase 6: Cleanup & consistency
 
-- [ ] **T33. Remove the duplicate storage code** (KI-32). Delete the storage handlers, services and struct from `warehouses/`.
-- [ ] **T34. Complete the Swagger docs** (KI-33). Register every handler in `swagger.rs` and fix the wrong paths and descriptions.
-- [ ] **T35. Use one error format** (KI-34). Use `{status, message, code}` for all errors, including auth failures and plain-string responses.
-- [ ] **T36. Make route names plural** (KI-35). Add the plural routes, keep the singular ones as deprecated aliases, and update the clients.
-- [ ] **T37. Finish moving the frontend to MUI v5** (KI-38). Remove `@material-ui/*` and fix `NavItem` active styling. This overlaps with GitHub issue #1.
-- [ ] **T38. Remove hard-coded values from the mobile app** (KI-39). Persist the server hostname, and use a real device id from the platform.
-- [ ] **T39. Clean up the repo** (KI-40). Do this after T2 and T5, so builds no longer need `temp.db`.
+- [x] **T33. Remove the duplicate storage code** (KI-32). Delete the storage handlers, services and struct from `warehouses/`.
+- [x] **T34. Complete the Swagger docs** (KI-33). Register every handler in `swagger.rs` and fix the wrong paths and descriptions.
+- [x] **T35. Use one error format** (KI-34). Use `{status, message, code}` for all errors, including auth failures and plain-string responses.
+- [x] **T36. Make route names plural** (KI-35). Add the plural routes, keep the singular ones as deprecated aliases, and update the clients.
+- [x] **T37. Finish moving the frontend to MUI v5** (KI-38). Remove `@material-ui/*` and fix `NavItem` active styling. This overlaps with GitHub issue #1.
+- [x] **T38. Remove hard-coded values from the mobile app** (KI-39). Persist the server hostname, and use a real device id from the platform.
+- [x] **T39. Clean up the repo** (KI-40). Do this after T2 and T5, so builds no longer need `temp.db`.
   - Stop tracking `client.tar` and `temp.db` (`git rm --cached`).
   - Add `.DS_Store`, `*.db` and `client/mobile/build/` to `.gitignore`.
   - Keep `.env` ignored.
@@ -188,9 +188,9 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
 | Phase | Tasks | Done |
 |---|---|---|
 | 1 Foundation | T1–T5 | 5 / 5 |
-| 2 Broken flows | T6–T16 | 6 / 11 |
+| 2 Broken flows | T6–T16 | 8 / 11 |
 | 3 Security | T17–T21 | 5 / 5 |
 | 4 Data correctness | T22–T28 | 7 / 7 |
 | 5 Robustness | T29–T32 | 4 / 4 |
-| 6 Cleanup | T33–T39 | 0 / 7 |
-| **Total** | | **27 / 39** |
+| 6 Cleanup | T33–T39 | 7 / 7 |
+| **Total** | | **36 / 39** |

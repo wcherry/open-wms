@@ -28,7 +28,7 @@ This is a functional description of what Open-WMS does today, grouped by busines
 | Maintenance issues | list works, writes broken | placeholder | – | Scaffolded |
 | Settings | read-only | read-only list | hostname/theme | Partial |
 | Reports & printables | – | placeholder, barcode/QR components | – | Planned |
-| API docs (Swagger) | ✅ (incomplete list) | – | – | Working |
+| API docs (Swagger) | ✅ | – | – | Working, every route |
 
 ## 1. Authentication & access
 
@@ -89,6 +89,6 @@ This is a functional description of what Open-WMS does today, grouped by busines
 
 ## 10. Developer experience
 
-- Swagger UI at `/swagger-ui/` (partial coverage).
+- Swagger UI at `/swagger-ui/` (every route).
 - A seed dataset (`migrations/seed/9000_demo_data.sql`, loaded when `SEED_DEMO_DATA=true`) with admin and demo users. All of them share the same development password hash.
 - Agent-OS standards and commands, set up to support AI-assisted development.

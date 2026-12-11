@@ -1,15 +1,19 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mobile/device_settings.dart';
 import 'package:mobile/settings_notification.dart';
 
 class SettingsPanel extends StatefulWidget {
-  const SettingsPanel({super.key});
+  const SettingsPanel({super.key, required this.settings});
+
+  final DeviceSettings settings;
 
   @override
   SettingsPanelState createState() => SettingsPanelState();
 }
 
 class SettingsPanelState extends State<SettingsPanel> {
-  String ipAddress = 'http://192.168.1.28:8080';
+  late String ipAddress = widget.settings.hostName;
   ColorScheme selectedColorScheme = const ColorScheme.light();
 
   void handleChange() {
@@ -30,7 +34,31 @@ class SettingsPanelState extends State<SettingsPanel> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'IP Address:',
+              'Device ID:',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(child: SelectableText(widget.settings.deviceId, key: const Key('deviceId'))),
+                IconButton(
+                  icon: const Icon(Icons.copy),
+                  tooltip: 'Copy device id',
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: widget.settings.deviceId));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Device id copied')),
+                    );
+                  },
+                ),
+              ],
+            ),
+            const Text('Give this id to an admin to register your badge on this device.'),
+            const SizedBox(height: 16),
+            const Text(
+              'Server Address:',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -45,7 +73,7 @@ class SettingsPanelState extends State<SettingsPanel> {
               },
               initialValue: ipAddress,
               decoration: const InputDecoration(
-                hintText: 'Enter IP Address',
+                hintText: 'e.g. http://192.168.1.28:8080',
               ),
             ),
             const SizedBox(height: 16),

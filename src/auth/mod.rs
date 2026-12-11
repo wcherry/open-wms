@@ -16,6 +16,7 @@ use chrono::{prelude::*, Duration};
 use jsonwebtoken::{encode, EncodingKey, Header};
 use serde_json::json;
 
+use actix_web::ResponseError;
 use crate::{common::{has_admin_role, AppState, ServiceError}, auth::{service::create_user, jwt_auth::AuthenticatedUser}};
 use domain::User;
 use dto::{LoginRequestDto, LoginResponseDto, TokenClaims, CreatePinLoginRequestDto};
@@ -24,12 +25,11 @@ use service::{find_user, find_user_by_badge, find_user_by_username, verify_secre
 /// The same answer for an unknown user and a wrong password, so logins don't reveal which
 /// usernames exist.
 fn invalid_credentials(message: &str) -> HttpResponse {
-    HttpResponse::BadRequest().json(json!({"status": "fail", "message": message}))
+    ServiceError::BadRequest(message.to_string()).error_response()
 }
 
 fn too_many_attempts() -> HttpResponse {
-    HttpResponse::TooManyRequests()
-        .json(json!({"status": "fail", "message": "Too many failed attempts. Try again later."}))
+    ServiceError::TooManyRequests("Too many failed attempts. Try again later.".to_string()).error_response()
 }
 
 fn internal(err: impl std::fmt::Display) -> Error {
@@ -101,9 +101,7 @@ pub async fn register_user_handler(
     let user_result = find_user(&mut conn, body.username.to_owned()).await;
 
     if user_result.is_ok() {
-        return Ok(HttpResponse::Conflict().json(
-            serde_json::json!({"status": "fail","message": "User with that username already exists"}),
-        ));
+        return Err(ServiceError::Conflict("User with that username already exists".to_string()).into());
     }
 
     let _user = 
@@ -206,15 +204,15 @@ async fn pin_login_handler(
 }
 
 ///
-/// List users. Admin only.
+/// Log out: clears the login cookie.
 ///
 #[utoipa::path(
     get,
     tag = "Authentication",
-    path = "/api/users",
+    path = "/api/logout",
     responses(
-        (status = 200, description = "Successfully returned users"),
-        (status = 403, description = "The caller is not an admin"),
+        (status = 200, description = "Logged out; the token cookie is cleared"),
+        (status = 401, description = "Not logged in"),
     )
 )]
 #[get("/logout")]

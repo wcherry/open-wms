@@ -18,7 +18,7 @@ flowchart LR
     ST[(AppState<br/>pool + config + settings)]
   end
 
-  DB[(SQLite<br/>temp.db)]
+  DB[(SQLite<br/>DATABASE_URL)]
 
   W -- "fetch /api/* (cookie: token)" --> H
   M -- "http /api/* (Cookie header)" --> H
@@ -48,7 +48,7 @@ The Flutter mobile app is a separate client for warehouse floor workers (badge l
 6. Spawn the rules loop: `run_perodic_rules()` runs, then the task sleeps `POLLING_INTERVAL_MIN` minutes.
 7. Start `HttpServer` on `0.0.0.0:PORT` with permissive CORS (any origin, method and header, plus credentials) and the request `Logger`.
 
-Route registration order inside `/api`: auth, companies, exceptions, inventory, maintenance, mobile, loads, settings, storage, warehouses, workers. Other routes: `/healthcheck` (see known issues), `/swagger-ui/{_:.*}` and `/api-docs/openapi.json`.
+Route registration order inside `/api`: auth, companies, exceptions, inventory, maintenance, mobile, loads, settings, storage, warehouses, workers. The `/api` scope is wrapped by `legacy_routes::rewrite` (deprecated singular paths) and has a JSON 404 default service. Other routes: `/healthcheck` (see known issues), `/swagger-ui/{_:.*}` and `/api-docs/openapi.json`.
 
 ## 3. Backend module layout
 
@@ -61,7 +61,8 @@ src/
 ├── model.rs         # shared domain structs: Address, Carrier, LotItem, ScheduleLoad, SchedulePallet, Setting
 ├── dto.rs           # shared DTOs: CreateResponseDto, BadgeSignInDto, AddressDto
 ├── settings.rs      # /settings endpoints (single-file module)
-├── swagger.rs       # utoipa OpenApi aggregation
+├── swagger.rs       # utoipa OpenApi aggregation (every handler)
+├── legacy_routes.rs # deprecated singular /api paths → plural ones
 ├── rules/           # periodic rules engine
 │   ├── mod.rs           RulesEngine::run_perodic_rules (try_join! of rule groups)
 │   ├── inventory_rules.rs   best-by-date near/past
@@ -126,7 +127,7 @@ There is no middleware-level authorization. Each handler is responsible for its 
 
 ### Tests
 - `src/tests/` (compiled only for `cargo test`). `harness.rs` builds an isolated in-memory SQLite DB per test from the migrations and demo data, and an app wired by the same `configure_app()` as `main`. Seeded users get the password `test-password`.
-- `smoke.rs`, `mobile.rs` (badge login, worker profile, shifts, clock in/out rules, timecard), `security.rs` (CORS, cookie, login errors, roles, lockout), `data_correctness.rs` (pallet counts, item sync, storage, docks, companies, exceptions, scheduling), `robustness.rs` (400s for bad input, settings reload, SPA fallback) and `timesheets.rs`: working endpoints. `broken_endpoints.rs`: one known-failing (`#[ignore]`d) test per broken endpoint, run with `cargo test -- --ignored`.
+- `smoke.rs`, `mobile.rs` (badge login, worker profile, shifts, clock in/out rules, timecard), `security.rs` (CORS, cookie, login errors, roles, lockout), `data_correctness.rs` (pallet counts, item sync, storage, docks, companies, exceptions, scheduling), `robustness.rs` (400s for bad input, settings reload, SPA fallback), `cleanup.rs` (error format, plural routes and aliases, OpenAPI coverage, badge registration) and `timesheets.rs`: working endpoints. `broken_endpoints.rs`: one known-failing (`#[ignore]`d) test per broken endpoint, run with `cargo test -- --ignored`.
 
 ### Core entities
 
@@ -172,7 +173,8 @@ The full column list is in `ERD.md`.
 
 ### Mobile (`client/mobile`)
 - Flutter 3 / Material 3. Routes: `/` (Login), `/settings`, `/start` (Landing), `/barCodeScanner`.
-- `Service` class holds `hostName` (hard-coded default `http://192.168.1.28:8080`) and `token`. Requests send `Cookie: token=...`.
+- `DeviceSettings` (`device_settings.dart`) keeps the server address and this installation's device id in `shared_preferences`. The id is a random UUID made on first launch; Settings shows it so an admin can register the worker's badge on this device.
+- `Service` holds the `DeviceSettings` and the `token`. Requests send `Cookie: token=...`.
 - State moves up the widget tree through custom `Notification`s (`LoginNotification`, `SettingsNotification`) caught in `main.dart`.
 
 ## 7. Configuration
@@ -197,4 +199,4 @@ Runtime business settings live in the `settings` table (see `feature-index.md`).
 - The `Dockerfile` is a multi-stage build: `cargo-chef` (Rust 1.90) caches dependencies, then the image runs on `debian:bookworm-slim`. It sets `SQLX_OFFLINE=true`, but no offline query data is committed, so the Docker build will probably fail on the `query!` macros (see known-issues). The image doesn't contain the frontend build or a database.
 - The README mentions a `docker-compose.yaml`, but the repo doesn't have one (issue #4 is still open).
 - No CI is configured.
-- Repo hygiene: `client.tar` (12 MB) and `temp.db` are committed.
+- Repo hygiene: no databases or build archives are committed; `.gitignore` covers `*.db`, `client.tar`, `client/mobile/build/` and `.DS_Store` (and `.env`).

@@ -71,12 +71,12 @@ pub async fn get_all_inventory_for_item(
 #[utoipa::path(
     post,
     tag = "Inventory",
-    path = "/api/item",    
+    path = "/api/items",    
     responses(
         (status = 200, description = "Successfully added an item")
     ),
 )]
-#[post("/item")]
+#[post("/items")]
 pub async fn post_item(
     web::Json(body): web::Json<Item>,
     auth: AuthenticatedUser,
@@ -94,7 +94,17 @@ pub async fn post_item(
     }))
 }
 
-#[patch("/items/")]
+/// Creates or updates items in bulk, matched by SKU. Admin only.
+#[utoipa::path(
+    tag = "Inventory",
+    path = "/api/items",
+    request_body = Vec<dto::ItemDto>,
+    responses(
+        (status = 200, body = crate::dto::CreateResponseDto, description = "How many items were created and updated"),
+        (status = 403, description = "The caller is not an admin"),
+    ),
+)]
+#[patch("/items")]
 pub async fn patch_items(
     web::Json(body): web::Json<Vec<dto::ItemDto>>,
     auth: AuthenticatedUser,

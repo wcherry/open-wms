@@ -2,7 +2,6 @@ use serde::{Deserialize, Serialize};
 use sqlx::prelude::FromRow;
 use utoipa::ToSchema;
 use derive_more::Into;
-use crate::model::Address;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
@@ -16,25 +15,6 @@ pub struct WarehouseSummary {
     pub updated_by: Option<i64>,
     pub active: Option<bool>,
     pub address_id: Option<i64>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
-#[serde(rename_all = "camelCase")]
-pub struct Storage {
-    pub id: Option<i64>,
-    pub name: String,
-    pub space_type: String,
-    pub scan_code: String,
-    pub warehouse_id: i64,
-    pub shelf_width: Option<f32>,
-    pub shelf_height: Option<f32>,
-    pub shelf_depth: Option<f32>,
-    pub temperture: Option<f32>,
-    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
-    pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
-    pub created_by: Option<i64>,
-    pub updated_by: Option<i64>,
-    pub active: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
@@ -64,8 +44,24 @@ pub struct Worker {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkerPin {
+    /// The worker's badge code (the QR code on their badge). Optional: a worker without a badge
+    /// gets a new random code. If given, it must match the badge the worker already has.
+    pub badge_code: Option<String>,
+    /// 4 to 8 digits. Stored as an Argon2 hash.
+    pub badge_pin: String,
+    /// The id the mobile app shows in its Settings screen. Badge logins are accepted only from
+    /// this device; registering again moves the badge to the new device.
+    pub device_id: String,
+}
+
+/// The badge a worker was registered with.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BadgeRegistrationDto {
+    pub id: i64,
     pub badge_code: String,
-    pub badge_pin: String,    
+    pub device_id: String,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
