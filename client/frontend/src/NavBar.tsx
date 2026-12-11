@@ -1,55 +1,26 @@
 import React from 'react';
-import { Link as NavLink } from 'react-router-dom';
-import { Collapse, Link, List, ListItem, ListItemText, ListSubheader, Menu } from "@material-ui/core"; 
+import { Link as NavLink } from 'react-router';
+import { Collapse, Link, List, ListItem, ListItemText, ListSubheader, Menu } from "@mui/material"; 
 import { Stack } from "@mui/system"; 
-import { makeStyles } from '@material-ui/core/styles'; 
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import { ExpandLess, ExpandMore } from '@mui/icons-material';
 import NavItem from './components/NavItem';
 import CollapsableListItem from './components/CollapsableListItem';
 
-const useStyles = makeStyles((theme) => ({ 
-  root: { 
-    textAlign: "center", 
-    marginTop: "50px"
-  }, 
-  btns:{ 
-      '& > *': { 
-      margin: theme.spacing(1), 
-    }, 
-      marginTop: "40px"
-  }, 
-  menu: {
-  '& > *': { 
-      paddingLeft: "18px",
-      fontWeight: 600,
-      fontSize: "20px",
-      color: theme.palette.text.secondary,
-      textDecoration: "none",
-    }
-  },
-  subMenu: {
-    '& > *': { 
-        fontWeight: 600,
-        fontSize: "20px",
-        color: theme.palette.text.secondary,
-        textDecoration: "none",
-      }
-    },
-  selected: {
+const menuSx = {
+  '& > *': {
+    paddingLeft: "18px",
     fontWeight: 600,
     fontSize: "20px",
-    color: theme.palette.text.primary,
+    color: 'text.secondary',
     textDecoration: "none",
-  }
-  
-})); 
+  },
+} as const;
 
 
 function NavBar() {
   const [open, setOpen] = React.useState([false, false]);
-  const classes = useStyles(); 
 
   const handleClick = (i: number) => {
     let opens = [...open];
@@ -58,30 +29,30 @@ function NavBar() {
   };
   return (
     <div style={{ float: 'left', width: '280px', margin: "20px", padding: "8px", height: '90vh', backgroundColor: 'lightyellow', overflowY: 'scroll', scrollBehavior: 'auto' }}>
-      <Stack spacing={1} direction="column" justifyContent="center">
+      <Stack spacing={1} direction="column" sx={{ justifyContent: "center" }}>
         <h1>OpenWMS</h1>
-        <List className={classes.menu}>
-          <ListItem to="/exceptions" activeClassName={classes.selected} component={NavItem}>Exceptions</ListItem>
-          <ListItem to="/inventory" activeClassName={classes.selected} component={NavItem}>Inventory</ListItem>
-          <ListItem to="/ship-receive" activeClassName={classes.selected} component={NavItem}>Shipping & Receiving</ListItem>
+        <List sx={menuSx}>
+          <ListItem to="/exceptions" component={NavItem}>Exceptions</ListItem>
+          <ListItem to="/inventory" component={NavItem}>Inventory</ListItem>
+          <ListItem to="/ship-receive" component={NavItem}>Shipping & Receiving</ListItem>
           <CollapsableListItem title="Schedules">
-              <ListItem to="/schedule" activeClassName={classes.selected} component={NavItem}>Workers</ListItem>
-              <ListItem to="/schedule" activeClassName={classes.selected} component={NavItem}>Loads</ListItem>
+              <ListItem to="/schedule" component={NavItem}>Workers</ListItem>
+              <ListItem to="/schedule" component={NavItem}>Loads</ListItem>
           </CollapsableListItem>
-          <ListItem to="/reports" activeClassName={classes.selected} component={NavItem}>Reports & Printables</ListItem>
-          <ListItem to="/maintenance" activeClassName={classes.selected} component={NavItem}>Maintenance Issues</ListItem>
-          <ListItem to="/warehouses" activeClassName={classes.selected} component={NavItem}>Warehouses</ListItem>
+          <ListItem to="/reports" component={NavItem}>Reports & Printables</ListItem>
+          <ListItem to="/maintenance" component={NavItem}>Maintenance Issues</ListItem>
+          <ListItem to="/warehouses" component={NavItem}>Warehouses</ListItem>
           <CollapsableListItem title="HR">
-            <ListItem to="/workers" activeClassName={classes.selected} component={NavItem}>Workers</ListItem>
-            <ListItem to="/users" activeClassName={classes.selected} component={NavItem}>Users</ListItem>
-            <ListItem to="/timesheets" activeClassName={classes.selected} component={NavItem}>Timesheets</ListItem>
-            <ListItem to="/reports" activeClassName={classes.selected} component={NavItem}>Reports</ListItem>
+            <ListItem to="/workers" component={NavItem}>Workers</ListItem>
+            <ListItem to="/users" component={NavItem}>Users</ListItem>
+            <ListItem to="/timesheets" component={NavItem}>Timesheets</ListItem>
+            <ListItem to="/reports" component={NavItem}>Reports</ListItem>
           </CollapsableListItem>
           <CollapsableListItem title="Settings">
-            <ListItem to="/settings" activeClassName={classes.selected} component={NavItem}>Settings</ListItem>
-            <ListItem to="/companies" activeClassName={classes.selected} component={NavItem}>Companies</ListItem>
+            <ListItem to="/settings" component={NavItem}>Settings</ListItem>
+            <ListItem to="/companies" component={NavItem}>Companies</ListItem>
           </CollapsableListItem>
-          <ListItem to="/logout" activeClassName={classes.selected} component={NavItem}>Logout</ListItem>
+          <ListItem to="/logout" component={NavItem}>Logout</ListItem>
         </List>
       </Stack>
     </div>

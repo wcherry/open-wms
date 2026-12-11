@@ -1,22 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import {Button, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer, Paper, Table, TableHead, TableRow, TableCell, TableBody} from '@material-ui/core';
-import { makeStyles } from '@material-ui/core/styles'; 
+import {Button, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer, Paper, Table, TableHead, TableRow, TableCell, TableBody} from '@mui/material';
 import { BaseProps, Inventory, Lot } from './schema';
 import { fetchOne } from './service';
 import { formatShortDate } from './helper';
 
-const useStyles = makeStyles((theme) => ({ 
-  root: { 
-    textAlign: "center", 
-    marginTop: "50px"
-  }, 
-  btns:{ 
-      '& > *': { 
-      margin: theme.spacing(1), 
-    }, 
-      marginTop: "40px"
-  } 
-})); 
 
 interface InventoryDetailsModalProps extends BaseProps {
   value : Inventory | null;
@@ -29,7 +16,6 @@ export default function InventoryDetailsModal({
   onCancel,
   show,
 }: InventoryDetailsModalProps) {
-  const classes = useStyles(); 
   const [visible, setVisible] = useState(show);
   const [lots, setLots] = useState<Lot[]>([]);
 

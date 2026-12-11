@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import {FormControl, InputLabel, MenuItem, Select, TextField} from '@material-ui/core';
+import {FormControl, InputLabel, MenuItem, Select, TextField} from '@mui/material';
 import ExceptionsDetailsModal from './ExceptionDetailsModal';
 import { BaseProps, Exception, Warehouse, ResolveAction} from './schema';
 import { fetchAll, update } from './service';

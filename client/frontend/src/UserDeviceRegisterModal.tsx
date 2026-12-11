@@ -1,22 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import {Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, Input, InputLabel} from '@material-ui/core';
-import { makeStyles } from '@material-ui/core/styles'; 
+import {Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, Input, InputLabel} from '@mui/material';
 import { BaseProps, WorkerSummary } from './schema';
 import { patch } from './service';
 import QRCode from './components/QRCode';
-
-// const useStyles = makeStyles((theme) => ({ 
-//   root: { 
-//     textAlign: "center", 
-//     marginTop: "50px"
-//   }, 
-//   btns:{ 
-//       '& > *': { 
-//       margin: theme.spacing(1), 
-//     }, 
-//       marginTop: "40px"
-//   } 
-// })); 
 
 interface UserRegisterModalProps {
   value: WorkerSummary,
@@ -29,7 +15,6 @@ export default function UserRegisterModal({
   onCancel,
   show,
 }: UserRegisterModalProps) {
-  // const classes = useStyles(); 
   const [visible, setVisible] = useState(show);
   const [worker, setWorker] = useState<WorkerSummary>(value);
   const [pin, setPin] = useState<string>(value?.badgePin || '');

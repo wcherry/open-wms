@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { TableContainer, TableHead, Table, TableCell, TableRow, TableBody, Paper, Fab } from '@material-ui/core';
+import { TableContainer, TableHead, Table, TableCell, TableRow, TableBody, Paper, Fab } from '@mui/material';
 import { BaseProps, Load } from './schema';
 import {formatShortDate, formatShortTime} from './helper';
 import { fetchOne } from './service';

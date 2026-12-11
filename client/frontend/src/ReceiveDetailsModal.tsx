@@ -1,29 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import {Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@material-ui/core';
-import { makeStyles } from '@material-ui/core/styles'; 
+import {Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@mui/material';
 import { AuthUser, BaseProps, WorkerSummary, Worker, Dictionary, Warehouse, Load, Pallet, Lot } from './schema';
 import { create, fetchAll } from './service';
 import { formatPhoneNumberLive, getDict } from './helper';
-import { TableContainer, TableHead, Table, TableCell, TableRow, TableBody, Paper, Fab } from '@material-ui/core';
+import { TableContainer, TableHead, Table, TableCell, TableRow, TableBody, Paper, Fab } from '@mui/material';
 
-import Autocomplete from '@material-ui/lab/Autocomplete';
+import Autocomplete from '@mui/material/Autocomplete';
 import BarCode from './components/BarCode';
 import BasicTable from './components/BasicTable';
 
 const skills = ["Forklift", "Pallet Jack", "Maintanice"]; 
 
-const useStyles = makeStyles((theme) => ({ 
-  root: { 
-    textAlign: "center", 
-    marginTop: "50px"
-  }, 
-  btns:{ 
-      '& > *': { 
-      margin: theme.spacing(1), 
-    }, 
-      marginTop: "40px"
-  } 
-})); 
 
 interface ReceiveDetailsModalProps {
   value : Load | undefined;
@@ -36,7 +23,6 @@ export default function ReceiveDetailsModal({
   onClose,
   show,
 }: ReceiveDetailsModalProps) {
-  const classes = useStyles(); 
   const [visible, setVisible] = useState(show);
   const [pallets, setPallets] = useState<Pallet[]>([]);
 

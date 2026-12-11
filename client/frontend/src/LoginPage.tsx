@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState } from 'react';
-import { TextField, Button, Card, CardContent, Grid, CardHeader, CardActionArea, Divider } from '@material-ui/core';
+import { TextField, Button, Card, CardContent, Grid, CardHeader, CardActionArea, Divider } from '@mui/material';
 import { AuthUser, BaseProps } from './schema';
 import { useNavigate } from 'react-router';
 import { create } from './service';
@@ -57,7 +57,7 @@ export default function LoginPage(props : LoginPageProps) {
     }, [props.logout]);
 
     return (
-        <Grid container justifyContent="center" alignItems="center" style={{ 
+        <Grid container sx={{ width: "100%", justifyContent: "center", alignItems: "center" }} style={{ 
             minHeight: '100vh', 
             backgroundImage: 'url("images/landing_background.png")',
             backgroundSize: 'cover',
@@ -74,7 +74,7 @@ export default function LoginPage(props : LoginPageProps) {
                         onKeyDown={e => {if(e.key === 'Enter') passwordRef.current?.focus();}}
                         fullWidth
                         margin="normal"
-                        inputProps={{ 'data-testid': 'username' }}
+                        slotProps={{ htmlInput: { 'data-testid': 'username' } }}
                     />
                     <TextField
                         inputRef={passwordRef}
@@ -85,7 +85,7 @@ export default function LoginPage(props : LoginPageProps) {
                         onKeyDown={(e) => {if(e.key === 'Enter') handleLogin()}}
                         fullWidth
                         margin="normal"
-                        inputProps={{ 'data-testid': 'password' }}
+                        slotProps={{ htmlInput: { 'data-testid': 'password' } }}
                     />
                     <div style={{height: '20px'}} />
                     <Button variant="contained" color="primary" onClick={handleLogin} data-test-id="submit">

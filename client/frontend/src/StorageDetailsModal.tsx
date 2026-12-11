@@ -1,27 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import {Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@material-ui/core';
-import { makeStyles } from '@material-ui/core/styles'; 
+import {Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@mui/material';
 import { AuthUser, BaseProps, Storage, Dictionary, Warehouse } from './schema';
 import { create, fetchAll } from './service';
 import { formatPhoneNumberLive, getDict } from './helper';
 
-import Chip from '@material-ui/core/Chip';
-import Autocomplete from '@material-ui/lab/Autocomplete';
+import Chip from '@mui/material/Chip';
+import Autocomplete from '@mui/material/Autocomplete';
 
 const skills = ["Forklift", "Pallet Jack", "Maintanice"]; 
 
-const useStyles = makeStyles((theme) => ({ 
-  root: { 
-    textAlign: "center", 
-    marginTop: "50px"
-  }, 
-  btns:{ 
-      '& > *': { 
-      margin: theme.spacing(1), 
-    }, 
-      marginTop: "40px"
-  } 
-})); 
 
 interface StorageDetailsModalProps extends BaseProps {
   value : Storage | null;
@@ -36,7 +23,6 @@ export default function WorkerDetailsModal({
   onClose,
   show,
 }: StorageDetailsModalProps) {
-  const classes = useStyles(); 
   const [visible, setVisible] = useState(show);
   const [readyToSave, setReadyToSave] = useState(false);
   const [settings, setSettings] = useState<Dictionary<Dictionary<string>> | null>(null);
