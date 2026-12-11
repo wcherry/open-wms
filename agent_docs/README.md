@@ -19,7 +19,7 @@ Reference documentation for Open-WMS, an open-source Warehouse Management System
 - **Web client:** React 19, TypeScript, Vite, MUI (`@mui/*` only). It lives in `client/frontend` and the backend serves its build.
 - **Mobile client:** Flutter (Dart 3), `mobile_scanner` for barcode/QR, in `client/mobile`.
 - **Database:** SQLite, created from `migrations/` (plus demo seed data) at startup. No database file is committed.
-- **Tests:** backend tests in `src/tests/` (`cargo test`; known-broken endpoints are `#[ignore]`d), and Flutter tests in `client/mobile/test/`. The web app has no tests yet.
+- **Tests:** backend tests in `src/tests/` (`cargo test`), and Flutter tests in `client/mobile/test/`. The web app has no tests yet.
 - **Status:** an early-stage demo with many WIP commits. The core read paths work. Several write paths are stubs or broken (see [known-issues.md](known-issues.md)).
 
 ## Related existing material in the repo

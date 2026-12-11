@@ -60,10 +60,17 @@ Use the docker-compose.yaml file to run the application and all of it dependenci
 Backend tests live in `src/tests/`. Each test gets its own in-memory SQLite database, built from
 `migrations/` plus the demo data, and calls the real routes:
 
-- `cargo test`: run the test suite.
-- `cargo test -- --ignored`: run the known-failing tests in `src/tests/broken_endpoints.rs`, one per
-  broken endpoint. Each is ignored with the fix task that will make it pass (see
-  `agent_docs/fix-tasks.md`); remove the `#[ignore]` when the fix lands.
+- `cargo test`: run the test suite. No tests are ignored; a known bug gets a failing test marked
+  `#[ignore = "<task>: <reason>"]` until its fix lands (run those with `cargo test -- --ignored`).
+
+`query!` macros are checked against the committed `.sqlx/` data (`.cargo/config.toml` sets
+`SQLX_OFFLINE=true`), so building needs no database. After adding or changing a `query!`,
+regenerate it against a migrated database and commit `.sqlx/`:
+
+```
+sqlx database create && sqlx migrate run --source migrations   # with DATABASE_URL set
+cargo sqlx prepare
+```
 
 Use the helpers in `src/tests/harness.rs` for new tests: `test_state()` and `test_app()` build the
 app, `login_admin()` / `login_user()` log in through `POST /api/login`, `bearer()` builds the auth

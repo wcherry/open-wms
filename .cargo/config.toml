@@ -1,0 +1,6 @@
+[env]
+# Check `query!` macros against the committed .sqlx/ data, so builds don't need a database.
+# After changing a query!, regenerate it against a migrated database:
+#   DATABASE_URL=sqlite://path/to/schema.db cargo sqlx prepare
+# (`cargo sqlx prepare` turns offline mode off for its own build.)
+SQLX_OFFLINE = "true"

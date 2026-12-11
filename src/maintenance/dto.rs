@@ -10,6 +10,8 @@ pub struct MantainanceDto {
     pub warehouse_id: i64,
     pub issue_type: String, 
     pub description: String,
+    /// Ignored on create: new issues are always `OPEN`.
+    #[serde(default)]
     pub status: String,
     pub priority: String,
     pub assigned_to: Option<i64>,

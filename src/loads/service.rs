@@ -390,14 +390,25 @@ async fn find_storage_region_from_previous_lot(sku: &str, pool: &SqlitePool) -> 
     Ok(region.flatten())
 }
 
-pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64, pool: &SqlitePool) -> IdResult {
-    // let result = query("UPDATE lots JOIN pallets ON lots.pallet_id = pallets.id set status = 'RECEIVED', lots.updated_by = ? WHERE pallets.id = ? AND pallets.load_id = ?")
-    let result = query("UPDATE lots 
-    SET status = 'RECEIVED', 
-        lots.updated_by = ? 
-    WHERE lots.pallet_id IN (
-        SELECT pallets.id 
-        FROM pallets 
+/// Marks every lot on the pallet `RECEIVED`. Returns how many lots changed, or `None` if the
+/// pallet isn't on that load.
+pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64, pool: &SqlitePool) -> Result<Option<u64>, DbError> {
+    let on_load: i64 = query_scalar("SELECT COUNT(*) FROM pallets WHERE id = ? AND load_id = ?")
+        .bind(pallet_id)
+        .bind(load_id)
+        .fetch_one(pool)
+        .await?;
+    if on_load == 0 {
+        return Ok(None);
+    }
+    // SQLite doesn't allow a table-qualified column in SET.
+    let result = query("UPDATE lots
+    SET status = 'RECEIVED',
+        updated_by = ?,
+        updated_at = CURRENT_TIMESTAMP
+    WHERE pallet_id IN (
+        SELECT pallets.id
+        FROM pallets
         WHERE pallets.id = ? AND pallets.load_id = ?
     )")
         .bind(user_id)
@@ -405,5 +416,5 @@ pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64,
         .bind(load_id)
         .execute(pool)
         .await?;
-    Ok(result.rows_affected() as i64)
+    Ok(Some(result.rows_affected()))
 }

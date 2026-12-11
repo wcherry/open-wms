@@ -113,8 +113,14 @@ pub async fn scan_pallet_for_load(
     put,
     tag = "Load",
     path = "/api/loads/{load_id}/receive/{pallet_id}",
+    params(
+        ("load_id" = i64, Path, description = "Id of the load"),
+        ("pallet_id" = i64, Path, description = "Id of a pallet on the load"),
+    ),
     responses(
-        (status = 200, description = "Successfully received a pallet")
+        (status = 200, body = CreateResponseDto, description = "The pallet's lots are marked RECEIVED; returns the pallet id"),
+        (status = 403, description = "The caller is neither an admin nor a worker"),
+        (status = 404, description = "The pallet isn't on that load"),
     ),
     security(
         ("api_key" = [])
@@ -129,11 +135,16 @@ pub async fn put_load_receive_pallet(
 ) -> Result<HttpResponse, Error> {
     has_admin_or_worker_role(&user, &app_state.pool).await?;
     let (load_id, pallet_id) = path.into_inner();
-    let result = receive_pallet_for_load(load_id, pallet_id, user.user_id, &app_state.pool)
+    let received = receive_pallet_for_load(load_id, pallet_id, user.user_id, &app_state.pool)
         .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;    
-    
-    return Ok(HttpResponse::Ok().json(result));
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?
+        .ok_or_else(|| ServiceError::NotFound(format!("Pallet {pallet_id} on load {load_id}")))?;
+    info!("User {} received pallet {} on load {} ({} lots)", user.user_id, pallet_id, load_id, received);
+
+    Ok(HttpResponse::Ok().json(CreateResponseDto {
+        id: pallet_id,
+        message: format!("Received {received} lots"),
+    }))
 }
 
 #[utoipa::path(

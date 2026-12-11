@@ -14,11 +14,11 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 4 | P1 | `src/mobile/mod.rs` | `get_worker_timecard` isn't registered, and `map_timeclocks_to_punch` always returns `Vec::new()` | Register the route and implement the mapping **Fixed (T10).** |
 | 5 | P1 | `src/mobile/service.rs` `find_worker_shifts` | `date('now - 8 hours')` isn't valid SQLite and evaluates to NULL | `datetime('now','-8 hours')` **Fixed (T8).** |
 | 6 | P1 | `src/workers/service.rs` `find_all_timeclocks` | `TIMESTAMPDIFF(MINUTE, …)` is MySQL-only, so the timesheets page fails | `CAST((julianday(clock_out)-julianday(clock_in))*1440 AS INTEGER)` **Fixed (T11).** |
-| 7 | P1 | `src/maintenance/service.rs` | create: 13 `?` placeholders for 7 binds. assign/resolve: mismatched quote `'ASSIGNED\``, MySQL `now()`, `select worker_id from workers` (the column is `id`), an extra `)`, a missing comma before `updated_by`. assign/resolve also return `last_insert_rowid`. | Rewrite the three queries. Use `rows_affected`. Ideally use `query!` so they're compile-checked. |
-| 8 | P1 | `src/loads/service.rs` `receive_pallet_for_load` | `SET lots.updated_by` (a qualified column) is a syntax error in SQLite | `SET updated_by = ?` |
+| 7 | P1 | `src/maintenance/service.rs` | create: 13 `?` placeholders for 7 binds. assign/resolve: mismatched quote `'ASSIGNED\``, MySQL `now()`, `select worker_id from workers` (the column is `id`), an extra `)`, a missing comma before `updated_by`. assign/resolve also return `last_insert_rowid`. | Rewrite the three queries. Use `rows_affected`. Ideally use `query!` so they're compile-checked. **Fixed (T14).** |
+| 8 | P1 | `src/loads/service.rs` `receive_pallet_for_load` | `SET lots.updated_by` (a qualified column) is a syntax error in SQLite | `SET updated_by = ?` **Fixed (T13).** |
 | 9 | P1 | `src/warehouses/service.rs` `update_pin` | Updates `workers.badge_pin/badge_code`, but those columns are in `user_devices` | Upsert into `user_devices` by `user_id` **Fixed (T12, with T38: one badge per worker, registered on a device).** |
 | 10 | P1 | `client/frontend/src/StorageDetailsModal.tsx` | The save handler POSTs the storage object to `/api/worker` | POST to `/api/warehouse/{id}/storage`, or PUT for an edit **Fixed (T15).** |
-| 11 | P2 | `src/main.rs` `health_check` | Takes a `web::Path<String>` the route doesn't have, so extraction fails. It also reports the DB as "Ok" without checking it. | Remove the param. Run `SELECT 1`. |
+| 11 | P2 | `src/main.rs` `health_check` | Takes a `web::Path<String>` the route doesn't have, so extraction fails. It also reports the DB as "Ok" without checking it. | Remove the param. Run `SELECT 1`. **Fixed (T16).** |
 
 ## Backend: data correctness
 

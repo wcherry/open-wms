@@ -33,7 +33,7 @@ use actix_cors::Cors;
 use actix_files::NamedFile;
 use actix_web::middleware::Logger;
 use actix_web::error::ErrorNotFound;
-use actix_web::{get, web, App, HttpRequest, HttpServer, Responder, Result};
+use actix_web::{get, web, App, HttpRequest, HttpResponse, HttpServer, Responder, Result};
 use config::Config;
 use rules::RulesEngine;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
@@ -77,15 +77,27 @@ async fn index(req: HttpRequest, app_state: web::Data<AppState>) -> Result<Named
     Err(ErrorNotFound("Not Found"))
 }
 
-/// Reports whether the web server and the database are up.
+/// Reports whether the web server and the database are up: 200 when both are, 503 when the
+/// database doesn't answer within 2 seconds.
 #[utoipa::path(
     tag = "Health",
     path = "/healthcheck",
-    responses((status = 200, description = "Plain-text status of the web server and the database")),
+    responses(
+        (status = 200, description = "`{\"status\": \"ok\", \"database\": \"ok\"}`"),
+        (status = 503, description = "`{\"status\": \"unavailable\", \"database\": \"unavailable\"}`"),
+    ),
 )]
 #[get("/healthcheck")]
-async fn health_check(_name: web::Path<String>) -> impl Responder {
-    format!("WebServer Status: {}\nDatabase Status {}\n", "Ok", "Ok")
+async fn health_check(app_state: web::Data<common::AppState>) -> impl Responder {
+    let ping = sqlx::query_scalar::<_, i64>("SELECT 1").fetch_one(&app_state.pool);
+    match tokio::time::timeout(Duration::from_secs(2), ping).await {
+        Ok(Ok(1)) => HttpResponse::Ok().json(serde_json::json!({ "status": "ok", "database": "ok" })),
+        outcome => {
+            let outcome = outcome.map(|r| r.map_err(|e| e.to_string()));
+            log::warn!("Health check: the database is unavailable ({outcome:?})");
+            HttpResponse::ServiceUnavailable().json(serde_json::json!({ "status": "unavailable", "database": "unavailable" }))
+        }
+    }
 }
 
 /// CORS policy: the app's own origin and the origins in `ALLOWED_ORIGINS` may call the API
