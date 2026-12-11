@@ -8,8 +8,8 @@ use super::PunchTimeDto;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Timeclock {
-    pub id: u64,
-    pub user_id: u64,
+    pub id: i64,
+    pub user_id: i64,
     pub username: String,
     pub full_name: String,
     pub date: DateTime<Utc>,

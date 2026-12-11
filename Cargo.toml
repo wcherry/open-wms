@@ -1,16 +1,18 @@
 [package]
 name = "open-wms"
-version = "0.1.0"
-edition = "2021"
+version = "0.3.0-demo"
+edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
+openssl = { version = "0.10.35", features = ["vendored"] }
+
 actix-web = "4"
 actix-files = "0.6.2"
 actix-rt = "2.7.0"
 actix-cors = "0.6.4"
-sqlx = { version = "0.6.3", features = [ "runtime-async-std-native-tls", "mysql", "offline", "macros", "bigdecimal", "chrono"  ] }
+sqlx = { version = "0.6.3", features = [ "runtime-async-std-native-tls", "sqlite", "offline", "macros", "bigdecimal", "chrono"  ] }
 jsonwebtoken = "7.2.0"
 dotenv = "0.15"
 env_logger = "0.10.0"

@@ -31,8 +31,8 @@ pub async fn get_all_exceptions(
     _jwt: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    const DEFAULT_WAREHOUSE: u64 = 0;
-    const DEFAULT_TIMEFRAME: u64 = 0;
+    const DEFAULT_WAREHOUSE: i64 = 0;
+    const DEFAULT_TIMEFRAME: i64 = 0;
     // const _auth_id = jwt.user_id;
     let page_number = query.get("pageNumber").unwrap_or(&0.to_string()).parse::<i32>().unwrap_or(0);
     let page_size = query.get("pageSize").unwrap_or(&200.to_string()).parse::<i32>().unwrap_or(200);
@@ -53,13 +53,13 @@ pub async fn get_all_exceptions(
     let all_exceptions = find_all_exceptions(warehouse_id, timeframe_id, query.get("status").unwrap_or(&"ALL".to_string()), page_number, page_size, &app_state.pool)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
-
-    info!("Returning {} exceptions", all_exceptions.len());
-    Ok(HttpResponse::Ok().json(all_exceptions))
+    let len = all_exceptions.len() as i64;
+    info!("Returning {} exceptions", len);
+    Ok(HttpResponse::Ok().append_header(("x-total_count".to_string(), len)).json(&all_exceptions))
 }
 
 ///
-/// Get all exceptions
+/// Get all actions for an exception
 ///
 #[utoipa::path(
     get,
@@ -71,7 +71,7 @@ pub async fn get_all_exceptions(
 )]
 #[get("/exception/{id}/actions")]
 pub async fn get_resolve_actions(
-    path: web::Path<u64>,
+    path: web::Path<i64>,
     _jwt: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
@@ -103,7 +103,7 @@ pub async fn get_resolve_actions(
 )]
 #[put("/exception/{id}")]
 pub async fn put_exception_resolve(
-    path: web::Path<u64>,
+    path: web::Path<i64>,
     web::Json(body): web::Json<ResolveActionResponse>,
     auth: AuthenticatedUser,
     app_state: web::Data<AppState>,

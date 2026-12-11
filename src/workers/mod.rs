@@ -5,10 +5,9 @@ mod dto;
 use std::collections::HashMap;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{AppState, ServiceError, start_of_this_week, end_of_this_week, get_date_from_map_or_default, has_admin_role};
+use crate::common::{AppState, ServiceError, start_of_this_week, get_date_from_map_or_default};
 use actix_web::web::Query;
-use actix_web::{get, patch, post, put, web, Error, HttpResponse};
-use log::info;
+use actix_web::{get, web, Error, HttpResponse};
 
 use service::*;
 pub use domain::*;

@@ -188,32 +188,32 @@ CREATE TABLE pallets(
 );
 
 CREATE TABLE pallets_history SELECT * FROM pallets WHERE 1=0;
-ALTER TABLE pallets_history ADD COLUMN version_id BIGINT BIGINT PRIMARY KEY AUTO_INCREMENT FIRST,
+ALTER TABLE pallets_history ADD COLUMN version_id BIGINT PRIMARY KEY AUTO_INCREMENT FIRST,
 	ADD COLUMN version_op TINYINT AFTER version_id;
 
-DELIMITER $$
-CREATE DEFINER=`root`@`%` TRIGGER pallets_ins_trg AFTER INSERT ON pallets
-	FOR EACH ROW 
-     	BEGIN
-			INSERT INTO pallets_history 
-				SELECT null,0,a.* FROM pallets a WHERE a.id=NEW.id;
-    	END$$
+-- DELIMITER $$
+-- CREATE DEFINER=`root`@`%` TRIGGER pallets_ins_trg AFTER INSERT ON pallets
+-- 	FOR EACH ROW 
+--      	BEGIN
+-- 			INSERT INTO pallets_history 
+-- 				SELECT null,0,a.* FROM pallets a WHERE a.id=NEW.id;
+--     	END$$
 
-CREATE DEFINER=`root`@`%` TRIGGER pallets_upd_trg AFTER UPDATE ON pallets
-	FOR EACH ROW 
-     	BEGIN
-			INSERT INTO pallets_history 
-				SELECT null,1,a.* FROM pallets a WHERE a.id=NEW.id;
-    	END$$
+-- CREATE DEFINER=`root`@`%` TRIGGER pallets_upd_trg AFTER UPDATE ON pallets
+-- 	FOR EACH ROW 
+--      	BEGIN
+-- 			INSERT INTO pallets_history 
+-- 				SELECT null,1,a.* FROM pallets a WHERE a.id=NEW.id;
+--     	END$$
 
-CREATE DEFINER=`root`@`%` TRIGGER pallets_ins_trg BEFORE DELETE ON pallets
-	FOR EACH ROW 
-     	BEGIN
-			INSERT INTO pallets_history 
-				SELECT null,2,a.* FROM pallets a WHERE a.id=NEW.id;
-    	END$$
+-- CREATE DEFINER=`root`@`%` TRIGGER pallets_del_trg BEFORE DELETE ON pallets
+-- 	FOR EACH ROW 
+--      	BEGIN
+-- 			INSERT INTO pallets_history 
+-- 				SELECT null,2,a.* FROM pallets a WHERE a.id=OLD.id;
+--     	END$$
 
-DELIMTER ;
+-- DELIMTER ;
 
 
 
@@ -374,7 +374,7 @@ CREATE TABLE auth_events(
     active BOOL NOT NULL DEFAULT true
 );
 
-CREATE TABLE shifts {
+CREATE TABLE shifts (
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
     warehouse_id BIGINT UNSIGNED NOT NULL,
     shift_id VARCHAR(16) NOT NULL,
@@ -387,9 +387,9 @@ CREATE TABLE shifts {
     updated_by BIGINT UNSIGNED NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
     FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
-};
+);
 
-CREATE TABLE shift_workers {
+CREATE TABLE shift_workers (
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
     shift_id BIGINT UNSIGNED NOT NULL,
     worker_id BIGINT UNSIGNED NOT NULL,
@@ -401,9 +401,9 @@ CREATE TABLE shift_workers {
     created_by BIGINT UNSIGNED NULL DEFAULT 0,
     updated_by BIGINT UNSIGNED NULL DEFAULT 0,
     active BOOL NOT NULL DEFAULT true,
-    FOREIGN KEY (shift_id) REFERENCES shift(id),
+    FOREIGN KEY (shift_id) REFERENCES shifts(id),
     FOREIGN KEY (worker_id) REFERENCES workers(id)
-};
+);
 
 CREATE TABLE company (
     id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
@@ -435,13 +435,13 @@ CREATE TABLE container_details (
     reference_number VARCHAR(256),
     carrier_name VARCHAR(256),
     carrier_reference_number VARCHAR(256),
-    carrier_compnay_id BIGINT UNSIGNED,
+    carrier_company_id BIGINT UNSIGNED,
     driver_name VARCHAR(256),
     driver_phone VARCHAR(64),
     driver_license VARCHAR(64),
     driver_license_state VARCHAR(2),
-    driver_license_expiration timestamp,    
-    foreign key (load_id) references loads(id)
+    driver_license_expiration timestamp    
+    -- foreign key (load_id) references loads(id)
 );
 
 CREATE TABLE container_loads (

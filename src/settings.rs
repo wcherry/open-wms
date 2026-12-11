@@ -76,7 +76,7 @@ pub async fn get_all_settings_group_by_warehouse(
     let settings = find_settings(&app_state)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
-    let mut map: HashMap<u64, HashMap<String, String>> = HashMap::new();
+    let mut map: HashMap<i64, HashMap<String, String>> = HashMap::new();
     for setting in settings {
         let warehouse_id = setting.warehouse_id;
         let warehouse_settings = map.get_mut(&warehouse_id);

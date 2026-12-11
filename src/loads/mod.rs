@@ -38,6 +38,9 @@ pub async fn get_all_loads(
     Ok(HttpResponse::Ok().json(all_loads))
 }
 
+///
+/// Create a new load
+/// User must have admin role
 #[utoipa::path(
     post,
     tag = "Load",
@@ -57,12 +60,13 @@ pub async fn create_load(
     web::Json(body): web::Json<CreateLoadDto>,
 ) -> Result<HttpResponse, Error> {
     has_admin_role(&auth)?;
-    let id = save_load(&auth, body, &app_state)
+    let (id, dock_id) = save_load(&auth, body, &app_state)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
-    Ok(HttpResponse::Ok().json(CreateResponseDto {
+    Ok(HttpResponse::Ok().json(CreateLoadResponseDto {
         id,
+        dock_id,
         message: String::from("Created new load"),
     }))
 }
@@ -80,11 +84,11 @@ pub async fn create_load(
 )]
 #[put("/load/{id}/scan/{scan_code}")]
 pub async fn scan_pallet_for_load(
-    path: web::Path<(u64, String)> ,
+    path: web::Path<(i64, String)> ,
     app_state: web::Data<AppState>,
-    auth: AuthenticatedUser,
+    _auth: AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
-    let (load_id, scan_code): (u64, String) = path.into_inner();
+    let (load_id, scan_code): (i64, String) = path.into_inner();
     let pallet = find_pallet_by_load_id_and_scan_code(load_id, scan_code, &app_state.pool)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;    
@@ -116,7 +120,7 @@ pub async fn scan_pallet_for_load(
 
 #[put("/load/{load_id}/receive/{pallet_id}")]
 pub async fn put_load_receive_pallet(
-    path: web::Path<(u64, u64)> ,
+    path: web::Path<(i64, i64)> ,
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
@@ -141,7 +145,7 @@ pub async fn put_load_receive_pallet(
 )]
 #[get("/load/{load_id}/pallets")]
 pub async fn get_all_pallets_for_load(
-    path: web::Path<u64> ,
+    path: web::Path<i64> ,
     _user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {

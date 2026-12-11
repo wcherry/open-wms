@@ -7,7 +7,7 @@ use crate::model::Address;
 #[serde(rename_all = "camelCase")]
 pub struct CreateResponseDto {
     /// The id of the created resource
-    pub id: u64,
+    pub id: i64,
     /// A user friendly message to display to the user
     pub message: String,
 }
@@ -26,7 +26,7 @@ pub struct BadgeSignInDto {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AddressDto {
-    pub id: Option<u64>,
+    pub id: Option<i64>,
     pub street1: String,
     pub street2: Option<String>,
     pub city: String,
@@ -43,8 +43,8 @@ pub struct AddressDto {
     pub contact_url: Option<String>,
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
-    pub created_by: Option<u64>,
-    pub updated_by: Option<u64>,
+    pub created_by: Option<i64>,
+    pub updated_by: Option<i64>,
     pub active: Option<bool>,
 }
 

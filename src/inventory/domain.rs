@@ -5,14 +5,14 @@ use utoipa::ToSchema;
 #[derive(Debug, Clone, Deserialize, PartialEq, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
-    pub id: Option<u64>,
-    pub prefered_warehouse_id: Option<u64>,
+    pub id: Option<i64>,
+    pub prefered_warehouse_id: Option<i64>,
     pub sku: String,
     pub name: String,
     pub default_uom: Option<String>,
     pub safety_stock_qty: Option<i32>,
     pub saftey_stock_reorder_qty: Option<i32>,
-    pub prefered_vendor_id: Option<u64>,
+    pub prefered_vendor_id: Option<i64>,
     pub default_uom_weight: Option<f32>,
     pub default_uom_height: Option<f32>,
     pub default_uom_width: Option<f32>,
@@ -25,14 +25,14 @@ pub struct Item {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemSummary {
-    pub id: u64,
-    pub prefered_warehouse_id: Option<u64>,
+    pub id: i64,
+    pub prefered_warehouse_id: Option<i64>,
     pub sku: String,
     pub name: String,
     pub default_uom: Option<String>,
     pub safety_stock_qty: Option<i32>,
     pub saftey_stock_reorder_qty: Option<i32>,
-    pub prefered_vendor_id: Option<u64>,
+    pub prefered_vendor_id: Option<i64>,
     pub default_uom_weight: Option<f32>,
     pub default_uom_height: Option<f32>,
     pub default_uom_width: Option<f32>,

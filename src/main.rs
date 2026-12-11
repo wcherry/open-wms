@@ -19,6 +19,7 @@ mod mobile;
 mod model;
 mod rules;
 mod settings;
+mod storage;
 mod swagger;
 mod warehouses;
 mod workers;
@@ -29,7 +30,7 @@ use actix_web::middleware::Logger;
 use actix_web::{get, web, App, HttpRequest, HttpServer, Responder, Result};
 use config::Config;
 use rules::RulesEngine;
-use sqlx::mysql::MySqlPoolOptions;
+use sqlx::sqlite::SqlitePoolOptions;
 use std::time::Duration;
 use std::{io, path::PathBuf};
 use utoipa::OpenApi;
@@ -37,14 +38,12 @@ use utoipa_swagger_ui::SwaggerUi;
 use log::info;
 
 use tokio::time::sleep;
-use common::load_settings;
+use common::{load_settings, AppState};
 
-const CLIENT_PATH: &str = "./client/frontend/build/";
-
-async fn index(req: HttpRequest) -> Result<NamedFile> {
-    let mut filename: &str = req.match_info().query("filename"); //.parse().unwrap();
+async fn index(req: HttpRequest, app_state: web::Data<AppState>) -> Result<NamedFile> {
+    let mut filename: &str = req.match_info().query("filename");
     let mut path: PathBuf = PathBuf::new();
-    path.push(CLIENT_PATH);
+    path.push(app_state.config.client_path.clone());
     if filename.is_empty() {
         filename = "index.html";
     }
@@ -69,7 +68,7 @@ async fn main() -> io::Result<()> {
 
     // set up database connection pool
     info!("Connecting to database at {}", config.database_url);
-    let pool = MySqlPoolOptions::new()
+    let pool = SqlitePoolOptions::new()
         .max_connections(config.max_db_connections)
         .connect(&config.database_url)
         .await
@@ -89,7 +88,7 @@ async fn main() -> io::Result<()> {
     tokio::spawn(async move {
         loop {
             rules_engine.run_perodic_rules().await;
-            sleep(Duration::from_secs(polling_interval)).await;
+            sleep(Duration::from_secs(polling_interval as u64)).await;
         }
     });
 
@@ -114,6 +113,7 @@ async fn main() -> io::Result<()> {
                     .configure(mobile::configure)
                     .configure(loads::configure)
                     .configure(settings::configure)
+                    .configure(storage::configure)
                     .configure(warehouses::configure)
                     .configure(workers::configure),
             )

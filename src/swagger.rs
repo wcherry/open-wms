@@ -55,6 +55,7 @@ use crate::warehouses;
             RegisterUserDto,
             LoginRequestDto,
             LoginResponseDto,
+            AddressDto,
             // UserDto,
             // ExceptionDto,
             User,
@@ -64,6 +65,7 @@ use crate::warehouses;
             warehouses::ScheduleDto,
             warehouses::CreateWarehouseDto,
             loads::CreateLoadDto,
+            companies::CompanyDto,
         ),
     ),
     security(

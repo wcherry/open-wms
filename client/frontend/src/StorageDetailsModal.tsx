@@ -25,14 +25,14 @@ const useStyles = makeStyles((theme) => ({
 
 interface StorageDetailsModalProps extends BaseProps {
   value : Storage | null;
-  warehouseId: number;
+  // warehouseId: number;
   onClose?: Function;
   show: boolean;
 }
 
 export default function WorkerDetailsModal({
   value,
-  warehouseId,
+  // warehouseId,
   onClose,
   show,
 }: StorageDetailsModalProps) {
@@ -45,7 +45,7 @@ export default function WorkerDetailsModal({
   const [selectedWarehouse, setSelectedWarehouse] = useState<number>(0);
   const [selectedShift, setSelectedShift] = useState<number>(1);
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
-  const [storage, setStorage] = useState<Storage>({warehouseId} as Storage);
+  const [storage, setStorage] = useState<Storage>({...value} as Storage);
 
   // const getUsers = async () => {
   //   const users = await fetchAll(`/api/users?filter=workers`);
@@ -126,23 +126,23 @@ export default function WorkerDetailsModal({
         </FormControl>   
         <FormControl fullWidth margin='normal'>
           <InputLabel id="name-label">Scan Code</InputLabel>
-          <Input placeholder='Enter scan code' value={storage.name} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
+          <Input placeholder='Enter scan code' value={storage.scanCode} onChange={(event) => setStorage({...storage,scanCode: event.target.value})}></Input>
         </FormControl> 
         <FormControl fullWidth margin='normal'>
           <InputLabel id="name-label">Shelf Width</InputLabel>
-          <Input placeholder='Enter shelf name' value={storage.name} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
+          <Input placeholder='Enter shelf width' value={storage.shelfWidth} onChange={(event) => setStorage({...storage, shelfWidth: parseFloat(event.target.value||"0")})}></Input>
         </FormControl> 
         <FormControl fullWidth margin='normal'>
           <InputLabel id="name-label">Shelf Height</InputLabel>
-          <Input placeholder='Enter shelf name' value={storage.name} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
+          <Input placeholder='Enter shelf height' value={storage.shelfHeight} onChange={(event) => setStorage({...storage, shelfHeight: parseFloat(event.target.value||"0")})}></Input>
         </FormControl> 
         <FormControl fullWidth margin='normal'>
           <InputLabel id="name-label">Shelf Depth</InputLabel>
-          <Input placeholder='Enter shelf name' value={storage.name} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
+          <Input placeholder='Enter shelf depth' value={storage.shelfDepth} onChange={(event) => setStorage({...storage, shelfDepth: parseFloat(event.target.value||"0")})}></Input>
         </FormControl> 
         <FormControl fullWidth margin='normal'>
           <InputLabel id="name-label">Temperture</InputLabel>
-          <Input placeholder='Enter shelf name' value={storage.name} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
+          <Input placeholder='Enter shelf name' value={storage.temperture} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
         </FormControl> 
       </DialogContent>
       <DialogActions>

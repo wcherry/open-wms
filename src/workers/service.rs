@@ -3,7 +3,7 @@ use std::cmp::{min, max};
 use chrono::NaiveDate;
 use chrono::Duration;
 use itertools::Itertools;
-use sqlx::{query_as, MySqlPool};
+use sqlx::{query_as, SqlitePool};
 
 use crate::common::bucket;
 use crate::common::bucket_map;
@@ -12,12 +12,12 @@ use super::Timeclock;
 use super::TimesheetDayDto;
 use super::TimesheetDto;
 
-pub async fn find_all_timeclocks(start_week_day: NaiveDate, pool: &MySqlPool) -> Result<Vec<Timeclock>, sqlx::Error> {
+pub async fn find_all_timeclocks(start_week_day: NaiveDate, pool: &SqlitePool) -> Result<Vec<Timeclock>, sqlx::Error> {
     let result = query_as("SELECT 
         	t.id,
 	        t.user_id,
             u.username, 
-            concat(u.last_name, ', ', u.first_name) AS full_name, 
+            u.last_name || ', ' || u.first_name AS full_name, 
             DATE(t.clock_in) AS date, 
             TIME(t.clock_in) AS clock_in_time, 
             TIME(t.clock_out) AS clock_out_time, 

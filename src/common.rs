@@ -7,13 +7,14 @@ use crate::{config::Config, model::Setting, auth::jwt_auth::AuthenticatedUser};
 use actix_web::{HttpResponse, ResponseError, error::ErrorUnauthorized,};
 use chrono::NaiveDate;
 use derive_more::Display;
-use sqlx::{MySql, Pool};
+use sqlx::{Sqlite, Pool};
 use log::info;
 
 
 /// Useful types for dealing with database pooled connections and errors
-pub type DbPool = Pool<MySql>;
+pub type DbPool = Pool<Sqlite>;
 pub type DbError = sqlx::error::BoxDynError;
+pub type IdResult = Result<i64, DbError>;
 
 pub const ADMIN_ROLE: &str = "admin";
 
@@ -23,11 +24,11 @@ pub const ADMIN_ROLE: &str = "admin";
 pub struct AppState {
     pub pool: DbPool,
     pub config: Config,
-    pub settings: HashMap<u64, HashMap<String, String>>,
+    pub settings: HashMap<i64, HashMap<String, String>>,
 }
 
 impl AppState {
-    pub fn get_setting_as_string_or_default(&self, warehouse_id: u64, key: &str, default: &str) -> String {
+    pub fn get_setting_as_string_or_default(&self, warehouse_id: i64, key: &str, default: &str) -> String {
         let value = self.settings.get(&warehouse_id).and_then(|it| it.get(key));
         match value {
             Some(v) => v.clone(),
@@ -38,7 +39,7 @@ impl AppState {
         }
     }
 
-    pub fn get_setting_as_i64_or_default(&self, warehouse_id: u64, key: &str, default: i64) -> i64 {
+    pub fn get_setting_as_i64_or_default(&self, warehouse_id: i64, key: &str, default: i64) -> i64 {
         let value = self.settings.get(&warehouse_id).and_then(|it| it.get(key));
         let value = match value {
             Some(v) => v.clone(),
@@ -81,6 +82,7 @@ pub enum ServiceError {
 // )
 impl ResponseError for ServiceError {
     fn error_response(&self) -> HttpResponse {
+        log::error!("Error reported: {}", self);
         match *self {
             ServiceError::InternalServerError(ref _message) => HttpResponse::InternalServerError()
                 .content_type("application/json")
@@ -98,11 +100,11 @@ impl ResponseError for ServiceError {
     }
 }
 
-pub async fn load_settings(pool: &DbPool) -> Result<HashMap<u64, HashMap<String, String>>, DbError> {
+pub async fn load_settings(pool: &DbPool) -> Result<HashMap<i64, HashMap<String, String>>, DbError> {
     let settings = sqlx::query_as::<_, Setting>("SELECT * FROM settings")
         .fetch_all(pool)
         .await?;
-    let mut global: HashMap<u64, HashMap<String, String>> = HashMap::new();
+    let mut global: HashMap<i64, HashMap<String, String>> = HashMap::new();
     settings
         .into_iter()
         .for_each(|it| {
@@ -171,7 +173,7 @@ pub fn bucket_map<T : Sized,U: Hash + Eq>(items: Vec<T> , c: impl Fn(&T) -> U ) 
     let mut map: HashMap<U, Vec<T>> = HashMap::new();
     for item in items {
         let result = c(&item);
-        let mut inner_vec = map.get_mut(&result);
+        let inner_vec = map.get_mut(&result);
         if let Some(inner_vec) = inner_vec {
             inner_vec.push(item);
         } else {

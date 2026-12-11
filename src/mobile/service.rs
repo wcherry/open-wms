@@ -1,14 +1,10 @@
-use crate::{auth::jwt_auth::AuthenticatedUser, common::{DbError, AppState}, workers::Timeclock};
-use actix_rt::time;
-use actix_web::cookie::time::Time;
-use chrono::{NaiveDate, Weekday};
-use chrono::Datelike;
-use log::as_debug;
-use sqlx::{query, query_as, MySqlPool};
+use crate::{auth::jwt_auth::AuthenticatedUser, common::{AppState, DbError, IdResult}, workers::Timeclock};
+use chrono::NaiveDate;
+use sqlx::{query, query_as, SqlitePool};
 
 use super::{domain::{MobileWorker, MobileShift}, dto::{MobilePunchTimeDto, MobileTimecardDto}};
 
-pub async fn find_worker_info(user_id: u64, pool: &MySqlPool) -> Result<MobileWorker, DbError> {
+pub async fn find_worker_info(user_id: i64, pool: &SqlitePool) -> Result<MobileWorker, DbError> {
     let worker = query_as("SELECT 
     w.id AS worker_id, user_id, role, username, first_name, last_name, 
     email_address, ws.clock_in, ws.clock_out, s.start_time as shift_start, 
@@ -29,29 +25,43 @@ pub async fn find_worker_info(user_id: u64, pool: &MySqlPool) -> Result<MobileWo
     Ok(worker)
 }
 
-async fn clock_in(user_id: u64, shift_id: u64, pool: &MySqlPool) -> Result<u64, DbError> {
-    let result = query!("UPDATE worker_shifts ws
-    JOIN workers w ON w.id = ws.worker_id 
-    SET ws.clock_in = ?, ws.updated_by = ? WHERE w.user_id = ? AND ws.shift_id = ?;
-    ", Some(chrono::Utc::now()), user_id, user_id, shift_id)
+async fn clock_in(user_id: i64, shift_id: i64, pool: &SqlitePool) -> IdResult {
+    let now =chrono::Utc::now();
+    let result = query!("UPDATE shift_workers 
+    SET clock_in = ?, 
+        updated_by = ? 
+    WHERE worker_id IN (
+        SELECT w.id 
+        FROM workers w 
+        WHERE w.user_id = ?
+    ) 
+    AND shift_id = ?
+    ", now, user_id, user_id, shift_id)
         .execute(pool).await?;
-    Ok(result.last_insert_id())
+    Ok(result.last_insert_rowid())
 }
 
-async fn clock_out(user_id: u64, shift_id: u64, pool: &MySqlPool) -> Result<u64, DbError> {
-    let result = query!("UPDATE worker_shifts ws
-    JOIN workers w ON w.id = ws.worker_id 
-    SET ws.clock_out = ?, ws.updated_by = ? WHERE w.user_id = ? AND ws.shift_id = ?;
-    ", Some(chrono::Utc::now()), user_id, user_id, shift_id)
+async fn clock_out(user_id: i64, shift_id: i64, pool: &SqlitePool) -> IdResult {
+    let now =chrono::Utc::now();
+    let result = query!("UPDATE shift_workers 
+    SET clock_out = ?, 
+        updated_by = ? 
+    WHERE worker_id IN (
+        SELECT w.id 
+        FROM workers w 
+        WHERE w.user_id = ?
+    ) 
+    AND shift_id = ?
+    ", now, user_id, user_id, shift_id)
         .execute(pool).await?;
-    Ok(result.last_insert_id())
+    Ok(result.last_insert_rowid())
 }
 
-pub async fn update_worker_timecard(user: &AuthenticatedUser, direction: &String, app_state: &AppState) -> Result<u64, DbError> {
+pub async fn update_worker_timecard(user: &AuthenticatedUser, direction: &String, app_state: &AppState) -> IdResult {
     let pool = &app_state.pool;
     // get user's current shift
     let worker = find_worker_info(user.user_id, pool).await?;
-    let mut result: u64 = 0;
+    let mut result: i64 = 0;
 
     if worker.next_or_current_shift_id.is_none() {
         return Err(DbError::from("No shift found for user".to_string()));
@@ -78,15 +88,16 @@ pub async fn update_worker_timecard(user: &AuthenticatedUser, direction: &String
     Ok(result)
 }
 
-pub async fn find_worker_shifts(user_id: u64, max_days: i64, pool: &MySqlPool) -> Result<Vec<MobileShift>, DbError> {
-    let worker = query_as("SELECT s.* FROM worker_shifts ws JOIN shifts s ON s.id = ws.shift_id JOIN workers w ON ws.worker_id = w.id WHERE w.user_id = ?  AND s.start_time between now() - INTERVAL 8 HOUR AND now() + INTERVAL ? DAY ORDER BY s.start_time ASC")
+pub async fn find_worker_shifts(user_id: i64, max_days: i64, pool: &SqlitePool) -> Result<Vec<MobileShift>, DbError> {
+    let worker = query_as("SELECT s.* FROM shift_workers ws JOIN shifts s ON s.id = ws.shift_id JOIN workers w ON ws.worker_id = w.id WHERE w.user_id = ?  AND s.start_time between date('now - 8 hours')  AND date('now', '+' || ? || ' days') ORDER BY s.start_time ASC
+    ")
         .bind(user_id)
         .bind(max_days)
         .fetch_all(pool).await?;
     Ok(worker)
 }
 
-pub async fn find_worker_timecard(user_id: u64, start_date: NaiveDate, end_date: NaiveDate, pool: &MySqlPool) -> Result<Vec<Timeclock>, DbError> {
+pub async fn find_worker_timecard(user_id: i64, start_date: NaiveDate, end_date: NaiveDate, pool: &SqlitePool) -> Result<Vec<Timeclock>, DbError> {
     let timeclocks = query_as("SELECT * FROM timeclock t WHERE user_id = ? AND clock_in BETWEEN ? AND ?")
         .bind(user_id)
         .bind(start_date)

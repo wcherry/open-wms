@@ -10,26 +10,38 @@ use super::domain::Company;
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct CompanyDto {
-    pub id: Option<u64>,
+    /// Unique identifier
+    pub id: Option<i64>,
+    /// Company name
     pub name: String,
-    pub address_id: u64,
+    /// Address id of primary address
+    pub address_id: i64,
+    /// Contact name for company
     pub contact_name: Option<String>,
+    /// Contact phone number for company
     pub contact_phone: Option<String>,
+    /// Contact email for company
     pub contact_email: Option<String>,
+    /// Contact fax for company
     pub contact_fax: Option<String>,
+    /// Contact URL for company
     pub contact_url: Option<String>,
+    /// Optional address for company
     pub address: Option<AddressDto>,
+    /// Flag indicating if company is a carrier
     pub is_carrier: bool,
+    /// Flag indicating if company is a vendor
     pub is_vendor: bool,
+    /// Flag indicating if company is a customer
     pub is_customer: bool,
     /// METADATA: Created at timestamp
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Updated at timestamp
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Created by user id
-    pub created_by: Option<u64>,
+    pub created_by: Option<i64>,
     /// METADATA: Updated by user id
-    pub updated_by: Option<u64>,
+    pub updated_by: Option<i64>,
     /// METADATA: Active flag
     pub active: Option<bool>,
 }

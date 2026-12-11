@@ -5,22 +5,22 @@ use utoipa::ToSchema;
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Exception {
-    pub id: Option<u64>,
+    pub id: Option<i64>,
     pub status: String,
     pub message: String,
-    pub warehouse_id: u64,
+    pub warehouse_id: i64,
     pub level: i32,
     pub code: i32,
-    pub ref_id: Option<u64>,
+    pub ref_id: Option<i64>,
     /// METADATA: Created at timestamp
     #[serde(rename = "timestamp")]
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Updated at timestamp
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Created by user id
-    pub created_by: Option<u64>,
+    pub created_by: Option<i64>,
     /// METADATA: Updated by user id
-    pub updated_by: Option<u64>,
+    pub updated_by: Option<i64>,
     /// METADATA: Active flag
     pub active: Option<bool>,
 }
@@ -40,13 +40,13 @@ impl PartialEq for Exception {
 pub struct ResolveAction {
     pub text: String,
     pub action_id: i32,
-    pub ref_id: u64,
+    pub ref_id: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolveActionResponse {
     pub action_id: i32,
-    pub ref_id: u64,
+    pub ref_id: i64,
     pub note: Option<String>,
 }

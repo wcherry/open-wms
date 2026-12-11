@@ -8,28 +8,28 @@ use super::domain::Exception;
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, From)]
 #[serde(rename_all = "camelCase")]
 pub struct ExceptionDto {
-    pub id: Option<u64>,
+    pub id: Option<i64>,
     pub status: String,
     pub message: String,
-    pub warehouse_id: u64,
+    pub warehouse_id: i64,
     pub level: i32,
     pub code: i32,
-    pub ref_id: Option<u64>,
+    pub ref_id: Option<i64>,
     /// METADATA: Created at timestamp
     #[serde(rename = "timestamp")]
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Updated at timestamp
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Created by user id
-    pub created_by: Option<u64>,
+    pub created_by: Option<i64>,
     /// METADATA: Updated by user id
-    pub updated_by: Option<u64>,
+    pub updated_by: Option<i64>,
     /// METADATA: Active flag
     pub active: Option<bool>,
 }
 
 impl ExceptionDto {
-    pub fn new(message: String, warehouse_id: u64, level: i32, code: i32, ref_id: u64) -> Self {
+    pub fn new(message: String, warehouse_id: i64, level: i32, code: i32, ref_id: i64) -> Self {
         Self {
             id: None,
             status: String::from("NEW"),

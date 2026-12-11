@@ -1,4 +1,4 @@
-FROM lukemathwalker/cargo-chef:latest-rust-1.72.0 as chef
+FROM lukemathwalker/cargo-chef:latest-rust-1.90.0 as chef
 WORKDIR /app
 RUN apt update --allow-insecure-repositories
 RUN apt install lld clang -y
