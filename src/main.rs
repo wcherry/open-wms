@@ -27,12 +27,14 @@ mod workers;
 use actix_cors::Cors;
 use actix_files::NamedFile;
 use actix_web::middleware::Logger;
+use actix_web::error::ErrorNotFound;
 use actix_web::{get, web, App, HttpRequest, HttpServer, Responder, Result};
 use config::Config;
 use rules::RulesEngine;
 use sqlx::sqlite::SqlitePoolOptions;
 use std::time::Duration;
-use std::{io, path::PathBuf};
+use std::io;
+use std::path::{Component, Path, PathBuf};
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 use log::info;
@@ -40,16 +42,33 @@ use log::info;
 use tokio::time::sleep;
 use common::{load_settings, AppState};
 
+/// Serves the single-page frontend.
+///
+/// Existing files under `client_path` are served as-is. Any other path that looks like a
+/// client-side route (no file extension, not under `api/`) gets `index.html`, so reloading
+/// or deep-linking to e.g. `/inventory` works. Missing assets and unknown API paths stay 404.
 async fn index(req: HttpRequest, app_state: web::Data<AppState>) -> Result<NamedFile> {
-    let mut filename: &str = req.match_info().query("filename");
-    let mut path: PathBuf = PathBuf::new();
-    path.push(app_state.config.client_path.clone());
-    if filename.is_empty() {
-        filename = "index.html";
+    let filename: &str = req.match_info().query("filename");
+    let relative = Path::new(filename);
+
+    // Only allow plain path segments so requests can't escape the client directory.
+    if !relative.components().all(|c| matches!(c, Component::Normal(_))) {
+        return Err(ErrorNotFound("Not Found"));
     }
-    path.push(filename);
-    info!("{:?}", &path);
-    Ok(NamedFile::open(path)?)
+
+    let root = PathBuf::from(&app_state.config.client_path);
+    let path = root.join(relative);
+    if path.is_file() {
+        return Ok(NamedFile::open(path)?);
+    }
+
+    let is_client_route = relative.extension().is_none() && !filename.starts_with("api/");
+    if filename.is_empty() || is_client_route {
+        return Ok(NamedFile::open(root.join("index.html"))?);
+    }
+
+    info!("Static file not found: {:?}", &path);
+    Err(ErrorNotFound("Not Found"))
 }
 
 #[get("/healthcheck")]

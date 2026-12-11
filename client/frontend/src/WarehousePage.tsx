@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button, FormControl, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@mui/material';
 import { BaseProps, Inventory, Warehouse, WarehouseSummary } from './schema';
-import { useNavigate, useLocation } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { fetchOne } from './service';
 import Title from './components/Title';
 
@@ -10,13 +10,13 @@ export interface WarehousePageProps extends BaseProps {
 
 export default function WarehousePage(props : WarehousePageProps) {
   const nav = useNavigate();
-  const location=useLocation();
+  const { warehouseId } = useParams();
 
   const [loading, setLoading] = useState<boolean>(true);
   const [warehouse, setWarehouse] = useState<Warehouse>({} as Warehouse);
   
   const getWarehouse = async () => {
-    const warehouse = await fetchOne(`/api/warehouse/${location.state.warehouseId}?embed=address`);
+    const warehouse = await fetchOne(`/api/warehouse/${warehouseId}?embed=address`);
     setWarehouse(warehouse);
   };
 
@@ -24,12 +24,12 @@ export default function WarehousePage(props : WarehousePageProps) {
     console.log('Loading...');
     let p1 = getWarehouse();
     Promise.all([p1]).then(() => setLoading(false));
-    console.log('Loading done', location.state);
-  }, [location.state.warehouseId]);
+    console.log('Loading done', warehouseId);
+  }, [warehouseId]);
 
   const handleWarehouseStorage = () => {
     console.log('Warehouse Storage clicked');
-    nav("/warehouse/storage", {state:{warehouseId: location.state.warehouseId}});
+    nav(`/warehouse/${warehouseId}/storage`);
   }
 
 

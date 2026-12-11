@@ -27,7 +27,7 @@ export default function WarehousesPage(props : BaseProps) {
   }, []);
 
   const handleCloseDetailsModal = (id: number) => {
-    nav("/warehouse", {state:{warehouseId: id}});
+    nav(`/warehouse/${id}`);
   }
 
   const headers = [
@@ -37,7 +37,7 @@ export default function WarehousesPage(props : BaseProps) {
   ];
 
   const handleWarehouseDetails = (warehouse : any) => {
-    nav("/warehouse", {state:{warehouseId: warehouse.id}});
+    nav(`/warehouse/${warehouse.id}`);
   }
 
   return (

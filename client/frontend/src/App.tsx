@@ -71,8 +71,8 @@ function App() {
           <Route path="/maintenance" element={<BlankPage setNotification={applyNotification} />} />
           <Route path="/settings" element={<SettingsPage setNotification={applyNotification} />} />
           <Route path="/warehouses" element={<WarehousesPage setNotification={applyNotification} />} />          
-          <Route path="/warehouse/storage" element={<WarehouseStoragePage setNotification={applyNotification} />} />          
-          <Route path="/warehouse" element={<WarehousePage setNotification={applyNotification} />} />          
+          <Route path="/warehouse/:warehouseId/storage" element={<WarehouseStoragePage setNotification={applyNotification} />} />          
+          <Route path="/warehouse/:warehouseId" element={<WarehousePage setNotification={applyNotification} />} />          
           <Route path="/exceptions" element={<ExceptionsPage setNotification={applyNotification} />} />
           <Route path="/inventory" element={<InventoryPage setNotification={applyNotification} />} />
           <Route path="/schedule" element={<SchedulePage setNotification={applyNotification} />} />

@@ -1,6 +1,6 @@
 import React, {useState, useEffect} from 'react';
 import { BaseProps, Storage } from './schema';
-import { useNavigate, useLocation } from "react-router";
+import { useParams } from "react-router";
 import { Button } from '@mui/material';
 import UserRegisterModal from './UserDeviceRegisterModal';
 import Title from './components/Title';
@@ -12,8 +12,7 @@ import StorageDetailsModal from './StorageDetailsModal';
 
 
 export default function WarehouseStoragePage(props : BaseProps) {
-  const nav = useNavigate();
-  const location=useLocation();
+  const { warehouseId } = useParams();
 
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -22,7 +21,7 @@ export default function WarehouseStoragePage(props : BaseProps) {
   const [index, setIndex] = useState<number>(0);
   
   const getWarehouseStorage = async () => {
-    const s : Storage[] = await fetchAll(`/api/warehouse/${location.state.warehouseId}/storage`);
+    const s : Storage[] = await fetchAll(`/api/warehouse/${warehouseId}/storage`);
     setStorages(s);
   };
 
@@ -30,8 +29,8 @@ export default function WarehouseStoragePage(props : BaseProps) {
     console.log('Loading...');
     let p1 = getWarehouseStorage();
     Promise.all([p1]).then(() => setLoading(false));
-    console.log('Loading done', location.state);
-  }, [location.state.warehouseId]);
+    console.log('Loading done', warehouseId);
+  }, [warehouseId]);
 
   const headers = [
     {id: 'id', label: 'Id'},
@@ -50,8 +49,9 @@ export default function WarehouseStoragePage(props : BaseProps) {
     setIndex(storage.id);
   }
   
-  const handleCloseDetailsModal = (id: number) => {
-    nav("/warehouse", {state:{warehouseId: id}});
+  const handleCloseDetailsModal = () => {
+    setShowDetailsModal(false);
+    getWarehouseStorage();
   }
   
   return (
