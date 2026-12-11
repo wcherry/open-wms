@@ -10,6 +10,7 @@ mod auth;
 mod common;
 mod companies;
 mod config;
+mod db;
 mod dto;
 mod exceptions;
 mod inventory;
@@ -31,7 +32,8 @@ use actix_web::error::ErrorNotFound;
 use actix_web::{get, web, App, HttpRequest, HttpServer, Responder, Result};
 use config::Config;
 use rules::RulesEngine;
-use sqlx::sqlite::SqlitePoolOptions;
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+use std::str::FromStr;
 use std::time::Duration;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -87,11 +89,18 @@ async fn main() -> io::Result<()> {
 
     // set up database connection pool
     info!("Connecting to database at {}", config.database_url);
+    let connect_options = SqliteConnectOptions::from_str(&config.database_url)
+        .expect("Invalid DATABASE_URL")
+        .create_if_missing(true);
     let pool = SqlitePoolOptions::new()
         .max_connections(config.max_db_connections)
-        .connect(&config.database_url)
+        .connect_with(connect_options)
         .await
-        .expect("Invalid Database connection string");
+        .expect("Could not connect to the database");
+
+    db::run_migrations(&pool, config.seed_demo_data)
+        .await
+        .expect("Database migration failed");
 
     let settings = load_settings(&pool).await.unwrap();
 

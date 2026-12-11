@@ -142,7 +142,7 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 | `load_unload_is_overdue` | `loading_rules.rs` | 2 | – |
 | (inline) no dock available | `loads/service.rs::save_load` | 1 | `pallet_unload_time_min`, `max_load_unload_time_min` |
 
-## 5. Settings keys (seeded in `sql/9000_data.sql`, global `warehouse_id = 0`)
+## 5. Settings keys (seeded in `migrations/0002_bootstrap.sql`, global `warehouse_id = 0`)
 
 | Key | Seed value | Read by code? |
 |---|---|---|

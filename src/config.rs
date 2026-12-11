@@ -11,6 +11,8 @@ pub struct Config {
     pub max_db_connections: u32,
     pub port: u16,
     pub client_path: String,
+    /// Load the demo data in migrations/seed/ into an empty database (development only).
+    pub seed_demo_data: bool,
 }
 
 impl Config {
@@ -23,6 +25,9 @@ impl Config {
         let max_db_connections = std::env::var("MAX_DB_CONNECTIONS").unwrap_or("200".to_string());
         let port = std::env::var("PORT").unwrap_or("8080".to_string());
         let client_path = std::env::var("CLIENT_PATH").unwrap_or("./client/frontend/build/".to_string());
+        let seed_demo_data = std::env::var("SEED_DEMO_DATA")
+            .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes"))
+            .unwrap_or(false);
         Config {
             database_url,
             polling_interval: polling_interval.parse::<i64>().unwrap(),
@@ -32,6 +37,7 @@ impl Config {
             jwt_expires_in,
             jwt_maxage: jwt_maxage.parse::<i32>().unwrap(),
             client_path,
+            seed_demo_data,
         }
     }
 }

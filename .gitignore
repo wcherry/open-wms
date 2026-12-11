@@ -1,3 +1,7 @@
 .env
 .vscode
 /target
+
+# Local SQLite database created from .env.example
+/open_wms.db
+/open_wms.db-*
