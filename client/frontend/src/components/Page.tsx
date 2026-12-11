@@ -1,21 +1,13 @@
 import React from 'react'
-import { makeStyles } from '@material-ui/core/styles'; 
+import Box from '@mui/material/Box';
 
-
-const useStyles = makeStyles((theme) => ({ 
-    column: { 
-        display: 'flex', flexDirection: 'column', width: "65%" 
-    },
-    row: {
-        display: 'flex', flexDirection: 'row', marginTop: "20px", width: "70%"
-    }
-
-  })); 
-  
+const styles = {
+    column: { display: 'flex', flexDirection: 'column', width: "65%" },
+    row: { display: 'flex', flexDirection: 'row', marginTop: "20px", width: "70%" },
+} as const;
 
 export default function Page({display, children}: {display?: "row"|"column", children: React.ReactNode}) {
-    const classes = useStyles()
     return (
-        <div className={display=="row" ? classes.row : classes.column} >{children}</div>
+        <Box sx={display === "row" ? styles.row : styles.column}>{children}</Box>
     )
 }

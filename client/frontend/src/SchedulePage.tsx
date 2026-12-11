@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FormControl, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@material-ui/core';
+import { FormControl, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@mui/material';
 import { BaseProps, WorkerSummary, Warehouse, Schedule } from './schema';
-import {useLocation} from 'react-router-dom';
+import {useLocation} from 'react-router';
 import { fetchAll } from './service';
 import { calcThisWeekEndDate, calcThisWeekStartDate, dateIterator, getShiftForWorker } from './helper';
 import { DatePicker } from '@mui/x-date-pickers';
@@ -115,7 +115,7 @@ export default function SchedulePage(props : BaseProps) {
             id="demo-simple-select"
             value={date}
             // label="All"
-            onChange={(e) => handleDateChange(parseInt(e.target.value as string))}
+            onChange={(e) => handleDateChange(Number(e.target.value))}
           >
             <MenuItem key={0} value={0}>Last Week ({lastWeekStart} - {lastWeekEnd})</MenuItem>
             <MenuItem key={1} value={1}>This Week ({thisWeekStart} - {thisWeekEnd})</MenuItem>

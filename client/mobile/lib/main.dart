@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mobile/login_notification.dart';
 import 'package:mobile/model.dart';
 import 'package:mobile/screens/landing_screen.dart';

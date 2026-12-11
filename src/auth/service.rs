@@ -1,7 +1,6 @@
 use crate::common::DbError;
 use crate::auth::domain::User;
-use argon2::{password_hash::SaltString, Argon2, PasswordHasher};
-use rand_core::OsRng;
+use argon2::{Argon2, PasswordHasher};
 use sqlx::{query_as, SqlitePool, query, SqliteConnection};
 
 pub async fn find_user(conn: &mut SqliteConnection, username: String) -> Result<User, DbError> {
@@ -77,9 +76,8 @@ pub async fn create_user(
     password: String,
     creator_id: i64,
 ) -> Result<(), DbError> {
-    let salt = SaltString::generate(&mut OsRng);
     let hashed_password = Argon2::default()
-        .hash_password(password.as_bytes(), &salt)
+        .hash_password(password.as_bytes())
         .expect("Error while hashing password")
         .to_string();
     // Create user object

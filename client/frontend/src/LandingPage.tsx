@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { AuthUser } from './schema';
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 
 export default function LandingPage({user} : {user: AuthUser|null}) {
   const nav = useNavigate();

@@ -1,5 +1,5 @@
 import React,{useState, useEffect}  from 'react';
-import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link } from 'react-router';
 import ExceptionsPage from './ExceptionsPage';
 import InventoryPage from './InventoryPage';
 import { AuthUser } from './schema';
@@ -10,7 +10,7 @@ import LandingPage from './LandingPage';
 import BlankPage from './BlankPage';
 import SettingsPage from './SettingsPage';
 import NavBar from './NavBar';
-import { Fab } from '@material-ui/core';
+import { Fab } from '@mui/material';
 import WorkersPage from './WorkersPage';
 import SchedulePage from './SchedulePage';
 import { LocalizationProvider } from '@mui/x-date-pickers';
@@ -71,8 +71,8 @@ function App() {
           <Route path="/maintenance" element={<BlankPage setNotification={applyNotification} />} />
           <Route path="/settings" element={<SettingsPage setNotification={applyNotification} />} />
           <Route path="/warehouses" element={<WarehousesPage setNotification={applyNotification} />} />          
-          <Route path="/warehouse/storage" element={<WarehouseStoragePage setNotification={applyNotification} />} />          
-          <Route path="/warehouse" element={<WarehousePage setNotification={applyNotification} />} />          
+          <Route path="/warehouse/:warehouseId/storage" element={<WarehouseStoragePage setNotification={applyNotification} />} />          
+          <Route path="/warehouse/:warehouseId" element={<WarehousePage setNotification={applyNotification} />} />          
           <Route path="/exceptions" element={<ExceptionsPage setNotification={applyNotification} />} />
           <Route path="/inventory" element={<InventoryPage setNotification={applyNotification} />} />
           <Route path="/schedule" element={<SchedulePage setNotification={applyNotification} />} />

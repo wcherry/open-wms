@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mobile/settings_notification.dart';
 
 class SettingsPanel extends StatefulWidget {
@@ -12,7 +12,7 @@ class SettingsPanelState extends State<SettingsPanel> {
   String ipAddress = 'http://192.168.1.28:8080';
   ColorScheme selectedColorScheme = const ColorScheme.light();
 
-  handleChange() {
+  void handleChange() {
     debugPrint('Sending IP Address: $ipAddress');
 
     SettingsNotification(ipAddress, selectedColorScheme).dispatch(context);

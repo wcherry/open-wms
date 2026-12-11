@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile/components/scanner.dart';
 import 'package:mobile/login_notification.dart';
@@ -37,6 +37,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     service.loginByPinA(qrCode, pin).then((value) {
       debugPrint('Authenticated User: ${value.user.username}');
+      if (!mounted) return;
       LoginNotification(value.user, value.token).dispatch(context);
       Navigator.pushReplacementNamed(context, '/start');
     });
@@ -150,13 +151,13 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  saveQrCode(String qrCode) {
+  void saveQrCode(String qrCode) {
     setState(() {
       this.qrCode = qrCode;
     });
   }
 
-  savePin(String pin) {
+  void savePin(String pin) {
     setState(() {
       this.pin = pin;
     });

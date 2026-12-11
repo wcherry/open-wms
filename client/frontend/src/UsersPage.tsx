@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import { BaseProps } from './schema';
-import { useNavigate } from "react-router-dom";
-import { Button } from '@material-ui/core';
+import { useNavigate } from "react-router";
+import { Button } from '@mui/material';
 import UserRegisterModal from './UserDeviceRegisterModal';
 
 export default function SettingsPage(props : BaseProps) {

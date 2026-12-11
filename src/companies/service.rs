@@ -36,7 +36,7 @@ pub async fn find_all_companies(
 
 async fn find_addresses_by_ids(address_ids: Vec<i64>, pool: &sqlx::SqlitePool) -> Result<Vec<Address>, DbError>  {
     let address_ids_str = address_ids.iter().map(|id| id.to_string()).collect::<Vec<String>>().join(",");
-    let addresses: Vec<Address> = query_as(format!("SELECT * FROM addresses WHERE id IN ({})", address_ids_str).as_str())
+    let addresses: Vec<Address> = query_as(sqlx::AssertSqlSafe(format!("SELECT * FROM addresses WHERE id IN ({})", address_ids_str)))
         .fetch_all(pool)
         .await?;
     // TODO: In the future SQLx will support binding arrays as a comma-separated list for every database

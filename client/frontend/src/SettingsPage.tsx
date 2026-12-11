@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { BaseProps } from './schema';
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { fetchOne } from './service';
 import qrcode from 'qrcode-generator';
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Button} from '@material-ui/core';
+import { Button} from '@mui/material';
 import { BaseProps, WarehouseSummary } from './schema';
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { fetchAll } from './service';
 import Title from './components/Title';
 import BasicTable from './components/BasicTable';
@@ -27,7 +27,7 @@ export default function WarehousesPage(props : BaseProps) {
   }, []);
 
   const handleCloseDetailsModal = (id: number) => {
-    nav("/warehouse", {state:{warehouseId: id}});
+    nav(`/warehouse/${id}`);
   }
 
   const headers = [
@@ -37,7 +37,7 @@ export default function WarehousesPage(props : BaseProps) {
   ];
 
   const handleWarehouseDetails = (warehouse : any) => {
-    nav("/warehouse", {state:{warehouseId: warehouse.id}});
+    nav(`/warehouse/${warehouse.id}`);
   }
 
   return (

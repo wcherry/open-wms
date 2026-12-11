@@ -21,7 +21,7 @@ pub use dto::*;
 //         ("storage-id"=u64, description="Id of storage to get"),
 //     ),
 //     responses(
-//         (status = 200, body=CreateResponse, description = "Successfully get a storage shelf for warehouse")
+//         (status = 200, body=crate::dto::CreateResponseDto, description = "Successfully get a storage shelf for warehouse")
 //     ),
 //     security(
 //         ("api_key" = [])
@@ -48,7 +48,7 @@ pub use dto::*;
         ("startWeek"=String, Query,description="Start of the week to get time sheets for")
     ),
     responses(
-        (status = 200, body=CreateResponse, description = "Successfully got time sheets for workers")
+        (status = 200, body=crate::dto::CreateResponseDto, description = "Successfully got time sheets for workers")
     ),
     security(
         ("api_key" = [])

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FormControl, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@material-ui/core';
+import { FormControl, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@mui/material';
 import InventoryDetailsModal from './InventoryDetailsModal';
 import { BaseProps, Inventory, Timesheet, Warehouse } from './schema';
 import { formatShortDate, startOfWeek } from './helper';

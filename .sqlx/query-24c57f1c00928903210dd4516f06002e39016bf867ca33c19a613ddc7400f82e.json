@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE shift_workers \n    SET clock_in = ?, \n        updated_by = ? \n    WHERE worker_id IN (\n        SELECT w.id \n        FROM workers w \n        WHERE w.user_id = ?\n    ) \n    AND shift_id = ?\n    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "24c57f1c00928903210dd4516f06002e39016bf867ca33c19a613ddc7400f82e"
+}

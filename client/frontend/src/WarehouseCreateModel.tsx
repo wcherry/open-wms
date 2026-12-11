@@ -1,20 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import {Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@material-ui/core';
-import { makeStyles } from '@material-ui/core/styles'; 
+import {Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@mui/material';
 import { create } from './service';
 
-const useStyles = makeStyles((theme) => ({ 
-  root: { 
-    textAlign: "center", 
-    marginTop: "50px"
-  }, 
-  btns:{ 
-      '& > *': { 
-      margin: theme.spacing(1), 
-    }, 
-      marginTop: "40px"
-  } 
-})); 
 
 interface WarehouseCreateModalProps{
   onClose?: Function;
@@ -25,7 +12,6 @@ export default function WarehouseCreateModal({
   onClose,
   show,
 }: WarehouseCreateModalProps) {
-  const classes = useStyles(); 
   const [visible, setVisible] = useState(show);
   const [warehouseName, setWarehouseName] = useState<String>("");
 

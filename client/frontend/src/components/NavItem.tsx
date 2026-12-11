@@ -1,15 +1,8 @@
 import React from 'react';
-import { NavLink, NavLinkProps } from 'react-router-dom';
+import { NavLink, NavLinkProps } from 'react-router';
 
-interface NavItemProps extends NavLinkProps {
-    activeClassName: string;
-}
-
-const NavItem: React.FC<NavItemProps> = ({ activeClassName, ...props }) => {    
-    // return <NavLink {...props} className={({isActive}) => activeClassName} />;
-
+const NavItem: React.FC<NavLinkProps> = (props) => {
     return <NavLink {...props} />;
-
 };
 
 export default NavItem;

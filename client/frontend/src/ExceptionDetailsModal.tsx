@@ -1,21 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import {Button, Dialog, DialogTitle, DialogContent, DialogActions} from '@material-ui/core';
-import { makeStyles } from '@material-ui/core/styles'; 
+import {Button, Dialog, DialogTitle, DialogContent, DialogActions} from '@mui/material';
 import { BaseProps, Exception, ResolveAction } from './schema';
 import { fetchAll } from './service';
 
-const useStyles = makeStyles((theme) => ({ 
-  root: { 
-    textAlign: "center", 
-    marginTop: "50px"
-  }, 
-  btns:{ 
-      '& > *': { 
-      margin: theme.spacing(1), 
-    }, 
-      marginTop: "40px"
-  } 
-})); 
 
 interface ExceptionsDetailsModalProps extends BaseProps {
   value : Exception | null;
@@ -30,7 +17,6 @@ export default function ExceptionsDetailsModal({
   onCancel,
   show,
 }: ExceptionsDetailsModalProps) {
-  const classes = useStyles(); 
   const [visible, setVisible] = useState(show);
   const [resolveActions, setResolveActions] = useState<ResolveAction[]>([]);
   const [selectedActionIndex, setSelectedActionIndex] = useState<number>(-1);

@@ -38,7 +38,7 @@ pub async fn find_lots_for_pallet(pallet_id: i64, pool: &SqlitePool) -> Result<V
 
 pub async fn find_lots_for_pallets(pallet_ids: Vec<i64>, pool: &SqlitePool) -> Result<Vec<Lot>, DbError> {
     let id_in = pallet_ids.iter().map(|id| id.to_string()).collect::<Vec<String>>().join(",");
-    let lots = query_as(format!("SELECT * FROM lots WHERE pallet_id IN ({})", id_in).as_str())
+    let lots = query_as(sqlx::AssertSqlSafe(format!("SELECT * FROM lots WHERE pallet_id IN ({})", id_in)))
         .fetch_all(pool).await?;
 
     //FORNOW: In the future SQLx will support binding arrays as a comma-separated list for every database

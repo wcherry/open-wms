@@ -11,6 +11,17 @@ Requires Rust edition 2021 or later
 2. Build the backend: run `cargo build --release`
 3. Build the frontend: run `cd ./client/frontend` and then `yarn build`
 
+### Docker
+
+Build with `docker build -t open-wms .`. The image compiles in sqlx offline mode using the
+query data checked into `.sqlx/`. After adding or changing a `query!`/`query_as!` macro, regenerate
+it against a local database with `cargo sqlx prepare` (sqlx-cli 0.9) and commit the result.
+
+The image contains the backend binary and the built web frontend, served together on port 8080.
+At runtime pass `DATABASE_URL`, `JWT_SECRET`,
+`JWT_EXPIRED_IN` and `JWT_MAXAGE`, and mount the database, e.g.
+`docker run -p 8080:8080 -v $PWD/temp.db:/app/data.db -e DATABASE_URL=sqlite:///app/data.db ... open-wms`.
+
 ### Run
 
 1. Use the scripts in the sql directory to migrate and bootstrap the database

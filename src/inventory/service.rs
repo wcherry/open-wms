@@ -50,7 +50,7 @@ pub async fn save_item(user: AuthenticatedUser, body: Item, app_state: &AppState
     .bind(&body.temperture_min)
     .bind(&user.user_id)
     .bind(&user.user_id)
-    .execute(&mut conn)
+    .execute(&mut *conn)
     .await?;
 
     let item_id = result.last_insert_rowid();
@@ -121,7 +121,7 @@ pub async fn sync_items(user: AuthenticatedUser, items : Vec<ItemDto>, app_state
         .bind(&item.temperture_min)
         .bind(user.user_id)
         .bind(user.user_id)
-        .execute(&mut conn)
+        .execute(&mut *conn)
         .await?;
     }
 
@@ -147,7 +147,7 @@ pub async fn sync_items(user: AuthenticatedUser, items : Vec<ItemDto>, app_state
         .bind(&item.temperture_min)
         .bind(user.user_id)
         .bind(item.id)
-        .execute(&mut conn)
+        .execute(&mut *conn)
         .await?;
     }
 

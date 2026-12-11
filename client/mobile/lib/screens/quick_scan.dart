@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../components/scanner.dart';
 
 class QuickScanPanel extends StatefulWidget {
@@ -11,7 +11,7 @@ class QuickScanPanel extends StatefulWidget {
 class QuickScanPanelState extends State<QuickScanPanel> {
   String barCode = '';
 
-  handleChange() {
+  void handleChange() {
     debugPrint('Scanned: $barCode');
   }
 
@@ -34,7 +34,7 @@ class QuickScanPanelState extends State<QuickScanPanel> {
       ),
     );
   }
-    saveQrCode(String qrCode) {
+    void saveQrCode(String qrCode) {
     setState(() {
       barCode = qrCode;
     });

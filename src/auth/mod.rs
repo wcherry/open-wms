@@ -12,7 +12,7 @@ use actix_web::{
 };
 
 use argon2::{
-    password_hash::{PasswordHash, PasswordVerifier},
+    password_hash::{phc::PasswordHash, PasswordVerifier},
     Argon2,
 };
 use chrono::{prelude::*, Duration};
@@ -37,9 +37,9 @@ const LOGIN_EXPIRE_TIME_MINS: i64 = 12 * 60; // 12 Hours
     post,
     tag = "Authentication",
     path = "/api/register",
-    request_body = RegisterUserDto,
+    request_body = dto::RegisterUserDto,
     responses(
-        (status = 200, description = "Successfully registered a new user ", body = [UserDto])
+        (status = 200, description = "Successfully registered a new user ")
     )
 )]
 #[post("/register")]
@@ -128,7 +128,7 @@ async fn login_user_handler(
     let token = encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(secret.as_ref()),
+        &EncodingKey::from_secret(secret.as_ref()).expect("invalid JWT secret"),
     )
     .unwrap();
 
@@ -185,7 +185,7 @@ async fn pin_login_handler(
     let token = encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(secret.as_ref()),
+        &EncodingKey::from_secret(secret.as_ref()).expect("invalid JWT secret"),
     )
     .unwrap();
 

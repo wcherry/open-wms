@@ -60,7 +60,7 @@ pub async fn resolve_exception(user: &AuthenticatedUser, id: i64, resolve_action
     let result = query("UPDATE exceptions SET status = 'RESOLVED', updated_by = ? WHERE id = ?")
         .bind(&user.user_id)
         .bind(id)
-        .execute(&mut trans).await?;
+        .execute(&mut *trans).await?;
     info!("result {:?}", &result);
 
     let result = query("INSERT INTO exception_resolve_actions (exception_id, action_id, text, ref_id, created_by, updated_by) VALUES (?,?,?,?,?,?)")
@@ -70,7 +70,7 @@ pub async fn resolve_exception(user: &AuthenticatedUser, id: i64, resolve_action
         .bind(&resolve_action.ref_id)
         .bind(&user.user_id)
         .bind(&user.user_id)
-        .execute(&mut trans).await?;
+        .execute(&mut *trans).await?;
 
     info!("result {:?}", &result);
 
