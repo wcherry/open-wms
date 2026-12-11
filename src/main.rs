@@ -25,6 +25,9 @@ mod swagger;
 mod warehouses;
 mod workers;
 
+#[cfg(test)]
+mod tests;
+
 use actix_cors::Cors;
 use actix_files::NamedFile;
 use actix_web::middleware::Logger;
@@ -76,6 +79,31 @@ async fn index(req: HttpRequest, app_state: web::Data<AppState>) -> Result<Named
 #[get("/healthcheck")]
 async fn health_check(_name: web::Path<String>) -> impl Responder {
     format!("WebServer Status: {}\nDatabase Status {}\n", "Ok", "Ok")
+}
+
+/// Registers every route: the `/api` scope, health check, Swagger UI and the frontend.
+/// Shared by the server and the tests so both exercise the same routing.
+pub fn configure_app(cfg: &mut web::ServiceConfig) {
+    cfg.service(
+        web::scope("/api")
+            .configure(auth::configure)
+            .configure(companies::configure)
+            .configure(exceptions::configure)
+            .configure(inventory::configure)
+            .configure(maintenance::configure)
+            .configure(mobile::configure)
+            .configure(loads::configure)
+            .configure(settings::configure)
+            .configure(storage::configure)
+            .configure(warehouses::configure)
+            .configure(workers::configure),
+    )
+    .service(health_check)
+    .service(
+        SwaggerUi::new("/swagger-ui/{_:.*}")
+            .url("/api-docs/openapi.json", swagger::ApiDoc::openapi()),
+    )
+    .route("/{filename:.*}", web::get().to(index));
 }
 
 #[actix_web::main]
@@ -131,26 +159,7 @@ async fn main() -> io::Result<()> {
             .app_data(web::Data::new(app_state.clone()))
             .wrap(cors)
             .wrap(Logger::default())
-            .service(
-                web::scope("/api")
-                    .configure(auth::configure)
-                    .configure(companies::configure)
-                    .configure(exceptions::configure)
-                    .configure(inventory::configure)
-                    .configure(maintenance::configure)
-                    .configure(mobile::configure)
-                    .configure(loads::configure)
-                    .configure(settings::configure)
-                    .configure(storage::configure)
-                    .configure(warehouses::configure)
-                    .configure(workers::configure),
-            )
-            .service(health_check)
-            .service(
-                SwaggerUi::new("/swagger-ui/{_:.*}")
-                    .url("/api-docs/openapi.json", swagger::ApiDoc::openapi()),
-            )
-            .route("/{filename:.*}", web::get().to(index))
+            .configure(configure_app)
     })
     .bind(("0.0.0.0", port))?
     .run()
