@@ -5,3 +5,15 @@
 # Local SQLite database created from .env.example
 /open_wms.db
 /open_wms.db-*
+
+# Local databases (the schema comes from migrations/, so no database is committed)
+*.db
+*.db-shm
+*.db-wal
+
+# Build output and archives
+client.tar
+client/mobile/build/
+
+# macOS
+.DS_Store

@@ -18,10 +18,10 @@ export default function WarehouseStoragePage(props : BaseProps) {
   const [loading, setLoading] = useState<boolean>(true);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [storages, setStorages] = useState<Storage[]>([]);
-  const [index, setIndex] = useState<number>(0);
+  const [selected, setSelected] = useState<Storage | null>(null);
   
   const getWarehouseStorage = async () => {
-    const s : Storage[] = await fetchAll(`/api/warehouse/${warehouseId}/storage`);
+    const s : Storage[] = await fetchAll(`/api/warehouses/${warehouseId}/storage`);
     setStorages(s);
   };
 
@@ -44,9 +44,14 @@ export default function WarehouseStoragePage(props : BaseProps) {
   // warehouseId?: number,
   ];
 
-  const handleStorageDetails = (storage : any) => {
-    console.log('Storage clicked', storage);
-    setIndex(storage.id);
+  const handleStorageDetails = (storage : Storage) => {
+    setSelected(storage);
+    setShowDetailsModal(true);
+  }
+
+  const handleCreateNew = () => {
+    setSelected(null);
+    setShowDetailsModal(true);
   }
   
   const handleCloseDetailsModal = () => {
@@ -56,9 +61,9 @@ export default function WarehouseStoragePage(props : BaseProps) {
   
   return (
     <Page>
-    <StorageDetailsModal value={storages ? storages[index] : {}} show={showDetailsModal} onClose={handleCloseDetailsModal} setNotification={props.setNotification}/>
+    <StorageDetailsModal value={selected} warehouseId={Number(warehouseId)} show={showDetailsModal} onClose={handleCloseDetailsModal} setNotification={props.setNotification}/>
     <PanelBar title="Warehouse Storage" style={{flexDirection: "row"}}>
-      <Button variant="contained" color="primary" onClick={() => setShowDetailsModal(true)} style={{marginRight: "24px"}}>Create New</Button>
+      <Button variant="contained" color="primary" onClick={handleCreateNew} style={{marginRight: "24px"}}>Create New</Button>
     </PanelBar>
     <BasicTable headers={headers} data={storages} onRowClick={handleStorageDetails} style={{height: "85vh"}}/>
     </Page>

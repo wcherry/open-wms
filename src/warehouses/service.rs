@@ -3,7 +3,8 @@ use crate::model::Address;
 use crate::{auth::jwt_auth::AuthenticatedUser, common::IdResult};
 use crate::common::DbError;
 use chrono::NaiveDate;
-use sqlx::{query, query_as, SqlitePool};
+use sqlx::{query, query_as, query_scalar, SqlitePool};
+use crate::auth::service::hash_secret;
 
 use super::{domain::*, CreateWarehouseDto, WarehouseDto};
 
@@ -165,65 +166,87 @@ pub async fn find_schedules_for_timeframe(
     Ok(schedules)
 }
 
-pub async fn find_all_storages_for_warehouse(warehouse_id: i64, conn: &SqlitePool) -> Result<Vec<Storage>, DbError> {
-    let warehouses = query_as("SELECT * FROM storage_space WHERE warehouse_id=?")
-    .bind(warehouse_id)
-    .fetch_all(conn).await?;
-    Ok(warehouses)
+/// Registers a worker's badge on a device: one badge per worker, with a hashed PIN. Returns the
+/// `user_devices` id and the badge code. Fails with a message for the client if the worker
+/// doesn't exist or the input is invalid.
+pub async fn update_pin(user: &AuthenticatedUser, worker_id: &i64, pin: &WorkerPin, pool: &SqlitePool) -> Result<(i64, String), BadgeError> {
+    let badge_pin = pin.badge_pin.trim();
+    if !(4..=8).contains(&badge_pin.len()) || !badge_pin.chars().all(|c| c.is_ascii_digit()) {
+        return Err(BadgeError::Invalid("The PIN must be 4 to 8 digits".to_string()));
+    }
+    let device_id = pin.device_id.trim();
+    if device_id.is_empty() || device_id.len() > 256 {
+        return Err(BadgeError::Invalid("A device id is required".to_string()));
+    }
+    let requested_code = pin.badge_code.as_deref().map(str::trim).filter(|code| !code.is_empty());
+
+    let mut tx = pool.begin().await?;
+    let user_id: Option<i64> = query_scalar("SELECT user_id FROM workers WHERE id = ? AND active")
+        .bind(worker_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let user_id = user_id.ok_or(BadgeError::NoWorker)?;
+
+    let existing: Option<(i64, String)> = query_as(
+        "SELECT id, badge_code FROM user_devices WHERE user_id = ? AND active ORDER BY id LIMIT 1",
+    )
+    .bind(user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let hash = hash_secret(badge_pin);
+
+    let (id, badge_code) = match existing {
+        Some((id, code)) => {
+            if requested_code.is_some_and(|requested| requested != code) {
+                return Err(BadgeError::Invalid("That badge code doesn't belong to this worker".to_string()));
+            }
+            query("UPDATE user_devices SET badge_pin = ?, device_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+                .bind(&hash)
+                .bind(device_id)
+                .bind(user.user_id)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            // One badge per worker: retire any extra rows.
+            query("UPDATE user_devices SET active = false, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND active AND id <> ?")
+                .bind(user.user_id)
+                .bind(user_id)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            (id, code)
+        }
+        None => {
+            let (id, code): (i64, String) = query_as(
+                "INSERT INTO user_devices (user_id, badge_code, badge_pin, device_id, created_by, updated_by)
+                 VALUES (?, COALESCE(?, lower(hex(randomblob(16)))), ?, ?, ?, ?)
+                 RETURNING id, badge_code",
+            )
+            .bind(user_id)
+            .bind(requested_code)
+            .bind(&hash)
+            .bind(device_id)
+            .bind(user.user_id)
+            .bind(user.user_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            (id, code)
+        }
+    };
+    tx.commit().await?;
+    Ok((id, badge_code))
 }
 
-pub async fn find_storage(warehouse_id: i64, id: i64, conn: &SqlitePool) -> Result<Storage, DbError> {
-    let warehouses = query_as("SELECT * FROM storage_space WHERE warehouse_id=? AND id=?")
-    .bind(warehouse_id)
-    .bind(id)
-    .fetch_one(conn).await?;
-    Ok(warehouses)
+/// Why a badge couldn't be registered.
+#[derive(Debug)]
+pub enum BadgeError {
+    NoWorker,
+    Invalid(String),
+    Db(DbError),
 }
 
-
-pub async fn save_storage(user: &AuthenticatedUser, warehouse_id: i64, storage: &Storage, pool: &SqlitePool) -> IdResult {
-    let result = query("INSERT INTO storage_space 
-        (name, space_type, scan_code, warehouse_id, shelf_width, shelf_height, shelf_depth, temperture, created_by, updated_by) VALUES 
-        (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .bind(&storage.name)
-        .bind(&storage.space_type)
-        .bind(&storage.scan_code)
-        .bind(&warehouse_id)
-        .bind(&storage.shelf_width)
-        .bind(&storage.shelf_height)
-        .bind(&storage.shelf_depth)
-        .bind(&storage.temperture)
-        .bind(&user.user_id)
-        .bind(&user.user_id)
-        .execute(pool).await?;
-    Ok(result.last_insert_rowid())
-}
-
-pub async fn update_storage(user: &AuthenticatedUser, warehouse_id: i64, id: i64, storage: &Storage, pool: &SqlitePool) -> IdResult {
-    let _old: Storage = find_storage(warehouse_id, id, pool).await?;
-    let result = query("UPDATE storage_space SET
-        name=?, space_type=?, scan_code=?, shelf_width=?, shelf_height=?, shelf_depth=?, temperture=?, updated_by=?
-        WHERE id = ? AND warehouse_id = ?") 
-        .bind(&storage.name)
-        .bind(&storage.space_type)
-        .bind(&storage.scan_code)
-        .bind(&storage.shelf_width)
-        .bind(&storage.shelf_height)
-        .bind(&storage.shelf_depth)
-        .bind(&storage.temperture)
-        .bind(&user.user_id)
-        .bind(&id)
-        .bind(&warehouse_id)
-        .execute(pool).await?;
-    Ok(result.last_insert_rowid() as i64)
-}
-
-pub async fn update_pin(user: &AuthenticatedUser, worker_id: &i64, pin: &WorkerPin, pool: &SqlitePool) -> IdResult {
-    let result = query("UPDATE workers SET badge_pin = ?, updated_by = ? WHERE id = ? AND badge_code = ?") 
-        .bind(&pin.badge_pin)
-        .bind(&user.user_id)
-        .bind(&worker_id)
-        .bind(&pin.badge_code)
-        .execute(pool).await?;
-    Ok(result.rows_affected() as i64)
+impl From<sqlx::Error> for BadgeError {
+    fn from(err: sqlx::Error) -> Self {
+        BadgeError::Db(err.into())
+    }
 }

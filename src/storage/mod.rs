@@ -2,13 +2,10 @@ mod service;
 mod domain;
 mod dto;
 
-use std::collections::HashMap;
-
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{AppState, ServiceError, start_of_this_week, end_of_this_week, has_admin_role};
+use crate::common::{AppState, ServiceError, has_admin_role};
 use crate::dto::CreateResponseDto;
-use actix_web::web::Query;
-use actix_web::{get, patch, post, put, web, Error, HttpResponse};
+use actix_web::{get, post, put, web, Error, HttpResponse};
 use log::info;
 
 use service::*;
@@ -20,7 +17,7 @@ pub use dto::*;
 ///
 #[utoipa::path(
     tag = "Warehouses",
-    path = "/api/warehouse/{id}/storage",
+    path = "/api/warehouses/{id}/storage",
     params (
         ("id"=u64, description="Id of warehouse to get storage for"),
     ),
@@ -28,7 +25,7 @@ pub use dto::*;
         (status = 200, body=Vec<Storage>, description = "Successfully returned all storages for all or a single warehouse")
     ),
 )]
-#[get("/warehouse/{id}/storage")]
+#[get("/warehouses/{id}/storage")]
 pub async fn get_all_storages(
     path: web::Path<i64>,
     _jwt: AuthenticatedUser,
@@ -47,7 +44,7 @@ pub async fn get_all_storages(
 #[utoipa::path(
     post,
     tag = "Warehouses",
-    path = "/api/warehouse/{id}/storage",
+    path = "/api/warehouses/{id}/storage",
     request_body = Storage,
     params (
         ("id"=u64, description="Id of warehouse to create storage for"),
@@ -59,7 +56,7 @@ pub async fn get_all_storages(
         ("api_key" = [])
     ),
 )]
-#[post("/warehouse/{id}/storage")]
+#[post("/warehouses/{id}/storage")]
 pub async fn post_storage(
     path: web::Path<i64>,
     web::Json(body): web::Json<Storage>,
@@ -82,11 +79,11 @@ pub async fn post_storage(
 #[utoipa::path(
     put,
     tag = "Warehouses",
-    path = "/api/warehouse/{warehouse-id}/storage/{storage-id}",
+    path = "/api/warehouses/{warehouse_id}/storage/{storage_id}",
     request_body = Storage,
     params (
-        ("warehouse-id"=u64, description="Id of warehouse to get storage for"),
-        ("storage-id"=u64, description="Id of storage to update"),
+        ("warehouse_id"=u64, description="Id of warehouse to get storage for"),
+        ("storage_id"=u64, description="Id of storage to update"),
     ),
     responses(
         (status = 200, body=crate::dto::CreateResponseDto, description = "Successfully updated a storage shelf for warehouse")
@@ -95,7 +92,7 @@ pub async fn post_storage(
         ("api_key" = [])
     ),
 )]
-#[put("/warehouse/{warehouseId}/storage/{storageId}")]
+#[put("/warehouses/{warehouse_id}/storage/{storage_id}")]
 pub async fn put_storage(
     path: web::Path<(i64,i64)>,
     web::Json(body): web::Json<Storage>,
@@ -116,10 +113,10 @@ pub async fn put_storage(
 
 #[utoipa::path(
     tag = "Warehouses",
-    path = "/api/warehouse/{warehouse-id}/storage/{storage-id}",
+    path = "/api/warehouses/{warehouse_id}/storage/{storage_id}",
     params (
-        ("warehouse-id"=u64, description="Id of warehouse to get storage for"),
-        ("storage-id"=u64, description="Id of storage to get"),
+        ("warehouse_id"=u64, description="Id of warehouse to get storage for"),
+        ("storage_id"=u64, description="Id of storage to get"),
     ),
     responses(
         (status = 200, body=crate::dto::CreateResponseDto, description = "Successfully get a storage shelf for warehouse")
@@ -128,7 +125,7 @@ pub async fn put_storage(
         ("api_key" = [])
     ),
 )]
-#[get("/warehouse/{warehouseId}/storage/{storageId}")]
+#[get("/warehouses/{warehouse_id}/storage/{storage_id}")]
 pub async fn get_storage(
     path: web::Path<(i64,i64)>,
     app_state: web::Data<AppState>,

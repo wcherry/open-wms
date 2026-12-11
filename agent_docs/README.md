@@ -16,10 +16,10 @@ Reference documentation for Open-WMS, an open-source Warehouse Management System
 ## Quick facts
 
 - **Backend:** Rust (edition 2024), Actix-web 4, SQLx 0.6 (SQLite), JWT and Argon2, utoipa/Swagger. Crate `open-wms` version `0.3.0-demo`.
-- **Web client:** React 18, TypeScript, CRA (`react-scripts`), MUI v5 with some leftover Material-UI v4. It lives in `client/frontend` and the backend serves its build.
+- **Web client:** React 19, TypeScript, Vite, MUI (`@mui/*` only). It lives in `client/frontend` and the backend serves its build.
 - **Mobile client:** Flutter (Dart 3), `mobile_scanner` for barcode/QR, in `client/mobile`.
-- **Database:** SQLite (`temp.db`) on this branch. `main` still targets MySQL/MariaDB.
-- **Tests:** none in the backend. The frontend and mobile apps have only the scaffold tests.
+- **Database:** SQLite, created from `migrations/` (plus demo seed data) at startup. No database file is committed.
+- **Tests:** backend tests in `src/tests/` (`cargo test`; known-broken endpoints are `#[ignore]`d), and Flutter tests in `client/mobile/test/`. The web app has no tests yet.
 - **Status:** an early-stage demo with many WIP commits. The core read paths work. Several write paths are stubs or broken (see [known-issues.md](known-issues.md)).
 
 ## Related existing material in the repo

@@ -230,7 +230,7 @@ async fn unknown_user_and_wrong_password_get_the_same_answer() {
     let wrong = expect_status(password_login(&app, ADMIN_USERNAME, "wrong").await, StatusCode::BAD_REQUEST).await;
 
     assert_eq!(unknown, wrong);
-    assert_eq!(wrong, json!({ "status": "fail", "message": "Invalid username or password" }));
+    assert_eq!(wrong, json!({ "status": "fail", "message": "Invalid username or password", "code": "BAD_REQUEST" }));
 }
 
 #[actix_web::test]
@@ -283,8 +283,8 @@ async fn floor_work_is_forbidden_for_users_who_are_not_workers() {
     let office = login(&app, NON_WORKER).await;
 
     let requests = [
-        test::TestRequest::put().uri("/api/load/1/receive/1"),
-        test::TestRequest::put().uri("/api/load/1/scan/ANY-CODE"),
+        test::TestRequest::put().uri("/api/loads/1/receive/1"),
+        test::TestRequest::put().uri("/api/loads/1/scan/ANY-CODE"),
         test::TestRequest::post().uri("/api/maintenance").set_json(json!({
             "warehouseId": 1, "issueType": "EQUIPMENT", "description": "x", "status": "OPEN", "priority": "LOW"
         })),
@@ -303,7 +303,7 @@ async fn workers_pass_the_floor_work_role_check() {
     let worker = login_user(&app).await;
 
     // Scanning an unknown code fails, but not with 403.
-    let req = test::TestRequest::put().uri("/api/load/1/scan/NO-SUCH-CODE").insert_header(bearer(&worker)).to_request();
+    let req = test::TestRequest::put().uri("/api/loads/1/scan/NO-SUCH-CODE").insert_header(bearer(&worker)).to_request();
     let status = test::call_service(&app, req).await.status();
     assert_ne!(status, StatusCode::FORBIDDEN);
     assert_ne!(status, StatusCode::UNAUTHORIZED);

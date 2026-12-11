@@ -16,7 +16,7 @@ export default function WarehousePage(props : WarehousePageProps) {
   const [warehouse, setWarehouse] = useState<Warehouse>({} as Warehouse);
   
   const getWarehouse = async () => {
-    const warehouse = await fetchOne(`/api/warehouse/${warehouseId}?embed=address`);
+    const warehouse = await fetchOne(`/api/warehouses/${warehouseId}?embed=address`);
     setWarehouse(warehouse);
   };
 

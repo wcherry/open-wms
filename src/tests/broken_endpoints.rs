@@ -45,7 +45,6 @@ async fn issue_status(pool: &SqlitePool, id: i64) -> Option<String> {
 // ---------------------------------------------------------------- Workers
 
 #[actix_web::test]
-#[ignore = "T12 / KI-9: update_pin writes workers.badge_pin, but the PIN lives in user_devices (and must be hashed, T21)"]
 async fn setting_a_worker_badge_pin_saves_it_on_the_workers_device() {
     let state = test_state().await;
     let app = test_app(&state).await;
@@ -54,13 +53,13 @@ async fn setting_a_worker_badge_pin_saves_it_on_the_workers_device() {
     let req = test::TestRequest::patch()
         .uri(&format!("/api/workers/{WORKER_ID}/pin"))
         .insert_header(bearer(&admin))
-        .set_json(json!({ "badgeCode": "BADGE-0002", "badgePin": "4321" }))
+        .set_json(json!({ "badgePin": "4321", "deviceId": "PHONE-0002" }))
         .to_request();
     let resp = test::call_service(&app, req).await;
 
     expect_status(resp, StatusCode::OK).await;
     let pin: Option<String> = sqlx::query_scalar(
-        "SELECT badge_pin FROM user_devices WHERE user_id = ? AND badge_code = 'BADGE-0002'",
+        "SELECT badge_pin FROM user_devices WHERE user_id = ? AND device_id = 'PHONE-0002' AND active",
     )
     .bind(WORKER_USER_ID)
     .fetch_optional(&state.pool)
@@ -84,7 +83,7 @@ async fn receiving_a_pallet_marks_its_lots_received() {
     let user = login_user(&app).await;
 
     let req = test::TestRequest::put()
-        .uri("/api/load/1/receive/1")
+        .uri("/api/loads/1/receive/1")
         .insert_header(bearer(&user))
         .to_request();
     let resp = test::call_service(&app, req).await;

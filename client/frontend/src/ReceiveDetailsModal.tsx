@@ -32,7 +32,7 @@ export default function ReceiveDetailsModal({
   }, [show, value]);
 
   const getPalletsForLoad = async (loadId: number) => {
-    const pallets = await fetchAll(`/api/load/${loadId}/pallets`);
+    const pallets = await fetchAll(`/api/loads/${loadId}/pallets`);
     console.log("Pallets for load", pallets);
     setPallets(pallets);
   }

@@ -23,7 +23,7 @@ export default function ExceptionsDetailsModal({
 
   const getResolveActions = async () => {
     if(value){
-      const actions = await fetchAll(`/api/exception/${value.id}/actions`);
+      const actions = await fetchAll(`/api/exceptions/${value.id}/actions`);
       setResolveActions(actions);
     }
   };

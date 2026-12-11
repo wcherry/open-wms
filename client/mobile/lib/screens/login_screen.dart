@@ -72,7 +72,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 // display the settings panel
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const SettingsPanel()),
+                  MaterialPageRoute(builder: (context) => SettingsPanel(settings: service.settings)),
                 );
                 // Navigator.pop(context);
                 }

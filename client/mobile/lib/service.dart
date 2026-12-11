@@ -2,11 +2,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 
+import 'package:mobile/device_settings.dart';
 import 'package:mobile/model.dart';
 
 class Service {
-  var hostName = 'http://192.168.1.28:8080';
+  Service(this.settings);
+
+  /// The server address and this device's id, saved on the device.
+  final DeviceSettings settings;
   var token = '';
+
+  String get hostName => settings.hostName;
 
   Future<AuthResponse> loginByPinA(String qrCode, String pin) async {
     final response = await http.post(Uri.parse('$hostName/api/pin/login'), 
@@ -17,7 +23,7 @@ class Service {
       body: jsonEncode({
         "badgeCode": qrCode, 
         "badgePin": pin, 
-        "deviceId": "1111-2222-3333-4444"   
+        "deviceId": settings.deviceId,
       }));
 
     if (response.statusCode == 200) {

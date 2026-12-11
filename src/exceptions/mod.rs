@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{current_and_prior_shift, query_i64, AppState, ServiceError, has_admin_role};
 use actix_web::{get, put, web, Error, HttpResponse};
+use crate::dto::CreateResponseDto;
 use log::info;
 
 use service::*;
@@ -74,12 +75,12 @@ pub async fn get_all_exceptions(
 #[utoipa::path(
     get,
     tag = "Exceptions",
-    path = "/api/exception/{id}/actions",    
+    path = "/api/exceptions/{id}/actions",    
     responses(
         (status = 200, description = "Successfully returned exception resolve actions")
     ),
 )]
-#[get("/exception/{id}/actions")]
+#[get("/exceptions/{id}/actions")]
 pub async fn get_resolve_actions(
     path: web::Path<i64>,
     _jwt: AuthenticatedUser,
@@ -102,7 +103,7 @@ pub async fn get_resolve_actions(
 #[utoipa::path(
     put,
     tag = "Exceptions",
-    path = "/api/exception/{id}",
+    path = "/api/exceptions/{id}",
     request_body = Exception,
     responses(
         (status = 200, description = "Successfully updated exception")
@@ -111,7 +112,7 @@ pub async fn get_resolve_actions(
         ("api_key" = [])
     ),
 )]
-#[put("/exception/{id}")]
+#[put("/exceptions/{id}")]
 pub async fn put_exception_resolve(
     path: web::Path<i64>,
     web::Json(body): web::Json<ResolveActionResponse>,
@@ -122,7 +123,7 @@ pub async fn put_exception_resolve(
     let id = path.into_inner();
     resolve_exception(&auth, id, body, &app_state.pool).await.map_err(|err| ServiceError::BadRequest(err.to_string()))?;
 
-    Ok(HttpResponse::Ok().json("Saved Exception Resolve Action"))
+    Ok(HttpResponse::Ok().json(CreateResponseDto { id, message: "Saved Exception Resolve Action".to_string() }))
 }
 
 pub fn configure(conf: &mut web::ServiceConfig) {

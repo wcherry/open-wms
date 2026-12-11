@@ -2,7 +2,8 @@ use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, DbError, IdResult};
 use crate::exceptions::{add_unique_exception, ExceptionCode, ExceptionDto, ExceptionLevel};
 use crate::model::ScheduleLoad;
-use crate::warehouses::{Dock, Storage};
+use crate::storage::Storage;
+use crate::warehouses::Dock;
 use sqlx::{query, query_as, query_scalar, SqlitePool};
 
 use super::{CreateLoadDto, LoadDto};

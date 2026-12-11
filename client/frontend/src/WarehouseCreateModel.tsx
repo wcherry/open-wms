@@ -20,7 +20,7 @@ export default function WarehouseCreateModal({
   }, [show]);
 
   const saveWarehouse = async () => {
-    return await create(`/api/warehouse`, {name: warehouseName});
+    return await create(`/api/warehouses`, {name: warehouseName});
   }
 
   const handleSave = async () => {

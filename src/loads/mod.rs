@@ -46,7 +46,7 @@ pub async fn get_all_loads(
 #[utoipa::path(
     post,
     tag = "Load",
-    path = "/api/load",
+    path = "/api/loads",
     request_body = CreateLoadDto,
     responses(
         (status = 200, description = "Successfully created a load")
@@ -55,7 +55,7 @@ pub async fn get_all_loads(
         ("api_key" = [])
     ),
 )]
-#[post("/load")]
+#[post("/loads")]
 pub async fn create_load(
     app_state: web::Data<AppState>,
     auth: AuthenticatedUser,
@@ -76,7 +76,7 @@ pub async fn create_load(
 #[utoipa::path(
     put,
     tag = "Load",
-    path = "/api/load/{id}/scan/{scan_code}",
+    path = "/api/loads/{id}/scan/{scan_code}",
     responses(
         (status = 200, description = "Successfully scanned a pallet")
     ),
@@ -84,7 +84,7 @@ pub async fn create_load(
         ("api_key" = [])
     ),
 )]
-#[put("/load/{id}/scan/{scan_code}")]
+#[put("/loads/{id}/scan/{scan_code}")]
 pub async fn scan_pallet_for_load(
     path: web::Path<(i64, String)> ,
     app_state: web::Data<AppState>,
@@ -112,7 +112,7 @@ pub async fn scan_pallet_for_load(
 #[utoipa::path(
     put,
     tag = "Load",
-    path = "/api/load/{load_id}/receive/{pallet_id}",
+    path = "/api/loads/{load_id}/receive/{pallet_id}",
     responses(
         (status = 200, description = "Successfully received a pallet")
     ),
@@ -121,7 +121,7 @@ pub async fn scan_pallet_for_load(
     ),
 )]
 
-#[put("/load/{load_id}/receive/{pallet_id}")]
+#[put("/loads/{load_id}/receive/{pallet_id}")]
 pub async fn put_load_receive_pallet(
     path: web::Path<(i64, i64)> ,
     user: AuthenticatedUser,
@@ -139,7 +139,7 @@ pub async fn put_load_receive_pallet(
 #[utoipa::path(
     get,
     tag = "Load",
-    path = "/api/load/{load_id}/pallets}",
+    path = "/api/loads/{load_id}/pallets",
     responses(
         (status = 200, description = "Successfully got all pallets")
     ),
@@ -147,7 +147,7 @@ pub async fn put_load_receive_pallet(
         ("api_key" = [])
     ),
 )]
-#[get("/load/{load_id}/pallets")]
+#[get("/loads/{load_id}/pallets")]
 pub async fn get_all_pallets_for_load(
     path: web::Path<i64> ,
     _user: AuthenticatedUser,

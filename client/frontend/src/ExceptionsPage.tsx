@@ -38,7 +38,7 @@ export default function ExceptionsPage(props : BaseProps) {
   }, [selectedWarehouse, selectedTimeframe, selectedType]);
 
   const resolveException = async (exception: Exception, resolveAction: ResolveAction) => {
-    const response = await update(`/api/exception/${exception.id}`, 
+    const response = await update(`/api/exceptions/${exception.id}`, 
       {actionId: resolveAction.actionId,
         refId: resolveAction.refId,
         note: resolveAction.note,

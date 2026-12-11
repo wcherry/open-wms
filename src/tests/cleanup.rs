@@ -1,0 +1,258 @@
+//! Cleanup and consistency (Phase 6): one error format (T35), plural routes with deprecated
+//! singular aliases (T36), a complete OpenAPI document (T34), and badge registration on a
+//! device (needed by T38).
+
+use actix_web::http::StatusCode;
+use actix_web::test;
+use serde_json::{json, Value};
+
+use super::harness::*;
+
+fn assert_error(body: &Value, status: &str, code: &str) {
+    assert_eq!(body["status"], status, "{body}");
+    assert_eq!(body["code"], code, "{body}");
+    assert!(body["message"].as_str().is_some_and(|m| !m.is_empty()), "{body}");
+    assert_eq!(body.as_object().map(|o| o.len()), Some(3), "only status, message and code: {body}");
+}
+
+// ---------------------------------------------------------------- T35: one error format
+
+#[actix_web::test]
+async fn every_error_uses_status_message_and_code() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let user = login_user(&app).await;
+
+    // 401 from the auth extractor.
+    let resp = test::call_service(&app, test::TestRequest::get().uri("/api/loads").to_request()).await;
+    assert_error(&expect_status(resp, StatusCode::UNAUTHORIZED).await, "fail", "UNAUTHORIZED");
+
+    // 403 from the role checks.
+    let req = test::TestRequest::post().uri("/api/settings/reload").insert_header(bearer(&user)).to_request();
+    assert_error(&expect_status(test::call_service(&app, req).await, StatusCode::FORBIDDEN).await, "fail", "FORBIDDEN");
+
+    // 404 for an unknown API path, instead of an empty body.
+    let req = test::TestRequest::get().uri("/api/no-such-endpoint").insert_header(bearer(&admin)).to_request();
+    assert_error(&expect_status(test::call_service(&app, req).await, StatusCode::NOT_FOUND).await, "fail", "NOT_FOUND");
+
+    // 400 from a handler.
+    let req = test::TestRequest::get().uri("/api/exceptions?pageSize=x").insert_header(bearer(&admin)).to_request();
+    assert_error(&expect_status(test::call_service(&app, req).await, StatusCode::BAD_REQUEST).await, "fail", "BAD_REQUEST");
+
+    // 409 from registration.
+    let req = test::TestRequest::post()
+        .uri("/api/register")
+        .insert_header(bearer(&admin))
+        .set_json(json!({ "username": USER_USERNAME, "email": "x@example.com", "firstName": "J", "lastName": "B", "password": "whatever-123" }))
+        .to_request();
+    assert_error(&expect_status(test::call_service(&app, req).await, StatusCode::CONFLICT).await, "fail", "CONFLICT");
+}
+
+#[actix_web::test]
+async fn resolving_an_exception_answers_with_json_not_a_bare_string() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+
+    let req = test::TestRequest::put()
+        .uri("/api/exceptions/1")
+        .insert_header(bearer(&admin))
+        .set_json(json!({ "actionId": 1, "refId": 1, "note": "done" }))
+        .to_request();
+    let body = expect_status(test::call_service(&app, req).await, StatusCode::OK).await;
+    assert_eq!(body["id"], 1, "{body}");
+    assert!(body["message"].is_string(), "{body}");
+}
+
+// ---------------------------------------------------------------- T36: plural routes
+
+#[actix_web::test]
+async fn singular_routes_still_work_but_are_marked_deprecated() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+
+    let req = test::TestRequest::get().uri("/api/load/1/pallets").insert_header(bearer(&admin)).to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(resp.headers().get("deprecation").unwrap(), "true");
+    assert_eq!(resp.headers().get("link").unwrap(), "</api/loads/1/pallets>; rel=\"successor-version\"");
+    let old = test::read_body(resp).await;
+
+    let req = test::TestRequest::get().uri("/api/loads/1/pallets").insert_header(bearer(&admin)).to_request();
+    let resp = test::call_service(&app, req).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(resp.headers().get("deprecation").is_none());
+    assert_eq!(test::read_body(resp).await, old, "the alias serves the same handler");
+
+    // Query strings survive the rewrite.
+    let req = test::TestRequest::get().uri("/api/warehouse/1?embed=address").insert_header(bearer(&admin)).to_request();
+    let body = expect_status(test::call_service(&app, req).await, StatusCode::OK).await;
+    assert!(body["address"].is_object(), "{body}");
+
+    // The old bulk item path had a trailing slash.
+    let req = test::TestRequest::patch().uri("/api/items/").insert_header(bearer(&admin)).set_json(json!([])).to_request();
+    expect_status(test::call_service(&app, req).await, StatusCode::OK).await;
+}
+
+#[actix_web::test]
+async fn warehouse_summary_is_not_mistaken_for_a_warehouse_id() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+
+    for uri in ["/api/warehouses/summary", "/api/warehouses/1", "/api/warehouses/1/workers"] {
+        let req = test::TestRequest::get().uri(uri).insert_header(bearer(&admin)).to_request();
+        expect_status(test::call_service(&app, req).await, StatusCode::OK).await;
+    }
+}
+
+// ---------------------------------------------------------------- T34: OpenAPI document
+
+#[actix_web::test]
+async fn the_openapi_document_lists_every_route() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let doc = expect_status(
+        test::call_service(&app, test::TestRequest::get().uri("/api-docs/openapi.json").to_request()).await,
+        StatusCode::OK,
+    )
+    .await;
+
+    // Every route registered in configure_app.
+    let expected = [
+        ("get", "/healthcheck"),
+        ("post", "/api/register"), ("post", "/api/login"), ("post", "/api/pin/login"), ("get", "/api/logout"), ("get", "/api/users"),
+        ("get", "/api/companies"),
+        ("get", "/api/exceptions"), ("get", "/api/exceptions/{id}/actions"), ("put", "/api/exceptions/{id}"),
+        ("get", "/api/inventory"), ("get", "/api/inventory/{id}/lots"), ("post", "/api/items"), ("patch", "/api/items"),
+        ("get", "/api/loads"), ("post", "/api/loads"), ("put", "/api/loads/{id}/scan/{scan_code}"),
+        ("put", "/api/loads/{load_id}/receive/{pallet_id}"), ("get", "/api/loads/{load_id}/pallets"),
+        ("get", "/api/maintenance"), ("post", "/api/maintenance"),
+        ("put", "/api/maintenance/{id}/assign"), ("put", "/api/maintenance/{id}/resolve"),
+        ("get", "/api/mobile/worker"), ("get", "/api/mobile/worker/shifts"),
+        ("get", "/api/mobile/worker/timecard"), ("put", "/api/mobile/worker/timecard/{in_out}"),
+        ("get", "/api/settings"), ("get", "/api/settings/warehouse"), ("post", "/api/settings/reload"),
+        ("get", "/api/warehouses/{id}/storage"), ("post", "/api/warehouses/{id}/storage"),
+        ("get", "/api/warehouses/{warehouse_id}/storage/{storage_id}"), ("put", "/api/warehouses/{warehouse_id}/storage/{storage_id}"),
+        ("get", "/api/warehouses"), ("post", "/api/warehouses"), ("get", "/api/warehouses/summary"),
+        ("get", "/api/warehouses/{warehouse_id}"), ("get", "/api/warehouses/{warehouse_id}/workers"),
+        ("post", "/api/workers"), ("patch", "/api/workers/{id}/pin"), ("get", "/api/workers/timeclocks"),
+        ("get", "/api/schedules"),
+    ];
+    let paths = doc["paths"].as_object().unwrap();
+    let mut missing = vec![];
+    for (method, path) in expected {
+        if paths.get(path).and_then(|p| p.get(method)).is_none() {
+            missing.push(format!("{} {path}", method.to_uppercase()));
+        }
+    }
+    assert!(missing.is_empty(), "missing from the OpenAPI document: {missing:?}");
+
+    let documented: usize = paths.values().map(|p| p.as_object().unwrap().len()).sum();
+    assert_eq!(documented, expected.len(), "documented operations: {:?}", paths.keys().collect::<Vec<_>>());
+}
+
+// ---------------------------------------------------------------- Badge registration (T12, for T38)
+
+async fn register_badge<S, B>(app: &S, admin: &str, worker_id: i64, body: Value) -> (StatusCode, Value)
+where
+    S: actix_web::dev::Service<actix_http::Request, Response = actix_web::dev::ServiceResponse<B>, Error = actix_web::Error>,
+    B: actix_web::body::MessageBody,
+{
+    let req = test::TestRequest::patch()
+        .uri(&format!("/api/workers/{worker_id}/pin"))
+        .insert_header(bearer(admin))
+        .set_json(body)
+        .to_request();
+    let resp = test::call_service(app, req).await;
+    let status = resp.status();
+    let bytes = test::read_body(resp).await;
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+async fn badge_login<S, B>(app: &S, badge: &str, pin: &str, device: &str) -> StatusCode
+where
+    S: actix_web::dev::Service<actix_http::Request, Response = actix_web::dev::ServiceResponse<B>, Error = actix_web::Error>,
+    B: actix_web::body::MessageBody,
+{
+    let req = test::TestRequest::post()
+        .uri("/api/pin/login")
+        .set_json(json!({ "badgeCode": badge, "badgePin": pin, "deviceId": device }))
+        .to_request();
+    test::call_service(app, req).await.status()
+}
+
+#[actix_web::test]
+async fn a_badge_registered_on_a_device_logs_in_only_from_that_device() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+
+    // Worker 2 (jblack) already has the demo badge on the demo device.
+    let (status, body) = register_badge(&app, &admin, 2, json!({ "badgePin": "8642", "deviceId": "  phone-a  " })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let badge = body["badgeCode"].as_str().unwrap().to_string();
+    assert_eq!(badge, "00000000-0000-4000-8000-000000000002", "the worker keeps their badge");
+    assert_eq!(body["deviceId"], "phone-a");
+
+    assert_eq!(badge_login(&app, &badge, "8642", "phone-a").await, StatusCode::OK);
+    assert_eq!(badge_login(&app, &badge, "8642", "1111-2222-3333-4444").await, StatusCode::BAD_REQUEST, "moved off the old device");
+    assert_eq!(badge_login(&app, &badge, "1234", "phone-a").await, StatusCode::BAD_REQUEST, "the old PIN no longer works");
+
+    // Moving the badge to another phone.
+    let (status, _) = register_badge(&app, &admin, 2, json!({ "badgeCode": badge, "badgePin": "8642", "deviceId": "phone-b" })).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(badge_login(&app, &badge, "8642", "phone-b").await, StatusCode::OK);
+    assert_eq!(badge_login(&app, &badge, "8642", "phone-a").await, StatusCode::BAD_REQUEST);
+
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM user_devices WHERE user_id = 2 AND active")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1, "one badge per worker");
+}
+
+#[actix_web::test]
+async fn a_worker_without_a_badge_gets_a_new_one() {
+    let state = test_state().await;
+    // User 6 (hware) has no worker record and no badge.
+    let worker_id: i64 = sqlx::query_scalar("INSERT INTO workers (user_id, default_warehouse_id) VALUES (6, 1) RETURNING id")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+
+    let (status, body) = register_badge(&app, &admin, worker_id, json!({ "badgePin": "13579", "deviceId": "phone-c" })).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let badge = body["badgeCode"].as_str().unwrap();
+    assert_eq!(badge.len(), 32, "a new random badge code: {badge}");
+    assert_eq!(badge_login(&app, badge, "13579", "phone-c").await, StatusCode::OK);
+}
+
+#[actix_web::test]
+async fn bad_badge_registrations_are_rejected() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let user = login_user(&app).await;
+
+    for body in [
+        json!({ "badgePin": "12", "deviceId": "phone-a" }),
+        json!({ "badgePin": "12ab", "deviceId": "phone-a" }),
+        json!({ "badgePin": "1234", "deviceId": " " }),
+        json!({ "badgeCode": "someone-elses-badge", "badgePin": "1234", "deviceId": "phone-a" }),
+    ] {
+        let (status, response) = register_badge(&app, &admin, 2, body.clone()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}: {response}");
+        assert_eq!(response["code"], "BAD_REQUEST");
+    }
+
+    let (status, response) = register_badge(&app, &admin, 999, json!({ "badgePin": "1234", "deviceId": "phone-a" })).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{response}");
+
+    let (status, _) = register_badge(&app, &user, 2, json!({ "badgePin": "1234", "deviceId": "phone-a" })).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}

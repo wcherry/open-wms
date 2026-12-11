@@ -9,6 +9,8 @@ Paths are relative to the repo root.
 
 All endpoints are under `/api` and need an authenticated user (JWT cookie or Bearer) unless the table says otherwise. "Admin" means the handler calls `has_admin_role`.
 
+All resource routes are plural. The old singular paths (`/load…`, `/warehouse…`, `/worker`, `/exception/…`, `/item`, and `PATCH /items/`) still work: `src/legacy_routes.rs` rewrites them and marks the response `Deprecation: true` with a `Link` to the plural path. Errors are `{status, message, code}` (design.md §3).
+
 ### Auth (`src/auth/mod.rs`, `src/auth/service.rs`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
@@ -28,45 +30,44 @@ All endpoints are under `/api` and need an authenticated user (JWT cookie or Bea
 |---|---|---|---|---|---|
 | GET | `/warehouses` | `get_all_warehouses` | any | ✅ | |
 | GET | `/warehouses/summary` | `get_all_warehouses_summary` | any | ✅ | Address flattened to a single string |
-| GET | `/warehouse/{id}?embed=address` | `get_warehouse` | any | ✅ | |
-| POST | `/warehouse` | `create_warehouse` | admin | ✅ | Creates the name only (a skeleton warehouse) |
+| GET | `/warehouses/{id}?embed=address` | `get_warehouse` | any | ✅ | `id` is numeric, so `/warehouses/summary` isn't mistaken for it |
+| POST | `/warehouses` | `create_warehouse` | admin | ✅ | Creates the name only (a skeleton warehouse) |
 | GET | `/warehouses/{id}/workers` | `get_all_workers_for_warehouse` | any | ✅ | `id=0` returns all warehouses. Joins users, devices and addresses. |
 | GET | `/schedules?warehouseId&startDate&endDate` | `get_all_schedules` | any | ✅ | Defaults to the current ISO week. One row per shift assignment (`shift_workers` + `shifts`). |
-| POST | `/worker` | `create_worker` | admin | ✅ | |
-| PATCH | `/workers/{id}/pin` | `patch_worker` | admin | ❌ | Updates `workers.badge_pin`, but that column lives in `user_devices` |
-| GET/POST/PUT | `/warehouse/{id}/storage[/{sid}]` | duplicates | – | – | Also defined in `storage`. Storage is registered first, so the storage versions win. |
+| POST | `/workers` | `create_worker` | admin | ✅ | |
+| PATCH | `/workers/{id}/pin` | `patch_worker` | admin | ✅ | Body `{badgePin, deviceId, badgeCode?}`. Registers the worker's one badge on a device (`user_devices`, PIN hashed); a worker without a badge gets a new code. Returns `{id, badgeCode, deviceId, message}`. |
 
 ### Storage (`src/storage/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| GET | `/warehouse/{id}/storage` | `get_all_storages` | any | ✅ | Casts DECIMAL to FLOAT |
-| GET | `/warehouse/{wid}/storage/{sid}` | `get_storage` | any | ✅ | |
-| POST | `/warehouse/{id}/storage` | `post_storage` | admin | ✅ | Saves `storageRegion` |
-| PUT | `/warehouse/{wid}/storage/{sid}` | `put_storage` | admin | ✅ | Returns the id; 404 if the space isn't in the warehouse. Saves `storageRegion`. |
+| GET | `/warehouses/{id}/storage` | `get_all_storages` | any | ✅ | Casts DECIMAL to FLOAT |
+| GET | `/warehouses/{wid}/storage/{sid}` | `get_storage` | any | ✅ | |
+| POST | `/warehouses/{id}/storage` | `post_storage` | admin | ✅ | Saves `storageRegion` |
+| PUT | `/warehouses/{wid}/storage/{sid}` | `put_storage` | admin | ✅ | Returns the id; 404 if the space isn't in the warehouse. Saves `storageRegion`. |
 
 ### Loads (`src/loads/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
 | GET | `/loads` | `get_all_loads` | any | ✅ | `numberOfPallets` is counted from `pallets.load_id` |
-| POST | `/load` | `create_load` | admin | ✅ | Creates the load, pallets and lots in a transaction, then assigns a dock. Returns `{id, dockId, message}`. Sample: `samples/CreateLoad.json` |
-| PUT | `/load/{id}/scan/{scanCode}` | `scan_pallet_for_load` | admin or worker | ✅ | Returns the pallet with its lots |
-| GET | `/load/{id}/pallets` | `get_all_pallets_for_load` | any | ✅ | |
-| PUT | `/load/{id}/receive/{palletId}` | `put_load_receive_pallet` | admin or worker | ❌ | SQLite rejects the qualified `lots.updated_by` in SET |
+| POST | `/loads` | `create_load` | admin | ✅ | Creates the load, pallets and lots in a transaction, then assigns a dock. Returns `{id, dockId, message}`. Sample: `samples/CreateLoad.json` |
+| PUT | `/loads/{id}/scan/{scanCode}` | `scan_pallet_for_load` | admin or worker | ✅ | Returns the pallet with its lots |
+| GET | `/loads/{id}/pallets` | `get_all_pallets_for_load` | any | ✅ | |
+| PUT | `/loads/{id}/receive/{palletId}` | `put_load_receive_pallet` | admin or worker | ❌ | SQLite rejects the qualified `lots.updated_by` in SET |
 
 ### Inventory (`src/inventory/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
 | GET | `/inventory?warehouseId` | `get_all_inventory` | any | ✅ | SKU summary: total qty, lot count, earliest best-by date |
 | GET | `/inventory/{sku}/lots` | `get_all_inventory_for_item` | any | ✅ | |
-| POST | `/item` | `post_item` | admin | ✅ | |
-| PATCH | `/items/` | `patch_items` | admin | ✅ | Bulk upsert by SKU in one transaction. A repeated SKU: the last entry wins. New items get a new id. |
+| POST | `/items` | `post_item` | admin | ✅ | |
+| PATCH | `/items` | `patch_items` | admin | ✅ | Bulk upsert by SKU in one transaction. A repeated SKU: the last entry wins. New items get a new id. |
 
 ### Exceptions (`src/exceptions/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
 | GET | `/exceptions?warehouseId&timeframeId&status&pageNumber&pageSize` | `get_all_exceptions` | any | ✅ | Newest first. `x-total_count` is the number matching the filter. `timeframeId` 0 all, 1 last day, 2 current shift, 3 prior shift. Bad numbers are a 400. |
-| GET | `/exception/{id}/actions` | `get_resolve_actions` | any | 🚧 | Always returns one action, "Manually resolved" |
-| PUT | `/exception/{id}` | `put_exception_resolve` | admin | ✅ | Body: `{actionId, refId, note}` |
+| GET | `/exceptions/{id}/actions` | `get_resolve_actions` | any | 🚧 | Always returns one action, "Manually resolved" |
+| PUT | `/exceptions/{id}` | `put_exception_resolve` | admin | ✅ | Body: `{actionId, refId, note}`. Returns `{id, message}`. |
 
 ### Maintenance (`src/maintenance/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -101,7 +102,7 @@ All endpoints are under `/api` and need an authenticated user (JWT cookie or Bea
 | Path | Status | Notes |
 |---|---|---|
 | `/healthcheck` | ❌ | The handler extracts a `web::Path<String>` the route doesn't have, and it doesn't check the DB |
-| `/swagger-ui/` and `/api-docs/openapi.json` | ⚠️ | `swagger.rs` doesn't list the maintenance, mobile, storage or workers endpoints, or several load endpoints |
+| `/swagger-ui/` and `/api-docs/openapi.json` | ✅ | Every route, with its plural path (a test checks the list) |
 | `/{filename:.*}` | ✅ | Serves the SPA files. Paths with no file extension outside `/api/` fall back to `index.html`, so a refresh on a client route works. |
 
 ## 2. Web UI pages (`client/frontend/src`)
@@ -110,14 +111,14 @@ All endpoints are under `/api` and need an authenticated user (JWT cookie or Bea
 |---|---|---|---|
 | `/` | `LandingPage` | – | 🚧 Empty. Redirects to `/login` when logged out. |
 | `/login`, `/logout` | `LoginPage` | `POST /login`, `GET /logout` | ✅ |
-| `/exceptions` | `ExceptionsPage`, `ExceptionDetailsModal` | `GET /exceptions`, `GET /exception/{id}/actions`, `PUT /exception/{id}` | ✅ Filters: warehouse, timeframe, status. Paging. |
+| `/exceptions` | `ExceptionsPage`, `ExceptionDetailsModal` | `GET /exceptions`, `GET /exceptions/{id}/actions`, `PUT /exceptions/{id}` | ✅ Filters: warehouse, timeframe, status. Paging. |
 | `/inventory` | `InventoryPage`, `InventoryDetailsModal` | `GET /inventory`, `GET /inventory/{sku}/lots` | ✅ |
-| `/ship-receive` | `ShipRecvPage`, `ReceiveDetailsModal` | `GET /loads`, `GET /load/{id}/pallets` | ⚠️ Read-only. Auto-refreshes every 30 seconds. The modal can't receive pallets yet. |
+| `/ship-receive` | `ShipRecvPage`, `ReceiveDetailsModal` | `GET /loads`, `GET /loads/{id}/pallets` | ⚠️ Read-only. Auto-refreshes every 30 seconds. The modal can't receive pallets yet. |
 | `/schedule` | `SchedulePage` | `GET /schedules`, `GET /warehouses/{id}/workers`, `GET /warehouses` | ⚠️ Weekly worker × day grid. The NavBar's "Loads" schedule link points to the same page (issue #2). |
-| `/warehouses` | `WarehousesPage`, `WarehouseCreateModel` | `GET /warehouses/summary`, `POST /warehouse` | ✅ |
-| `/warehouse` | `WarehousePage` | `GET /warehouse/{id}?embed=address` | ✅ The id comes from router `location.state` |
-| `/warehouse/storage` | `WarehouseStoragePage`, `StorageDetailsModal` | `GET /warehouse/{id}/storage`, `GET /settings/warehouse`, `GET /warehouses` | ⚠️ The modal's save POSTs to `/api/worker` instead of the storage endpoint |
-| `/workers` | `WorkersPage`, `WorkerDetailsModal`, `UserDeviceRegisterModal` | `GET /warehouses/{id}/workers`, `GET /users?filter=workers`, `POST /worker`, `PATCH /workers/{id}/pin` | ⚠️ Setting the PIN fails (see the API table) |
+| `/warehouses` | `WarehousesPage`, `WarehouseCreateModel` | `GET /warehouses/summary`, `POST /warehouses` | ✅ |
+| `/warehouse` | `WarehousePage` | `GET /warehouses/{id}?embed=address` | ✅ The id comes from router `location.state` |
+| `/warehouse/storage` | `WarehouseStoragePage`, `StorageDetailsModal` | `GET /warehouses/{id}/storage`, `GET /settings/warehouse`, `GET /warehouses` | ✅ Create New POSTs to `/warehouses/{id}/storage`; clicking a row edits it with PUT |
+| `/workers` | `WorkersPage`, `WorkerDetailsModal`, `UserDeviceRegisterModal` | `GET /warehouses/{id}/workers`, `GET /users?filter=workers`, `POST /workers`, `PATCH /workers/{id}/pin` | ⚠️ Setting the PIN fails (see the API table) |
 | `/users` | `UsersPage` | – | 🚧 One button. The register modal was removed. |
 | `/timesheets` | `TimesheetPage` | `GET /workers/timeclocks` | ⚠️ Works. The page fills the weekday columns from `days[0..6]` by position, so a worker who skips a day has the following days shifted left. |
 | `/companies` | `CompaniesPage` | `GET /companies?type=` | ✅ |
@@ -130,7 +131,7 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 
 | Route | Screen | Backend calls | Status |
 |---|---|---|---|
-| `/` | `LoginScreen` (QR badge scan + PIN, drawer menu) | `POST /pin/login` | ✅ The app sends device id `1111-2222-3333-4444`, which the demo badges use |
+| `/` | `LoginScreen` (QR badge scan + PIN, drawer menu) | `POST /pin/login` | ✅ The app sends its own device id (Settings shows it); the badge must be registered on that device in the web Workers page |
 | `/start` | `LandingScreen` (welcome, shift list, clock in/out) | `GET /mobile/worker`, `GET /mobile/worker/shifts`, `PUT /mobile/worker/timecard/{dir}` | ✅ Backend fixed (T7–T10); not re-tested on a device |
 | `/settings` | `SettingsPanel` (hostname, theme) | – | ✅ Local only, not persisted |
 | `/barCodeScanner` | `QuickScanPanel` | – | 🚧 Shows the scanned value only |

@@ -1,25 +1,10 @@
-use core::fmt;
 use std::future::{ready, Ready};
 
 use super::dto::TokenClaims;
-use crate::common::AppState;
-use actix_web::error::ErrorUnauthorized;
+use crate::common::{AppState, ServiceError};
 use actix_web::{dev::Payload, Error as ActixWebError};
 use actix_web::{http, web, FromRequest, HttpMessage, HttpRequest};
 use jsonwebtoken::{decode, DecodingKey, Validation};
-use serde::Serialize;
-
-#[derive(Debug, Serialize)]
-struct ErrorResponse {
-    status: String,
-    message: String,
-}
-
-impl fmt::Display for ErrorResponse {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", serde_json::to_string(&self).unwrap())
-    }
-}
 
 pub struct AuthenticatedUser {
     pub user_id: i64,
@@ -27,10 +12,7 @@ pub struct AuthenticatedUser {
 }
 
 fn unauthorized(message: &str) -> ActixWebError {
-    ErrorUnauthorized(ErrorResponse {
-        status: "fail".to_string(),
-        message: message.to_string(),
-    })
+    ServiceError::Unauthorized(message.to_string()).into()
 }
 
 /// The token from the `token` cookie, or from an `Authorization: Bearer <token>` header.

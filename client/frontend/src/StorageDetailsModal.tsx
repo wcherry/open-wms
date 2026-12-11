@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@mui/material';
 import { AuthUser, BaseProps, Storage, Dictionary, Warehouse } from './schema';
-import { create, fetchAll } from './service';
+import { create, fetchAll, update } from './service';
 import { formatPhoneNumberLive, getDict } from './helper';
 
 import Chip from '@mui/material/Chip';
@@ -12,14 +12,14 @@ const skills = ["Forklift", "Pallet Jack", "Maintanice"];
 
 interface StorageDetailsModalProps extends BaseProps {
   value : Storage | null;
-  // warehouseId: number;
+  warehouseId: number;
   onClose?: Function;
   show: boolean;
 }
 
 export default function WorkerDetailsModal({
   value,
-  // warehouseId,
+  warehouseId,
   onClose,
   show,
 }: StorageDetailsModalProps) {
@@ -49,7 +49,12 @@ export default function WorkerDetailsModal({
   };
 
   const saveStorage = async () => {
-    await create(`/api/worker`, storage);
+    const body = {...storage, spaceType: storage.spaceType || 'SHELF', warehouseId};
+    if (storage.id) {
+      await update(`/api/warehouses/${warehouseId}/storage/${storage.id}`, body);
+    } else {
+      await create(`/api/warehouses/${warehouseId}/storage`, body);
+    }
   }
 
   useEffect(() => {
@@ -57,7 +62,7 @@ export default function WorkerDetailsModal({
     getSettings();
     getWarehouses();
     setVisible(show);
-    if(value) setStorage(value);
+    setStorage(value ? {...value} : {spaceType: 'SHELF'} as Storage);
   }, [show, value]);
 
   const handleSave = async () => {

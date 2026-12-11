@@ -16,8 +16,8 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 6 | P1 | `src/workers/service.rs` `find_all_timeclocks` | `TIMESTAMPDIFF(MINUTE, …)` is MySQL-only, so the timesheets page fails | `CAST((julianday(clock_out)-julianday(clock_in))*1440 AS INTEGER)` **Fixed (T11).** |
 | 7 | P1 | `src/maintenance/service.rs` | create: 13 `?` placeholders for 7 binds. assign/resolve: mismatched quote `'ASSIGNED\``, MySQL `now()`, `select worker_id from workers` (the column is `id`), an extra `)`, a missing comma before `updated_by`. assign/resolve also return `last_insert_rowid`. | Rewrite the three queries. Use `rows_affected`. Ideally use `query!` so they're compile-checked. |
 | 8 | P1 | `src/loads/service.rs` `receive_pallet_for_load` | `SET lots.updated_by` (a qualified column) is a syntax error in SQLite | `SET updated_by = ?` |
-| 9 | P1 | `src/warehouses/service.rs` `update_pin` | Updates `workers.badge_pin/badge_code`, but those columns are in `user_devices` | Upsert into `user_devices` by `user_id` |
-| 10 | P1 | `client/frontend/src/StorageDetailsModal.tsx` | The save handler POSTs the storage object to `/api/worker` | POST to `/api/warehouse/{id}/storage`, or PUT for an edit |
+| 9 | P1 | `src/warehouses/service.rs` `update_pin` | Updates `workers.badge_pin/badge_code`, but those columns are in `user_devices` | Upsert into `user_devices` by `user_id` **Fixed (T12, with T38: one badge per worker, registered on a device).** |
+| 10 | P1 | `client/frontend/src/StorageDetailsModal.tsx` | The save handler POSTs the storage object to `/api/worker` | POST to `/api/warehouse/{id}/storage`, or PUT for an edit **Fixed (T15).** |
 | 11 | P2 | `src/main.rs` `health_check` | Takes a `web::Path<String>` the route doesn't have, so extraction fails. It also reports the DB as "Ok" without checking it. | Remove the param. Run `SELECT 1`. |
 
 ## Backend: data correctness
@@ -59,13 +59,13 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 
 | # | Sev | Problem |
 |---|---|---|
-| 32 | P3 | The storage endpoints are defined in both `warehouses/mod.rs` and `storage/mod.rs`, with matching service functions and a `Storage` struct in each. The `storage` registration wins. The `warehouses` copies are dead code and also lack the DECIMAL→FLOAT casts. |
-| 33 | P3 | `swagger.rs` leaves out maintenance, mobile, storage, workers, `put_load_receive_pallet`, `get_all_pallets_for_load` and `get_warehouse`. Some annotations have the wrong paths or descriptions (for example `get_all_users` is documented as `/api/logout`). |
-| 34 | P3 | Two error JSON shapes (`{"error"}` and `{"status","message"}`), plus some plain-string responses (`put_exception_resolve`) |
-| 35 | P3 | Singular and plural routes are mixed (see `agent-os/standards/backend/api-urls.md`) |
+| 32 | P3 | The storage endpoints are defined in both `warehouses/mod.rs` and `storage/mod.rs`, with matching service functions and a `Storage` struct in each. The `storage` registration wins. The `warehouses` copies are dead code and also lack the DECIMAL→FLOAT casts. **Fixed (T33).** |
+| 33 | P3 | `swagger.rs` leaves out maintenance, mobile, storage, workers, `put_load_receive_pallet`, `get_all_pallets_for_load` and `get_warehouse`. Some annotations have the wrong paths or descriptions (for example `get_all_users` is documented as `/api/logout`). **Fixed (T34).** |
+| 34 | P3 | Two error JSON shapes (`{"error"}` and `{"status","message"}`), plus some plain-string responses (`put_exception_resolve`) **Fixed (T35).** |
+| 35 | P3 | Singular and plural routes are mixed (see `agent-os/standards/backend/api-urls.md`) **Fixed (T36).** |
 | 36 | P3 | `sql/sqlite/0001_schema.sql` still has MySQL syntax: `UNSIGNED`, `CREATE TABLE … SELECT`, `ALTER … FIRST`, `default(uuid())`. It can't recreate `temp.db` cleanly. The SQLite DB seems to have been built by hand. |
 | 37 | P3 | There's no migration tooling (`sqlx migrate` isn't used). The Dockerfile sets `SQLX_OFFLINE=true`, but no `.sqlx/` data is committed. |
-| 38 | P3 | The frontend mixes `@material-ui/core` v4 and `@mui/material` v5, and `NavItem` relies on v4 `activeClassName` |
-| 39 | P3 | The mobile app hard-codes `hostName` and `deviceId` (`1111-2222-3333-4444`), so every device presents the same id |
-| 40 | P3 | Large artifacts are committed: `client.tar` (12 MB) and `temp.db`. `.DS_Store` and the Flutter `build/` folder are untracked but not git-ignored. |
+| 38 | P3 | The frontend mixes `@material-ui/core` v4 and `@mui/material` v5, and `NavItem` relies on v4 `activeClassName` **Fixed (T37; the MUI move itself landed in #11).** |
+| 39 | P3 | The mobile app hard-codes `hostName` and `deviceId` (`1111-2222-3333-4444`), so every device presents the same id **Fixed (T38).** |
+| 40 | P3 | Large artifacts are committed: `client.tar` (12 MB) and `temp.db`. `.DS_Store` and the Flutter `build/` folder are untracked but not git-ignored. **Fixed (T39).** |
 | 41 | P3 | There are no automated tests: backend, frontend and mobile have only the default scaffold tests |

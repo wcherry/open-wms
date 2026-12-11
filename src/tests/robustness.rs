@@ -10,7 +10,7 @@ use super::harness::*;
 // ---------------------------------------------------------------- T29: bad input is a 400
 
 #[actix_web::test]
-async fn bad_query_parameters_are_a_400_with_a_json_error() {
+async fn bad_query_parameters_are_a_400_with_the_error_body() {
     let state = test_state().await;
     let app = test_app(&state).await;
     let admin = login_admin(&app).await;
@@ -33,7 +33,7 @@ async fn bad_query_parameters_are_a_400_with_a_json_error() {
     for (uri, token) in cases {
         let req = test::TestRequest::get().uri(uri).insert_header(bearer(token)).to_request();
         let body = expect_status(test::call_service(&app, req).await, StatusCode::BAD_REQUEST).await;
-        assert!(body["error"].is_string(), "{uri}: {body}");
+        assert_eq!(body["code"], "BAD_REQUEST", "{uri}: {body}");
     }
 }
 
@@ -44,9 +44,9 @@ async fn bad_path_segments_and_json_bodies_are_a_400_with_a_json_error() {
     let app = test_app(&state).await;
     let admin = login_admin(&app).await;
 
-    let req = test::TestRequest::get().uri("/api/load/not-a-number/pallets").insert_header(bearer(&admin)).to_request();
+    let req = test::TestRequest::get().uri("/api/loads/not-a-number/pallets").insert_header(bearer(&admin)).to_request();
     let body = expect_status(test::call_service(&app, req).await, StatusCode::BAD_REQUEST).await;
-    assert!(body["error"].is_string(), "{body}");
+    assert_eq!(body["code"], "BAD_REQUEST", "{body}");
 
     let req = test::TestRequest::post()
         .uri("/api/login")
@@ -54,11 +54,11 @@ async fn bad_path_segments_and_json_bodies_are_a_400_with_a_json_error() {
         .set_payload("{\"username\": ")
         .to_request();
     let body = expect_status(test::call_service(&app, req).await, StatusCode::BAD_REQUEST).await;
-    assert!(body["error"].is_string(), "{body}");
+    assert_eq!(body["code"], "BAD_REQUEST", "{body}");
 
     let req = test::TestRequest::post().uri("/api/login").set_json(json!({ "username": 42 })).to_request();
     let body = expect_status(test::call_service(&app, req).await, StatusCode::BAD_REQUEST).await;
-    assert!(body["error"].is_string(), "{body}");
+    assert_eq!(body["code"], "BAD_REQUEST", "{body}");
 }
 
 #[actix_web::test]
