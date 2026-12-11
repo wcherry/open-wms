@@ -12,28 +12,44 @@ use super::Timeclock;
 use super::TimesheetDayDto;
 use super::TimesheetDto;
 
+/// Closed punches of every user that start in the week beginning `start_week_day`.
 pub async fn find_all_timeclocks(start_week_day: NaiveDate, pool: &SqlitePool) -> Result<Vec<Timeclock>, sqlx::Error> {
-    let result = query_as("SELECT 
-        	t.id,
-	        t.user_id,
-            u.username, 
-            u.last_name || ', ' || u.first_name AS full_name, 
-            DATE(t.clock_in) AS date, 
-            TIME(t.clock_in) AS clock_in_time, 
-            TIME(t.clock_out) AS clock_out_time, 
-            TIMESTAMPDIFF(MINUTE, t.clock_in, t.clock_out) AS time_worked 
-        FROM 
-            timeclock t  
-        JOIN 
-            users u ON t.user_id = u.id
-        WHERE t.clock_out IS NOT NULL and t.clock_in >= ? and t.clock_in < ?
-        ORDER BY t.user_id ASC, t.clock_in ASC;	
-	").bind(start_week_day)
-    .bind(start_week_day + Duration::days(7))
-        .fetch_all(pool)
-        .await?;
+    find_timeclocks(None, start_week_day, start_week_day + Duration::days(7), false, pool).await
+}
 
-    Ok(result)
+/// Punches that start on or after `start` and before `end`, for one user or (`None`) everyone,
+/// ordered by user and time. Open punches (no clock-out yet) are included only when
+/// `include_open` is set; they count 0 minutes worked.
+pub async fn find_timeclocks(
+    user_id: Option<i64>,
+    start: NaiveDate,
+    end: NaiveDate,
+    include_open: bool,
+    pool: &SqlitePool,
+) -> Result<Vec<Timeclock>, sqlx::Error> {
+    query_as("SELECT
+            t.id,
+            t.user_id,
+            u.username,
+            u.last_name || ', ' || u.first_name AS full_name,
+            datetime(date(t.clock_in)) AS date,
+            time(t.clock_in) AS clock_in_time,
+            time(t.clock_out) AS clock_out_time,
+            CAST(COALESCE(ROUND((julianday(t.clock_out) - julianday(t.clock_in)) * 1440), 0) AS INTEGER) AS time_worked
+        FROM timeclock t
+        JOIN users u ON t.user_id = u.id
+        WHERE (? IS NULL OR t.user_id = ?)
+          AND (? OR t.clock_out IS NOT NULL)
+          AND datetime(t.clock_in) >= datetime(?)
+          AND datetime(t.clock_in) < datetime(?)
+        ORDER BY t.user_id ASC, datetime(t.clock_in) ASC")
+        .bind(user_id)
+        .bind(user_id)
+        .bind(include_open)
+        .bind(start)
+        .bind(end)
+        .fetch_all(pool)
+        .await
 }
 
 // Group each user separately, group each of their days and sum their time worked

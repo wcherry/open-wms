@@ -22,11 +22,6 @@ pub struct MobileWorker {
     pub shift_end: Option<DateTime<Utc>>,
 }
 
-impl MobileWorker {
-    pub fn is_clocked_in(&self) -> bool {
-        self.clock_in.is_some() && self.clock_out.is_none()
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]

@@ -14,7 +14,7 @@ All endpoints are under `/api` and need an authenticated user (JWT cookie or Bea
 |---|---|---|---|---|---|
 | POST | `/register` | `register_user_handler` | any user | ✅ | Argon2 hash. 409 if the username exists. |
 | POST | `/login` | `login_user_handler` | public | ✅ | Sets the `token` cookie and returns `{status, token, user}` |
-| POST | `/pin/login` | `pin_login_handler` | public | 🔌 | Not in `configure()`, so the mobile login gets a 404 |
+| POST | `/pin/login` | `pin_login_handler` | public | ✅ | Badge code + PIN + device id from `user_devices`. Demo badges are seeded. |
 | GET | `/logout` | `logout_handler` | any user | ✅ | Expires the cookie |
 | GET | `/users?filter=workers` | `get_all_users` | admin (inline) | ✅ | `filter=workers` returns users who are not yet workers |
 
@@ -31,7 +31,7 @@ All endpoints are under `/api` and need an authenticated user (JWT cookie or Bea
 | GET | `/warehouse/{id}?embed=address` | `get_warehouse` | any | ✅ | |
 | POST | `/warehouse` | `create_warehouse` | admin | ✅ | Creates the name only (a skeleton warehouse) |
 | GET | `/warehouses/{id}/workers` | `get_all_workers_for_warehouse` | any | ✅ | `id=0` returns all warehouses. Joins users, devices and addresses. |
-| GET | `/schedules?warehouseId&startDate&endDate` | `get_all_schedules` | any | ✅ | Defaults to the current ISO week |
+| GET | `/schedules?warehouseId&startDate&endDate` | `get_all_schedules` | any | ✅ | Defaults to the current ISO week. One row per shift assignment (`shift_workers` + `shifts`). |
 | POST | `/worker` | `create_worker` | admin | ✅ | |
 | PATCH | `/workers/{id}/pin` | `patch_worker` | admin | ❌ | Updates `workers.badge_pin`, but that column lives in `user_devices` |
 | GET/POST/PUT | `/warehouse/{id}/storage[/{sid}]` | duplicates | – | – | Also defined in `storage`. Storage is registered first, so the storage versions win. |
@@ -80,15 +80,15 @@ All endpoints are under `/api` and need an authenticated user (JWT cookie or Bea
 ### Mobile (`src/mobile/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| GET | `/mobile/worker` | `get_mobile_worker` | any | ❌ | Joins `worker_shifts`, but the table is named `shift_workers` |
-| GET | `/mobile/worker/shifts?daysMax` | `get_mobile_worker_shifts` | any | ⚠️ | `date('now - 8 hours')` is invalid SQLite and returns NULL |
-| PUT | `/mobile/worker/timecard/{IN\|OUT}` | `put_worker_timecard` | any | ❌ | Depends on `find_worker_info`. Writes `shift_workers`, not `timeclock`. The early-clock-in check is inverted. |
-| GET | `/mobile/worker/timecard?start_date&end_date` | `get_worker_timecard` | any | 🔌 | Not registered. `map_timeclocks_to_punch` returns an empty list. |
+| GET | `/mobile/worker` | `get_mobile_worker` | any | ✅ | Current or next shift and clock state (design.md §12). 404 if the user isn't a worker. |
+| GET | `/mobile/worker/shifts?daysMax` | `get_mobile_worker_shifts` | any | ✅ | Shifts starting from 8 hours ago to `daysMax` (default 7) days ahead |
+| PUT | `/mobile/worker/timecard/{IN\|OUT}` | `put_worker_timecard` | any | ✅ | Writes `timeclock`, linked to the shift. Rule violations return 400 (design.md §12). |
+| GET | `/mobile/worker/timecard?startDate&endDate` | `get_worker_timecard` | any | ✅ | Punches grouped by weekday, with normal and overtime hours. Defaults to this week. |
 
 ### Workers / timesheets (`src/workers/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| GET | `/workers/timeclocks?startWeek` | `get_all_timeclocks` | any | ❌ | `TIMESTAMPDIFF` is MySQL-only, so this fails on SQLite |
+| GET | `/workers/timeclocks?startWeek` | `get_all_timeclocks` | any | ✅ | Closed punches for the week, with daily normal time (up to 8h) and overtime |
 
 ### Settings (`src/settings.rs`)
 | Method | Path | Handler | Status |
@@ -118,7 +118,7 @@ All endpoints are under `/api` and need an authenticated user (JWT cookie or Bea
 | `/warehouse/storage` | `WarehouseStoragePage`, `StorageDetailsModal` | `GET /warehouse/{id}/storage`, `GET /settings/warehouse`, `GET /warehouses` | ⚠️ The modal's save POSTs to `/api/worker` instead of the storage endpoint |
 | `/workers` | `WorkersPage`, `WorkerDetailsModal`, `UserDeviceRegisterModal` | `GET /warehouses/{id}/workers`, `GET /users?filter=workers`, `POST /worker`, `PATCH /workers/{id}/pin` | ⚠️ Setting the PIN fails (see the API table) |
 | `/users` | `UsersPage` | – | 🚧 One button. The register modal was removed. |
-| `/timesheets` | `TimesheetPage` | `GET /workers/timeclocks` | ❌ The backend query fails on SQLite |
+| `/timesheets` | `TimesheetPage` | `GET /workers/timeclocks` | ⚠️ Works. The page fills the weekday columns from `days[0..6]` by position, so a worker who skips a day has the following days shifted left. |
 | `/companies` | `CompaniesPage` | `GET /companies?type=` | ✅ |
 | `/settings` | `SettingsPage` | `GET /settings` | ⚠️ Read-only list plus a hard-coded demo QR code |
 | `/reports`, `/maintenance` | `BlankPage` | – | 🚧 Placeholders |
@@ -129,8 +129,8 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 
 | Route | Screen | Backend calls | Status |
 |---|---|---|---|
-| `/` | `LoginScreen` (QR badge scan + PIN, drawer menu) | `POST /pin/login` | ❌ The endpoint isn't routed |
-| `/start` | `LandingScreen` (welcome, shift list, clock in/out) | `GET /mobile/worker`, `GET /mobile/worker/shifts`, `PUT /mobile/worker/timecard/{dir}` | ❌ Fails because of the backend bugs above |
+| `/` | `LoginScreen` (QR badge scan + PIN, drawer menu) | `POST /pin/login` | ✅ The app sends device id `1111-2222-3333-4444`, which the demo badges use |
+| `/start` | `LandingScreen` (welcome, shift list, clock in/out) | `GET /mobile/worker`, `GET /mobile/worker/shifts`, `PUT /mobile/worker/timecard/{dir}` | ✅ Backend fixed (T7–T10); not re-tested on a device |
 | `/settings` | `SettingsPanel` (hostname, theme) | – | ✅ Local only, not persisted |
 | `/barCodeScanner` | `QuickScanPanel` | – | 🚧 Shows the scanned value only |
 
@@ -149,10 +149,11 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 | `best_by_date_warning_days` | 7 | ✅ inventory rule |
 | `pallet_unload_time_min` | 10 | ✅ dock assignment, scheduling |
 | `max_load_unload_time_min` | 240 | ✅ dock assignment, scheduling |
-| `max_early_clock_in_min` | 10 | ✅ mobile clock in/out (also wrongly reused for clock-out) |
+| `max_early_clock_in_min` | 10 | ✅ mobile clock-in |
 | `default_storage_region` | (not seeded) | ✅ putaway (unfinished) |
 | `shift_{1,2,3}_{start,end}_time` | 08:00 / 16:00 / 24:00 | ❌ Shift times are hard-coded in `loads/service.rs` and the SQL `CASE` |
-| `max_late_clock_in_min`, `max_early_clock_out_min`, `max_late_clock_out_min` | 10 | ❌ |
+| `max_early_clock_out_min` | 10 | ✅ mobile clock-out |
+| `max_late_clock_in_min`, `max_late_clock_out_min` | 10 | ❌ Reserved for a lateness rule |
 | `pallet_load_time_min`, `max_load_load_time_min` | 10 / 240 | ❌ |
 | `time_zone`, `country_code` | PST / en-US | ❌ |
 
@@ -163,13 +164,13 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 | `addresses` | warehouses, companies, workers | |
 | `users`, `user_devices`, `workers` | auth, warehouses, mobile | |
 | `auth_events` | – | Planned for an audit trail of logins |
-| `timeclock` | workers (timesheets), mobile (read) | Nothing writes to it. Seed data only. |
+| `timeclock` | workers (timesheets), mobile | The only punch store. Mobile clock in/out writes it; `shift_worker_id` links a punch to its shift. |
 | `warehouses`, `warehouse_layouts`, `docks`, `storage_space` | warehouses, storage, loads | `warehouse_layouts` isn't used |
 | `loads`, `pallets`, `lots`, `items` | loads, inventory, rules | |
 | `load_pallets` | `find_all_loads` (count) | Never written. Redundant with `pallets.load_id`. |
 | `pallets_history` | – | MySQL-only DDL. Its audit triggers are commented out. |
-| `schedules`, `schedule_pallets` | warehouses (read) | `schedule_pallets` isn't used |
-| `shifts`, `shift_workers` | mobile | Nothing creates shifts. Seed data only. |
+| `schedule_pallets` | – | Not used yet. Points at `shift_workers` (T28). `schedules` was dropped in migration 0003. |
+| `shifts`, `shift_workers` | mobile, warehouses (`/schedules`) | The only schedule model. No API creates shifts yet; the demo data seeds a week of them. |
 | `exceptions`, `exception_resolve_actions` | exceptions, rules | |
 | `settings` | common, settings | |
 | `companies` (+ a legacy `company` in `temp.db`) | companies | |

@@ -128,23 +128,36 @@ pub async fn save_worker(user: &AuthenticatedUser, worker: &Worker, pool: &Sqlit
     Ok(result.last_insert_rowid())
 }
 
+/// A schedule row is one worker's assignment to one shift (`shift_workers` joined to `shifts`).
+const SCHEDULE_COLUMNS: &str = "sw.id, s.warehouse_id, s.shift_id, sw.worker_id,
+        s.start_time AS start_date, s.end_time AS end_date,
+        sw.created_at, sw.updated_at, sw.created_by, sw.updated_by, sw.active
+    FROM shift_workers sw
+    JOIN shifts s ON s.id = sw.shift_id";
+
 pub async fn find_schedules_for_shift_id(
     shift_id: &String,
     pool: &SqlitePool,
 ) -> Result<Vec<Schedule>, DbError> {
-    let schedules: Vec<Schedule> = query_as("SELECT * FROM schedules WHERE shift_id = ?")
+    let sql = format!("SELECT {SCHEDULE_COLUMNS} WHERE s.shift_id = ? ORDER BY sw.worker_id");
+    let schedules: Vec<Schedule> = query_as(sqlx::AssertSqlSafe(sql))
         .bind(&shift_id)
         .fetch_all(pool).await?;
     Ok(schedules)
 }
 
+/// Shift assignments for shifts that start between `start_time` and `end_time` (both days inclusive).
 pub async fn find_schedules_for_timeframe(
     warehouse_id: i64,
     start_time: &NaiveDate,
     end_time: &NaiveDate,
     pool: &SqlitePool,
 ) -> Result<Vec<Schedule>, DbError> {
-    let schedules: Vec<Schedule> = query_as("SELECT * FROM schedules WHERE start_date >= ? AND end_date <= ? AND (warehouse_id = ? OR ? = 0)")
+    let sql = format!("SELECT {SCHEDULE_COLUMNS}
+        WHERE datetime(s.start_time) >= datetime(?) AND datetime(s.start_time) < datetime(?, '+1 day')
+          AND (s.warehouse_id = ? OR ? = 0)
+        ORDER BY datetime(s.start_time), sw.worker_id");
+    let schedules: Vec<Schedule> = query_as(sqlx::AssertSqlSafe(sql))
         .bind(&start_time)
         .bind(&end_time)
         .bind(warehouse_id)

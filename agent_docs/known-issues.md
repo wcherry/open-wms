@@ -8,12 +8,12 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 
 | # | Sev | Where | Problem | Fix |
 |---|---|---|---|---|
-| 1 | P1 | `src/auth/mod.rs` `configure()` | `pin_login_handler` isn't registered, so mobile login (`POST /api/pin/login`) returns 404 | Add `.service(pin_login_handler)` |
-| 2 | P1 | `src/mobile/service.rs` `find_worker_info` | Joins `worker_shifts`, but the table is `shift_workers`. Every mobile worker call fails. | Rename the table in the query. Also filter to current/future shifts instead of `ORDER BY shift_start LIMIT 1`. |
-| 3 | P1 | `src/mobile/service.rs` `update_worker_timecard` | The early clock-in check is inverted (`shift_start < now - N`). Clock-out reuses `max_early_clock_in_min`. Punches go to `shift_workers`, not `timeclock`, so timesheets never see them. | Change the check to `shift_start - N > now` and use `max_early_clock_out_min`. Decide which table is the source of truth (see #20). |
-| 4 | P1 | `src/mobile/mod.rs` | `get_worker_timecard` isn't registered, and `map_timeclocks_to_punch` always returns `Vec::new()` | Register the route and implement the mapping |
-| 5 | P1 | `src/mobile/service.rs` `find_worker_shifts` | `date('now - 8 hours')` isn't valid SQLite and evaluates to NULL | `datetime('now','-8 hours')` |
-| 6 | P1 | `src/workers/service.rs` `find_all_timeclocks` | `TIMESTAMPDIFF(MINUTE, …)` is MySQL-only, so the timesheets page fails | `CAST((julianday(clock_out)-julianday(clock_in))*1440 AS INTEGER)` |
+| 1 | P1 | `src/auth/mod.rs` `configure()` | `pin_login_handler` isn't registered, so mobile login (`POST /api/pin/login`) returns 404 | Add `.service(pin_login_handler)` **Fixed (T7).** |
+| 2 | P1 | `src/mobile/service.rs` `find_worker_info` | Joins `worker_shifts`, but the table is `shift_workers`. Every mobile worker call fails. | Rename the table in the query. Also filter to current/future shifts instead of `ORDER BY shift_start LIMIT 1`. **Fixed (T8).** |
+| 3 | P1 | `src/mobile/service.rs` `update_worker_timecard` | The early clock-in check is inverted (`shift_start < now - N`). Clock-out reuses `max_early_clock_in_min`. Punches go to `shift_workers`, not `timeclock`, so timesheets never see them. | Change the check to `shift_start - N > now` and use `max_early_clock_out_min`. Decide which table is the source of truth (see #20). **Fixed (T9).** |
+| 4 | P1 | `src/mobile/mod.rs` | `get_worker_timecard` isn't registered, and `map_timeclocks_to_punch` always returns `Vec::new()` | Register the route and implement the mapping **Fixed (T10).** |
+| 5 | P1 | `src/mobile/service.rs` `find_worker_shifts` | `date('now - 8 hours')` isn't valid SQLite and evaluates to NULL | `datetime('now','-8 hours')` **Fixed (T8).** |
+| 6 | P1 | `src/workers/service.rs` `find_all_timeclocks` | `TIMESTAMPDIFF(MINUTE, …)` is MySQL-only, so the timesheets page fails | `CAST((julianday(clock_out)-julianday(clock_in))*1440 AS INTEGER)` **Fixed (T11).** |
 | 7 | P1 | `src/maintenance/service.rs` | create: 13 `?` placeholders for 7 binds. assign/resolve: mismatched quote `'ASSIGNED\``, MySQL `now()`, `select worker_id from workers` (the column is `id`), an extra `)`, a missing comma before `updated_by`. assign/resolve also return `last_insert_rowid`. | Rewrite the three queries. Use `rows_affected`. Ideally use `query!` so they're compile-checked. |
 | 8 | P1 | `src/loads/service.rs` `receive_pallet_for_load` | `SET lots.updated_by` (a qualified column) is a syntax error in SQLite | `SET updated_by = ?` |
 | 9 | P1 | `src/warehouses/service.rs` `update_pin` | Updates `workers.badge_pin/badge_code`, but those columns are in `user_devices` | Upsert into `user_devices` by `user_id` |
@@ -32,7 +32,7 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 17 | P2 | `loads::find_next_available_storage_location_in_region` | `todo!()` panics if anything reaches it |
 | 18 | P2 | `exceptions` | `x-total_count` holds the page length, not the total. `timeframeId` is ignored. `add_unique_exception` fetches every NEW exception on each call (O(n) per candidate). Exception code `1` is reused for "no dock". `insert_exception` writes `created_by = 0`. |
 | 19 | P2 | `companies::find_all_companies` | `.unwrap()` on the address lookup panics when a company has no address, and `IN ()` with an empty list is invalid SQL |
-| 20 | P3 | Schema | Two models for the same thing: `timeclock` and `shift_workers.clock_in/out` for punches, and `schedules` (string `shift_id`) and `shifts` (table) for scheduling. `shift_workers.clock_in/clock_out` are `NOT NULL`, which makes "scheduled but not clocked in" impossible to represent. **Decided in [design.md §12](design.md#12-decision-one-punch-model-and-one-schedule-model-t6-ki-20); fixed by T8–T10.** |
+| 20 | P3 | Schema | Two models for the same thing: `timeclock` and `shift_workers.clock_in/out` for punches, and `schedules` (string `shift_id`) and `shifts` (table) for scheduling. `shift_workers.clock_in/clock_out` are `NOT NULL`, which makes "scheduled but not clocked in" impossible to represent. **Fixed (T8–T10): see [design.md §12](design.md#12-decision-one-punch-model-and-one-schedule-model-t6-ki-20).** |
 
 ## Security
 

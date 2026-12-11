@@ -6,9 +6,9 @@
 
 use log::{info, warn};
 use sqlx::SqlitePool;
-use sqlx::migrate::{MigrateError, Migrator};
+use sqlx::migrate::{MigrateError, Migration, Migrator};
 
-/// Version of the demo-data migration in `migrations/seed/`.
+/// Version of the first demo-data migration in `migrations/seed/`.
 const DEMO_DATA_VERSION: i64 = 9000;
 
 /// Brings the schema up to date, then loads demo data if requested.
@@ -26,27 +26,38 @@ pub async fn run_migrations(pool: &SqlitePool, seed_demo_data: bool) -> Result<(
     Ok(())
 }
 
-/// Loads the demo data, but only into a database that has no users yet, so it never
-/// collides with real data or with a database that was populated by hand.
+/// Loads the demo data. A database that already has the demo data gets any newer demo-data
+/// files; otherwise the demo data is loaded only into a database with no users yet, so it
+/// never collides with real data or with a database that was populated by hand.
+///
+/// Demo-data files that were already applied are not checked again. They are only ever run
+/// once, and an old file may be edited to keep working with a newer schema (for example,
+/// `9000` names its `timeclock` columns because `0003` added one).
 async fn seed_demo_data_once(pool: &SqlitePool) -> Result<(), MigrateError> {
-    let already_seeded: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM _sqlx_migrations WHERE version = ?)")
-            .bind(DEMO_DATA_VERSION)
+    let applied: Vec<i64> = sqlx::query_scalar("SELECT version FROM _sqlx_migrations")
+        .fetch_all(pool)
+        .await?;
+
+    if !applied.contains(&DEMO_DATA_VERSION) {
+        let has_users: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users)")
             .fetch_one(pool)
             .await?;
-    if already_seeded {
+        if has_users {
+            warn!("SEED_DEMO_DATA is set, but the database already has users; skipping demo data");
+            return Ok(());
+        }
+    }
+
+    let pending: Vec<Migration> = sqlx::migrate!("./migrations/seed")
+        .iter()
+        .filter(|m| !applied.contains(&m.version))
+        .cloned()
+        .collect();
+    if pending.is_empty() {
         return Ok(());
     }
 
-    let has_users: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users)")
-        .fetch_one(pool)
-        .await?;
-    if has_users {
-        warn!("SEED_DEMO_DATA is set, but the database already has users; skipping demo data");
-        return Ok(());
-    }
-
-    let mut demo: Migrator = sqlx::migrate!("./migrations/seed");
+    let mut demo = Migrator::with_migrations(pending);
     demo.set_ignore_missing(true);
     demo.run(pool).await?;
     info!("Loaded demo data");
