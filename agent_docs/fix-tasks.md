@@ -75,7 +75,7 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
 
 - [ ] **T12. Fix setting a badge PIN** (KI-9)
   - File: `src/warehouses/service.rs` `update_pin`.
-  - Upsert into `user_devices` by `user_id`.
+  - Upsert into `user_devices` by `user_id`, storing the PIN hashed with `auth::service::hash_secret` (T21: PINs are Argon2 hashes).
   - **Done when:** the PIN set in the web Workers modal works for the T7 login.
 
 - [ ] **T13. Fix receiving a pallet** (KI-8)
@@ -99,26 +99,27 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
 
 ## Phase 3: Security
 
-- [ ] **T17. Restrict CORS** (KI-21)
+- [x] **T17. Restrict CORS** (KI-21)
   - Allow only origins listed in a new `ALLOWED_ORIGINS` environment variable.
   - **Done when:** a request from an origin not in the list is rejected.
 
-- [ ] **T18. Harden the login cookie and the token lifetime** (KI-22, KI-26)
+- [x] **T18. Harden the login cookie and the token lifetime** (KI-22, KI-26)
   - Set the cookie `HttpOnly`, `Secure` (configurable for local dev) and `SameSite=Lax`.
   - Use `JWT_EXPIRED_IN` and `JWT_MAXAGE` instead of the hard-coded values.
   - Parse the `Authorization` header safely.
   - Stop storing the token in the web client.
 
-- [ ] **T19. Fix login error handling** (KI-23)
+- [x] **T19. Fix login error handling** (KI-23)
   - Return a generic "invalid credentials" message for both an unknown user and a wrong password.
   - Users without a password should be rejected without crashing the server.
 
-- [ ] **T20. Add missing role checks** (KI-24)
+- [x] **T20. Add missing role checks** (KI-24)
   - Require admin for `/register`.
   - Add role checks to the maintenance writes and to pallet receive and scan.
   - **Done when:** tests show a non-admin user gets 403 on each of these.
+  - **Decided:** receive, scan and creating a maintenance issue are allowed for admins and for users with a worker record; assigning and resolving issues and `/register` are admin-only. Every admin check now returns 403.
 
-- [ ] **T21. Protect badge PIN login** (KI-25)
+- [x] **T21. Protect badge PIN login** (KI-25)
   - Rate-limit attempts and lock out after repeated failures.
   - Write login events to `auth_events`.
   - Hash PINs, or at least store them as their own column type.
@@ -188,8 +189,8 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
 |---|---|---|
 | 1 Foundation | T1–T5 | 5 / 5 |
 | 2 Broken flows | T6–T16 | 6 / 11 |
-| 3 Security | T17–T21 | 0 / 5 |
+| 3 Security | T17–T21 | 5 / 5 |
 | 4 Data correctness | T22–T28 | 0 / 7 |
 | 5 Robustness | T29–T32 | 0 / 4 |
 | 6 Cleanup | T33–T39 | 0 / 7 |
-| **Total** | | **11 / 39** |
+| **Total** | | **16 / 39** |

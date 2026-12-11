@@ -4,7 +4,7 @@ mod helper;
 mod service;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{AppState, ServiceError, has_admin_role};
+use crate::common::{AppState, ServiceError, has_admin_role, has_admin_or_worker_role};
 use crate::dto::CreateResponseDto;
 use actix_web::{get, post, put, web, HttpResponse, Error};
 use log::info;
@@ -86,8 +86,9 @@ pub async fn create_load(
 pub async fn scan_pallet_for_load(
     path: web::Path<(i64, String)> ,
     app_state: web::Data<AppState>,
-    _auth: AuthenticatedUser,
+    auth: AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
+    has_admin_or_worker_role(&auth, &app_state.pool).await?;
     let (load_id, scan_code): (i64, String) = path.into_inner();
     let pallet = find_pallet_by_load_id_and_scan_code(load_id, scan_code, &app_state.pool)
         .await
@@ -124,6 +125,7 @@ pub async fn put_load_receive_pallet(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
+    has_admin_or_worker_role(&user, &app_state.pool).await?;
     let (load_id, pallet_id) = path.into_inner();
     let result = receive_pallet_for_load(load_id, pallet_id, user.user_id, &app_state.pool)
         .await

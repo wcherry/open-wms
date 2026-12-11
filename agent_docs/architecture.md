@@ -119,12 +119,13 @@ There is no middleware-level authorization. Each handler is responsible for its 
   - `migrations/0001_schema.sql`: the schema (`IF NOT EXISTS`, so a pre-migration DB such as `temp.db` is adopted).
   - `migrations/0002_bootstrap.sql`: required global settings (inserted only if missing).
   - `migrations/0003_punch_schedule_model.sql`: one punch model and one schedule model (design.md §12). Adds `timeclock.shift_worker_id`, drops the `shift_workers` clock columns and the `schedules` table.
+  - `migrations/0004_login_protection.sql`: lockout settings and `auth_events` indexes (T21).
   - `migrations/seed/`: demo data, applied only when `SEED_DEMO_DATA=true`. `9000_demo_data.sql` loads only into a DB with no users; later files (`9001_demo_badges_and_shifts.sql`: badges, and a week of shifts from the load date) are also added to a DB that already has `9000`. Applied demo files are not checksum-checked again, so an old file can be edited to fit a newer schema.
 - **Legacy:** `sql/0001_schema.sql` is the old MySQL/MariaDB schema used by `start_db`; the app no longer uses it.
 
 ### Tests
 - `src/tests/` (compiled only for `cargo test`). `harness.rs` builds an isolated in-memory SQLite DB per test from the migrations and demo data, and an app wired by the same `configure_app()` as `main`. Seeded users get the password `test-password`.
-- `smoke.rs`, `mobile.rs` (badge login, worker profile, shifts, clock in/out rules, timecard) and `timesheets.rs`: working endpoints. `broken_endpoints.rs`: one known-failing (`#[ignore]`d) test per broken endpoint, run with `cargo test -- --ignored`.
+- `smoke.rs`, `mobile.rs` (badge login, worker profile, shifts, clock in/out rules, timecard), `security.rs` (CORS, cookie, login errors, roles, lockout) and `timesheets.rs`: working endpoints. `broken_endpoints.rs`: one known-failing (`#[ignore]`d) test per broken endpoint, run with `cargo test -- --ignored`.
 
 ### Core entities
 

@@ -45,7 +45,7 @@ async fn issue_status(pool: &SqlitePool, id: i64) -> Option<String> {
 // ---------------------------------------------------------------- Workers
 
 #[actix_web::test]
-#[ignore = "T12 / KI-9: update_pin writes workers.badge_pin, but the PIN lives in user_devices"]
+#[ignore = "T12 / KI-9: update_pin writes workers.badge_pin, but the PIN lives in user_devices (and must be hashed, T21)"]
 async fn setting_a_worker_badge_pin_saves_it_on_the_workers_device() {
     let state = test_state().await;
     let app = test_app(&state).await;
@@ -67,7 +67,11 @@ async fn setting_a_worker_badge_pin_saves_it_on_the_workers_device() {
     .await
     .unwrap()
     .flatten();
-    assert_eq!(pin.as_deref(), Some("4321"));
+    // PINs are stored as Argon2 hashes (T21).
+    assert!(
+        crate::auth::service::verify_secret("4321", pin.as_deref()),
+        "stored PIN {pin:?} is not a hash of the new PIN"
+    );
 }
 
 // ---------------------------------------------------------------- Loads
@@ -132,7 +136,7 @@ async fn assigning_a_maintenance_issue_marks_it_assigned() {
     let state = test_state().await;
     let issue = insert_issue(&state.pool, "OPEN").await;
     let app = test_app(&state).await;
-    let user = login_user(&app).await;
+    let user = login_admin(&app).await; // assigning and resolving are admin-only (T20)
 
     let req = test::TestRequest::put()
         .uri(&format!("/api/maintenance/{issue}/assign"))
@@ -157,7 +161,7 @@ async fn resolving_a_maintenance_issue_marks_it_resolved() {
     let state = test_state().await;
     let issue = insert_issue(&state.pool, "ASSIGNED").await;
     let app = test_app(&state).await;
-    let user = login_user(&app).await;
+    let user = login_admin(&app).await; // assigning and resolving are admin-only (T20)
 
     let req = test::TestRequest::put()
         .uri(&format!("/api/maintenance/{issue}/resolve"))

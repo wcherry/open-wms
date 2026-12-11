@@ -18,8 +18,10 @@ query data checked into `.sqlx/`. After adding or changing a `query!`/`query_as!
 it against a local database with `cargo sqlx prepare` (sqlx-cli 0.9) and commit the result.
 
 The image contains the backend binary and the built web frontend, served together on port 8080.
-At runtime pass `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRED_IN` and `JWT_MAXAGE`, and mount a
-directory for the database. The database is created and migrated on first start, e.g.
+At runtime pass `DATABASE_URL` and `JWT_SECRET`, and mount a directory for the database.
+Optional: `JWT_EXPIRED_IN` and `JWT_MAXAGE` (login lifetime, default `12h`), `ALLOWED_ORIGINS`
+(other sites allowed to call the API from a browser) and `COOKIE_SECURE` (default `true`; the
+login cookie is then sent only over HTTPS, so serve the image behind TLS or set it to `false`). The database is created and migrated on first start, e.g.
 `docker run -p 8080:8080 -v open-wms-data:/data -e DATABASE_URL=sqlite:///data/open_wms.db ... open-wms`.
 
 ### Run

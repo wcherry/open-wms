@@ -84,7 +84,6 @@ pub async fn find_workers_for_warehouse(
         ,phone_number
         ,default_shift_number
         ,d.badge_code
-        ,d.badge_pin
         ,case when default_shift_number = 1 then 'Morning' when default_shift_number = 2 then 'Swing' when default_shift_number = 3 then 'Overnight' else 'Unspecified' end AS shift
         ,default_warehouse_id
         ,wh.name AS warehouse

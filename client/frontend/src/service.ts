@@ -69,9 +69,12 @@ export async function remove(url: string) {
 function handleErrors(response: any) : boolean{
     if(response.status === 401) {
         console.log("Not Logged in error: ", response.statusText);
-        localStorage.removeItem('token');
         localStorage.removeItem('user');
         window.location.href = '/login'
+    } else if (response.status === 403) {
+      console.log("Not allowed: ", response.statusText);
+    } else if (response.status === 429) {
+      console.log("Too many attempts: ", response.statusText);
     } else if (response.status === 500 || response.status === 404) {
       console.log("Server Error ", response.statusText);
     } else if (response.status === 400) {

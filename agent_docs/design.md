@@ -55,11 +55,13 @@ Services return `Result<T, DbError>` where `DbError = sqlx::error::BoxDynError`.
 
 ## 4. Authentication & authorization
 
-- **Password login** (`POST /api/login`): Argon2id verify, then an HS256 JWT `{sub: user_id, role, tenant_id: "0", iat, exp: +12h}`. The response sets the `token` cookie (path `/`, max-age 24h, **not HttpOnly**) and also returns the token in the JSON body.
-- **Badge login** (`POST /api/pin/login`): looks up `user_devices` by `(badge_code, badge_pin, device_id)` and issues the same JWT. The handler exists but **is not registered** in `auth::configure`, so this route currently returns 404 (see known-issues).
-- **Token transport:** cookie `token` or `Authorization: Bearer <jwt>`.
-- **Roles:** a single `users.role` string. Only `admin` is checked, by `has_admin_role` on create/update endpoints and inside `get_all_users`. Every other authenticated user can read everything.
-- **Registration** (`POST /api/register`) requires an authenticated caller but no admin role. The handler records the caller as `created_by`.
+- **Password login** (`POST /api/login`): Argon2id verify, then an HS256 JWT `{sub: user_id, role, tenant_id: "0", iat, exp}`. `exp` comes from `JWT_EXPIRED_IN` (default 12h). The response sets the `token` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` unless `COOKIE_SECURE=false`, max-age `JWT_MAXAGE`) and also returns the token in the body for the mobile app and API clients. The web client keeps only the user profile, never the token.
+- **Badge login** (`POST /api/pin/login`): finds the badge in `user_devices` by `(badge_code, device_id)` and checks the PIN against its Argon2 hash. PINs are hashed at rest; any plain-text PIN is hashed at startup.
+- **Login errors:** an unknown user and a wrong password get the same 400 and take about as long (a dummy hash is checked). A missing or malformed stored hash is a failed login, never a crash.
+- **Lockout and rate limit** (`src/auth/events.rs`): every login writes `auth_events` (`LOGIN`, `FAILED`, `ACCOUNT_LOCKED`, with `mobile_sign_in` and `device_id`). `max_failed_login_attempts` failures within `failed_login_window_min` lock the user out of both logins for `login_lockout_min` (429). A device with `max_failed_pin_attempts_per_device` failed badge logins in the window gets 429.
+- **Token transport:** cookie `token` or `Authorization: Bearer <jwt>` (scheme case-insensitive). A missing, malformed or invalid token is a 401.
+- **Roles:** `users.role` is `admin` or `user`; a user with a `workers` row is a worker. `has_admin_role` guards admin endpoints (including `/register` and `/users`). `has_admin_or_worker_role` guards floor work: pallet receive and scan, and reporting a maintenance issue. Both return 403. Every other authenticated user can read everything.
+- **CORS:** the app's own origin and those in `ALLOWED_ORIGINS` may call the API from a browser, with credentials; requests from other origins are rejected (400).
 
 ## 5. Settings model
 

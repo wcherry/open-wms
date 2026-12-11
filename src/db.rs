@@ -23,6 +23,14 @@ pub async fn run_migrations(pool: &SqlitePool, seed_demo_data: bool) -> Result<(
     if seed_demo_data {
         seed_demo_data_once(pool).await?;
     }
+
+    // Badge PINs are stored as Argon2 hashes (T21); hash any that were stored in plain text.
+    let hashed = crate::auth::service::hash_plaintext_pins(pool)
+        .await
+        .map_err(|err| MigrateError::Execute(sqlx::Error::Protocol(format!("hashing badge PINs: {err}"))))?;
+    if hashed > 0 {
+        info!("Hashed {hashed} plain-text badge PINs");
+    }
     Ok(())
 }
 
