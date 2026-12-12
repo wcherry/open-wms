@@ -31,10 +31,13 @@ pub enum ExceptionCode {
     EmptyLoad = 11,
     /// A cycle count found different quantities than the system holds (`ref_id` = cycle count id).
     CycleCountVariance = 12,
+    /// A lot's inventory ledger doesn't add up to its quantity on hand (`ref_id` = lot id).
+    /// 13–16 are reserved for the outbound roadmap (agent_docs/roadmaps/group-a-outbound.md).
+    LedgerMismatch = 17,
 }
 
 impl ExceptionCode {
-    pub const ALL: [ExceptionCode; 12] = [
+    pub const ALL: [ExceptionCode; 13] = [
         Self::LotExpiry,
         Self::LoadOverdue,
         Self::NoDockAvailable,
@@ -47,6 +50,7 @@ impl ExceptionCode {
         Self::NotPutAway,
         Self::EmptyLoad,
         Self::CycleCountVariance,
+        Self::LedgerMismatch,
     ];
 
     pub fn from_i32(code: i32) -> Option<Self> {
@@ -68,6 +72,7 @@ impl ExceptionCode {
             Self::NotPutAway => "NOT_PUT_AWAY",
             Self::EmptyLoad => "EMPTY_LOAD",
             Self::CycleCountVariance => "CYCLE_COUNT_VARIANCE",
+            Self::LedgerMismatch => "LEDGER_MISMATCH",
         }
     }
 
@@ -86,13 +91,14 @@ impl ExceptionCode {
             Self::NotPutAway => "A received pallet hasn't been put away",
             Self::EmptyLoad => "A load is due with nothing on it",
             Self::CycleCountVariance => "A cycle count found different quantities",
+            Self::LedgerMismatch => "A lot's inventory ledger doesn't match its quantity",
         }
     }
 
     /// What `ref_id` points at.
     pub fn ref_kind(self) -> &'static str {
         match self {
-            Self::LotExpiry | Self::TemperatureMismatch => "LOT",
+            Self::LotExpiry | Self::TemperatureMismatch | Self::LedgerMismatch => "LOT",
             Self::LoadOverdue | Self::NoDockAvailable | Self::DockIdle | Self::EmptyLoad => "LOAD",
             Self::NoStorageAvailable | Self::NotPutAway => "PALLET",
             Self::LowStock => "ITEM",

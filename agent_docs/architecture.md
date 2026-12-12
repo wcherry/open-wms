@@ -65,6 +65,7 @@ src/
 ├── codegen.rs       # TypeScript/Dart types from the OpenAPI document (§15.8)
 ├── integrations/    # webhooks (HMAC-signed events), ASN import, carriers (§15.6)
 ├── gate/            # truck and driver check-in/out (§15.7)
+├── inventory/ledger.rs # the inventory ledger: every stock change goes through ledger::record (§16.1)
 ├── model.rs         # shared domain structs: Address, Carrier, LotItem, Setting
 ├── dto.rs           # shared DTOs: CreateResponseDto, BadgeSignInDto, AddressDto
 ├── settings.rs      # /settings endpoints (single-file module)
@@ -142,6 +143,8 @@ HTTP request
   → map DbError → ServiceError::{InternalServerError|BadRequest|NotFound}
   → HttpResponse::Ok().json(...)
 ```
+
+Stock changes: a handler that changes lots snapshots them before and after the change and calls `inventory::ledger::record` in the same transaction (design.md §16.1); new write paths must do the same, or the ledger check raises exception 17.
 
 Tenant selection is middleware; authorization is not. Each handler includes the `AuthenticatedUser` extractor and calls `rbac::require` (a role permission) or `rbac::require_floor` (floor work) — design.md §15.2.
 

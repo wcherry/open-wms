@@ -89,6 +89,8 @@ use crate::sso;
 
         history::get_history,
 
+        inventory::get_inventory_transactions,
+        inventory::get_sku_ledger,
         inventory::get_all_inventory,
         inventory::get_all_inventory_for_item,
         inventory::post_item,
@@ -160,6 +162,9 @@ use crate::sso;
     ),
     components(
         schemas(
+            crate::inventory::ledger::InventoryTransaction,
+            crate::inventory::ledger::SkuLedger,
+            crate::inventory::ledger::LedgerBalance,
             CreateResponseDto, 
             RegisterUserDto,
             LoginRequestDto,

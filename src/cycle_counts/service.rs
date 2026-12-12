@@ -13,6 +13,7 @@ use utoipa::ToSchema;
 use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, FlowError, FlowResult};
 use crate::exceptions::{add_unique_exception, ExceptionCode, ExceptionDto, ExceptionLevel};
+use crate::inventory::ledger;
 use crate::loads::lot_status;
 
 pub mod count_status {
@@ -307,6 +308,8 @@ pub async fn accept_count(id: i64, user: &AuthenticatedUser, pool: &SqlitePool) 
         return Err(FlowError::Invalid(format!("Cycle count {id} is {}; only counted counts can be accepted", count.status)));
     }
     let lines = saved_lines(id, &mut trans).await?;
+    let lot_ids: Vec<i64> = lines.iter().map(|l| l.lot_id).collect();
+    let before = ledger::snapshot(&mut trans, &lot_ids).await?;
     let mut corrected = 0;
     for line in lines.iter().filter(|l| l.counted_qty != Some(l.expected_qty)) {
         let counted = line.counted_qty.unwrap_or_default();
@@ -328,6 +331,9 @@ pub async fn accept_count(id: i64, user: &AuthenticatedUser, pool: &SqlitePool) 
             .await?;
         corrected += result.rows_affected();
     }
+    let after = ledger::snapshot(&mut trans, &lot_ids).await?;
+    let cause = ledger::Cause::new(ledger::txn_type::COUNT, ledger::ref_type::CYCLE_COUNT, id, user.user_id);
+    ledger::record(&mut trans, &cause, &before, &after).await?;
     trans.commit().await?;
     Ok(corrected)
 }

@@ -103,6 +103,8 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 |---|---|---|---|---|---|
 | GET | `/inventory?warehouseId` | `get_all_inventory` | any | ✅ | SKU summary: total qty, lot count, earliest best-by date |
 | GET | `/inventory/{sku}/lots` | `get_all_inventory_for_item` | any | ✅ | |
+| GET | `/inventory/transactions?warehouseId&sku&lotId&type&from&to&page&pageSize` | `get_inventory_transactions` | any | ✅ | The inventory ledger, newest first; `x-total_count` header (design.md §16.1) |
+| GET | `/inventory/{sku}/ledger?warehouseId&limit` | `get_sku_ledger` | any | ✅ | Balances per warehouse (ledger vs lots) and the latest rows with the balance after each |
 | POST | `/items` | `post_item` | admin | ✅ | Takes `unitCost` (for the valuation report) |
 | PATCH | `/items` | `patch_items` | admin | ✅ | Bulk upsert by SKU in one transaction. A repeated SKU: the last entry wins. New items get a new id. Takes `unitCost`. |
 
@@ -219,7 +221,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/gate` | `GatePage` | gate endpoints, `GET /carriers`, `GET /warehouses` | ✅ Check-in kiosk form and the on-site list with Check out (FLOOR_WORK) |
 | `/integrations` | `IntegrationsPage` | API key and webhook endpoints, `GET /roles` | ✅ Create/revoke keys and add/test/remove webhooks; secrets shown once (MANAGE_INTEGRATIONS) |
 | `/exceptions` | `ExceptionsPage`, `ExceptionDetailsModal` | `GET /exceptions`, `GET /exceptions/codes`, `GET /exceptions/{id}/actions`, `PUT /exceptions/{id}` | ✅ Filters: warehouse, timeframe, status. Paging. Level and type columns; the dialog offers the code's actions with a note and shows the server's answer or error. |
-| `/inventory` | `InventoryPage`, `InventoryDetailsModal` | `GET /inventory`, `GET /inventory/{sku}/lots` | ✅ |
+| `/inventory` | `InventoryPage`, `InventoryDetailsModal`, `InventoryMovements` | `GET /inventory`, `GET /inventory/{sku}/lots`, `GET /inventory/{sku}/ledger` | ✅ The dialog's Movements tab shows the SKU's ledger |
 | `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest/BOL. Auto-refreshes every 30 seconds. |
 | `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. |
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
@@ -300,6 +302,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `loads`, `pallets`, `lots`, `items` | loads, inventory, rules, receiving, picking | Load and lot statuses: design.md §13 (lots also EXPIRED and REMOVED, §14). `items.unit_cost` for valuation. |
 | `load_lines`, `picks` | picking | What a shipping load needs, and the FEFO picks that fill it |
 | `maintenance_photos` | maintenance | One active photo per issue |
+| `inventory_transactions` | inventory (ledger), receiving, picking, loads, cycle_counts, exceptions | Append-only ledger of every stock change (design.md §16.1) |
 | `pallets_history`, `lots_history`, `loads_history` | history | Every version, written by triggers (migration 0007, design.md §14.7) |
 | `notification_subscriptions`, `notifications`, `notification_deliveries` | notifications | Subscriptions, the in-app feed, and email/webhook attempts |
 | `cycle_counts`, `cycle_count_lines` | cycle_counts | One count per location and day; lines are written on submit |

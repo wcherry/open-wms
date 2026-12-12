@@ -417,3 +417,31 @@ Phase 3 of `features-suggested.md`. Migration `0008_platform_integration.sql`; d
   3. Write Postgres migrations (types: `BIGSERIAL`, `TIMESTAMPTZ`, `BOOLEAN`; the history triggers as PL/pgSQL).
   4. Switch `DbPool` to `sqlx::Any` or a cargo feature per engine, with `$n` placeholders on Postgres.
   5. Run the test suite against both engines in CI.
+
+## 16. Inventory control (Group B)
+
+Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inventory-control.md`. Units of measure (B5) come next, before the outbound work in `roadmaps/group-a-outbound.md` (that roadmap's design section is §17).
+
+### 16.1 Inventory ledger (B1)
+- Migration `0009_inventory_ledger.sql`; code `src/inventory/ledger.rs`; tests `src/tests/ledger.rs` and `client/frontend/src/inventory.test.tsx`.
+- `inventory_transactions` has one row per change to a lot's quantity, location or status: `txn_type`, warehouse, SKU, lot, `qty`, `qty_delta`, from/to location, from/to status, `reason_code`, `ref_type`/`ref_id` (what caused it), note, time and user. It is append-only: triggers refuse UPDATE and DELETE.
+- `qty_delta` is the change in stock **on hand**. A lot is on hand while it is RECEIVED, STORED or PICKED (`ledger::ON_HAND_STATUSES`), not while INCOMING, SHIPPED, EXPIRED or REMOVED. So per lot, `SUM(qty_delta)` equals its quantity while on hand and 0 otherwise. `qty` is how much the row is about: the size of the change, or the lot's quantity for a move.
+- Each write path snapshots the lots it changes (`ledger::snapshot`, `snapshot_pallet`, `snapshot_load`), makes the change, snapshots again and calls `ledger::record` in the same transaction. `record` writes one row per lot that changed and works out `qty_delta` from the two snapshots, so the ledger balances by construction:
+
+| Type | Written by | `ref_type` | On hand |
+|---|---|---|---|
+| RECEIVE | receiving a pallet | PALLET | + the lot |
+| PUTAWAY | putting a pallet away | PALLET | 0 (location and status change) |
+| MOVE | the "move the lot" exception action (60) | EXCEPTION | 0 |
+| PICK | confirming a pick | PICK | 0 for a whole lot; a split writes − on the source lot and + on the picked lot |
+| SHIP | completing a shipping load | LOAD | − each lot |
+| COUNT | accepting a cycle-count variance (120) | CYCLE_COUNT | the difference; a lot counted at 0 goes REMOVED |
+| DISPOSE | disposing of an expired lot (10) | EXCEPTION | − the lot |
+
+- Creating a load writes nothing: its lots are INCOMING, not on hand.
+- Opening balances: at startup (`db::run_migrations`, after the demo data), `ledger::backfill` gives every on-hand lot with no ledger rows one RECEIVE row with reason `OPENING_BALANCE`. It is idempotent. This covers stock from before the ledger and demo data, which is loaded after the schema migrations.
+- Check: `ledger::mismatches` lists lots whose ledger doesn't add up to their quantity on hand. The rules engine raises exception code 17, `LEDGER_MISMATCH` (level 0, `ref_id` = the lot, manual resolution only) for each one. This only happens when stock is changed outside the application. Codes 13–16 are reserved for the outbound roadmap.
+- API (any login):
+  - `GET /inventory/transactions?warehouseId&sku&lotId&type&from&to&page&pageSize` returns rows newest first, with location and user names; the `x-total_count` header holds the number matching.
+  - `GET /inventory/{sku}/ledger?warehouseId&limit` returns the balance per warehouse by the ledger and by the lots, and the latest rows, each with `balanceAfter` (its warehouse's balance after that row).
+- Web: the inventory dialog has a Movements tab (`InventoryMovements.tsx`) with the balances (red when the ledger and the lots disagree) and the movements.

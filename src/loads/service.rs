@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{db_time, AppState, DbError, FlowError, FlowResult, IdResult};
 use crate::exceptions::{add_unique_exception, ExceptionCode, ExceptionDto, ExceptionLevel};
+use crate::inventory::ledger;
 use crate::warehouses::Dock;
 use sqlx::{query, query_as, query_scalar, SqliteConnection, SqlitePool};
 
@@ -400,6 +401,7 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
         if pending > 0 {
             return Err(FlowError::Invalid(format!("Load {load_id} still has {pending} picks to make")));
         }
+        let before = ledger::snapshot_load(&mut trans, load_id).await?;
         query("UPDATE lots SET status = ?, storage_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP
             WHERE pallet_id IN (SELECT id FROM pallets WHERE load_id = ?)")
             .bind(lot_status::SHIPPED)
@@ -407,6 +409,9 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
             .bind(load_id)
             .execute(&mut *trans)
             .await?;
+        let after = ledger::snapshot_load(&mut trans, load_id).await?;
+        let cause = ledger::Cause::new(ledger::txn_type::SHIP, ledger::ref_type::LOAD, load_id, user.user_id);
+        ledger::record(&mut trans, &cause, &before, &after).await?;
     } else if to == LoadStatus::Completed {
         let incoming: i64 = query_scalar("SELECT COUNT(*) FROM lots WHERE status = ? AND pallet_id IN (SELECT id FROM pallets WHERE load_id = ?)")
             .bind(lot_status::INCOMING)
@@ -465,6 +470,7 @@ pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64,
         return Err(FlowError::Invalid(format!("Load {load_id} is {status}")));
     }
 
+    let before = ledger::snapshot_pallet(&mut trans, pallet_id).await?;
     let result = query("UPDATE lots
         SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
         WHERE pallet_id = ? AND status = ?")
@@ -474,6 +480,9 @@ pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64,
         .bind(lot_status::INCOMING)
         .execute(&mut *trans)
         .await?;
+    let after = ledger::snapshot_pallet(&mut trans, pallet_id).await?;
+    let cause = ledger::Cause::new(ledger::txn_type::RECEIVE, ledger::ref_type::PALLET, pallet_id, user_id).note(format!("Load {load_id}"));
+    ledger::record(&mut trans, &cause, &before, &after).await?;
 
     query("UPDATE loads SET
             status = CASE WHEN status IN ('SCHEDULED', 'IN_TRANSIT', 'AT_DOCK') THEN 'UNLOADING' ELSE status END,

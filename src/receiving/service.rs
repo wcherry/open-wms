@@ -19,6 +19,7 @@ use utoipa::ToSchema;
 use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, FlowError, FlowResult};
 use crate::exceptions::{add_unique_exception, ExceptionCode, ExceptionDto, ExceptionLevel};
+use crate::inventory::ledger;
 use crate::loads::{find_lots_for_pallet, lot_status, Lot, LotDto, Pallet, PalletDto};
 
 /// A storage space and how full it is.
@@ -297,6 +298,7 @@ pub async fn put_away_pallet(pallet_id: i64, storage_scan_code: &str, user: &Aut
         return Err(FlowError::Invalid(format!("Pallet {pallet_id} can't go there: {reason}")));
     }
 
+    let before = ledger::snapshot_pallet(&mut trans, pallet_id).await?;
     let result = query("UPDATE lots SET storage_id = ?, status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
         WHERE pallet_id = ? AND status IN (?, ?)")
         .bind(location.id)
@@ -307,6 +309,9 @@ pub async fn put_away_pallet(pallet_id: i64, storage_scan_code: &str, user: &Aut
         .bind(lot_status::STORED)
         .execute(&mut *trans)
         .await?;
+    let after = ledger::snapshot_pallet(&mut trans, pallet_id).await?;
+    let cause = ledger::Cause::new(ledger::txn_type::PUTAWAY, ledger::ref_type::PALLET, pallet_id, user.user_id);
+    ledger::record(&mut trans, &cause, &before, &after).await?;
     let storage = find_location(location.id, &mut trans).await?.unwrap_or(location);
     trans.commit().await?;
     Ok(PutawayResult { pallet_id, storage, lots: result.rows_affected() })
@@ -331,18 +336,24 @@ pub async fn locations_for_lot(lot_id: i64, pool: &SqlitePool) -> FlowResult<Vec
     Ok(fits)
 }
 
-/// Moves a stored lot to another location that fits it.
-pub async fn move_lot(lot_id: i64, storage_id: i64, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<StorageLocation> {
+/// Moves a stored lot to another location that fits it, resolving exception `exception_id`.
+pub async fn move_lot(lot_id: i64, storage_id: i64, exception_id: i64, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<StorageLocation> {
     let candidates = locations_for_lot(lot_id, pool).await?;
     let Some(location) = candidates.into_iter().find(|loc| loc.id == storage_id) else {
         return Err(FlowError::Invalid(format!("Lot {lot_id} can't be moved to storage location {storage_id}")));
     };
+    let mut trans = pool.begin().await?;
+    let before = ledger::snapshot(&mut trans, &[lot_id]).await?;
     query("UPDATE lots SET storage_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(storage_id)
         .bind(user.user_id)
         .bind(lot_id)
-        .execute(pool)
+        .execute(&mut *trans)
         .await?;
+    let after = ledger::snapshot(&mut trans, &[lot_id]).await?;
+    let cause = ledger::Cause::new(ledger::txn_type::MOVE, ledger::ref_type::EXCEPTION, exception_id, user.user_id);
+    ledger::record(&mut trans, &cause, &before, &after).await?;
+    trans.commit().await?;
     Ok(location)
 }
 

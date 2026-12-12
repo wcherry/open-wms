@@ -219,6 +219,27 @@ async fn empty_load(app_state: &AppState) -> Result<usize, DbError> {
     raise(app_state, exceptions).await
 }
 
+/// A lot whose inventory ledger doesn't add up to its quantity on hand (design.md §16.1). Every
+/// stock change writes the ledger in the same transaction, so this means a bug or a change made
+/// outside the application.
+async fn ledger_mismatch(app_state: &AppState) -> Result<usize, DbError> {
+    let mut conn = app_state.pool.acquire().await?;
+    let mismatches = crate::inventory::ledger::mismatches(&mut conn).await?;
+    let exceptions = mismatches
+        .into_iter()
+        .map(|m| {
+            ExceptionDto::new(
+                format!("Lot {} ({}) has {} on hand but its ledger adds up to {}", m.lot_id, m.sku, m.on_hand, m.ledger),
+                m.warehouse_id,
+                ExceptionLevel::Error,
+                ExceptionCode::LedgerMismatch,
+                m.lot_id,
+            )
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
 pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
     info!("..Running Operations Rules");
     let added = low_stock(app_state).await?
@@ -227,7 +248,8 @@ pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
         + dock_over_capacity(app_state).await?
         + dock_idle(app_state).await?
         + not_put_away(app_state).await?
-        + empty_load(app_state).await?;
+        + empty_load(app_state).await?
+        + ledger_mismatch(app_state).await?;
     let counts = crate::cycle_counts::schedule_due_counts(app_state).await?;
     crate::mobile::work::prune_requests(&app_state.pool).await?;
     info!("......Added {added} new exceptions and scheduled {counts} cycle counts");

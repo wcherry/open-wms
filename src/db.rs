@@ -24,6 +24,15 @@ pub async fn run_migrations(pool: &SqlitePool, seed_demo_data: bool) -> Result<(
         seed_demo_data_once(pool).await?;
     }
 
+    // Stock that has no ledger rows yet (it existed before the ledger, or is demo data) gets
+    // its opening balance (agent_docs/design.md §16.1).
+    let opened = crate::inventory::ledger::backfill(pool)
+        .await
+        .map_err(|err| MigrateError::Execute(sqlx::Error::Protocol(format!("opening inventory balances: {err}"))))?;
+    if opened > 0 {
+        info!("Gave {opened} lots their opening ledger balance");
+    }
+
     // Badge PINs are stored as Argon2 hashes (T21); hash any that were stored in plain text.
     let hashed = crate::auth::service::hash_plaintext_pins(pool)
         .await
