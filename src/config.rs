@@ -25,6 +25,41 @@ pub struct Config {
     pub smtp_url: Option<String>,
     /// The From address of notification emails (`SMTP_FROM`).
     pub smtp_from: String,
+    /// More tenants, each with its own database (`TENANTS=code=url,...`; design.md §15.4).
+    pub tenants: Vec<(String, String)>,
+    /// OpenID Connect single sign-on, when `OIDC_ISSUER` is set (design.md §15.3).
+    pub oidc: Option<OidcConfig>,
+}
+
+/// Single sign-on settings.
+#[derive(Debug, Clone)]
+pub struct OidcConfig {
+    /// The issuer URL; its `/.well-known/openid-configuration` is read at sign-in.
+    pub issuer: String,
+    pub client_id: String,
+    pub client_secret: String,
+    /// Where the provider sends the browser back: this server's `/api/sso/callback`.
+    pub redirect_url: String,
+    /// The button label on the login page, e.g. "Sign in with Okta".
+    pub label: String,
+    /// Create a `user`-role account for a verified email with no account (`OIDC_AUTO_CREATE`).
+    pub auto_create: bool,
+}
+
+impl OidcConfig {
+    fn from_env() -> Option<OidcConfig> {
+        let var = |name: &str| std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        let issuer = var("OIDC_ISSUER")?;
+        let need = |name: &str| var(name).unwrap_or_else(|| panic!("{name} must be set when OIDC_ISSUER is"));
+        Some(OidcConfig {
+            issuer: issuer.trim_end_matches('/').to_string(),
+            client_id: need("OIDC_CLIENT_ID"),
+            client_secret: need("OIDC_CLIENT_SECRET"),
+            redirect_url: need("OIDC_REDIRECT_URL"),
+            label: var("OIDC_LABEL").unwrap_or_else(|| "Sign in with SSO".to_string()),
+            auto_create: env_flag("OIDC_AUTO_CREATE", false),
+        })
+    }
 }
 
 /// Default token and cookie lifetime: a 12-hour shift.
@@ -106,6 +141,8 @@ impl Config {
             client_path: std::env::var("CLIENT_PATH").unwrap_or("./client/frontend/build/".to_string()),
             seed_demo_data: env_flag("SEED_DEMO_DATA", false),
             smtp_url: std::env::var("SMTP_URL").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
+            tenants: crate::tenancy::parse_tenants(&std::env::var("TENANTS").unwrap_or_default()).unwrap_or_else(|err| panic!("{err}")),
+            oidc: OidcConfig::from_env(),
             smtp_from: std::env::var("SMTP_FROM").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| "OpenWMS <wms@localhost>".to_string()),
         }
     }

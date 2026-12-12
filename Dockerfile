@@ -37,14 +37,25 @@ RUN cargo build --release --bin open-wms
 # Must match the builder's Debian release (cargo-chef rust images are trixie) for glibc
 FROM debian:trixie-slim AS runtime
 WORKDIR /app
+# curl is for the HEALTHCHECK only
 RUN apt-get update -y \
-    && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && apt-get install -y --no-install-recommends openssl ca-certificates curl \
     && apt-get autoremove -y \
     && apt-get clean -y \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --home /app openwms \
+    && mkdir -p /data && chown openwms /data
 COPY --from=builder /app/target/release/open-wms open-wms
 COPY --from=frontend /app/client/frontend/build ./client/frontend/build
 ENV APP_ENVIRONMENT=production
 ENV CLIENT_PATH=/app/client/frontend/build
+# The SQLite databases live on a volume. JWT_SECRET has no default: pass it at run time.
+ENV DATABASE_URL=sqlite:///data/open_wms.db
+ENV PORT=8080
+VOLUME ["/data"]
+USER openwms
 EXPOSE 8080
+# /healthcheck answers 200 when the database answers (design.md §15.1)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:${PORT}/healthcheck || exit 1
 ENTRYPOINT ["./open-wms"]

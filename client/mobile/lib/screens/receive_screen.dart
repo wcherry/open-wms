@@ -57,7 +57,18 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       });
 
   Future<void> _receive() => _run(() async {
+        final queued = widget.service.queue.length;
         final result = await widget.service.receivePallet(pallet!.loadId, pallet!.id);
+        if (widget.service.queue.length > queued) {
+          // Offline: the receipt waits in the queue; move on to the next pallet.
+          setState(() {
+            message = result;
+            pallet = null;
+            suggestion = null;
+            round++;
+          });
+          return;
+        }
         await _loadPallet(pallet!.scanCode);
         setState(() => message = result);
       });
@@ -65,7 +76,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
   Future<void> _putAway(String locationCode) => _run(() async {
         final stored = await widget.service.putAway(pallet!.id, locationCode);
         setState(() {
-          message = 'Pallet ${pallet!.scanCode} stored in ${stored.name}. Scan the next pallet.';
+          message = stored == null
+              ? 'Pallet ${pallet!.scanCode} saved offline for $locationCode; it will be sent when the network is back.'
+              : 'Pallet ${pallet!.scanCode} stored in ${stored.name}. Scan the next pallet.';
           pallet = null;
           suggestion = null;
           round++;

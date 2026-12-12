@@ -141,3 +141,12 @@ pub async fn create_user(
 
     Ok(())
 }
+
+/// An active user by id.
+pub async fn find_user_by_id(id: i64, pool: &SqlitePool) -> Result<Option<User>, sqlx::Error> {
+    query_as("SELECT id, username, password, email_address, role, first_name, last_name, created_at, updated_at, created_by, updated_by, active
+        FROM users WHERE id = ? AND active")
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+}

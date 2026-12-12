@@ -4,7 +4,7 @@ use std::hash::Hash;
 use std::cmp::Eq;
 
 
-use crate::{config::Config, model::Setting, auth::jwt_auth::AuthenticatedUser};
+use crate::{config::Config, model::Setting};
 use actix_web::{HttpResponse, ResponseError};
 use chrono::NaiveDate;
 use derive_more::Display;
@@ -17,8 +17,6 @@ pub type DbPool = Pool<Sqlite>;
 pub type DbError = sqlx::error::BoxDynError;
 pub type IdResult = Result<i64, DbError>;
 
-pub const ADMIN_ROLE: &str = "admin";
-
 pub type SettingsMap = HashMap<i64, HashMap<String, String>>;
 
 /// The Application state that is injected into every API service handlers
@@ -30,11 +28,19 @@ pub struct AppState {
     /// The `settings` table, cached by warehouse id (0 = global). Shared by every clone of the
     /// state, and replaced by [`AppState::reload_settings`].
     pub settings: Arc<RwLock<SettingsMap>>,
+    /// The tenant this state (and its database) belongs to (design.md §15.4).
+    pub tenant: String,
 }
 
 impl AppState {
     pub fn new(pool: DbPool, config: Config, settings: SettingsMap) -> Self {
-        Self { pool, config, settings: Arc::new(RwLock::new(settings)) }
+        Self { pool, config, settings: Arc::new(RwLock::new(settings)), tenant: crate::tenancy::DEFAULT_TENANT.to_string() }
+    }
+
+    /// The same state for another tenant.
+    pub fn for_tenant(mut self, tenant: &str) -> Self {
+        self.tenant = tenant.to_string();
+        self
     }
 
     /// Re-reads the settings from the database. Returns how many settings were loaded.
@@ -234,35 +240,6 @@ pub fn query_i64(query: &HashMap<String, String>, key: &str, default: i64) -> Re
     }
 }
 
-/// Fails with 403 unless the user is an admin.
-pub fn has_admin_role(user: &AuthenticatedUser) -> Result<(), actix_web::Error> {
-    if user.role.eq(ADMIN_ROLE) {
-        Ok(())
-    } else {
-        info!("User {} is not an admin", user.user_id);
-        Err(ServiceError::Forbidden("Only admins can access this resource".to_string()).into())
-    }
-}
-
-/// Fails with 403 unless the user is an admin or has an active worker record (floor work
-/// such as receiving and scanning pallets).
-pub async fn has_admin_or_worker_role(user: &AuthenticatedUser, pool: &DbPool) -> Result<(), actix_web::Error> {
-    if user.role.eq(ADMIN_ROLE) {
-        return Ok(());
-    }
-    let is_worker: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM workers WHERE user_id = ? AND active)")
-        .bind(user.user_id)
-        .fetch_one(pool)
-        .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
-    if is_worker {
-        Ok(())
-    } else {
-        info!("User {} is neither an admin nor a worker", user.user_id);
-        Err(ServiceError::Forbidden("Only admins and workers can access this resource".to_string()).into())
-    }
-}
-
 // pub fn bucket<T, U>(items: Vec<T>, c: impl Fn(&T) -> U) -> Vec<Vec<U>> {
 //     let mut vec: Vec<Vec<U>> = Vec::new();
 
@@ -312,16 +289,62 @@ pub(crate) fn shift_time_min(value: &str) -> Option<i64> {
 
 pub type TimeWindow = (chrono::DateTime<chrono::Utc>, chrono::DateTime<chrono::Utc>);
 
+/// The warehouse's time zone: the `time_zone` setting, an IANA name such as
+/// `America/Los_Angeles` (design.md §15.9). UTC if it is unset or unknown.
+pub fn warehouse_tz(app_state: &AppState, warehouse_id: i64) -> chrono_tz::Tz {
+    let name = app_state.get_setting_as_string_or_default(warehouse_id, "time_zone", "UTC");
+    parse_time_zone(&name).unwrap_or_else(|| {
+        log::warn!("Unknown time_zone {name:?} for warehouse {warehouse_id}; using UTC");
+        chrono_tz::UTC
+    })
+}
+
+/// An IANA time zone name, or one of the old US abbreviations (PST, EST, ...).
+pub fn parse_time_zone(name: &str) -> Option<chrono_tz::Tz> {
+    let name = match name.trim() {
+        "PST" | "PDT" => "America/Los_Angeles",
+        "MST" | "MDT" => "America/Denver",
+        "CST" | "CDT" => "America/Chicago",
+        "EST" | "EDT" => "America/New_York",
+        other => other,
+    };
+    name.parse().ok()
+}
+
+/// A wall-clock time in a zone as UTC. In the hour a DST change skips, the time an hour later;
+/// in the hour it repeats, the earlier one.
+fn local_to_utc(tz: chrono_tz::Tz, local: chrono::NaiveDateTime) -> chrono::DateTime<chrono::Utc> {
+    use chrono::TimeZone;
+    tz.from_local_datetime(&local)
+        .earliest()
+        .or_else(|| tz.from_local_datetime(&(local + chrono::Duration::hours(1))).earliest())
+        .map(|t| t.with_timezone(&chrono::Utc))
+        .unwrap_or_else(|| chrono::Utc.from_utc_datetime(&local))
+}
+
+/// Today in the warehouse's time zone: the date, and its start and end as UTC times in the
+/// database's format (KI-43).
+pub fn local_today(app_state: &AppState, warehouse_id: i64, now: chrono::DateTime<chrono::Utc>) -> (chrono::NaiveDate, String, String) {
+    let tz = warehouse_tz(app_state, warehouse_id);
+    let today = now.with_timezone(&tz).date_naive();
+    let midnight = today.and_hms_opt(0, 0, 0).unwrap();
+    let start = local_to_utc(tz, midnight);
+    let end = local_to_utc(tz, midnight + chrono::Duration::days(1));
+    (today, db_time(start), db_time(end))
+}
+
 /// The default shift windows (settings `shift_N_start_time` / `shift_N_end_time`, N = 1..3)
-/// for the day before, the day of and the day after `around`, sorted by start. `24:00` is
-/// midnight at the end of the day, and a shift that ends at or before its start ends a day later.
+/// for the day before, the day of and the day after `around`, sorted by start. Times are wall
+/// clock in the warehouse's time zone. `24:00` is midnight at the end of the day, and a shift that
+/// ends at or before its start ends a day later.
 pub fn default_shift_windows(app_state: &AppState, warehouse_id: i64, around: chrono::DateTime<chrono::Utc>) -> Vec<TimeWindow> {
-    use chrono::{Duration, TimeZone, Utc};
+    use chrono::Duration;
+    let tz = warehouse_tz(app_state, warehouse_id);
     let defaults = [("08:00", "16:00"), ("16:00", "24:00"), ("24:00", "08:00")];
-    let today = around.date_naive();
+    let today = around.with_timezone(&tz).date_naive();
     let mut windows = Vec::new();
     for day_offset in -1..=1 {
-        let day = Utc.from_utc_datetime(&(today + Duration::days(day_offset)).and_hms_opt(0, 0, 0).unwrap());
+        let midnight = (today + Duration::days(day_offset)).and_hms_opt(0, 0, 0).unwrap();
         for (n, (default_start, default_end)) in defaults.iter().enumerate() {
             let setting = |name: String, default: &str| {
                 let value = app_state.get_setting_as_string_or_default(warehouse_id, &name, default);
@@ -332,7 +355,7 @@ pub fn default_shift_windows(app_state: &AppState, warehouse_id: i64, around: ch
             if end <= start {
                 end += 24 * 60;
             }
-            windows.push((day + Duration::minutes(start), day + Duration::minutes(end)));
+            windows.push((local_to_utc(tz, midnight + Duration::minutes(start)), local_to_utc(tz, midnight + Duration::minutes(end))));
         }
     }
     windows.sort();

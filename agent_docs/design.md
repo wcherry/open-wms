@@ -342,3 +342,78 @@ Codes 5 (reorder outside the WMS) and 8 (a person must move a truck) offer only 
 - `GET /history/{pallets|lots|loads}/{id}` returns the versions oldest first with the operation, time, user name, status, warehouse and a one-line summary. The load dialog on the web shows it under History.
 - The history tables have no retention limit yet (KI-48).
 
+
+## 15. Platform and integration (Phase 3)
+
+Phase 3 of `features-suggested.md`. Migration `0008_platform_integration.sql`; demo seed `9004_demo_platform.sql`; backend tests in `src/tests/platform.rs`, web tests in `client/frontend/src/platform.test.tsx`, mobile tests in `client/mobile/test/platform_test.dart`.
+
+### 15.1 Docker and CI
+- The `Dockerfile` builds the web app (node stage), the server (cargo-chef), and a slim runtime that runs as a non-root user, keeps the SQLite databases on the `/data` volume (`DATABASE_URL=sqlite:///data/open_wms.db`), and has a `HEALTHCHECK` on `GET /healthcheck` (200 when the database answers).
+- `docker-compose.yaml` runs the image with a named volume and reads secrets from `.env` (not committed). `JWT_SECRET` has no default in the image.
+- `.github/workflows/ci.yml` runs `cargo test` (which includes the generated-client check, §15.8) and `cargo clippy -D clippy::correctness`; the web build and vitest; `flutter analyze` and `flutter test`; and builds the image.
+
+### 15.2 Roles and permissions
+- `src/auth/rbac.rs`. A user has one role (`users.role`); each role grants permissions; admin has all of them:
+
+| Role | Permissions |
+|---|---|
+| admin | everything |
+| supervisor | MANAGE_OPERATIONS, RESOLVE_EXCEPTIONS, MANAGE_COUNTS, MANAGE_MAINTENANCE, MANAGE_WORKFORCE, VIEW_FINANCIALS, FLOOR_WORK |
+| receiver, picker | FLOOR_WORK |
+| maintenance | MANAGE_MAINTENANCE |
+| hr | MANAGE_WORKFORCE |
+| user | none; an active worker record adds FLOOR_WORK |
+
+- Each route that was admin-only now checks one permission with `rbac::require` (users → MANAGE_USERS; settings, warehouses, storage, docks, floor map → MANAGE_SETTINGS; loads, item sync, pick cancel, load schedule, ASN, carriers → MANAGE_OPERATIONS; exception resolve → RESOLVE_EXCEPTIONS; cycle-count scheduling → MANAGE_COUNTS; maintenance assign/resolve → MANAGE_MAINTENANCE; workers, badges, shift editing, timesheet export → MANAGE_WORKFORCE; valuation → VIEW_FINANCIALS; API keys and webhooks → MANAGE_INTEGRATIONS). Floor work (receive, put away, pick, count, move loads, gate, next task) uses `rbac::require_floor`: FLOOR_WORK or an active worker record, as before. Reporting a maintenance issue also accepts MANAGE_MAINTENANCE.
+- A 403 names the role and what it may not do. `GET /me` returns the user, their effective permissions, the tenant and whether they are a worker; logins return `permissions` and `tenant` too. `GET /roles` lists the roles; `PUT /users/{id}/role` (MANAGE_USERS) changes one, never the caller's own, and applies from that user's next login (the role is in the token).
+- The web app hides menu entries and guards routes by permission (§15.10); the server is the authority.
+
+### 15.3 Single sign-on (OpenID Connect)
+- `src/sso.rs`. On when `OIDC_ISSUER` is set (with `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URL`; optional `OIDC_LABEL`, `OIDC_AUTO_CREATE`). For office users; the floor keeps badge + PIN.
+- Authorization code flow with PKCE (S256): `GET /sso/login?tenant=` puts a random state, nonce and verifier in a 10-minute, HttpOnly, signed (`JWT_SECRET`) cookie scoped to `/api/sso`, and redirects to the provider's authorization endpoint (from its discovery document). `GET /sso/callback` checks the state against the cookie, exchanges the code (client secret + verifier), and checks the ID token's issuer, audience, expiry and nonce. The ID token comes straight from the token endpoint over TLS, so its signature isn't verified (OpenID Connect Core §3.1.3.7).
+- The account: the one linked to the provider subject (`users.sso_subject` = issuer|sub), else the active account with the same verified email (then linked), else, with `OIDC_AUTO_CREATE=true`, a new `user`-role account with an unusable random password. Otherwise the login page shows "No OpenWMS account uses …".
+- Success sets the usual login cookie and redirects to `/login?sso=1`, where the web app reads `/api/me`. Failures redirect to `/login?sso_error=…`. `GET /sso/config` tells the login page whether to show the button.
+
+### 15.4 Multi-tenancy: one database per tenant
+- `src/tenancy.rs`. `DATABASE_URL` is the `default` tenant; `TENANTS=code=url,...` adds more (codes: lowercase letters, digits, dashes). At startup each tenant's database is opened (created if missing), migrated and its settings loaded; each has its own rules engine. Demo data goes only into the default tenant.
+- A middleware on `/api` picks the request's tenant: from the login token's `tenant_id` when there is a valid one, else the `X-Tenant` header (before login, and API keys), else `default`. It puts that tenant's `AppState` in front of the default one, so every handler and query runs against the tenant's database unchanged. An unknown tenant is a 400.
+- A token is valid only in the tenant that issued it: `AuthenticatedUser` compares its `tenant_id` with the state's tenant (old tokens with "0" mean `default`). So a header can't move a logged-in user to another tenant, and one tenant's data can't be reached from another.
+- The web login page has an optional Organization field; the mobile app has an Organization setting (sent as `X-Tenant` on badge login). SSO takes `?tenant=`.
+
+### 15.5 API keys
+- `src/auth/api_keys.rs`, table `api_keys`. For integrations (an ERP). `POST /api-keys {name, role}` (MANAGE_INTEGRATIONS) returns `owms_` + 64 hex characters once; only its SHA-256 is stored, with an 8-character prefix to tell keys apart. A key can't have the admin role and can't create keys.
+- A request sends `X-Api-Key` (and `X-Tenant` for another tenant); it acts with the key's role, recorded as the admin who created it. `last_used_at` is updated. `DELETE /api-keys/{id}` revokes.
+
+### 15.6 Integrations: webhooks, ASN import, item sync, carriers
+- `src/integrations/mod.rs`. Webhooks (`integration_webhooks`, MANAGE_INTEGRATIONS) subscribe to `load.created`, `load.status_changed`, `load.completed`, `pallet.received`, `gate.checked_in`, `gate.checked_out` (or all). Each event is POSTed as `{event, tenant, occurredAt, data}` with `X-OpenWMS-Event` and `X-OpenWMS-Signature: sha256=<hex HMAC-SHA256 of the body keyed by the webhook's secret>`. The secret (`whsec_…`) is shown once. Delivery is in the background, 5 s timeout, no redirects, no retries; each attempt is in `integration_deliveries`, and `POST …/{id}/test` sends a `test` event and reports the result.
+- `POST /loads/asn` imports an advance ship notice `{asnNumber, warehouseId, expectedDelivery, carrierCompanyId?, pallets: [{sscc, lines: [{sku, qty, bestBy?, lot?}]}]}` as a receiving load (SSCCs become pallet scan codes, lots their lot codes) through the same validation as `POST /loads`. The same ASN number for the warehouse again is a 409, so an ERP can resend safely.
+- `PATCH /items` (bulk sync by SKU) now updates only the fields sent: a missing or null field keeps its stored value (`COALESCE`), so an ERP sending names and costs doesn't wipe dimensions.
+- Carriers are `companies.is_carrier`. `loads.carrier_company_id` is set on create, by ASN, by `PUT /loads/{id}/carrier`, or at the gate; `GET /carriers` lists them; loads and the manifest/BOL show the carrier's name.
+
+### 15.7 Gate check-in
+- `src/gate/mod.rs`. A visit is a `container_details` row (now with warehouse, trailer and seal numbers, status `CHECKED_IN`/`CHECKED_OUT`, check-in/out times and audit columns), linked to loads by `container_loads`. Floor work.
+- `POST /gate/check-in` takes the plate and driver (required), trailer, seal, driver phone, license and state, a carrier (company or free text), loads by id or by reference number (PO/BOL/ASN, the driver's paperwork), and notes. A plate already on site is a 409. A carrier given at the gate fills in loads that have none. The answer names each load's dock, to send the driver there.
+- `GET /gate/visits?warehouseId[&all=true]` lists trucks on site (or the last 7 days); `PUT /gate/visits/{id}/check-out` checks one out. Both events go to webhooks.
+- The web page `/gate` is the kiosk form plus the on-site list.
+
+### 15.8 Generated clients and mobile hardening
+- `src/codegen.rs` turns the OpenAPI document's schemas into `client/frontend/src/api-types.ts` (interfaces; string enums as unions) and `client/mobile/lib/api_models.dart` (classes with `fromJson`/`toJson`; string enums as constant classes). `cargo run -- --generate-clients` rewrites them; the test `generated_clients_are_current` fails when a DTO changed without regenerating. New web and mobile code uses the generated types; the hand-written `schema.ts`/`model.dart` types are replaced as pages are touched.
+- Mobile: the login token is kept in secure storage (`flutter_secure_storage`: Keychain / Android Keystore) and a saved login is restored at launch if `/api/me` accepts it (offline, it is kept). Log out clears it. The device id is the per-install random UUID (T38), sent as `X-Device-Id` on every request.
+- Offline: receive and putaway go through `Service.sendOrQueue`. With no network the change is saved in a queue on the device (`shared_preferences`) and sent later, in order, from the landing screen (automatically and with "Sync now"). Each change carries `X-Client-Request-Id`; the server (`src/mobile/work.rs` middleware) saves the first answer per (device, request id) for 7 days and returns it for a resend with `X-Replayed: true`, so a change is applied once even if the first answer was lost. A change the server refuses is dropped from the queue and shown with its reason.
+- `GET /mobile/tasks/next?warehouseId[&kinds][&skip]` (floor work) hands out the next task: a pending pick (earliest load first), a pallet to receive at a docked inbound load, a received pallet to put away (oldest first), or a due count. Receivers get receive/putaway first, pickers picks first, others picks first. The mobile "Get next task" screen shows it with Start, Skip and Done.
+
+### 15.9 Time zones and locale
+- `time_zone` is an IANA name (migration 0008 maps the old `PST`/`EST`/... values; default `UTC`) and `country_code` a locale such as `en-US`; both are validated when set, globally or per warehouse.
+- The server interprets shift times (`shift_N_start_time`/`_end_time`) as wall-clock times in the warehouse's zone, DST included (`common::default_shift_windows`), so the exceptions page's current/prior-shift timeframe follows local shifts. The dashboard's "today" is the warehouse's local day.
+- The web app formats every date and time in the global `time_zone` and `country_code` (`locale.ts`), not the browser's zone (KI-43).
+
+### 15.10 Web app and database groundwork
+- React Query (`@tanstack/react-query`) caches server data (30 s fresh, refetch on focus, no retries on 4xx); the new pages, the nav badge and `/me` use it. Existing pages move over as they are touched.
+- Route guards (`auth.tsx`): `RequireAuth` sends a logged-out visitor to `/login?next=…` (back afterwards, same-site paths only); `RequirePermission` shows "Not available" for a page the role lacks. The session (user, permissions, tenant) is in `localStorage`, refreshed from `/me` at each app load; the token stays in its HttpOnly cookie.
+- The NavBar collapses to an icon rail (remembered), shows the user's name, role and tenant, and lists only what the role may use. New pages: Gate, Users & roles, Integrations (API keys and webhooks).
+- Database portability (groundwork; SQLite stays the only engine): `src/sql.rs` holds the fragments that differ on Postgres (`ago`, `minutes_between`, `hours_between`, `list_agg`, `insert_ignore`, `NOW`, `TODAY`), and new code uses them. The plan for a Postgres port:
+  1. Move the remaining inline `julianday`/`datetime('now', …)` (rules, timesheets, dashboard) to `sql.rs`.
+  2. Replace `last_insert_rowid()` with `INSERT … RETURNING id` (SQLite 3.35+ supports it too, so this can land first).
+  3. Write Postgres migrations (types: `BIGSERIAL`, `TIMESTAMPTZ`, `BOOLEAN`; the history triggers as PL/pgSQL).
+  4. Switch `DbPool` to `sqlx::Any` or a cargo feature per engine, with `$n` placeholders on Postgres.
+  5. Run the test suite against both engines in CI.

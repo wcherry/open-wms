@@ -229,6 +229,7 @@ pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
         + not_put_away(app_state).await?
         + empty_load(app_state).await?;
     let counts = crate::cycle_counts::schedule_due_counts(app_state).await?;
+    crate::mobile::work::prune_requests(&app_state.pool).await?;
     info!("......Added {added} new exceptions and scheduled {counts} cycle counts");
     Ok(())
 }

@@ -27,8 +27,9 @@ class _LandingScreenState extends State<LandingScreen> {
   void initState() {
     super.initState();
     service = widget.service;
-    //your code here
     getWorkerInfo();
+    // Send anything queued while offline.
+    if (!service.queue.isEmpty) service.flushQueue().then((_) { if (mounted) setState(() {}); });
   }
 
   void handleClockInOut() {
@@ -61,6 +62,18 @@ class _LandingScreenState extends State<LandingScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Landing Page'),
+        actions: [
+          IconButton(
+            key: const Key('logout'),
+            icon: const Icon(Icons.logout),
+            tooltip: 'Log out',
+            onPressed: () async {
+              final navigator = Navigator.of(context);
+              await service.logout();
+              navigator.pushNamedAndRemoveUntil('/', (_) => false);
+            },
+          ),
+        ],
       ),
       body: Padding(padding: const EdgeInsets.fromLTRB(40,0,20, 10),
         child: Column(
@@ -72,7 +85,13 @@ class _LandingScreenState extends State<LandingScreen> {
               child: Text(clockIn ? "Clock In" : "Clock Out"),
             ),
             const SizedBox(height: 20,),
-            Wrap(spacing: 12, children: [
+            Wrap(spacing: 12, runSpacing: 8, children: [
+              FilledButton.icon(
+                key: const Key('nextTask'),
+                onPressed: () => Navigator.of(context).pushNamed('/nextTask', arguments: workerInfo?.defaultWarehouseId ?? 1),
+                icon: const Icon(Icons.playlist_play),
+                label: const Text('Get next task'),
+              ),
               FilledButton.icon(
                 onPressed: () => Navigator.of(context).pushNamed('/receive'),
                 icon: const Icon(Icons.move_to_inbox),
@@ -84,6 +103,10 @@ class _LandingScreenState extends State<LandingScreen> {
                 label: const Text('Report issue'),
               ),
             ]),
+            if (!service.queue.isEmpty || service.queue.failures.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              OfflineCard(service: service, onChanged: () => setState(() {})),
+            ],
             const SizedBox(height: 20,),
             NotificationsCard(load: service.getNotifications, markRead: service.markNotificationRead),
             const SizedBox(height: 20,),
@@ -143,6 +166,35 @@ class _LandingScreenState extends State<LandingScreen> {
           ],
         ),
         
+      ),
+    );
+  }
+}
+
+/// Changes saved while offline, with a button to send them now.
+class OfflineCard extends StatelessWidget {
+  const OfflineCard({super.key, required this.service, required this.onChanged});
+
+  final Service service;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final failures = service.queue.failures;
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.cloud_off),
+        title: Text('${service.queue.length} changes waiting for the network'),
+        subtitle: failures.isEmpty ? null : Text('Refused by the server:\n${failures.join('\n')}'),
+        trailing: TextButton(
+          onPressed: () async {
+            final messenger = ScaffoldMessenger.of(context);
+            final sent = await service.flushQueue();
+            messenger.showSnackBar(SnackBar(content: Text('Sent $sent; ${service.queue.length} still waiting')));
+            onChanged();
+          },
+          child: const Text('Sync now'),
+        ),
       ),
     );
   }

@@ -1,20 +1,17 @@
 import { Dictionary, Schedule } from "./schema";
+import { formatDate, formatDateTime, formatTime } from "./locale";
 
-export function formatShortDate(d : Date) : string {
-    if(!d) return "";
-    let date = new Date(d);
-    return `${date.getFullYear()}-${(date.getMonth()+1).toString().padStart(2, '0')}-${(date.getDate()).toString().padStart(2, '0')}`
+// Dates and times show in the warehouse's time zone (see locale.ts).
+export function formatShortDate(d : Date | string) : string {
+    return formatDate(d);
 }
 
-export function formatShortTime(d : Date) : string {
-    if(!d) return "";
-    let date = new Date(d);
-    return `${date.getHours()}:${(date.getMinutes()).toString().padStart(2, '0')}`
+export function formatShortTime(d : Date | string) : string {
+    return formatTime(d);
 }
 
-export function formatShortDateTime(d : Date) : string {
-    if(!d) return "";
-    return `${formatShortDate(d)} ${formatShortTime(d)}`;
+export function formatShortDateTime(d : Date | string) : string {
+    return formatDateTime(d);
 }
 
 export function formatPhoneNumber(phone : String) : String {

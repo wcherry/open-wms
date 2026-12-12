@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link } from 'react-router';
+import { QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { AuthProvider, RequireAuth, RequirePermission, useAuth } from './auth';
+import type { Permission } from './api-types';
+import { makeQueryClient } from './queryClient';
+import { loadLocale } from './locale';
+import GatePage from './GatePage';
+import IntegrationsPage from './IntegrationsPage';
+import { BrowserRouter as Router, Routes, Route } from 'react-router';
 import ExceptionsPage from './ExceptionsPage';
 import InventoryPage from './InventoryPage';
 import { AuthUser } from './schema';
@@ -12,7 +19,7 @@ import NotificationsPage from './NotificationsPage';
 import CycleCountsPage from './CycleCountsPage';
 import SettingsPage from './SettingsPage';
 import NavBar from './NavBar';
-import { Fab } from '@mui/material';
+import { Fab, Typography } from '@mui/material';
 import WorkersPage from './WorkersPage';
 import SchedulePage from './SchedulePage';
 import { LocalizationProvider } from '@mui/x-date-pickers';
@@ -26,29 +33,13 @@ import WarehouseStoragePage from './WarehouseStoragePage';
 import MaintenancePage from './MaintenancePage';
 import LoadSchedulePage from './LoadSchedulePage';
 
-/** The logged-in user saved by the login page, if any. */
-function storedUser(): AuthUser | null {
-  const localUser = localStorage.getItem('user');
-  if (!localUser) return null;
-  try {
-    const stored = JSON.parse(localUser);
-    // Older versions stored the whole login response, token included.
-    const authUser: AuthUser = stored.user ?? stored;
-    if (stored.token || stored.user) {
-      localStorage.setItem('user', JSON.stringify(authUser));
-    }
-    return authUser;
-  } catch {
-    return null;
-  }
-}
-
-function App() {
-  // Read at the first render, so pages that redirect to /login when logged out (the landing
-  // page) see the saved user.
-  const [user, setUser] = useState<AuthUser|null>(storedUser)
+function Shell() {
+  const { session, setSession } = useAuth();
   const [notification, setNotification] = useState('');
   const [popNotification, setPopNotification] = useState(0);
+
+  // Dates show in the warehouse's time zone once the settings are read (KI-43).
+  const locale = useQuery({ queryKey: ['locale'], queryFn: loadLocale, enabled: session !== null, staleTime: Infinity });
 
   const applyNotification = (s : string) =>{
     setNotification(s);
@@ -56,52 +47,67 @@ function App() {
   }
 
   const setAuthUser = (authUser : AuthUser|null) => {
-    setUser(authUser);
+    if (authUser === null) setSession(null);
   }
 
-  const handleHelp = () => {
-    console.log("Help clicked")
-  }
+  const n = applyNotification;
+  const page = (element: React.ReactNode) => <RequireAuth>{element}</RequireAuth>;
+  const only = (anyOf: Permission[], element: React.ReactNode) => <RequirePermission anyOf={anyOf}>{element}</RequirePermission>;
 
   return (
-    <LocalizationProvider dateAdapter={AdapterDayjs}>
-    <Router>
-      <div style={{ display: 'flex', flexDirection: 'row', overflow: 'hidden',  }}>
-        {user ? (
+      <div key={locale.dataUpdatedAt} style={{ display: 'flex', flexDirection: 'row', overflow: 'hidden',  }}>
+        {session ? (
           <NavBar />
         ) : ''}
         <Notification message={notification} showNotification={popNotification} />
         <div className="no-print" style={{position: "fixed", right: "24px", top: "24px"}}>
-          <Fab color="primary" aria-label="help" onClick={handleHelp}>
+          <Fab color="primary" aria-label="help" onClick={() => console.log("Help clicked")}>
             <h1>?</h1>
           </Fab>
         </div>
         <Routes>
-          <Route path="/" element={<LandingPage user={user} />} />
-          <Route path="/login" element={<LoginPage setUser={setAuthUser} setNotification={applyNotification} />} />
-          <Route path="/logout" element={<LoginPage setUser={setAuthUser} logout={true} setNotification={applyNotification}/>} />
-          <Route path="/reports" element={<ReportsPage setNotification={applyNotification} />} />
-          <Route path="/notifications" element={<NotificationsPage setNotification={applyNotification} />} />
-          <Route path="/cycle-counts" element={<CycleCountsPage setNotification={applyNotification} />} />
-          <Route path="/maintenance" element={<MaintenancePage setNotification={applyNotification} />} />
-          <Route path="/settings" element={<SettingsPage setNotification={applyNotification} />} />
-          <Route path="/warehouses" element={<WarehousesPage setNotification={applyNotification} />} />          
-          <Route path="/warehouse/:warehouseId/storage" element={<WarehouseStoragePage setNotification={applyNotification} />} />          
-          <Route path="/warehouse/:warehouseId" element={<WarehousePage setNotification={applyNotification} />} />          
-          <Route path="/exceptions" element={<ExceptionsPage setNotification={applyNotification} />} />
-          <Route path="/inventory" element={<InventoryPage setNotification={applyNotification} />} />
-          <Route path="/schedule" element={<SchedulePage setNotification={applyNotification} />} />
-          <Route path="/schedule/loads" element={<LoadSchedulePage setNotification={applyNotification} />} />
-          <Route path="/ship-receive" element={<ShipRecvPage setNotification={applyNotification} />} />
-          <Route path="/workers" element={<WorkersPage setNotification={applyNotification} />} />
-          <Route path="/users" element={<UsersPage setNotification={applyNotification} />} />
-          <Route path="/companies" element={<CompaniesPage setNotification={applyNotification}/>} />
-          <Route path="/timesheets" element={<TimesheetPage setNotification={applyNotification}/>} />
+          <Route path="/" element={page(<LandingPage user={session?.user as unknown as AuthUser ?? null} />)} />
+          <Route path="/login" element={<LoginPage setUser={setAuthUser} setNotification={n} />} />
+          <Route path="/logout" element={<LoginPage setUser={setAuthUser} logout={true} setNotification={n}/>} />
+          <Route path="/reports" element={page(<ReportsPage setNotification={n} />)} />
+          <Route path="/notifications" element={page(<NotificationsPage setNotification={n} />)} />
+          <Route path="/cycle-counts" element={page(<CycleCountsPage setNotification={n} />)} />
+          <Route path="/maintenance" element={page(<MaintenancePage setNotification={n} />)} />
+          <Route path="/settings" element={only(['MANAGE_SETTINGS'], <SettingsPage setNotification={n} />)} />
+          <Route path="/warehouses" element={page(<WarehousesPage setNotification={n} />)} />
+          <Route path="/warehouse/:warehouseId/storage" element={page(<WarehouseStoragePage setNotification={n} />)} />
+          <Route path="/warehouse/:warehouseId" element={page(<WarehousePage setNotification={n} />)} />
+          <Route path="/exceptions" element={page(<ExceptionsPage setNotification={n} />)} />
+          <Route path="/inventory" element={page(<InventoryPage setNotification={n} />)} />
+          <Route path="/schedule" element={page(<SchedulePage setNotification={n} />)} />
+          <Route path="/schedule/loads" element={page(<LoadSchedulePage setNotification={n} />)} />
+          <Route path="/ship-receive" element={page(<ShipRecvPage setNotification={n} />)} />
+          <Route path="/gate" element={only(['FLOOR_WORK'], <GatePage setNotification={n} />)} />
+          <Route path="/workers" element={only(['MANAGE_WORKFORCE'], <WorkersPage setNotification={n} />)} />
+          <Route path="/users" element={only(['MANAGE_USERS'], <UsersPage setNotification={n} />)} />
+          <Route path="/integrations" element={only(['MANAGE_INTEGRATIONS'], <IntegrationsPage setNotification={n} />)} />
+          <Route path="/companies" element={page(<CompaniesPage setNotification={n}/>)} />
+          <Route path="/timesheets" element={only(['MANAGE_WORKFORCE'], <TimesheetPage setNotification={n}/>)} />
+          <Route path="*" element={page(<Typography sx={{ p: 4 }} variant="h5">Page not found</Typography>)} />
         </Routes>
       </div>
+  );
+}
+
+const queryClient = makeQueryClient();
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+    <LocalizationProvider dateAdapter={AdapterDayjs}>
+    <Router>
+      <AuthProvider>
+        <Shell />
+      </AuthProvider>
     </Router>
     </LocalizationProvider>
-      );
+    </QueryClientProvider>
+  );
 }
 
 export default App;

@@ -76,6 +76,8 @@ pub fn test_config() -> Config {
         seed_demo_data: true,
         smtp_url: None,
         smtp_from: "OpenWMS <wms@localhost>".to_string(),
+        tenants: vec![],
+        oidc: None,
     }
 }
 

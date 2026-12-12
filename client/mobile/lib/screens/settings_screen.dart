@@ -14,12 +14,13 @@ class SettingsPanel extends StatefulWidget {
 
 class SettingsPanelState extends State<SettingsPanel> {
   late String ipAddress = widget.settings.hostName;
+  late String tenant = widget.settings.tenant;
   ColorScheme selectedColorScheme = const ColorScheme.light();
 
   void handleChange() {
     debugPrint('Sending IP Address: $ipAddress');
 
-    SettingsNotification(ipAddress, selectedColorScheme).dispatch(context);
+    SettingsNotification(ipAddress, selectedColorScheme, tenant).dispatch(context);
   }
 
   @override
@@ -74,6 +75,27 @@ class SettingsPanelState extends State<SettingsPanel> {
               initialValue: ipAddress,
               decoration: const InputDecoration(
                 hintText: 'e.g. http://192.168.1.28:8080',
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Organization:',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            TextFormField(
+              key: const Key('tenant'),
+              onChanged: (value) {
+                setState(() {
+                  tenant = value;
+                  handleChange();
+                });
+              },
+              initialValue: tenant,
+              decoration: const InputDecoration(
+                hintText: 'Leave empty unless your admin gave you one',
               ),
             ),
             const SizedBox(height: 16),

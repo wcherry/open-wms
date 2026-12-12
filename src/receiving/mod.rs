@@ -10,7 +10,7 @@ use serde::Deserialize;
 use utoipa::ToSchema;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{has_admin_or_worker_role, AppState};
+use crate::common::{AppState};
 
 pub use service::{locations_for_lot, move_lot, put_away_pallet, putaway_candidates, PutawayResult, ScannedPallet, StorageLocation};
 use service::*;
@@ -44,7 +44,7 @@ pub async fn get_pallet_by_scan_code(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_or_worker_role(&user, &app_state.pool).await?;
+    crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     let pallet = scan_pallet(&path.into_inner(), &app_state.pool).await?;
     Ok(HttpResponse::Ok().json(pallet))
 }
@@ -71,7 +71,7 @@ pub async fn get_putaway_suggestion(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_or_worker_role(&user, &app_state.pool).await?;
+    crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     let location = suggest_putaway(path.into_inner(), &app_state).await?;
     Ok(HttpResponse::Ok().json(location))
 }
@@ -100,7 +100,7 @@ pub async fn put_pallet_away(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_or_worker_role(&user, &app_state.pool).await?;
+    crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     let pallet_id = path.into_inner();
     let result = put_away_pallet(pallet_id, &body.storage_scan_code, &user, &app_state.pool).await?;
     info!("User {} put pallet {} away in {}", user.user_id, pallet_id, result.storage.name);

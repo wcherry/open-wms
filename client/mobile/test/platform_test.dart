@@ -1,0 +1,105 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:mobile/api_models.dart';
+import 'package:mobile/device_settings.dart';
+import 'package:mobile/offline_queue.dart';
+import 'package:mobile/screens/next_task_screen.dart';
+import 'package:mobile/service.dart';
+import 'package:mobile/token_store.dart';
+
+http.Response json(Object body, [int status = 200]) =>
+    http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
+
+void main() {
+  test('Generated models read the server JSON', () {
+    final task = WorkTask.fromJson({'kind': 'PUTAWAY', 'key': 'PUTAWAY:4', 'title': 'Put away pallet P-1', 'detail': 'Received today', 'palletId': 4});
+    expect(task.palletId, 4);
+    expect(task.loadId, isNull);
+    expect(task.toJson()['key'], 'PUTAWAY:4');
+    expect(Permission.values, contains(Permission.floorWork));
+  });
+
+  test('Changes made offline are queued and sent once, with the same request id', () async {
+    var online = false;
+    final seen = <String>[];
+    final client = MockClient((request) async {
+      if (!online) throw const SocketException('no network');
+      seen.add(request.headers['X-Client-Request-Id']!);
+      expect(request.headers['X-Device-Id'], 'device-1');
+      return json({'id': 4, 'message': 'Received 2 lots'});
+    });
+    final service = Service(DeviceSettings.inMemory(deviceId: 'device-1'), client: client, queue: OfflineQueue.inMemory());
+
+    final message = await service.receivePallet(9, 4);
+    expect(message, contains('offline'));
+    expect(service.queue.length, 1);
+    final id = service.queue.items.single.id;
+
+    expect(await service.flushQueue(), 0, reason: 'still offline');
+    expect(service.queue.length, 1);
+
+    online = true;
+    expect(await service.flushQueue(), 1);
+    expect(service.queue.isEmpty, isTrue);
+    expect(seen, [id]);
+  });
+
+  test('A queued change the server refuses is dropped with its reason', () async {
+    final queue = OfflineQueue.inMemory();
+    await queue.add(method: 'PUT', path: '/api/pallets/4/putaway', body: '{}', description: 'Put pallet 4 away');
+    final client = MockClient((_) async => json({'status': 'fail', 'message': 'Pallet 4 is already stored', 'code': 'BAD_REQUEST'}, 400));
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: queue);
+    expect(await service.flushQueue(), 0);
+    expect(queue.isEmpty, isTrue);
+    expect(queue.failures.single, 'Put pallet 4 away: Pallet 4 is already stored');
+  });
+
+  test('A saved login is restored while the server accepts it', () async {
+    final tokens = MemoryTokenStore()..token = 'saved';
+    var status = 200;
+    final client = MockClient((request) async {
+      expect(request.headers['Cookie'], 'token=saved');
+      return json({}, status);
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, tokens: tokens);
+    expect(await service.restoreLogin(), isTrue);
+    expect(service.token, 'saved');
+
+    status = 401;
+    expect(await service.restoreLogin(), isFalse);
+    expect(tokens.token, isNull, reason: 'a rejected token is forgotten');
+  });
+
+  test('Badge logins name the organization', () async {
+    final client = MockClient((request) async {
+      expect(request.headers['X-Tenant'], 'acme');
+      return json({'status': 'fail', 'message': 'Invalid badge or PIN', 'code': 'BAD_REQUEST'}, 400);
+    });
+    final service = Service(DeviceSettings.inMemory(tenant: 'acme'), client: client);
+    expect(service.loginByPinA('badge', '1234'), throwsException);
+  });
+
+  testWidgets('Get next task shows the task and skips to the next', (tester) async {
+    final requests = <String>[];
+    final client = MockClient((request) async {
+      requests.add(request.url.query);
+      if (request.url.query.contains('skip=COUNT%3A1')) return http.Response('', 204);
+      return json({'kind': 'COUNT', 'key': 'COUNT:1', 'title': 'Count Fresh Veggies', 'detail': 'Scheduled for today', 'location': 'Fresh Veggies', 'countId': 1});
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client);
+    await tester.pumpWidget(MaterialApp(home: NextTaskScreen(service: service, warehouseId: 1)));
+    await tester.pumpAndSettle();
+    expect(find.text('Count Fresh Veggies'), findsOneWidget);
+
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('noTask')), findsOneWidget);
+    expect(requests.last, 'warehouseId=1&skip=COUNT%3A1');
+  });
+}

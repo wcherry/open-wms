@@ -1,0 +1,1171 @@
+// Generated from the OpenAPI document by `cargo run -- --generate-clients` (src/codegen.rs). Do not edit.
+/* eslint-disable */
+
+// Address and contact information for a customer/vendor and/or warehouse
+export interface AddressDto {
+  active?: boolean | null;
+  city: string;
+  contactEmail?: string | null;
+  contactFax?: string | null;
+  contactName?: string | null;
+  contactPhone?: string | null;
+  contactUrl?: string | null;
+  country: string;
+  createdAt?: string | null;
+  createdBy?: number | null;
+  id?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  postalCode: string;
+  region?: string | null;
+  state: string;
+  street1: string;
+  street2?: string | null;
+  updatedAt?: string | null;
+  updatedBy?: number | null;
+}
+
+export interface Allocation {
+  // Picks made by this allocation
+  picks: Pick[];
+  // Lines that couldn't be fully allocated
+  shortages: Shortage[];
+}
+
+export interface ApiKey {
+  createdAt?: string | null;
+  createdBy: number;
+  id: number;
+  // The first characters of the key, to tell keys apart
+  keyPrefix: string;
+  lastUsedAt?: string | null;
+  name: string;
+  role: string;
+}
+
+export interface ApiKeyDto {
+  name: string;
+  role: string;
+}
+
+// An advance ship notice: an inbound shipment, its pallets (SSCC / license plates) and what is
+// on each. Imported as a receiving load.
+export interface AsnDto {
+  // The shipper's ASN or shipment number; must be new for the warehouse
+  asnNumber: string;
+  // A carrier company (`isCarrier`)
+  carrierCompanyId?: number | null;
+  expectedDelivery: string;
+  pallets: AsnPalletDto[];
+  warehouseId: number;
+}
+
+export interface AsnLineDto {
+  bestBy?: string | null;
+  // Lot or batch code, used as the lot's scan code
+  lot?: string | null;
+  qty: number;
+  sku: string;
+}
+
+export interface AsnPalletDto {
+  lines: AsnLineDto[];
+  // The pallet's SSCC or license plate, used as its scan code
+  sscc: string;
+}
+
+export interface AssignMantainanceIssueDto {
+  assignee: number;
+}
+
+// A worker's part of one load.
+export interface AssignedWorker {
+  endTime: string;
+  name: string;
+  startTime: string;
+  // How many units (pallets or lines) the worker handles
+  units: number;
+  workerId: number;
+}
+
+// Puts a worker on a shift, or gives them the day off.
+export interface AssignmentDto {
+  date: string;
+  // 1, 2 or 3; null or absent for a day off
+  shiftNumber?: number | null;
+  warehouseId: number;
+  workerId: number;
+}
+
+// The badge a worker was registered with.
+export interface BadgeRegistrationDto {
+  badgeCode: string;
+  deviceId: string;
+  id: number;
+  message: string;
+}
+
+// The shift to build a load schedule for.
+export interface BuildScheduleDto {
+  // The shift's code, `YYYY-MM-DD-N`
+  shiftId: string;
+  warehouseId: number;
+}
+
+export interface BuildScheduleResponse {
+  message: string;
+  work: ScheduledWork[];
+}
+
+export interface Carrier {
+  contactEmail?: string | null;
+  contactName?: string | null;
+  contactPhone?: string | null;
+  id: number;
+  name: string;
+}
+
+export interface CheckInDto {
+  carrierCompanyId?: number | null;
+  // A carrier not in the companies list
+  carrierName?: string | null;
+  // TRAILER or CONTAINER (default TRAILER)
+  containerType?: string | null;
+  driverLicense?: string | null;
+  driverLicenseState?: string | null;
+  driverName: string;
+  driverPhone?: string | null;
+  // Loads by id
+  loadIds?: number[];
+  notes?: string | null;
+  plateNumber: string;
+  // Loads by reference (PO/BOL/ASN) number, as the driver's paperwork shows it
+  referenceNumbers?: string[];
+  sealNumber?: string | null;
+  trailerNumber?: string | null;
+  warehouseId: number;
+}
+
+export interface CheckInResponse {
+  // Each load's dock, where it has one, to send the driver to
+  docks: string[];
+  id: number;
+  loadIds: number[];
+  message: string;
+}
+
+export interface CodeCount {
+  code: number;
+  count: number;
+  name: string;
+}
+
+export interface CompanyDto {
+  // METADATA: Active flag
+  active?: boolean | null;
+  address?: AddressDto | null;
+  // Address id of primary address
+  addressId?: number | null;
+  // Contact email for company
+  contactEmail?: string | null;
+  // Contact fax for company
+  contactFax?: string | null;
+  // Contact name for company
+  contactName?: string | null;
+  // Contact phone number for company
+  contactPhone?: string | null;
+  // Contact URL for company
+  contactUrl?: string | null;
+  // METADATA: Created at timestamp
+  createdAt?: string | null;
+  // METADATA: Created by user id
+  createdBy?: number | null;
+  // Unique identifier
+  id?: number | null;
+  // Flag indicating if company is a carrier
+  isCarrier: boolean;
+  // Flag indicating if company is a customer
+  isCustomer: boolean;
+  // Flag indicating if company is a vendor
+  isVendor: boolean;
+  // Company name
+  name: string;
+  // METADATA: Updated at timestamp
+  updatedAt?: string | null;
+  // METADATA: Updated by user id
+  updatedBy?: number | null;
+}
+
+// The outbound pallet a pick goes onto.
+export interface ConfirmPickDto {
+  // Scan code of the outbound pallet; a new code builds a new pallet on the load
+  palletScanCode: string;
+}
+
+// Copies one week's shift assignments onto another.
+export interface CopyWeekDto {
+  // The first day of the week to copy
+  fromDate: string;
+  // The first day of the week to copy onto
+  toDate: string;
+  // 0 for every warehouse
+  warehouseId?: number;
+}
+
+export interface CopyWeekResponse {
+  // How many assignments were copied
+  copied: number;
+}
+
+// One counted lot.
+export interface CountedLotDto {
+  countedQty: number;
+  lotId: number;
+}
+
+export interface CreateLoadDto {
+  // What a shipping load must carry; its pallets are built by picking
+  lines?: LoadLineDto[];
+  load: LoadDto;
+  // A receiving load's pallets and their lots
+  pallets?: PalletDto[];
+}
+
+export interface CreateLoadResponseDto {
+  dockId?: number | null;
+  id: number;
+  message: string;
+}
+
+export interface CreatePinLoginRequestDto {
+  badgeCode: string;
+  badgePin: string;
+  deviceId: string;
+}
+
+export interface CreateResponseDto {
+  // The id of the created resource
+  id: number;
+  // A user friendly message to display to the user
+  message: string;
+}
+
+export interface CreateWarehouseDto {
+  // The name of the warehouse to be created
+  name: string;
+}
+
+// A created key: the only time the key itself is returned.
+export interface CreatedApiKey {
+  id: number;
+  key: string;
+  message: string;
+}
+
+// A created webhook, with its signing secret: shown once.
+export interface CreatedWebhook {
+  id: number;
+  message: string;
+  secret: string;
+}
+
+// A cycle count of one location.
+export interface CycleCount {
+  countedAt?: string | null;
+  countedBy?: number | null;
+  countedByName?: string | null;
+  id: number;
+  notes?: string | null;
+  // YYYY-MM-DD
+  scheduledFor: string;
+  // PENDING, COUNTED or CANCELLED
+  status: string;
+  storageId: number;
+  storageName: string;
+  storageScanCode: string;
+  // Lots whose counted quantity differs from the expected one (0 until counted)
+  variances: number;
+  warehouseId: number;
+}
+
+// A count with its lines.
+export type CycleCountDetail = Record<string, unknown>;
+
+export interface CycleCountKpis {
+  // Pending counts scheduled for today or earlier
+  due: number;
+  pending: number;
+}
+
+// One lot in a count.
+export interface CycleCountLine {
+  // `None` until the count is submitted
+  countedQty?: number | null;
+  expectedQty: number;
+  lotId: number;
+  lotScanCode?: string | null;
+  name?: string | null;
+  palletScanCode?: string | null;
+  sku: string;
+}
+
+export interface Dashboard {
+  cycleCounts: CycleCountKpis;
+  docks: DockKpis;
+  exceptions: ExceptionKpis;
+  inbound: LoadKpis;
+  inventory: InventoryKpis;
+  outbound: LoadKpis;
+  // The latest open exceptions
+  recentExceptions: RecentException[];
+  // The next open loads, soonest first
+  upcomingLoads: UpcomingLoad[];
+  warehouseId: number;
+  workers: WorkerKpis;
+}
+
+export interface Delivery {
+  createdAt?: string | null;
+  detail?: string | null;
+  event: string;
+  id: number;
+  status: string;
+}
+
+// A new or changed dock.
+export interface DockDto {
+  mapHeight?: number | null;
+  mapWidth?: number | null;
+  mapX?: number | null;
+  mapY?: number | null;
+  // Up to 12 characters, unique in the warehouse
+  name: string;
+}
+
+export interface DockKpis {
+  // Docks with a load at them (at the dock, unloading or loading)
+  occupied: number;
+  total: number;
+  utilizationPct: number;
+}
+
+// A dock, with how many open loads use it.
+export interface DockView {
+  id: number;
+  mapHeight?: number | null;
+  mapWidth?: number | null;
+  mapX?: number | null;
+  mapY?: number | null;
+  name: string;
+  // Loads assigned to the dock that aren't completed or cancelled
+  openLoads: number;
+  warehouseId: number;
+}
+
+// An exception code, for the API (`GET /exceptions/codes`).
+export interface ExceptionCodeInfo {
+  code: number;
+  description: string;
+  name: string;
+  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK or CYCLE_COUNT
+  refKind: string;
+}
+
+export interface ExceptionDto {
+  // METADATA: Active flag
+  active?: boolean | null;
+  code: number;
+  // METADATA: Created by user id
+  createdBy?: number | null;
+  id?: number | null;
+  level: number;
+  message: string;
+  refId?: number | null;
+  status: string;
+  // METADATA: Created at timestamp
+  timestamp?: string | null;
+  // METADATA: Updated at timestamp
+  updatedAt?: string | null;
+  // METADATA: Updated by user id
+  updatedBy?: number | null;
+  warehouseId: number;
+}
+
+export interface ExceptionKpis {
+  byCode: CodeCount[];
+  // Open (NEW) exceptions at level 0
+  errors: number;
+  // Open exceptions at level 1
+  warnings: number;
+}
+
+export interface GateVisit {
+  carrierCompanyId?: number | null;
+  carrierName?: string | null;
+  checkedInAt?: string | null;
+  checkedOutAt?: string | null;
+  containerType: string;
+  driverLicense?: string | null;
+  driverLicenseState?: string | null;
+  driverName?: string | null;
+  driverPhone?: string | null;
+  id: number;
+  loadIds: number[];
+  notes?: string | null;
+  plateNumber?: string | null;
+  sealNumber?: string | null;
+  status: string;
+  trailerNumber?: string | null;
+  warehouseId?: number | null;
+}
+
+// One version of a record.
+export interface HistoryEntry {
+  // Who made the change (`updated_by`); 0 = the system
+  changedBy?: number | null;
+  changedByName?: string | null;
+  detail?: string | null;
+  // INSERT, UPDATE or DELETE
+  operation: string;
+  // The record's columns after the change (before it, for a delete)
+  status?: string | null;
+  versionAt?: string | null;
+  versionId: number;
+  warehouseId?: number | null;
+}
+
+export interface InventoryKpis {
+  // Pallets received but not put away
+  awaitingPutaway: number;
+  // In-stock lots past their best-by date
+  expired: number;
+  lots: number;
+  // Items with an open low-stock exception
+  lowStockItems: number;
+  // In-stock lots whose best-by date is within `best_by_date_warning_days`
+  nearExpiry: number;
+  // Units received or stored
+  units: number;
+}
+
+export interface Item {
+  defaultUom?: string | null;
+  defaultUomDepth?: number | null;
+  defaultUomHeight?: number | null;
+  defaultUomWeight?: number | null;
+  defaultUomWidth?: number | null;
+  id?: number | null;
+  imageId?: string | null;
+  name: string;
+  preferedVendorId?: number | null;
+  preferedWarehouseId?: number | null;
+  safetyStockQty?: number | null;
+  safteyStockReorderQty?: number | null;
+  sku: string;
+  tempertureMax?: number | null;
+  tempertureMin?: number | null;
+  // What one unit is worth, for the valuation report
+  unitCost?: number | null;
+}
+
+export interface ItemDto {
+  defaultUom?: string | null;
+  defaultUomDepth?: number | null;
+  defaultUomHeight?: number | null;
+  defaultUomWeight?: number | null;
+  defaultUomWidth?: number | null;
+  id?: number | null;
+  imageId?: string | null;
+  name: string;
+  preferedVendorId?: number | null;
+  preferedWarehouseId?: number | null;
+  safetyStockQty?: number | null;
+  safteyStockReorderQty?: number | null;
+  sku: string;
+  tempertureMax?: number | null;
+  tempertureMin?: number | null;
+  // What one unit is worth, for the valuation report
+  unitCost?: number | null;
+}
+
+// The size of a warehouse's floor map.
+export interface LayoutSizeDto {
+  // In inches
+  layoutHeight: number;
+  // In inches
+  layoutWidth: number;
+}
+
+export interface LoadCarrierDto {
+  // A carrier company, or null to clear
+  carrierCompanyId?: number | null;
+}
+
+// Data Transfer Object for Load
+export interface LoadDto {
+  // METADATA: Active flag
+  active?: boolean | null;
+  // When the load was actually delivered
+  actualDelivery?: string | null;
+  // The carrier company (`companies.is_carrier`) bringing or taking the load
+  carrierCompanyId?: number | null;
+  // METADATA: Created at timestamp
+  createdAt?: string | null;
+  // METADATA: Created by user id
+  createdBy?: number | null;
+  // The customer address id where the load is to be delivered or picked up
+  customerAddressId?: number | null;
+  // The dock id where the load is to be delivered or picked up
+  dockId?: number | null;
+  // When the load is expected to be delivered
+  expectedDelivery: string;
+  // The unique identifier for the load
+  id?: number | null;
+  numberOfPallets?: number | null;
+  // Customer specified reference number for the load, not guaranteed to be unique
+  referenceNumber?: string;
+  // The status of the load (see `LoadStatus`). Ignored on create: new loads are `SCHEDULED`.
+  status?: string;
+  type: string;
+  // METADATA: Updated at timestamp
+  updatedAt?: string | null;
+  // METADATA: Updated by user id
+  updatedBy?: number | null;
+  // The warehouse id where the load is to be delivered or picked up
+  warehouseId: number;
+}
+
+export interface LoadKpis {
+  cancelled: number;
+  completed: number;
+  // Open and past their expected time
+  late: number;
+  // Neither completed nor cancelled
+  open: number;
+  // Loads expected today
+  total: number;
+}
+
+export interface LoadLine {
+  // Quantity in pending or picked picks
+  allocated: number;
+  id: number;
+  loadId: number;
+  // The item's name
+  name?: string | null;
+  // Quantity picked onto pallets
+  picked: number;
+  qty: number;
+  sku: string;
+}
+
+// One SKU and quantity a shipping load must carry.
+export interface LoadLineDto {
+  qty: number;
+  sku: string;
+}
+
+// A load during a shift, with the workers scheduled to it.
+export interface LoadSchedule {
+  dockName?: string | null;
+  endTime?: string | null;
+  expectedDelivery: string;
+  loadId: number;
+  loadType: string;
+  numberOfPallets: number;
+  referenceNumber: string;
+  // When the work on the load is scheduled to start and end (`None` until scheduled)
+  startTime?: string | null;
+  status: string;
+  workers: AssignedWorker[];
+}
+
+// Moves a load to another status.
+export interface LoadStatusDto {
+  // SCHEDULED, IN_TRANSIT, PICKING, AT_DOCK, UNLOADING, LOADING, COMPLETED or CANCELLED
+  status: string;
+}
+
+export interface LoginRequestDto {
+  password: string;
+  username: string;
+}
+
+export interface LoginResponseDto {
+  // What the user may do (design.md §15.2)
+  permissions: Permission[];
+  status: string;
+  // The tenant the token is for
+  tenant: string;
+  token: string;
+  user: User;
+}
+
+export interface LotDto {
+  id?: number | null;
+  itemBestByDate?: string | null;
+  itemQty: number;
+  palletId?: number | null;
+  scanCode?: string | null;
+  sku: string;
+  status?: string | null;
+  storageId?: number | null;
+  warehouseId?: number | null;
+}
+
+// A load's manifest: for a shipping load it is also the bill of lading (the warehouse ships to
+// the customer); for a receiving load the warehouse is the consignee.
+export interface Manifest {
+  customer?: ManifestAddress | null;
+  lines: ManifestLine[];
+  load: ManifestLoad;
+  totalPallets: number;
+  totalUnits: number;
+  totalWeight?: number | null;
+  warehouse?: ManifestAddress | null;
+}
+
+export interface ManifestAddress {
+  city?: string | null;
+  contactName?: string | null;
+  contactPhone?: string | null;
+  country?: string | null;
+  name?: string | null;
+  postalCode?: string | null;
+  state?: string | null;
+  street1?: string | null;
+  street2?: string | null;
+}
+
+export interface ManifestLine {
+  bestBy?: string | null;
+  lotId: number;
+  name?: string | null;
+  palletId: number;
+  palletScanCode?: string | null;
+  qty: number;
+  sku: string;
+  status: string;
+  uom?: string | null;
+  // Unit weight × quantity, when the item has a weight
+  weight?: number | null;
+}
+
+export interface ManifestLoad {
+  actualDelivery?: string | null;
+  // The carrier (design.md §15.6)
+  carrierName?: string | null;
+  completedAt?: string | null;
+  dockName?: string | null;
+  expectedDelivery?: string | null;
+  id: number;
+  loadType: string;
+  referenceNumber?: string | null;
+  status: string;
+}
+
+export interface Mantainance {
+  // METADATA: Active flag
+  active?: boolean | null;
+  assignedAt?: string | null;
+  assignedBy?: number | null;
+  assignedTo?: number | null;
+  // METADATA: Created at timestamp
+  createdAt?: string | null;
+  // METADATA: Created by user id
+  createdBy?: number | null;
+  description: string;
+  // Whether a photo was attached (`GET /api/maintenance/{id}/photo`)
+  hasPhoto: boolean;
+  id: number;
+  issueType: string;
+  priority: string;
+  resolvedAt?: string | null;
+  resolvedBy?: number | null;
+  resolvedNotes?: string | null;
+  status: string;
+  // METADATA: Updated at timestamp
+  updatedAt?: string | null;
+  // METADATA: Updated by user id
+  updatedBy?: number | null;
+  warehouseId: number;
+}
+
+export interface MantainanceDto {
+  // METADATA: Active flag
+  active?: boolean | null;
+  assignedAt?: string | null;
+  assignedBy?: number | null;
+  assignedTo?: number | null;
+  // METADATA: Created at timestamp
+  createdAt?: string | null;
+  // METADATA: Created by user id
+  createdBy?: number | null;
+  description: string;
+  id?: number | null;
+  issueType: string;
+  priority: string;
+  resolvedAt?: string | null;
+  resolvedBy?: number | null;
+  resolvedNotes?: string | null;
+  // Ignored on create: new issues are always `OPEN`.
+  status?: string;
+  // METADATA: Updated at timestamp
+  updatedAt?: string | null;
+  // METADATA: Updated by user id
+  updatedBy?: number | null;
+  warehouseId: number;
+}
+
+// A storage space as drawn on the map.
+export interface MapStorage {
+  capacity: number;
+  id: number;
+  mapHeight?: number | null;
+  mapWidth?: number | null;
+  mapX?: number | null;
+  mapY?: number | null;
+  name: string;
+  // Pallets stored in it now
+  occupied: number;
+  scanCode: string;
+  spaceType?: string | null;
+  storageRegion?: string | null;
+  temperature?: number | null;
+}
+
+// The caller, with what they may do.
+export interface MeDto {
+  isWorker: boolean;
+  permissions: Permission[];
+  tenant: string;
+  user: User;
+}
+
+// An entry in the in-app feed.
+export interface Notification {
+  code: number;
+  createdAt?: string | null;
+  exceptionId: number;
+  id: number;
+  level: number;
+  message: string;
+  readAt?: string | null;
+  warehouseId: number;
+}
+
+// The feed: the latest entries and how many are unread.
+export interface NotificationFeed {
+  items: Notification[];
+  unread: number;
+}
+
+export interface PalletDto {
+  id?: number | null;
+  loadId?: number | null;
+  lots?: LotDto[];
+  scanCode: string;
+  warehouseId?: number | null;
+}
+
+export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIONS' | 'MANAGE_OPERATIONS' | 'RESOLVE_EXCEPTIONS' | 'MANAGE_COUNTS' | 'MANAGE_MAINTENANCE' | 'MANAGE_WORKFORCE' | 'VIEW_FINANCIALS' | 'FLOOR_WORK';
+
+export interface Pick {
+  // The pallet the lot is on now (before the pick, the source pallet)
+  fromPalletScanCode?: string | null;
+  id: number;
+  itemBestByDate?: string | null;
+  loadId: number;
+  loadLineId: number;
+  lotId: number;
+  // The outbound pallet, once picked
+  palletScanCode?: string | null;
+  pickedAt?: string | null;
+  qty: number;
+  sku: string;
+  // PENDING, PICKED or CANCELLED
+  status: string;
+  // Where to pick from
+  storageName?: string | null;
+  storageScanCode?: string | null;
+}
+
+// The storage location a pallet was put in.
+export interface PutawayDto {
+  // The scan code of the storage location
+  storageScanCode: string;
+}
+
+// The result of a putaway.
+export interface PutawayResult {
+  // How many lots were stored
+  lots: number;
+  palletId: number;
+  storage: StorageLocation;
+}
+
+export interface RecentException {
+  code: number;
+  createdAt?: string | null;
+  id: number;
+  level: number;
+  message: string;
+  warehouseId: number;
+}
+
+export interface RegisterUserDto {
+  email: string;
+  firstName: string;
+  lastName: string;
+  password: string;
+  username: string;
+}
+
+export interface ResolveAction {
+  actionId: number;
+  refId: number;
+  text: string;
+}
+
+export interface ResolveActionResponse {
+  actionId: number;
+  note?: string | null;
+  refId: number;
+}
+
+export interface ResolveMantainanceIssueDto {
+  note: string;
+  resolver: number;
+}
+
+export interface RoleChangeDto {
+  role: string;
+}
+
+// A role and what it may do.
+export interface RoleInfo {
+  description: string;
+  permissions: Permission[];
+  role: string;
+}
+
+// A pallet found by its scan code, with its lots and load.
+export type ScannedPallet = Record<string, unknown>;
+
+// The schedule for each worker
+export interface Schedule {
+  // METADATA: Active flag
+  active?: boolean | null;
+  // METADATA: Created at timestamp
+  createdAt?: string | null;
+  // METADATA: Created by user id
+  createdBy?: number | null;
+  // Optional end date - otherwise use the shift-ids end date and default shift end time
+  endDate?: string | null;
+  id?: number | null;
+  // YYYY-MM-DD-ShiftNumber
+  shiftId: string;
+  // Optional start date - otherwise use the shift-ids start date and default shift start time
+  startDate?: string | null;
+  // METADATA: Updated at timestamp
+  updatedAt?: string | null;
+  // METADATA: Updated by user id
+  updatedBy?: number | null;
+  // The warehouse id
+  warehouseId: number;
+  // The worker id
+  workerId: number;
+}
+
+// Counts to schedule.
+export interface ScheduleCountsDto {
+  // YYYY-MM-DD; today when left out
+  scheduledFor?: string | null;
+  storageIds: number[];
+  warehouseId: number;
+}
+
+export interface ScheduleDto {
+  // METADATA: Active flag
+  active?: boolean | null;
+  // METADATA: Created at timestamp
+  createdAt?: string | null;
+  // METADATA: Created by user id
+  createdBy?: number | null;
+  // Optional end date - otherwise use the shift-ids end date and default shift end time
+  endDate?: string | null;
+  id?: number | null;
+  // YYYY-MM-DD-ShiftNumber
+  shiftId: string;
+  // Optional start date - otherwise use the shift-ids start date and default shift start time
+  startDate?: string | null;
+  // METADATA: Updated at timestamp
+  updatedAt?: string | null;
+  // METADATA: Updated by user id
+  updatedBy?: number | null;
+  // The warehouse id
+  warehouseId: number;
+  // The worker id
+  workerId: number;
+}
+
+// What was scheduled.
+export interface ScheduledCounts {
+  created: number[];
+  // Locations skipped because they already have a pending count
+  skipped: number[];
+}
+
+// One unit of work given to one worker.
+export interface ScheduledWork {
+  dockId?: number | null;
+  endTime: string;
+  id: number;
+  loadId: number;
+  // The pallet, when the unit is a pallet
+  palletId?: number | null;
+  // `shifts.id`
+  shiftId: number;
+  // The worker's assignment to the shift (`shift_workers.id`)
+  shiftWorkerId: number;
+  startTime: string;
+  workerId: number;
+}
+
+// A setting to save: global (`warehouseId` 0) or a warehouse's override.
+export interface SettingDto {
+  name: string;
+  value: string;
+  warehouseId?: number;
+}
+
+// A shift with its loads.
+export interface ShiftLoadSchedule {
+  endTime: string;
+  loads: LoadSchedule[];
+  // `YYYY-MM-DD-N`
+  shiftCode: string;
+  shiftId: number;
+  startTime: string;
+  warehouseId: number;
+  // How many workers are assigned to the shift
+  workers: number;
+}
+
+export interface Shortage {
+  // How much of the line couldn't be allocated
+  qty: number;
+  sku: string;
+}
+
+// Whether single sign-on is on, for the login page.
+export interface SsoConfig {
+  enabled: boolean;
+  label?: string | null;
+}
+
+export interface Storage {
+  active?: boolean | null;
+  // How many pallets the space holds (default 1)
+  capacity?: number;
+  createdAt?: string | null;
+  createdBy?: number | null;
+  id?: number | null;
+  mapHeight?: number | null;
+  mapWidth?: number | null;
+  // Where the space is drawn on the warehouse map, in inches from the top-left corner
+  mapX?: number | null;
+  mapY?: number | null;
+  name: string;
+  scanCode: string;
+  shelfDepth?: number | null;
+  shelfHeight?: number | null;
+  shelfWidth?: number | null;
+  spaceType: string;
+  // The putaway region this space belongs to
+  storageRegion?: string | null;
+  temperture?: number | null;
+  updatedAt?: string | null;
+  updatedBy?: number | null;
+  warehouseId: number;
+}
+
+// A storage space and how full it is.
+export interface StorageLocation {
+  // How many pallets it holds
+  capacity: number;
+  id: number;
+  name: string;
+  // How many pallets are stored in it now
+  occupied: number;
+  scanCode: string;
+  storageRegion?: string | null;
+  temperature?: number | null;
+  warehouseId: number;
+}
+
+// A submitted count: every lot in the location, counted.
+export interface SubmitCountDto {
+  lines: CountedLotDto[];
+  notes?: string | null;
+}
+
+// A user's subscription.
+export interface Subscription {
+  // IN_APP, EMAIL or WEBHOOK
+  channel: string;
+  id: number;
+  // The last email or webhook delivery: SENT or FAILED, and why
+  lastDelivery?: string | null;
+  // 0 = errors only, 1 = errors and warnings
+  maxLevel: number;
+  // The email address or webhook URL
+  target?: string | null;
+  userId: number;
+  // 0 = every warehouse
+  warehouseId: number;
+}
+
+// A new subscription.
+export interface SubscriptionDto {
+  channel: string;
+  maxLevel?: number;
+  target?: string | null;
+  warehouseId?: number;
+}
+
+export interface UpcomingLoad {
+  dockName?: string | null;
+  expectedDelivery: string;
+  id: number;
+  loadType: string;
+  referenceNumber?: string | null;
+  status: string;
+}
+
+export interface User {
+  // METADATA: Active flag
+  active?: boolean | null;
+  // METADATA: Created at timestamp
+  createdAt?: string | null;
+  // METADATA: Created by user id
+  createdBy?: number | null;
+  emailAddress: string;
+  firstName?: string | null;
+  id: number;
+  lastName?: string | null;
+  password?: string | null;
+  role: string;
+  // METADATA: Updated at timestamp
+  updatedAt?: string | null;
+  // METADATA: Updated by user id
+  updatedBy?: number | null;
+  username: string;
+}
+
+export interface Valuation {
+  // Items with stock but no unit cost (left out of the total value)
+  itemsWithoutCost: number;
+  rows: ValuationRow[];
+  totalQty: number;
+  totalValue: number;
+}
+
+// One item's on-hand stock (received, stored or picked) in a warehouse, and its value.
+export interface ValuationRow {
+  name: string;
+  qty: number;
+  sku: string;
+  // `None` when the item has no unit cost
+  unitCost?: number | null;
+  value?: number | null;
+  warehouse: string;
+  warehouseId: number;
+}
+
+// A warehouse's floor map: its size, and every storage space and dock (placed or not).
+export interface WarehouseLayout {
+  docks: DockView[];
+  layoutHeight?: number | null;
+  // `None` until the layout size is set
+  layoutWidth?: number | null;
+  storage: MapStorage[];
+  warehouseId: number;
+}
+
+export interface Webhook {
+  createdAt?: string | null;
+  // Comma-separated event names, or `*`
+  events: string;
+  id: number;
+  lastDetail?: string | null;
+  // The last delivery's status (SENT or FAILED)
+  lastStatus?: string | null;
+  name: string;
+  url: string;
+}
+
+export interface WebhookDto {
+  // Event names (see `GET /api/integrations/events`); empty or `["*"]` for all
+  events?: string[];
+  name: string;
+  url: string;
+}
+
+// A piece of floor work.
+export interface WorkTask {
+  countId?: number | null;
+  detail: string;
+  // `KIND:id`, to skip it in the next request
+  key: string;
+  // PICK, RECEIVE, PUTAWAY or COUNT
+  kind: string;
+  loadId?: number | null;
+  // Where to go
+  location?: string | null;
+  palletId?: number | null;
+  pickId?: number | null;
+  // What to scan first: a pallet, lot or storage location
+  scanCode?: string | null;
+  title: string;
+}
+
+export interface Worker {
+  // METADATA: Active flag
+  active?: boolean | null;
+  addressId?: number | null;
+  // METADATA: Created at timestamp
+  createdAt?: string | null;
+  // METADATA: Created by user id
+  createdBy?: number | null;
+  // Default shift number for the worker (1 = morning, 2 = swing, 3 = overnite)
+  defaultShiftNumber: number;
+  defaultWarehouseId: number;
+  id?: number | null;
+  phoneNumber?: string | null;
+  // Comma-separated list of skills (e.g. forklift, pallet jack, etc)
+  skills: string;
+  // METADATA: Updated at timestamp
+  updatedAt?: string | null;
+  // METADATA: Updated by user id
+  updatedBy?: number | null;
+  userId: number;
+}
+
+export interface WorkerKpis {
+  // Users clocked in now
+  clockedIn: number;
+  // Workers assigned to a shift running now
+  onShift: number;
+}
+
+export interface WorkerPin {
+  // The worker's badge code (the QR code on their badge). Optional: a worker without a badge
+  // gets a new random code. If given, it must match the badge the worker already has.
+  badgeCode?: string | null;
+  // 4 to 8 digits. Stored as an Argon2 hash.
+  badgePin: string;
+  // The id the mobile app shows in its Settings screen. Badge logins are accepted only from
+  // this device; registering again moves the badge to the new device.
+  deviceId: string;
+}

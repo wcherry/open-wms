@@ -8,7 +8,7 @@ use actix_web::{delete, get, post, put, web, Error, HttpResponse};
 use log::info;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{has_admin_or_worker_role, has_admin_role, query_i64, AppState, FlowError};
+use crate::common::{query_i64, AppState, FlowError};
 use crate::dto::CreateResponseDto;
 
 pub use service::*;
@@ -71,7 +71,7 @@ pub async fn post_cycle_counts(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageCounts)?;
     let result = schedule_counts(&body, &user, &app_state.pool).await?;
     info!("User {} scheduled cycle counts {:?}", user.user_id, result.created);
     Ok(HttpResponse::Ok().json(result))
@@ -101,7 +101,7 @@ pub async fn put_cycle_count(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_or_worker_role(&user, &app_state.pool).await?;
+    crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     Ok(HttpResponse::Ok().json(submit_count(path.into_inner(), &body, &user, &app_state).await?))
 }
 
@@ -120,7 +120,7 @@ pub async fn put_cycle_count(
 )]
 #[delete("/cycle-counts/{id}")]
 pub async fn delete_cycle_count(path: web::Path<i64>, user: AuthenticatedUser, app_state: web::Data<AppState>) -> Result<HttpResponse, Error> {
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageCounts)?;
     let id = path.into_inner();
     cancel_count(id, &user, &app_state.pool).await?;
     Ok(HttpResponse::Ok().json(CreateResponseDto { id, message: "Cancelled the cycle count".to_string() }))

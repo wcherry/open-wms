@@ -41,14 +41,15 @@ The Flutter mobile app is a separate client for warehouse floor workers (badge l
 ## 2. Runtime & startup (`src/main.rs`)
 
 1. Load `.env` (`dotenv`) and initialise `env_logger` (default level `info`).
+   With `--generate-clients` it instead writes the TypeScript and Dart API types and exits (design.md §15.8).
 2. `Config::init()` reads env vars (see §7).
-3. Create the `SqlitePool` (`max_connections = MAX_DB_CONNECTIONS`, default 200).
+3. For each tenant (the `default` tenant from `DATABASE_URL`, plus `TENANTS`), `open_tenant` creates the `SqlitePool` (`max_connections = MAX_DB_CONNECTIONS`, default 200), runs the migrations (demo data only in `default`) and loads its settings into its own `AppState` (design.md §15.4). The states go in a `TenantRegistry`.
 4. `load_settings()` reads the whole `settings` table into a `HashMap<warehouse_id, HashMap<name, value>>`. It is held in an `Arc<RwLock<…>>` shared by every copy of `AppState`, and reloaded before each rules run and by `POST /api/settings/reload` (admin).
 5. Build `AppState { pool, config, settings }`. It is `Clone` and shared through `web::Data`.
-6. Spawn the rules loop: `run_perodic_rules()` runs, then the task sleeps `POLLING_INTERVAL_MIN` minutes.
+6. Spawn one rules loop per tenant: `run_perodic_rules()` runs, then the task sleeps `POLLING_INTERVAL_MIN` minutes.
 7. Start `HttpServer` on `0.0.0.0:PORT` with permissive CORS (any origin, method and header, plus credentials) and the request `Logger`.
 
-Route registration order inside `/api`: auth, companies, exceptions, inventory, maintenance, mobile, loads, settings, storage, warehouses, workers. The `/api` scope is wrapped by `legacy_routes::rewrite` (deprecated singular paths) and has a JSON 404 default service. Other routes: `/healthcheck` (see known issues), `/swagger-ui/{_:.*}` and `/api-docs/openapi.json`.
+Route registration order inside `/api`: auth, companies, exceptions, inventory, maintenance, mobile, loads, settings, storage, warehouses, workers. The `/api` scope is wrapped, outermost first, by `legacy_routes::rewrite` (deprecated singular paths), `tenancy::select_tenant` (puts the request's tenant `AppState` in front of the default one) and `mobile::work::replay` (offline replay by device and request id); it has a JSON 404 default service. Other routes: `/healthcheck` (see known issues), `/swagger-ui/{_:.*}` and `/api-docs/openapi.json`.
 
 ## 3. Backend module layout
 
@@ -57,7 +58,13 @@ src/
 ├── main.rs          # bootstrap, server, route wiring, static files
 ├── config.rs        # env → Config
 ├── common.rs        # AppState, DbPool/DbError/IdResult, ServiceError, settings helpers,
-│                    #   week/date helpers, has_admin_role, bucket/bucket_map
+│                    #   week/date helpers, warehouse time zones and shift windows, bucket/bucket_map
+├── tenancy.rs       # one database per tenant: registry and tenant-selecting middleware (§15.4)
+├── sso.rs           # OpenID Connect single sign-on (§15.3)
+├── sql.rs           # SQL fragments that differ between SQLite and Postgres (§15.10)
+├── codegen.rs       # TypeScript/Dart types from the OpenAPI document (§15.8)
+├── integrations/    # webhooks (HMAC-signed events), ASN import, carriers (§15.6)
+├── gate/            # truck and driver check-in/out (§15.7)
 ├── model.rs         # shared domain structs: Address, Carrier, LotItem, Setting
 ├── dto.rs           # shared DTOs: CreateResponseDto, BadgeSignInDto, AddressDto
 ├── settings.rs      # /settings endpoints (single-file module)
@@ -127,14 +134,16 @@ HTTP request
        AuthenticatedUser::from_request:
          token = cookie "token"  OR  "Authorization: Bearer <jwt>"
          decode HS256 with JWT_SECRET → TokenClaims{sub,role,tenant_id,iat,exp}
+         (tenant_id must be the request's tenant)
+         OR "X-Api-Key" → api_keys (SHA-256) → the key's role
          → 401 JSON if missing/invalid
-  → optional has_admin_role(&auth)   (role == "admin")
+  → rbac::require(&auth, Permission::…) or rbac::require_floor(&auth, pool)   (403 names the role)
   → service fn (raw SQL via sqlx::query / query_as, a few compile-checked query! macros)
   → map DbError → ServiceError::{InternalServerError|BadRequest|NotFound}
   → HttpResponse::Ok().json(...)
 ```
 
-There is no middleware-level authorization. Each handler is responsible for its own checks by including the `AuthenticatedUser` extractor and calling `has_admin_role`.
+Tenant selection is middleware; authorization is not. Each handler includes the `AuthenticatedUser` extractor and calls `rbac::require` (a role permission) or `rbac::require_floor` (floor work) — design.md §15.2.
 
 ## 5. Data architecture
 
@@ -194,16 +203,17 @@ The full column list is in `ERD.md`.
 - CRA + TypeScript, React Router v6 and MUI. `package.json` `proxy` → `http://127.0.0.1:8080/` for dev.
 - `App.tsx` holds the auth user (persisted in `localStorage`), a global `Notification` snackbar and the route table. `NavBar` appears only when the user is logged in.
 - `service.ts` is a thin `fetch` wrapper (`fetchAll`, `fetchOne`, `create`, `update`, `patch`, `remove`). On a 401 it clears storage and redirects to `/login`. Auth relies on the `token` **cookie** that `/api/login` sets.
-- `schema.ts` holds the TypeScript mirrors of the backend DTOs.
+- `schema.ts` holds hand-written TypeScript mirrors of the backend DTOs; `api-types.ts` is generated from the OpenAPI document (`cargo run -- --generate-clients`, checked by `cargo test`), and new code uses it.
+- Phase 3 shell (design.md §15.10): `QueryClientProvider` (React Query) → `Router` → `AuthProvider` (`auth.tsx`: session with permissions and tenant, refreshed from `/api/me`) → routes wrapped in `RequireAuth`/`RequirePermission`. `locale.ts` formats dates in the warehouse time zone.
 - Printing: `index.css` prints only the `.print-area` and hides `.no-print` (the nav bar, the help button and the report controls), so the Reports page and manifests print as labels or documents.
-- Tests: `npx vitest run` (`loadCsv.test.ts`, `ExceptionDetailsModal.test.tsx`).
+- Tests: `npx vitest run` (`loadCsv.test.ts`, `ExceptionDetailsModal.test.tsx`, `platform.test.tsx`).
 - Page components are under `src/*.tsx`, shared components under `src/components/`. Each page takes `BaseProps { setNotification }`.
 
 ### Mobile (`client/mobile`)
 - Flutter 3 / Material 3. Routes: `/` (Login), `/settings`, `/start` (Landing), `/barCodeScanner`.
 - Notifications: `components/notifications_card.dart` on the landing screen polls `GET /notifications` every minute (the in-app channel; there is no FCM/APNs push yet).
 - `DeviceSettings` (`device_settings.dart`) keeps the server address and this installation's device id in `shared_preferences`. The id is a random UUID made on first launch; Settings shows it so an admin can register the worker's badge on this device.
-- `Service` holds the `DeviceSettings` and the `token`. Requests send `Cookie: token=...`.
+- `Service` holds the `DeviceSettings`, the `token` (kept in `flutter_secure_storage` by `TokenStore`, restored at launch), an injectable `http.Client` and the `OfflineQueue` (`offline_queue.dart`). Requests send `Cookie: token=...` and `X-Device-Id`; receive and putaway go through `sendOrQueue`, which queues them offline with an `X-Client-Request-Id` (design.md §15.8). `api_models.dart` is generated from the OpenAPI document.
 - State moves up the widget tree through custom `Notification`s (`LoginNotification`, `SettingsNotification`) caught in `main.dart`.
 
 ## 7. Configuration
@@ -220,6 +230,10 @@ The full column list is in `ERD.md`.
 | `CLIENT_PATH` | no | `./client/frontend/build/` | SPA static files |
 | `SMTP_URL` | no | – | SMTP server for email notifications, e.g. `smtps://user:password@smtp.example.com` (lettre URL format). Unset: email subscriptions record a FAILED delivery. Keep it in `.env`, never in git. |
 | `SMTP_FROM` | no | `OpenWMS <wms@localhost>` | Sender of notification emails |
+| `TENANTS` | no | – | More tenants: `code=database_url` pairs, comma-separated. `DATABASE_URL` is the `default` tenant (design.md §15.4). |
+| `OIDC_ISSUER` | no | – | Turns single sign-on on (design.md §15.3). Then `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (keep it in `.env` only) and `OIDC_REDIRECT_URL` (this server's `/api/sso/callback`) are required. |
+| `OIDC_LABEL` | no | `Sign in with SSO` | The login page's SSO button |
+| `OIDC_AUTO_CREATE` | no | `false` | Create a `user`-role account for a verified email with none |
 
 Runtime business settings live in the `settings` table (see `feature-index.md`). They resolve by warehouse first, then global (`warehouse_id = 0`), then a hard-coded default.
 
@@ -227,7 +241,7 @@ Runtime business settings live in the `settings` table (see `feature-index.md`).
 
 - `cargo build --release` builds the backend binary `open-wms`. The `cargo check` run during this analysis succeeded with 42 warnings.
 - `yarn build` in `client/frontend` builds the SPA that the backend serves.
-- The `Dockerfile` is a multi-stage build: `cargo-chef` (Rust 1.90) caches dependencies, then the image runs on `debian:bookworm-slim`. It sets `SQLX_OFFLINE=true`, but no offline query data is committed, so the Docker build will probably fail on the `query!` macros (see known-issues). The image doesn't contain the frontend build or a database.
-- The README mentions a `docker-compose.yaml`, but the repo doesn't have one (issue #4 is still open).
-- No CI is configured.
+- The `Dockerfile` is a multi-stage build: a node stage builds the web app; `cargo-chef` caches the Rust dependencies and builds with the committed `.sqlx` data (`SQLX_OFFLINE=true`); the runtime (`debian:trixie-slim`) runs as a non-root user with the web build, `DATABASE_URL` on the `/data` volume and a `HEALTHCHECK` on `/healthcheck` (design.md §15.1).
+- `docker-compose.yaml` runs it with a named volume, reading secrets from `.env`.
+- CI: `.github/workflows/ci.yml` — backend tests (including the generated-client check) and clippy correctness, web build and vitest, flutter analyze and test, and an image build.
 - Repo hygiene: no databases or build archives are committed; `.gitignore` covers `*.db`, `client.tar`, `client/mobile/build/` and `.DS_Store` (and `.env`).

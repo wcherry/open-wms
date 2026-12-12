@@ -75,7 +75,7 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | # | Sev | Problem |
 |---|---|---|
 | 42 | P2 | `items` DECIMAL columns hold whole numbers as INTEGER (SQLite NUMERIC affinity), so `GET /inventory` failed with a decode error once an item had a whole-number size or temperature. **Fixed** (the inventory queries cast to REAL). |
-| 43 | P3 | Times are stored without a zone and sent as UTC, so the web shows them shifted into the browser's zone (a 08:00 shift shows as 0:00 in PST), and the demo seed's "today" is the UTC date. The `time_zone` setting isn't used yet. |
+| 43 | P3 | Times are stored without a zone and sent as UTC, so the web shows them shifted into the browser's zone (a 08:00 shift shows as 0:00 in PST), and the demo seed's "today" is the UTC date. The `time_zone` setting isn't used yet. **Fixed in Phase 3** (design.md §15.9): `time_zone` is an IANA zone; shift windows and the dashboard's day use the warehouse zone, and the web formats every time in it (`locale.ts`). Times are still stored as UTC without a zone (KI-52). |
 | 44 | P3 | The iOS app had no camera usage description, so scanning would crash on a device. **Fixed** (`NSCameraUsageDescription` and `NSPhotoLibraryUsageDescription` added for the scanner and issue photos). |
 
 ## Found while building Phase 2
@@ -83,10 +83,25 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | # | Sev | Problem |
 |---|---|---|
 | 45 | P3 | Mobile "push" notifications are the in-app feed, polled every minute while the landing screen is open. Real push needs FCM/APNs device tokens and a provider account. |
-| 46 | P3 | Webhooks are limited to admins and don't follow redirects, but the server will still POST to any http(s) URL an admin enters, including internal addresses. Block private and loopback ranges before letting other roles add webhooks. |
+| 46 | P3 | Webhooks are limited to admins and don't follow redirects, but the server will still POST to any http(s) URL an admin enters, including internal addresses. Block private and loopback ranges before letting other roles add webhooks. Since Phase 3 this needs MANAGE_INTEGRATIONS, and the same applies to integration webhooks (§15.6). |
 | 47 | P3 | Seed 9000's demo exceptions all used code 9, which now means DOCK_IDLE. **Fixed** (seed 9003 gives them codes 3, 4 and 0 from their messages). |
 | 48 | P3 | `pallets_history`, `lots_history` and `loads_history` grow with every write and have no retention or archiving. |
 | 49 | P3 | Inventory valuation uses one `unit_cost` per item: there is no FIFO or average costing by lot or receipt. |
 | 50 | P3 | The rule thresholds are evaluated on each engine pass (`POLLING_INTERVAL_MIN`, default 60), so a pallet not put away after 120 minutes may be reported up to an hour later. |
 
 | 51 | P3 | Refreshing `/` while logged in went to the login page: `App` read the saved user in an effect, after the landing page had already redirected. **Fixed** (`App` reads it on the first render). |
+
+## Found while building Phase 3
+
+| # | Sev | Problem |
+|---|---|---|
+| 52 | P3 | Times are stored as UTC without a zone marker, and the web formats them in the global `time_zone`, not a warehouse's override. The mobile app formats in the device's zone. |
+| 53 | P3 | Single sign-on checks the ID token's issuer, audience, expiry and nonce but not its signature (it comes straight from the token endpoint over TLS, which OpenID Connect allows). There is no JWKS check, no single logout, and the provider's discovery document is fetched on every sign-in. |
+| 54 | P3 | Tenants are fixed at startup (`TENANTS`); adding one needs a restart and there is no tenant admin API. Each tenant has its own pool of up to `MAX_DB_CONNECTIONS`. |
+| 55 | P3 | A role change applies at the user's next login: the role is in the token, which lasts up to `JWT_EXPIRED_IN` (12 h). Revoking access now means deactivating the user. |
+| 56 | P3 | Integration webhooks are sent once, with no retry or backoff, and `integration_deliveries` has no retention. |
+| 57 | P3 | The mobile offline queue covers receive and putaway only; clock in/out, maintenance reports and scans still need the network. A replayed answer is keyed by device and request id, not by user. |
+| 58 | P3 | "Get next task" hands out picks and counts, but the mobile app has no pick or count screen yet: they are done on the web. |
+| 59 | P3 | The hand-written `schema.ts` and `model.dart` types remain for the older pages and screens; only new code uses the generated `api-types.ts` / `api_models.dart`. |
+| 60 | P3 | Database portability is groundwork only (design.md §15.10): SQLite is the only engine, and some SQLite-only SQL remains outside `sql.rs`. |
+| 61 | P3 | Checking a truck in links its loads but doesn't move them (e.g. to AT_DOCK); the dock team still changes the load status. |

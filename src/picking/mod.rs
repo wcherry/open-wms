@@ -8,7 +8,7 @@ use serde::Deserialize;
 use utoipa::ToSchema;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{has_admin_or_worker_role, has_admin_role, AppState, ServiceError};
+use crate::common::{AppState, ServiceError};
 use crate::dto::CreateResponseDto;
 
 pub use service::{Allocation, LoadLine, Pick};
@@ -75,7 +75,7 @@ pub async fn get_load_picks(path: web::Path<i64>, _user: AuthenticatedUser, app_
 )]
 #[post("/loads/{id}/picks")]
 pub async fn post_allocate_picks(path: web::Path<i64>, user: AuthenticatedUser, app_state: web::Data<AppState>) -> Result<HttpResponse, Error> {
-    has_admin_or_worker_role(&user, &app_state.pool).await?;
+    crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     let load_id = path.into_inner();
     let allocation = allocate_picks(load_id, &user, &app_state.pool).await?;
     info!("User {} allocated {} picks to load {}", user.user_id, allocation.picks.len(), load_id);
@@ -110,7 +110,7 @@ pub async fn put_confirm_pick(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_or_worker_role(&user, &app_state.pool).await?;
+    crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     let (load_id, pick_id) = path.into_inner();
     let pick = confirm_pick(load_id, pick_id, &body.pallet_scan_code, &user, &app_state.pool).await?;
     info!("User {} picked {} of {} onto pallet {:?} for load {}", user.user_id, pick.qty, pick.sku, pick.pallet_scan_code, load_id);
@@ -137,7 +137,7 @@ pub async fn put_confirm_pick(
 )]
 #[delete("/loads/{id}/picks/{pick_id}")]
 pub async fn delete_pick(path: web::Path<(i64, i64)>, user: AuthenticatedUser, app_state: web::Data<AppState>) -> Result<HttpResponse, Error> {
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageOperations)?;
     let (load_id, pick_id) = path.into_inner();
     cancel_pick(load_id, pick_id, &user, &app_state.pool).await?;
     Ok(HttpResponse::Ok().json(CreateResponseDto { id: pick_id, message: "Cancelled".to_string() }))

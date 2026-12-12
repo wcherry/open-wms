@@ -31,6 +31,9 @@ pub struct LoadDto {
     /// When the load was actually delivered
     pub actual_delivery: Option<chrono::DateTime<chrono::Utc>>,
     pub number_of_pallets: Option<i64>,
+    /// The carrier company (`companies.is_carrier`) bringing or taking the load
+    #[serde(default)]
+    pub carrier_company_id: Option<i64>,
     /// METADATA: Created at timestamp
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Updated at timestamp
@@ -56,6 +59,8 @@ impl Into <Load> for LoadDto {
             expected_delivery: self.expected_delivery,
             actual_delivery: self.actual_delivery,
             number_of_pallets: self.number_of_pallets,
+            carrier_company_id: self.carrier_company_id,
+            carrier_name: None,
             completed_at: None,
             dock_name: None,
             next_statuses: vec![],

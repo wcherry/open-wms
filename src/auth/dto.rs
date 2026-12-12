@@ -41,8 +41,27 @@ pub struct CreatePinLoginRequestDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct LoginResponseDto {
-    // {"status": "success", "token": token, "user": user}
+    // {"status": "success", "token": token, "user": user, "permissions": [...], "tenant": "default"}
     pub status: String,
     pub token: String,
     pub user: User,
+    /// What the user may do (design.md §15.2)
+    pub permissions: Vec<super::rbac::Permission>,
+    /// The tenant the token is for
+    pub tenant: String,
+}
+
+/// The caller, with what they may do.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MeDto {
+    pub user: User,
+    pub permissions: Vec<super::rbac::Permission>,
+    pub tenant: String,
+    pub is_worker: bool,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct RoleChangeDto {
+    pub role: String,
 }

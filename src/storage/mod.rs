@@ -3,7 +3,7 @@ mod domain;
 mod dto;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{AppState, ServiceError, has_admin_role};
+use crate::common::{AppState, ServiceError};
 use crate::dto::CreateResponseDto;
 use actix_web::{get, post, put, web, Error, HttpResponse};
 use log::info;
@@ -62,7 +62,7 @@ pub async fn post_storage(
     auth: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth)?;
+    crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageSettings)?;
     validate_storage(&body).map_err(ServiceError::BadRequest)?;
     let warehouse_id = path.into_inner();
 
@@ -99,7 +99,7 @@ pub async fn put_storage(
     auth: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth)?;
+    crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageSettings)?;
     validate_storage(&body).map_err(ServiceError::BadRequest)?;
     let (warehouse_id, id) = path.into_inner();
     let id = update_storage(&auth, warehouse_id, id, &body, &app_state.pool)

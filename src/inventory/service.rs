@@ -157,29 +157,34 @@ pub async fn sync_items(user: AuthenticatedUser, items : Vec<ItemDto>, app_state
         .await?;
     }
 
-    // TODO: The logic here is a bit weak, it will update all fields even if they are the same.
-    // We should only update fields that have changed.
-    // This is especially important for fields that are nullable, as we don't want to overwrite
-    // existing values with nulls.
-    let update_items = compare_items(existing_items, sync_items);
-    let number_updated = update_items.len();
-    for item in update_items {
-        query("UPDATE items SET name=?, prefered_warehouse_id=?,default_uom=?,safety_stock_qty=?,saftey_stock_reorder_qty=?,prefered_vendor_id=?,default_uom_weight=?,default_uom_height=?,default_uom_width=?,default_uom_depth=?,temperture_max=?,temperture_min=?,unit_cost=?, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+    // A field left out (null) keeps its stored value: an ERP that sends only names and costs
+    // doesn't wipe the dimensions (design.md §15.6).
+    let number_updated = sync_items.len();
+    for item in sync_items {
+        query("UPDATE items SET name = ?,
+            prefered_warehouse_id = COALESCE(?, prefered_warehouse_id), default_uom = COALESCE(?, default_uom),
+            safety_stock_qty = COALESCE(?, safety_stock_qty), saftey_stock_reorder_qty = COALESCE(?, saftey_stock_reorder_qty),
+            prefered_vendor_id = COALESCE(?, prefered_vendor_id), default_uom_weight = COALESCE(?, default_uom_weight),
+            default_uom_height = COALESCE(?, default_uom_height), default_uom_width = COALESCE(?, default_uom_width),
+            default_uom_depth = COALESCE(?, default_uom_depth), temperture_max = COALESCE(?, temperture_max),
+            temperture_min = COALESCE(?, temperture_min), unit_cost = COALESCE(?, unit_cost),
+            updated_by = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE sku = ?")
         .bind(&item.name)
         .bind(item.prefered_warehouse_id)
         .bind(&item.default_uom)
-        .bind(&item.safety_stock_qty)
-        .bind(&item.saftey_stock_reorder_qty)
-        .bind(&item.prefered_vendor_id)
-        .bind(&item.default_uom_weight)
-        .bind(&item.default_uom_height)
-        .bind(&item.default_uom_width)
-        .bind(&item.default_uom_depth)
-        .bind(&item.temperture_max)
-        .bind(&item.temperture_min)
-        .bind(&item.unit_cost)
+        .bind(item.safety_stock_qty)
+        .bind(item.saftey_stock_reorder_qty)
+        .bind(item.prefered_vendor_id)
+        .bind(item.default_uom_weight)
+        .bind(item.default_uom_height)
+        .bind(item.default_uom_width)
+        .bind(item.default_uom_depth)
+        .bind(item.temperture_max)
+        .bind(item.temperture_min)
+        .bind(item.unit_cost)
         .bind(user.user_id)
-        .bind(item.id)
+        .bind(&item.sku)
         .execute(&mut *conn)
         .await?;
     }
@@ -188,34 +193,3 @@ pub async fn sync_items(user: AuthenticatedUser, items : Vec<ItemDto>, app_state
     Ok((number_created, number_updated))
 }
 
-fn compare_items(existing_items: Vec<Item>, sync_items: Vec<&ItemDto>) -> Vec<Item> {
-    let mut items_to_update: Vec<Item> = vec![];
-    for existing_item in existing_items {
-        if let Some(sync_item) = sync_items.iter().find(|item| item.sku == existing_item.sku) {
-            let updated_item = Item {
-                id: existing_item.id,
-                prefered_warehouse_id: sync_item.prefered_warehouse_id,
-                sku: sync_item.sku.clone(),
-                name: sync_item.name.clone(),
-                default_uom: sync_item.default_uom.clone(),
-                safety_stock_qty: sync_item.safety_stock_qty,
-                saftey_stock_reorder_qty: sync_item.saftey_stock_reorder_qty,
-                prefered_vendor_id: sync_item.prefered_vendor_id,
-                default_uom_weight: sync_item.default_uom_weight,
-                default_uom_height: sync_item.default_uom_height,
-                default_uom_width: sync_item.default_uom_width,
-                default_uom_depth: sync_item.default_uom_depth,
-                temperture_max: sync_item.temperture_max,
-                temperture_min: sync_item.temperture_min,
-                image_id: sync_item.image_id.clone(),
-                unit_cost: sync_item.unit_cost,
-                // created_by: existing_item.created_by,
-                // created_at: existing_item.created_at,
-                // updated_by: existing_item.updated_by,
-                // updated_at: existing_item.updated_at,
-            };
-            items_to_update.push(updated_item);
-        }
-    }
-    items_to_update
-}
