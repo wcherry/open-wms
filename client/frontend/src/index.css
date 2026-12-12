@@ -12,3 +12,14 @@ code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;
 }
+
+/* Printing (reports, labels, badges, manifests): only the `.print-area` is printed. */
+@media print {
+  body { background: white; }
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; left: 0; top: 0; width: 100%; }
+  .no-print { display: none !important; }
+  .label-sheet { gap: 0 !important; }
+  .label { break-inside: avoid; page-break-inside: avoid; }
+}

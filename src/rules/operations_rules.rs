@@ -1,0 +1,235 @@
+//! The Phase 2 rules (agent_docs/design.md §14.1): low stock, temperature mismatch, missed
+//! clock-ins, dock capacity and idle docks, pallets not put away, empty loads, and scheduling
+//! due cycle counts. Thresholds come from settings, per warehouse.
+
+use log::info;
+use sqlx::query_as;
+
+use crate::common::{AppState, DbError};
+use crate::exceptions::{add_unique_exception, ExceptionCode, ExceptionDto, ExceptionLevel};
+
+/// Raises each exception unless an open one already exists; returns how many were added.
+async fn raise(app_state: &AppState, exceptions: Vec<ExceptionDto>) -> Result<usize, DbError> {
+    let mut added = 0;
+    for ex in exceptions {
+        if add_unique_exception(ex, app_state).await? {
+            added += 1;
+        }
+    }
+    Ok(added)
+}
+
+/// An item whose usable stock (received or stored) in a warehouse is below its safety stock.
+/// Checked in the item's preferred warehouse and wherever it has stock. Out of stock is an
+/// error; low is a warning.
+async fn low_stock(app_state: &AppState) -> Result<usize, DbError> {
+    let rows: Vec<(i64, i64, String, String, i64, i64, Option<i64>)> = query_as(
+        "SELECT w.id, i.id, i.sku, i.name, i.safety_stock_qty,
+            COALESCE((SELECT SUM(l.item_qty) FROM lots l
+                WHERE l.sku = i.sku AND l.warehouse_id = w.id AND l.active AND l.status IN ('RECEIVED', 'STORED')), 0) AS available,
+            i.saftey_stock_reorder_qty
+        FROM items i
+        JOIN warehouses w ON w.active AND (w.id = i.prefered_warehouse_id
+            OR EXISTS (SELECT 1 FROM lots l WHERE l.sku = i.sku AND l.warehouse_id = w.id AND l.active))
+        WHERE i.active AND COALESCE(i.safety_stock_qty, 0) > 0",
+    )
+    .fetch_all(&app_state.pool)
+    .await?;
+    let exceptions = rows
+        .into_iter()
+        .filter(|r| r.5 < r.4)
+        .map(|(warehouse_id, item_id, sku, name, safety, available, reorder)| {
+            let level = if available == 0 { ExceptionLevel::Error } else { ExceptionLevel::Warning };
+            let reorder = reorder.filter(|q| *q > 0).map(|q| format!("; reorder {q}")).unwrap_or_default();
+            ExceptionDto::new(
+                format!("{name} ({sku}) is low: {available} on hand, safety stock {safety}{reorder}"),
+                warehouse_id,
+                level,
+                ExceptionCode::LowStock,
+                item_id,
+            )
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
+/// A stored lot whose location's temperature is outside its item's range (or unknown).
+async fn temperature_mismatch(app_state: &AppState) -> Result<usize, DbError> {
+    let rows: Vec<(Option<i64>, i64, String, String, Option<f64>, Option<f64>, Option<f64>)> = query_as(
+        "SELECT l.warehouse_id, l.id, l.sku, ss.name, CAST(ss.temperture AS FLOAT),
+            CAST(i.temperture_min AS FLOAT), CAST(i.temperture_max AS FLOAT)
+        FROM lots l
+        JOIN storage_space ss ON ss.id = l.storage_id
+        JOIN items i ON i.sku = l.sku
+        WHERE l.active AND l.status = 'STORED' AND (i.temperture_min IS NOT NULL OR i.temperture_max IS NOT NULL)
+          AND (ss.temperture IS NULL
+            OR (i.temperture_min IS NOT NULL AND CAST(ss.temperture AS FLOAT) < CAST(i.temperture_min AS FLOAT))
+            OR (i.temperture_max IS NOT NULL AND CAST(ss.temperture AS FLOAT) > CAST(i.temperture_max AS FLOAT)))",
+    )
+    .fetch_all(&app_state.pool)
+    .await?;
+    let exceptions = rows
+        .into_iter()
+        .map(|(warehouse_id, lot_id, sku, location, temp, min, max)| {
+            let range = format!("{}..{}", min.map(|t| t.to_string()).unwrap_or_default(), max.map(|t| t.to_string()).unwrap_or_default());
+            let at = temp.map(|t| format!("{t}°")).unwrap_or_else(|| "no set temperature".to_string());
+            ExceptionDto::new(
+                format!("Lot {lot_id} ({sku}) needs {range}° but {location} is at {at}"),
+                warehouse_id.unwrap_or_default(),
+                ExceptionLevel::Error,
+                ExceptionCode::TemperatureMismatch,
+                lot_id,
+            )
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
+/// A worker assigned to a shift that started more than `max_late_clock_in_min` ago (within the
+/// last day) with no clock-in for it.
+async fn missed_clock_in(app_state: &AppState) -> Result<usize, DbError> {
+    let rows: Vec<(i64, i64, String, String, i64)> = query_as(
+        "SELECT s.warehouse_id, sw.id, u.first_name || ' ' || u.last_name, s.shift_id,
+            CAST((julianday('now') - julianday(s.start_time)) * 1440 AS INTEGER) AS minutes_late
+        FROM shift_workers sw
+        JOIN shifts s ON s.id = sw.shift_id
+        JOIN workers w ON w.id = sw.worker_id
+        JOIN users u ON u.id = w.user_id
+        WHERE sw.active AND s.active
+          AND datetime(s.start_time) <= datetime('now') AND datetime(s.start_time) > datetime('now', '-1 day')
+          AND NOT EXISTS (SELECT 1 FROM timeclock t WHERE t.shift_worker_id = sw.id
+                OR (t.user_id = w.user_id AND datetime(t.clock_in) >= datetime(s.start_time, '-2 hours')
+                    AND datetime(t.clock_in) < datetime(s.end_time)))",
+    )
+    .fetch_all(&app_state.pool)
+    .await?;
+    let exceptions = rows
+        .into_iter()
+        .filter(|r| r.4 > app_state.get_setting_as_i64_or_default(r.0, "max_late_clock_in_min", 10))
+        .map(|(warehouse_id, assignment, name, shift, late)| {
+            ExceptionDto::new(
+                format!("{name} hasn't clocked in for shift {shift} ({late} minutes late)"),
+                warehouse_id,
+                ExceptionLevel::Warning,
+                ExceptionCode::MissedClockIn,
+                assignment,
+            )
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
+/// A dock with more than one load at it (at the dock, unloading or loading).
+async fn dock_over_capacity(app_state: &AppState) -> Result<usize, DbError> {
+    let rows: Vec<(i64, i64, String, i64, String)> = query_as(
+        "SELECT d.warehouse_id, d.id, d.name, COUNT(*), GROUP_CONCAT(l.id, ', ')
+        FROM docks d JOIN loads l ON l.dock_id = d.id
+        WHERE l.active AND l.status IN ('AT_DOCK', 'UNLOADING', 'LOADING')
+        GROUP BY d.id HAVING COUNT(*) > 1",
+    )
+    .fetch_all(&app_state.pool)
+    .await?;
+    let exceptions = rows
+        .into_iter()
+        .map(|(warehouse_id, dock_id, name, count, loads)| {
+            ExceptionDto::new(
+                format!("Dock {name} has {count} loads at it at once (loads {loads})"),
+                warehouse_id,
+                ExceptionLevel::Error,
+                ExceptionCode::DockOverCapacity,
+                dock_id,
+            )
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
+/// A load that arrived at its dock more than `dock_idle_min` ago and is still waiting.
+async fn dock_idle(app_state: &AppState) -> Result<usize, DbError> {
+    let rows: Vec<(i64, i64, Option<String>, i64)> = query_as(
+        "SELECT l.warehouse_id, l.id, d.name, CAST((julianday('now') - julianday(l.actual_delivery)) * 1440 AS INTEGER)
+        FROM loads l LEFT JOIN docks d ON d.id = l.dock_id
+        WHERE l.active AND l.status = 'AT_DOCK' AND l.actual_delivery IS NOT NULL",
+    )
+    .fetch_all(&app_state.pool)
+    .await?;
+    let exceptions = rows
+        .into_iter()
+        .filter(|r| r.3 > app_state.get_setting_as_i64_or_default(r.0, "dock_idle_min", 60))
+        .map(|(warehouse_id, load_id, dock, minutes)| {
+            ExceptionDto::new(
+                format!("Load {load_id} has waited {minutes} minutes at dock {}", dock.unwrap_or_else(|| "?".to_string())),
+                warehouse_id,
+                ExceptionLevel::Warning,
+                ExceptionCode::DockIdle,
+                load_id,
+            )
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
+/// A pallet whose lots were received more than `putaway_overdue_min` ago and aren't stored.
+async fn not_put_away(app_state: &AppState) -> Result<usize, DbError> {
+    let rows: Vec<(i64, i64, String, i64)> = query_as(
+        "SELECT COALESCE(p.warehouse_id, MAX(l.warehouse_id)), p.id, p.scan_code,
+            CAST((julianday('now') - julianday(MAX(l.updated_at))) * 1440 AS INTEGER)
+        FROM pallets p JOIN lots l ON l.pallet_id = p.id
+        WHERE p.active AND l.active AND l.status = 'RECEIVED'
+        GROUP BY p.id",
+    )
+    .fetch_all(&app_state.pool)
+    .await?;
+    let exceptions = rows
+        .into_iter()
+        .filter(|r| r.3 > app_state.get_setting_as_i64_or_default(r.0, "putaway_overdue_min", 120))
+        .map(|(warehouse_id, pallet_id, code, minutes)| {
+            ExceptionDto::new(
+                format!("Pallet {code} was received {minutes} minutes ago and isn't put away"),
+                warehouse_id,
+                ExceptionLevel::Warning,
+                ExceptionCode::NotPutAway,
+                pallet_id,
+            )
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
+/// An open load due within `empty_load_warning_hours` (or overdue) with nothing on it: no
+/// pallets for a receiving load, no lines or pallets for a shipping load.
+async fn empty_load(app_state: &AppState) -> Result<usize, DbError> {
+    let rows: Vec<(i64, i64, String, i64)> = query_as(
+        "SELECT l.warehouse_id, l.id, l.load_type, CAST((julianday(l.expected_delivery) - julianday('now')) * 24 AS INTEGER)
+        FROM loads l
+        WHERE l.active AND l.status IN ('SCHEDULED', 'IN_TRANSIT', 'PICKING', 'AT_DOCK')
+          AND NOT EXISTS (SELECT 1 FROM pallets p WHERE p.load_id = l.id AND p.active)
+          AND (l.load_type <> 'SHIPPING' OR NOT EXISTS (SELECT 1 FROM load_lines ll WHERE ll.load_id = l.id AND ll.active))",
+    )
+    .fetch_all(&app_state.pool)
+    .await?;
+    let exceptions = rows
+        .into_iter()
+        .filter(|r| r.3 <= app_state.get_setting_as_i64_or_default(r.0, "empty_load_warning_hours", 24))
+        .map(|(warehouse_id, load_id, load_type, _)| {
+            let what = if load_type == "SHIPPING" { "no lines to ship" } else { "no pallets listed" };
+            ExceptionDto::new(format!("Load {load_id} is due soon with {what}"), warehouse_id, ExceptionLevel::Warning, ExceptionCode::EmptyLoad, load_id)
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
+pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
+    info!("..Running Operations Rules");
+    let added = low_stock(app_state).await?
+        + temperature_mismatch(app_state).await?
+        + missed_clock_in(app_state).await?
+        + dock_over_capacity(app_state).await?
+        + dock_idle(app_state).await?
+        + not_put_away(app_state).await?
+        + empty_load(app_state).await?;
+    let counts = crate::cycle_counts::schedule_due_counts(app_state).await?;
+    info!("......Added {added} new exceptions and scheduled {counts} cycle counts");
+    Ok(())
+}
+

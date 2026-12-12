@@ -227,7 +227,7 @@ async fn putaway_skips_full_locations_and_reports_when_none_fit() {
     sqlx::query("UPDATE storage_space SET capacity = 2 WHERE name = 'Fresh Veggies' AND warehouse_id = 1").execute(&state.pool).await.unwrap();
     let missing = call(&app, test::TestRequest::get().uri(&format!("/api/pallets/{pallet}/putaway")), &user, StatusCode::NOT_FOUND).await;
     assert!(missing["message"].as_str().unwrap().contains("Fresh Veggies is full (2 of 2 pallets)"), "{missing}");
-    let raised: Vec<(i64, i32)> = sqlx::query_as("SELECT ref_id, code FROM exceptions WHERE code = 4").fetch_all(&state.pool).await.unwrap();
+    let raised: Vec<(i64, i32)> = sqlx::query_as("SELECT ref_id, code FROM exceptions WHERE code = 4 AND ref_id IS NOT NULL").fetch_all(&state.pool).await.unwrap();
     assert_eq!(raised, vec![(pallet, 4)], "a no-storage exception for the pallet");
 
     // A second cold room with space is suggested instead.

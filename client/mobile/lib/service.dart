@@ -151,6 +151,17 @@ class Service {
         headers: {..._headers, "Content-Type": contentType}, body: bytes);
     _decode(response);
   }
+
+  /// The user's notification feed: new exceptions from their subscriptions.
+  Future<NotificationFeed> getNotifications({bool unreadOnly = false}) async {
+    final response = await http.get(Uri.parse('$hostName/api/notifications${unreadOnly ? '?unreadOnly=true' : ''}'), headers: _headers);
+    return NotificationFeed.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  /// Marks one notification read.
+  Future<void> markNotificationRead(int id) async {
+    _decode(await http.put(Uri.parse('$hostName/api/notifications/$id/read'), headers: _headers));
+  }
 }
 
 /// A failed API call, with the server's message.

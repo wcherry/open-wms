@@ -20,6 +20,10 @@ pub struct Item {
     pub temperture_max: Option<f32>,
     pub temperture_min: Option<f32>,
     pub image_id: Option<String>,
+    /// What one unit is worth, for the valuation report
+    #[sqlx(default)]
+    #[serde(default)]
+    pub unit_cost: Option<f32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
@@ -40,6 +44,10 @@ pub struct ItemSummary {
     pub temperture_max: Option<f32>,
     pub temperture_min: Option<f32>,
     pub image_id: Option<String>,
+    /// What one unit is worth, for the valuation report
+    #[sqlx(default)]
+    #[serde(default)]
+    pub unit_cost: Option<f32>,
     pub item_qty: i32,
     pub num_of_lots: i32,
     pub best_by_date: chrono::DateTime<chrono::Utc>,

@@ -1,0 +1,80 @@
+//! Audit history (agent_docs/design.md §14.7): every version of a pallet, lot or load, written
+//! by the triggers in migration 0007, with who made each change.
+
+use actix_web::{get, web, Error, HttpResponse};
+use serde::Serialize;
+use sqlx::{query_as, FromRow};
+use utoipa::ToSchema;
+
+use crate::auth::jwt_auth::AuthenticatedUser;
+use crate::common::{AppState, FlowError};
+
+/// One version of a record.
+#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntry {
+    pub version_id: i64,
+    /// INSERT, UPDATE or DELETE
+    pub operation: String,
+    pub version_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Who made the change (`updated_by`); 0 = the system
+    pub changed_by: Option<i64>,
+    pub changed_by_name: Option<String>,
+    /// The record's columns after the change (before it, for a delete)
+    pub status: Option<String>,
+    pub warehouse_id: Option<i64>,
+    pub detail: Option<String>,
+}
+
+const OPERATION: &str = "CASE h.version_op WHEN 1 THEN 'INSERT' WHEN 2 THEN 'UPDATE' ELSE 'DELETE' END";
+const CHANGED_BY: &str = "LEFT JOIN users u ON u.id = h.updated_by";
+
+/// The history of a pallet, lot or load
+#[utoipa::path(
+    get,
+    tag = "History",
+    path = "/api/history/{entity}/{id}",
+    params(
+        ("entity" = String, Path, description = "pallets, lots or loads"),
+        ("id" = i64, Path, description = "Id of the record"),
+    ),
+    responses(
+        (status = 200, body = Vec<HistoryEntry>, description = "Oldest first; `detail` summarises the other columns"),
+        (status = 400, description = "Unknown entity"),
+    ),
+)]
+#[get("/history/{entity}/{id}")]
+pub async fn get_history(path: web::Path<(String, i64)>, _user: AuthenticatedUser, app_state: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    let (entity, id) = path.into_inner();
+    let select = match entity.as_str() {
+        "pallets" => format!(
+            "SELECT h.version_id, {OPERATION} AS operation, h.version_at, h.updated_by AS changed_by,
+                CASE WHEN u.id IS NULL THEN NULL ELSE u.first_name || ' ' || u.last_name END AS changed_by_name,
+                CASE WHEN h.active THEN 'ACTIVE' ELSE 'INACTIVE' END AS status, h.warehouse_id,
+                'scan code ' || COALESCE(h.scan_code, '-') || ', load ' || COALESCE(h.load_id, '-') AS detail
+             FROM pallets_history h {CHANGED_BY} WHERE h.id = ? ORDER BY h.version_id"
+        ),
+        "lots" => format!(
+            "SELECT h.version_id, {OPERATION} AS operation, h.version_at, h.updated_by AS changed_by,
+                CASE WHEN u.id IS NULL THEN NULL ELSE u.first_name || ' ' || u.last_name END AS changed_by_name,
+                h.status, h.warehouse_id,
+                h.item_qty || ' × ' || h.sku || ', pallet ' || COALESCE(h.pallet_id, '-') || ', location ' || COALESCE(h.storage_id, '-') AS detail
+             FROM lots_history h {CHANGED_BY} WHERE h.id = ? ORDER BY h.version_id"
+        ),
+        "loads" => format!(
+            "SELECT h.version_id, {OPERATION} AS operation, h.version_at, h.updated_by AS changed_by,
+                CASE WHEN u.id IS NULL THEN NULL ELSE u.first_name || ' ' || u.last_name END AS changed_by_name,
+                h.status, h.warehouse_id,
+                'dock ' || COALESCE(h.dock_id, '-') || ', expected ' || COALESCE(h.expected_delivery, '-')
+                    || COALESCE(', arrived ' || h.actual_delivery, '') || COALESCE(', completed ' || h.completed_at, '') AS detail
+             FROM loads_history h {CHANGED_BY} WHERE h.id = ? ORDER BY h.version_id"
+        ),
+        other => return Err(FlowError::Invalid(format!("Unknown entity {other}; use pallets, lots or loads")).into()),
+    };
+    let entries: Vec<HistoryEntry> = query_as(sqlx::AssertSqlSafe(select)).bind(id).fetch_all(&app_state.pool).await.map_err(FlowError::from)?;
+    Ok(HttpResponse::Ok().json(entries))
+}
+
+pub fn configure(conf: &mut web::ServiceConfig) {
+    conf.service(get_history);
+}

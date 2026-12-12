@@ -30,17 +30,19 @@ All ten are implemented (design.md §13; tests in `src/tests/workflows.rs`). The
 | **Worker schedule editing** | ✅ Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week.<br> Create, copy-week and drag-assign shifts on the weekly grid. | `SchedulePage`, `shifts`, `shift_workers` |
 | **Settings editor** | ✅ `PUT`/`DELETE /settings` with validation and an immediate reload; `SettingsPage` edits global values and per-warehouse overrides.<br> Edit global and per-warehouse settings in the UI, with a hot reload of `AppState.settings` (use `RwLock` or re-read on change). | `settings` |
 
-## Phase 2: Operational intelligence
+## Phase 2: Operational intelligence (done)
+
+All seven are implemented (design.md §14; tests in `src/tests/operations.rs`). The status after each feature names what was built.
 
 | Feature | Notes |
 |---|---|
-| **More rules** | Low stock (`safety_stock_qty`, then raise a reorder exception), temperature mismatch (lot stored outside the item's range), a worker didn't clock in for a scheduled shift, a dock idle or over capacity, lots received but never put away, loads with no pallets. Each needs a documented exception code. |
-| **Exception code enum & richer resolve actions** | Replace the bare integers with an enum. Offer actions that depend on the code, for example "reschedule load", "mark lot expired/dispose", "move to dock N". Let actions trigger domain changes. |
-| **Notifications** | Push (mobile), email or webhook when a level-0 exception is raised. A per-user subscription by warehouse. |
-| **Dashboard / landing page** | `/` is empty today. Show KPIs: open exceptions by level, today's inbound/outbound loads, dock utilization, inventory near expiry, workers on shift. |
-| **Reports & printables** | `/reports` is a placeholder. Add pallet and location labels (the `BarCode`/`QRCode` components already exist), worker badge printing, inventory valuation, timesheet export (CSV), and a load manifest/BOL. |
-| **Cycle counting** | Scheduled counts per location. Variances go to exceptions. |
-| **Audit history** | Finish the `pallets_history` triggers in SQLite syntax and extend them to lots and loads. Fill `created_by`/`updated_by` everywhere (#5). |
+| **More rules** | ✅ `rules/operations_rules.rs`: codes 5 low stock, 6 temperature mismatch, 7 missed clock-in, 8 dock over capacity, 9 dock idle, 10 not put away, 11 empty load; settings for each threshold (design.md §14.1).<br> Low stock (`safety_stock_qty`, then raise a reorder exception), temperature mismatch (lot stored outside the item's range), a worker didn't clock in for a scheduled shift, a dock idle or over capacity, lots received but never put away, loads with no pallets. Each needs a documented exception code. |
+| **Exception code enum & richer resolve actions** | ✅ `ExceptionCode` with names and `GET /exceptions/codes`; `exceptions/actions.rs` offers per-code actions (dispose, reschedule, cancel, use dock N, put away, move lot, mark absent, start work, accept count, recount) that make the change (design.md §14.2).<br> Replace the bare integers with an enum. Offer actions that depend on the code, for example "reschedule load", "mark lot expired/dispose", "move to dock N". Let actions trigger domain changes. |
+| **Notifications** | ✅ `notifications`: per-user subscriptions by warehouse and level; in-app feed (web page, nav badge, mobile card, polled), email (SMTP) and webhook (admins), with delivery records and a test button. Real mobile push is KI-45.<br> Push (mobile), email or webhook when a level-0 exception is raised. A per-user subscription by warehouse. |
+| **Dashboard / landing page** | ✅ `GET /dashboard` and the landing page tiles, next loads and open exceptions.<br> `/` is empty today. Show KPIs: open exceptions by level, today's inbound/outbound loads, dock utilization, inventory near expiry, workers on shift. |
+| **Reports & printables** | ✅ `ReportsPage`: pallet and location labels, worker badges, inventory valuation (`items.unit_cost`, CSV), timesheet CSV, manifest/BOL (`GET /loads/{id}/manifest`).<br> `/reports` is a placeholder. Add pallet and location labels (the `BarCode`/`QRCode` components already exist), worker badge printing, inventory valuation, timesheet export (CSV), and a load manifest/BOL. |
+| **Cycle counting** | ✅ `cycle_counts`: manual and automatic scheduling (`cycle_count_interval_days`), blind counting on the web, variances to code 12 with accept/recount actions.<br> Scheduled counts per location. Variances go to exceptions. |
+| **Audit history** | ✅ Migration 0007 triggers for pallets, lots and loads; every write to them sets `updated_by`; `GET /history/{entity}/{id}` and the History section of the load dialog.<br> Finish the `pallets_history` triggers in SQLite syntax and extend them to lots and loads. Fill `created_by`/`updated_by` everywhere (#5). |
 
 ## Phase 3: Platform & integration
 

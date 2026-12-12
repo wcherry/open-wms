@@ -85,7 +85,7 @@ This is the core design idea of the system. Rules **never mutate business data**
 ```
 loop every POLLING_INTERVAL_MIN minutes:
   reload settings
-  try_join!(inventory_rules, loading_rules)
+  try_join!(inventory_rules, loading_rules, operations_rules)
     → compute candidate ExceptionDto{message, warehouse_id, level, code, ref_id}
     → add_unique_exception(): one INSERT … WHERE NOT EXISTS, skipped if a NEW exception already
       matches (warehouse, level, code, ref_id, active)
@@ -96,10 +96,11 @@ loop every POLLING_INTERVAL_MIN minutes:
 | 1 | Lot best-by date has passed (level 0) or falls within `best_by_date_warning_days` (level 1) | 0/1 |
 | 2 | RECEIVING load still `TRANSIT`, or SHIPPING load still `DOCK`, past `expected_delivery` | 0 |
 | 3 | Load creation found no free dock (raised by `loads::save_load` after its transaction commits, not by the engine; `created_by` is the user who created the load) | 0 |
+| 4–12 | See §14.1 (codes 5–11 come from `rules/operations_rules.rs`; 4 from putaway, 12 from cycle counts) | |
 
 Codes and levels are the `ExceptionCode` and `ExceptionLevel` enums in `exceptions/domain.rs`. Rules raise exceptions with `created_by = 0` (the system). Migration 0005 moved old "no dock" exceptions from code 1 to 3.
 
-Resolution: `GET /exceptions/{id}/actions` returns the possible actions. Today the only one is "Manually resolved". `PUT /exceptions/{id}` sets the exception to `RESOLVED` and writes `exception_resolve_actions`.
+Resolution: `GET /exceptions/{id}/actions` returns the actions for the exception's code, and `PUT /exceptions/{id}` takes one, makes its change and sets the exception `RESOLVED` (§14.2). The rules still never change data themselves: a person chooses the action. `operations_rules` also schedules due cycle counts (§14.6), the one thing the engine writes besides exceptions. Every newly raised exception is passed to the notifier (§14.3).
 
 ## 7. Load scheduling & dock assignment design
 
@@ -267,9 +268,77 @@ Code: `src/loads/status.rs`, `src/receiving/`, `src/picking/`, `src/docks/`, `sr
 - `PUT /maintenance/{id}/photo` takes the raw image (JPEG, PNG or WebP, up to 5 MB) and replaces any earlier photo; `GET` returns it with its content type. The issue list reports `hasPhoto`.
 
 ### 13.8 Exception codes
-| Code | Meaning | `ref_id` |
-|---|---|---|
-| 1 | Lot near or past its best-by date | lot |
-| 2 | Load overdue | load |
-| 3 | No dock available | load |
-| 4 | No storage location fits a pallet | pallet |
+Codes 1–4 date from Phase 1; the full list, with codes 5–12, is in §14.1.
+
+## 14. Operational intelligence (Phase 2)
+
+Code: `src/rules/operations_rules.rs`, `src/exceptions/actions.rs`, `src/notifications/`, `src/dashboard/`, `src/reports/`, `src/cycle_counts/`, `src/history/`. Schema: `migrations/0007_operational_intelligence.sql`; demo data `migrations/seed/9003_demo_operational.sql`. Tests: `src/tests/operations.rs`.
+
+### 14.1 Exception codes
+`ExceptionCode` (`exceptions/domain.rs`) is the one list; `GET /exceptions/codes` returns it with names, descriptions and what `ref_id` points at. Code 0 (or any unknown code) is "other" and can only be resolved manually. Rules use `created_by = 0`.
+
+| Code | Name | Raised when | Level | `ref_id` |
+|---|---|---|---|---|
+| 1 | `LOT_EXPIRY` | A lot's best-by date is within `best_by_date_warning_days` (warning) or has passed (error) | 1/0 | lot |
+| 2 | `LOAD_OVERDUE` | §13.1 | 0 | load |
+| 3 | `NO_DOCK_AVAILABLE` | Load creation found no free dock | 0 | load |
+| 4 | `NO_STORAGE_AVAILABLE` | No location fits a received pallet (§13.2) | 0 | pallet |
+| 5 | `LOW_STOCK` | An item's received + stored quantity in a warehouse (its preferred one, or any holding it) is below `safety_stock_qty`; the message suggests `saftey_stock_reorder_qty` | 1, or 0 at zero | item |
+| 6 | `TEMPERATURE_MISMATCH` | A stored lot's location is outside its item's temperature range, or has no temperature | 0 | lot |
+| 7 | `MISSED_CLOCK_IN` | A shift started more than `max_late_clock_in_min` ago (within the last day) and the assigned worker has no punch for it | 1 | shift assignment (`shift_workers.id`) |
+| 8 | `DOCK_OVER_CAPACITY` | More than one load is at a dock (AT_DOCK, UNLOADING or LOADING) | 0 | dock |
+| 9 | `DOCK_IDLE` | A load has waited AT_DOCK longer than `dock_idle_min` since it arrived | 1 | load |
+| 10 | `NOT_PUT_AWAY` | A pallet's lots have been RECEIVED for more than `putaway_overdue_min` (by `lots.updated_at`) | 1 | pallet |
+| 11 | `EMPTY_LOAD` | An open load due within `empty_load_warning_hours` (or overdue) has no pallets, and for a shipping load no lines | 1 | load |
+| 12 | `CYCLE_COUNT_VARIANCE` | A submitted count differs from the recorded quantities | 1 | cycle count |
+
+New settings (migration 0007, global, overridable per warehouse): `putaway_overdue_min` 120, `dock_idle_min` 60, `empty_load_warning_hours` 24, `cycle_count_interval_days` 30. All are whole numbers in the settings editor. Seed 9003 gives seed 9000's old exceptions (all code 9) the codes their messages describe.
+
+### 14.2 Resolve actions
+`GET /exceptions/{id}/actions` (`exceptions/actions.rs::compute_resolve_actions`) offers actions only for a NEW exception, and only those that can still be done; "Resolved manually" (action 0) is always last. `PUT /exceptions/{id} {actionId, refId, note}` (admin) checks the action is among those offered now (400 otherwise; 409 if the exception isn't NEW), makes the change, then sets the exception RESOLVED with `resolve_action_id`, `resolve_ref_id` and `resolve_note` (the note, or what was done), adds a row to `exception_resolve_actions`, and answers `{id, message}` with what was done.
+
+| Action | Id | For codes | `refId` | Change |
+|---|---|---|---|---|
+| Dispose of the lot | 10 | 1 | lot | Lot EXPIRED, off its location (out of inventory) |
+| Reschedule 1 hour / 1 day | 20 / 21 | 2 | load | `expected_delivery` moved later |
+| Cancel the load | 22 | 2, 11 | load | Load CANCELLED through the lifecycle (pending picks cancelled) |
+| Use dock N | 30 | 3 | dock | `loads.dock_id` set; each other active dock is offered with its open-load count |
+| Put the pallet away in N | 40 | 4, 10 | location | Up to three fitting locations (§13.2 order); same as a putaway scan |
+| Move the lot to N | 60 | 6 | location | Up to three locations that fit the item, most room first |
+| Mark the worker absent | 70 | 7 | assignment | `shift_workers.active = false` (the shift stays in history) |
+| Start unloading / loading | 90 | 9 | load | AT_DOCK → UNLOADING or LOADING |
+| Accept the counted quantities | 120 | 12 | count | §14.6 |
+| Schedule a recount | 121 | 12 | count | A new PENDING count of the location, today |
+
+Codes 5 (reorder outside the WMS) and 8 (a person must move a truck) offer only the manual action.
+
+### 14.3 Notifications
+- `notification_subscriptions`: a user's subscription to one warehouse (0 = all) at `max_level` 0 (errors) or 1 (errors and warnings), by channel: `IN_APP`, `EMAIL` (target: an address) or `WEBHOOK` (target: an http(s) URL; admins only, because it sends warehouse data to another server). Duplicates are refused (409). Users manage only their own.
+- `add_unique_exception` calls `notifications::exception_raised` after each insert. In-app entries are written at once (one per user however many subscriptions match) to `notifications`. Email (lettre, `SMTP_URL`/`SMTP_FROM`) and webhook (reqwest POST, 5 s timeout, no redirects) are sent in background tasks; each attempt is recorded in `notification_deliveries` (SENT or FAILED with the reason), and the subscription list shows the last one. A failure never fails the rule or request.
+- Webhook body: `{"event": "exception.raised", "exception": {id, warehouseId, level, levelName, code, codeName, refId, message}}`.
+- `POST /notifications/subscriptions/{id}/test` sends a test through an email or webhook subscription and answers 400 with the reason if it fails.
+- "Push" on mobile is the in-app feed: the landing screen polls `GET /notifications` every minute. True push (FCM/APNs) needs device tokens and a provider account and is left for later (known-issues KI-45).
+
+### 14.4 Dashboard
+`GET /dashboard?warehouseId` (any user; 0 = all) returns open exceptions by level and code; today's inbound and outbound loads (total, completed, cancelled, open, late); docks with a load at them out of all active docks; units and lots in stock, lots near expiry (`best_by_date_warning_days`) and past it, items with an open low-stock exception, pallets awaiting putaway; workers on a shift running now and users clocked in; pending and due cycle counts; the next 8 open loads; and the latest 6 open exceptions (errors first). "Today" is the UTC date (KI-43). The web landing page shows it and refreshes every minute.
+
+### 14.5 Reports and printables
+- `GET /reports/inventory-valuation?warehouseId&format` (admin): per warehouse and SKU, the received, stored and picked quantity × `items.unit_cost` (a new column, set through `POST`/`PATCH /items` as `unitCost`). Items without a cost are listed with no value and counted in `itemsWithoutCost`. JSON, or CSV with `format=csv`.
+- `GET /reports/timesheets?startDate&endDate` (admin, at most a year): every punch, one CSV row each (date, username, name, clock in, clock out, minutes worked); `format=json` returns the rows.
+- `GET /loads/{id}/manifest` (any user): the load, the warehouse's and customer's addresses, every lot on its pallets with weight (unit weight × quantity), and totals. The web prints it as a bill of lading for a shipping load (warehouse = shipper) or a receiving manifest, with signature lines.
+- CSV fields are quoted when needed, and a field starting with `=`, `+`, `-` or `@` that isn't a number gets a leading `'` so spreadsheets don't run it as a formula.
+- Labels and badges are drawn by the web app from existing endpoints: pallet labels (Code 128 bar codes) for a load, location labels for a warehouse, and worker badges (QR code of the badge code, the same code the mobile login scans). The page prints only the `.print-area`.
+
+### 14.6 Cycle counts
+- `cycle_counts` (one location, a day, status PENDING → COUNTED, or CANCELLED) and `cycle_count_lines` (lot, SKU, expected and counted quantity, written when the count is submitted).
+- `POST /cycle-counts {warehouseId, storageIds, scheduledFor}` (admin) schedules counts, skipping locations that already have a pending one. The rules engine also schedules a count for every location holding stock that has no pending count and none within `cycle_count_interval_days` (per warehouse; 0 turns it off).
+- `GET /cycle-counts/{id}` lists the lots STORED there now while the count is pending (the web hides the expected quantities until it is submitted, a blind count), and the saved lines after.
+- `PUT /cycle-counts/{id} {lines: [{lotId, countedQty}], notes}` (admin or worker): every lot must be counted exactly once and nothing else, quantities ≥ 0 (400 otherwise; 409 if not pending). The count becomes COUNTED, and if any line differs a code 12 exception is raised with the submitter as `created_by`.
+- Accepting the variance (action 120) sets each differing lot's quantity to the count, but only if the lot is still in that location with the same status and quantity as when counted (a lot that moved since is left alone, and the message says how many were corrected). A count of 0 marks the lot REMOVED and takes it off the location. A recount (121) schedules a new count.
+
+### 14.7 Audit history
+- Migration 0007 rebuilds `pallets_history` (the old MySQL-style trigger never worked) and adds `lots_history` and `loads_history`: each row is a full copy of the record with `version_id`, `version_op` (1 insert, 2 update, 3 delete) and `version_at`, written by AFTER INSERT/UPDATE/DELETE triggers. The old row is copied on delete.
+- Who: every write to loads, lots and pallets sets `updated_by` (and `updated_at`), so each version names the user; 0 is the system (rules, migrations).
+- `GET /history/{pallets|lots|loads}/{id}` returns the versions oldest first with the operation, time, user name, status, warehouse and a one-line summary. The load dialog on the web shows it under History.
+- The history tables have no retention limit yet (KI-48).
+

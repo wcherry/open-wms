@@ -95,15 +95,45 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 |---|---|---|---|---|---|
 | GET | `/inventory?warehouseId` | `get_all_inventory` | any | ✅ | SKU summary: total qty, lot count, earliest best-by date |
 | GET | `/inventory/{sku}/lots` | `get_all_inventory_for_item` | any | ✅ | |
-| POST | `/items` | `post_item` | admin | ✅ | |
-| PATCH | `/items` | `patch_items` | admin | ✅ | Bulk upsert by SKU in one transaction. A repeated SKU: the last entry wins. New items get a new id. |
+| POST | `/items` | `post_item` | admin | ✅ | Takes `unitCost` (for the valuation report) |
+| PATCH | `/items` | `patch_items` | admin | ✅ | Bulk upsert by SKU in one transaction. A repeated SKU: the last entry wins. New items get a new id. Takes `unitCost`. |
 
 ### Exceptions (`src/exceptions/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
 | GET | `/exceptions?warehouseId&timeframeId&status&pageNumber&pageSize` | `get_all_exceptions` | any | ✅ | Newest first. `x-total_count` is the number matching the filter. `timeframeId` 0 all, 1 last day, 2 current shift, 3 prior shift. Bad numbers are a 400. |
-| GET | `/exceptions/{id}/actions` | `get_resolve_actions` | any | 🚧 | Always returns one action, "Manually resolved" |
-| PUT | `/exceptions/{id}` | `put_exception_resolve` | admin | ✅ | Body: `{actionId, refId, note}`. Returns `{id, message}`. |
+| GET | `/exceptions/codes` | `get_exception_codes` | any | ✅ | Every code with its name, description and what `refId` points at (design.md §14.1) |
+| GET | `/exceptions/{id}/actions` | `get_resolve_actions` | any | ✅ | The actions for the exception's code that can be done now, "Resolved manually" last (design.md §14.2) |
+| PUT | `/exceptions/{id}` | `put_exception_resolve` | admin | ✅ | Body: `{actionId, refId, note}`. Makes the action's change and resolves; 400 for an action not offered, 409 if not NEW. Returns `{id, message}` with what was done. |
+
+### Notifications (`src/notifications/`)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/notifications?unreadOnly` | `get_notifications` | any | ✅ | The caller's latest 100 entries and `unread` count |
+| PUT | `/notifications/{id}/read` | `put_notification_read` | any | ✅ | 404 unless it's the caller's and unread |
+| PUT | `/notifications/read-all` | `put_notifications_read_all` | any | ✅ | `id` in the answer is how many were marked |
+| GET | `/notifications/subscriptions` | `get_subscriptions` | any | ✅ | The caller's subscriptions with the last delivery |
+| POST | `/notifications/subscriptions` | `post_subscription` | any | ✅ | Body `{channel, target, warehouseId, maxLevel}`. IN_APP, EMAIL or WEBHOOK (admins). 400 for a bad channel, address, URL, level or warehouse; 409 for a duplicate |
+| DELETE | `/notifications/subscriptions/{id}` | `delete_subscription` | any | ✅ | Own subscriptions only (404 otherwise) |
+| POST | `/notifications/subscriptions/{id}/test` | `post_test_subscription` | any | ✅ | Sends a test email or webhook; 400 with the reason if it fails |
+
+### Cycle counts (`src/cycle_counts/`)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/cycle-counts?warehouseId&status` | `get_cycle_counts` | any | ✅ | Earliest first, with the location and the number of variances |
+| GET | `/cycle-counts/{id}` | `get_cycle_count` | any | ✅ | With its lines: the lots there now while pending, the saved lines after |
+| POST | `/cycle-counts` | `post_cycle_counts` | admin | ✅ | Body `{warehouseId, storageIds, scheduledFor}`. Returns `{created, skipped}` (locations with a pending count are skipped) |
+| PUT | `/cycle-counts/{id}` | `put_cycle_count` | admin or worker | ✅ | Body `{lines: [{lotId, countedQty}], notes}`. Every lot once, nothing else; variances raise code 12 |
+| DELETE | `/cycle-counts/{id}` | `delete_cycle_count` | admin | ✅ | Cancels a pending count |
+
+### Dashboard, reports and history (`src/dashboard/`, `src/reports/`, `src/history/`)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/dashboard?warehouseId` | `get_dashboard` | any | ✅ | KPIs (design.md §14.4); 0 = all warehouses |
+| GET | `/reports/inventory-valuation?warehouseId&format` | `get_inventory_valuation` | admin | ✅ | Quantity × unit cost per warehouse and SKU; `format=csv` downloads it |
+| GET | `/reports/timesheets?startDate&endDate&format` | `get_timesheet_export` | admin | ✅ | CSV of every punch (at most a year); `format=json` for the rows |
+| GET | `/loads/{id}/manifest` | `get_load_manifest` | any | ✅ | Addresses, every lot on the load's pallets with weights, and totals |
+| GET | `/history/{pallets\|lots\|loads}/{id}` | `get_history` | any | ✅ | Every version, oldest first, with who changed it |
 
 ### Maintenance (`src/maintenance/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -149,11 +179,13 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 
 | Route | Component | Backend calls | Status |
 |---|---|---|---|
-| `/` | `LandingPage` | – | 🚧 Empty. Redirects to `/login` when logged out. |
+| `/` | `LandingPage` | `GET /dashboard` | ✅ Dashboard: KPI tiles (click through to the pages), next loads, open exceptions; warehouse filter; refreshes every minute. Redirects to `/login` when logged out. |
+| `/notifications` | `NotificationsPage` | notification endpoints | ✅ Feed (mark read, mark all read) and subscriptions (add, test, remove). The nav bar shows the unread count, polled every minute. |
+| `/cycle-counts` | `CycleCountsPage` | cycle count endpoints | ✅ List by warehouse and status, Schedule counts (pick locations and a day), and a count dialog (blind entry, submit, cancel) |
 | `/login`, `/logout` | `LoginPage` | `POST /login`, `GET /logout` | ✅ |
-| `/exceptions` | `ExceptionsPage`, `ExceptionDetailsModal` | `GET /exceptions`, `GET /exceptions/{id}/actions`, `PUT /exceptions/{id}` | ✅ Filters: warehouse, timeframe, status. Paging. |
+| `/exceptions` | `ExceptionsPage`, `ExceptionDetailsModal` | `GET /exceptions`, `GET /exceptions/codes`, `GET /exceptions/{id}/actions`, `PUT /exceptions/{id}` | ✅ Filters: warehouse, timeframe, status. Paging. Level and type columns; the dialog offers the code's actions with a note and shows the server's answer or error. |
 | `/inventory` | `InventoryPage`, `InventoryDetailsModal` | `GET /inventory`, `GET /inventory/{sku}/lots` | ✅ |
-| `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving and picking endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. Auto-refreshes every 30 seconds. |
+| `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest/BOL. Auto-refreshes every 30 seconds. |
 | `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. |
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
 | `/warehouses` | `WarehousesPage`, `WarehouseCreateModel` | `GET /warehouses/summary`, `POST /warehouses` | ✅ |
@@ -165,7 +197,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/companies` | `CompaniesPage` | `GET /companies?type=` | ✅ |
 | `/settings` | `SettingsPage` | `GET /settings`, `PUT /settings`, `DELETE /settings/…` | ✅ Global values or one warehouse's overrides; Save, Reset to global, Add |
 | `/maintenance` | `MaintenancePage` | maintenance endpoints | ✅ Filters, Report issue (with photo), and a detail dialog to assign, resolve and view or replace the photo |
-| `/reports` | `BlankPage` | – | 🚧 Placeholder |
+| `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, CSV, print), Timesheets (CSV download), Manifest / BOL (print; `?tab=manifest&loadId=N`) |
 
 Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchBar`, `WarehouseDropdown`, `TimeFrameDropdown`, `CollapsableListItem`, `NavItem`, `BarCode`, `QRCode`.
 
@@ -174,7 +206,7 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 | Route | Screen | Backend calls | Status |
 |---|---|---|---|
 | `/` | `LoginScreen` (QR badge scan + PIN, drawer menu) | `POST /pin/login` | ✅ The app sends its own device id (Settings shows it); the badge must be registered on that device in the web Workers page |
-| `/start` | `LandingScreen` (welcome, shift list, clock in/out) | `GET /mobile/worker`, `GET /mobile/worker/shifts`, `PUT /mobile/worker/timecard/{dir}` | ✅ Backend fixed (T7–T10); not re-tested on a device |
+| `/start` | `LandingScreen` (welcome, shift list, clock in/out, notifications) | `GET /mobile/worker`, `GET /mobile/worker/shifts`, `PUT /mobile/worker/timecard/{dir}`, `GET /notifications`, `PUT /notifications/{id}/read` | ✅ Backend fixed (T7–T10); not re-tested on a device. `NotificationsCard` lists unread notifications, polled every minute. |
 | `/settings` | `SettingsPanel` (hostname, theme) | – | ✅ Local only, not persisted |
 | `/barCodeScanner` | `QuickScanPanel` | – | 🚧 Shows the scanned value only |
 | `/receive` | `ReceiveScreen` | `GET /pallets/scan/{code}`, `PUT /loads/{id}/receive/{pallet}`, `GET`/`PUT /pallets/{id}/putaway` | ✅ Scan (or type) a pallet, receive it, see the suggested location, scan the location to store it. Opened from the landing screen. |
@@ -186,7 +218,17 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 |---|---|---|---|
 | `inventory_best_buy_date_near_or_past` | `inventory_rules.rs` | 1 | `best_by_date_warning_days` (default 7) |
 | `load_unload_is_overdue` | `loading_rules.rs` | 2 | – |
-| (inline) no dock available | `loads/service.rs::save_load` | 1 | `pallet_unload_time_min`, `max_load_unload_time_min` |
+| (inline) no dock available | `loads/service.rs::save_load` | 3 | `pallet_unload_time_min`, `max_load_unload_time_min` |
+| (inline) no storage fits | `receiving/service.rs::suggest_putaway` | 4 | – |
+| `low_stock` | `operations_rules.rs` | 5 | `items.safety_stock_qty` |
+| `temperature_mismatch` | `operations_rules.rs` | 6 | – |
+| `missed_clock_in` | `operations_rules.rs` | 7 | `max_late_clock_in_min` (default 10) |
+| `dock_over_capacity` | `operations_rules.rs` | 8 | – |
+| `dock_idle` | `operations_rules.rs` | 9 | `dock_idle_min` (default 60) |
+| `not_put_away` | `operations_rules.rs` | 10 | `putaway_overdue_min` (default 120) |
+| `empty_load` | `operations_rules.rs` | 11 | `empty_load_warning_hours` (default 24) |
+| (inline) count variance | `cycle_counts/service.rs::submit_count` | 12 | – |
+| `schedule_due_counts` (schedules counts, no exception) | `cycle_counts/service.rs` | – | `cycle_count_interval_days` (default 30; 0 = off) |
 
 ## 5. Settings keys (seeded in `migrations/0002_bootstrap.sql`, global `warehouse_id = 0`)
 
@@ -198,8 +240,13 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 | `max_early_clock_in_min` | 10 | ✅ mobile clock-in |
 | `default_storage_region` | '' (migration 0006) | ✅ putaway region when the item has no preference |
 | `shift_{1,2,3}_{start,end}_time` | 08:00 / 16:00 / 24:00 | ✅ when a shift is created by schedule editing |
+| `max_late_clock_in_min` | 10 | ✅ missed clock-in rule (code 7) |
+| `putaway_overdue_min` | 120 (migration 0007) | ✅ not-put-away rule (code 10) |
+| `dock_idle_min` | 60 (migration 0007) | ✅ idle-dock rule (code 9) |
+| `empty_load_warning_hours` | 24 (migration 0007) | ✅ empty-load rule (code 11) |
+| `cycle_count_interval_days` | 30 (migration 0007) | ✅ automatic cycle count scheduling |
 | `max_early_clock_out_min` | 10 | ✅ mobile clock-out |
-| `max_late_clock_in_min`, `max_late_clock_out_min` | 10 | ❌ Reserved for a lateness rule |
+| `max_late_clock_out_min` | 10 | ❌ Reserved for a lateness rule |
 | `pallet_load_time_min`, `max_load_load_time_min` | 10 / 240 | ✅ dock time and scheduling for shipping loads |
 | `time_zone`, `country_code` | PST / en-US | ❌ |
 
@@ -212,13 +259,15 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 | `auth_events` | – | Planned for an audit trail of logins |
 | `timeclock` | workers (timesheets), mobile | The only punch store. Mobile clock in/out writes it; `shift_worker_id` links a punch to its shift. |
 | `warehouses`, `warehouse_layouts`, `docks`, `storage_space` | warehouses, storage, loads, docks, receiving | One layout per warehouse; docks are soft-deleted; storage has `capacity` and map positions |
-| `loads`, `pallets`, `lots`, `items` | loads, inventory, rules, receiving, picking | Load and lot statuses: design.md §13 |
+| `loads`, `pallets`, `lots`, `items` | loads, inventory, rules, receiving, picking | Load and lot statuses: design.md §13 (lots also EXPIRED and REMOVED, §14). `items.unit_cost` for valuation. |
 | `load_lines`, `picks` | picking | What a shipping load needs, and the FEFO picks that fill it |
 | `maintenance_photos` | maintenance | One active photo per issue |
-| `pallets_history` | – | MySQL-only DDL. Its audit triggers are commented out. |
+| `pallets_history`, `lots_history`, `loads_history` | history | Every version, written by triggers (migration 0007, design.md §14.7) |
+| `notification_subscriptions`, `notifications`, `notification_deliveries` | notifications | Subscriptions, the in-app feed, and email/webhook attempts |
+| `cycle_counts`, `cycle_count_lines` | cycle_counts | One count per location and day; lines are written on submit |
 | `schedule_pallets` | schedules | The saved load schedule: one row per unit of work (shift, worker assignment, load, pallet, dock, times). Rebuilt by migration 0006. |
 | `shifts`, `shift_workers` | mobile, warehouses, schedules | The only schedule model. Schedule editing creates shifts; assignments are deactivated, never deleted. |
-| `exceptions`, `exception_resolve_actions` | exceptions, rules | |
+| `exceptions`, `exception_resolve_actions` | exceptions, rules | Resolving records the action, its ref and note on both |
 | `settings` | common, settings | |
 | `companies` (+ a legacy `company` in `temp.db`) | companies | |
 | `container_details`, `container_loads` | – | Planned trailer/driver tracking |

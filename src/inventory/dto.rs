@@ -20,6 +20,9 @@ pub struct ItemDto {
     pub temperture_max: Option<f32>,
     pub temperture_min: Option<f32>,
     pub image_id: Option<String>,
+    /// What one unit is worth, for the valuation report
+    #[serde(default)]
+    pub unit_cost: Option<f32>,
 }
 
 impl From<&super::domain::Item> for ItemDto {
@@ -40,6 +43,7 @@ impl From<&super::domain::Item> for ItemDto {
             temperture_max: item.temperture_max,
             temperture_min: item.temperture_min,
             image_id: item.image_id.clone(),
+            unit_cost: item.unit_cost,
         }
     }
 }

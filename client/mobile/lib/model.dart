@@ -297,3 +297,46 @@ class ScannedPallet {
         storage: json['storage'] == null ? null : StorageLocation.fromJson(json['storage'] as Map<String, dynamic>),
       );
 }
+
+/// An entry in the user's notification feed: a newly raised exception (design.md §14.3).
+class AppNotification {
+  final int id;
+  final int exceptionId;
+  final int warehouseId;
+
+  /// 0 = error, 1 = warning
+  final int level;
+  final int code;
+  final String message;
+  final DateTime? readAt;
+  final DateTime? createdAt;
+
+  const AppNotification({required this.id, required this.exceptionId, required this.warehouseId, required this.level, required this.code, required this.message, this.readAt, this.createdAt});
+
+  bool get isError => level == 0;
+  bool get isRead => readAt != null;
+
+  factory AppNotification.fromJson(Map<String, dynamic> json) => AppNotification(
+        id: json['id'] as int,
+        exceptionId: (json['exceptionId'] as num?)?.toInt() ?? 0,
+        warehouseId: (json['warehouseId'] as num?)?.toInt() ?? 0,
+        level: (json['level'] as num?)?.toInt() ?? 1,
+        code: (json['code'] as num?)?.toInt() ?? 0,
+        message: (json['message'] ?? '') as String,
+        readAt: json['readAt'] == null ? null : DateTime.parse(json['readAt'] as String),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+      );
+}
+
+/// The latest notifications and how many are unread.
+class NotificationFeed {
+  final int unread;
+  final List<AppNotification> items;
+
+  const NotificationFeed({required this.unread, required this.items});
+
+  factory NotificationFeed.fromJson(Map<String, dynamic> json) => NotificationFeed(
+        unread: (json['unread'] as num?)?.toInt() ?? 0,
+        items: ((json['items'] as List<dynamic>?) ?? []).map((it) => AppNotification.fromJson(it as Map<String, dynamic>)).toList(),
+      );
+}

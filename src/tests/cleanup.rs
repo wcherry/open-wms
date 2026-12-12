@@ -58,7 +58,7 @@ async fn resolving_an_exception_answers_with_json_not_a_bare_string() {
     let req = test::TestRequest::put()
         .uri("/api/exceptions/1")
         .insert_header(bearer(&admin))
-        .set_json(json!({ "actionId": 1, "refId": 1, "note": "done" }))
+        .set_json(json!({ "actionId": 0, "refId": 0, "note": "done" }))
         .to_request();
     let body = expect_status(test::call_service(&app, req).await, StatusCode::OK).await;
     assert_eq!(body["id"], 1, "{body}");
@@ -151,6 +151,15 @@ async fn the_openapi_document_lists_every_route() {
         ("get", "/api/warehouses/{warehouse_id}"), ("get", "/api/warehouses/{warehouse_id}/workers"),
         ("post", "/api/workers"), ("patch", "/api/workers/{id}/pin"), ("get", "/api/workers/timeclocks"),
         ("get", "/api/schedules"),
+        ("get", "/api/exceptions/codes"),
+        ("get", "/api/notifications"), ("put", "/api/notifications/{id}/read"), ("put", "/api/notifications/read-all"),
+        ("get", "/api/notifications/subscriptions"), ("post", "/api/notifications/subscriptions"),
+        ("delete", "/api/notifications/subscriptions/{id}"), ("post", "/api/notifications/subscriptions/{id}/test"),
+        ("get", "/api/cycle-counts"), ("post", "/api/cycle-counts"), ("get", "/api/cycle-counts/{id}"),
+        ("put", "/api/cycle-counts/{id}"), ("delete", "/api/cycle-counts/{id}"),
+        ("get", "/api/dashboard"),
+        ("get", "/api/reports/inventory-valuation"), ("get", "/api/reports/timesheets"), ("get", "/api/loads/{id}/manifest"),
+        ("get", "/api/history/{entity}/{id}"),
     ];
     let paths = doc["paths"].as_object().unwrap();
     let mut missing = vec![];

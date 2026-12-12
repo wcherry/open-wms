@@ -75,6 +75,13 @@ pub mod lot_status {
     pub const STORED: &str = "STORED";
     pub const PICKED: &str = "PICKED";
     pub const SHIPPED: &str = "SHIPPED";
+    /// Disposed of because it expired (an exception resolve action).
+    pub const EXPIRED: &str = "EXPIRED";
+    /// A cycle count found none left.
+    pub const REMOVED: &str = "REMOVED";
+    /// Statuses that are no longer stock: inventory leaves them out.
+    /// SQL for `status NOT IN (gone statuses)`.
+    pub const IN_STOCK_SQL: &str = "status NOT IN ('SHIPPED', 'EXPIRED', 'REMOVED')";
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, FromRow)]

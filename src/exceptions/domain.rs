@@ -2,8 +2,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::prelude::FromRow;
 use utoipa::ToSchema;
 
-/// What an exception is about. Stored as `exceptions.code`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What an exception is about. Stored as `exceptions.code`; the numbers never change
+/// (agent_docs/design.md §14.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i32)]
 pub enum ExceptionCode {
     /// A lot is past, or close to, its best-by date (`ref_id` = lot id).
@@ -14,6 +15,109 @@ pub enum ExceptionCode {
     NoDockAvailable = 3,
     /// No storage location can take a received pallet (`ref_id` = pallet id).
     NoStorageAvailable = 4,
+    /// An item's stock in a warehouse is below its safety stock (`ref_id` = item id).
+    LowStock = 5,
+    /// A lot is stored somewhere outside its item's temperature range (`ref_id` = lot id).
+    TemperatureMismatch = 6,
+    /// A worker didn't clock in for a scheduled shift (`ref_id` = shift_workers id).
+    MissedClockIn = 7,
+    /// More than one load is at a dock at once (`ref_id` = dock id).
+    DockOverCapacity = 8,
+    /// A load has waited at its dock without unloading or loading starting (`ref_id` = load id).
+    DockIdle = 9,
+    /// A pallet was received but not put away in time (`ref_id` = pallet id).
+    NotPutAway = 10,
+    /// A load is due soon with no pallets (receiving) or no lines (shipping) (`ref_id` = load id).
+    EmptyLoad = 11,
+    /// A cycle count found different quantities than the system holds (`ref_id` = cycle count id).
+    CycleCountVariance = 12,
+}
+
+impl ExceptionCode {
+    pub const ALL: [ExceptionCode; 12] = [
+        Self::LotExpiry,
+        Self::LoadOverdue,
+        Self::NoDockAvailable,
+        Self::NoStorageAvailable,
+        Self::LowStock,
+        Self::TemperatureMismatch,
+        Self::MissedClockIn,
+        Self::DockOverCapacity,
+        Self::DockIdle,
+        Self::NotPutAway,
+        Self::EmptyLoad,
+        Self::CycleCountVariance,
+    ];
+
+    pub fn from_i32(code: i32) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| *c as i32 == code)
+    }
+
+    /// A stable name, e.g. `LOW_STOCK`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::LotExpiry => "LOT_EXPIRY",
+            Self::LoadOverdue => "LOAD_OVERDUE",
+            Self::NoDockAvailable => "NO_DOCK_AVAILABLE",
+            Self::NoStorageAvailable => "NO_STORAGE_AVAILABLE",
+            Self::LowStock => "LOW_STOCK",
+            Self::TemperatureMismatch => "TEMPERATURE_MISMATCH",
+            Self::MissedClockIn => "MISSED_CLOCK_IN",
+            Self::DockOverCapacity => "DOCK_OVER_CAPACITY",
+            Self::DockIdle => "DOCK_IDLE",
+            Self::NotPutAway => "NOT_PUT_AWAY",
+            Self::EmptyLoad => "EMPTY_LOAD",
+            Self::CycleCountVariance => "CYCLE_COUNT_VARIANCE",
+        }
+    }
+
+    /// What the exception means, for people.
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::LotExpiry => "A lot is past or close to its best-by date",
+            Self::LoadOverdue => "A load is late",
+            Self::NoDockAvailable => "No dock was free for a load",
+            Self::NoStorageAvailable => "No storage location fits a received pallet",
+            Self::LowStock => "Stock is below the item's safety stock",
+            Self::TemperatureMismatch => "A lot is stored outside its temperature range",
+            Self::MissedClockIn => "A worker didn't clock in for a scheduled shift",
+            Self::DockOverCapacity => "More than one load is at a dock",
+            Self::DockIdle => "A load is waiting at its dock",
+            Self::NotPutAway => "A received pallet hasn't been put away",
+            Self::EmptyLoad => "A load is due with nothing on it",
+            Self::CycleCountVariance => "A cycle count found different quantities",
+        }
+    }
+
+    /// What `ref_id` points at.
+    pub fn ref_kind(self) -> &'static str {
+        match self {
+            Self::LotExpiry | Self::TemperatureMismatch => "LOT",
+            Self::LoadOverdue | Self::NoDockAvailable | Self::DockIdle | Self::EmptyLoad => "LOAD",
+            Self::NoStorageAvailable | Self::NotPutAway => "PALLET",
+            Self::LowStock => "ITEM",
+            Self::MissedClockIn => "SHIFT_ASSIGNMENT",
+            Self::DockOverCapacity => "DOCK",
+            Self::CycleCountVariance => "CYCLE_COUNT",
+        }
+    }
+}
+
+/// An exception code, for the API (`GET /exceptions/codes`).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ExceptionCodeInfo {
+    pub code: i32,
+    pub name: &'static str,
+    pub description: &'static str,
+    /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK or CYCLE_COUNT
+    pub ref_kind: &'static str,
+}
+
+impl From<ExceptionCode> for ExceptionCodeInfo {
+    fn from(code: ExceptionCode) -> Self {
+        Self { code: code as i32, name: code.name(), description: code.description(), ref_kind: code.ref_kind() }
+    }
 }
 
 /// How serious an exception is. Stored as `exceptions.level`.
@@ -63,6 +167,12 @@ pub struct ResolveAction {
     pub text: String,
     pub action_id: i32,
     pub ref_id: i64,
+}
+
+impl ResolveAction {
+    pub fn new(action_id: i32, ref_id: i64, text: impl Into<String>) -> Self {
+        Self { text: text.into(), action_id, ref_id }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema)]

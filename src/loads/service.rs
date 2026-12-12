@@ -238,7 +238,7 @@ pub async fn save_load(user: &AuthenticatedUser, mut create: CreateLoadDto, app_
     let dock_id = compute_dock_for_load(&load, app_state, &mut trans).await?;
     if let Some(dock_id) = dock_id {
         load.dock_id = Some(dock_id);
-        query("UPDATE loads SET dock_id = ?, updated_by = ? WHERE id = ?")
+        query("UPDATE loads SET dock_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
             .bind(dock_id)
             .bind(user.user_id)
             .bind(load_id)

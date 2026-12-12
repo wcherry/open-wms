@@ -66,12 +66,20 @@ src/
 ├── rules/           # periodic rules engine
 │   ├── mod.rs           RulesEngine::run_perodic_rules (try_join! of rule groups)
 │   ├── inventory_rules.rs   best-by-date near/past
-│   └── loading_rules.rs     overdue loads
+│   ├── loading_rules.rs     overdue loads
+│   └── operations_rules.rs  low stock, temperature, missed clock-in, docks, putaway, empty loads,
+│                            and scheduling due cycle counts (design.md §14.1)
 ├── loads/status.rs  # LoadStatus: the load lifecycle (design.md §13.1)
 ├── receiving/       # pallet scan, putaway suggestion and confirmation (§13.2)
 ├── picking/         # load lines, FEFO allocation, pick confirmation (§13.3)
 ├── docks/           # dock CRUD and the warehouse floor map (§13.4)
 ├── schedules/       # load schedule, shift assignment, copy week (§13.5)
+├── exceptions/actions.rs # resolve actions per exception code and the changes they make (§14.2)
+├── notifications/   # subscriptions, the in-app feed, email (lettre) and webhook (reqwest) delivery (§14.3)
+├── dashboard/       # the landing page KPIs (§14.4)
+├── reports/         # inventory valuation, timesheet CSV, load manifest (§14.5)
+├── cycle_counts/    # scheduled counts per location, variances to exceptions (§14.6)
+├── history/         # version history of pallets, lots and loads (§14.7)
 └── <feature>/       # one folder per bounded area
     ├── mod.rs       # HTTP handlers + utoipa annotations + configure()
     ├── service.rs   # SQL and business logic (async fns taking &SqlitePool or &AppState)
@@ -79,7 +87,7 @@ src/
     └── dto.rs       # request/response shapes (camelCase serde)
 ```
 
-Feature modules: `auth`, `companies`, `docks`, `exceptions`, `inventory`, `loads`, `maintenance`, `mobile`, `picking`, `receiving`, `schedules`, `storage`, `warehouses`, `workers`. Workflow modules return `common::FlowError` (404/400/409/500), which converts to `ServiceError`.
+Feature modules: `auth`, `companies`, `cycle_counts`, `dashboard`, `docks`, `exceptions`, `history`, `inventory`, `loads`, `maintenance`, `mobile`, `notifications`, `picking`, `receiving`, `reports`, `schedules`, `storage`, `warehouses`, `workers`. Workflow modules return `common::FlowError` (404/400/409/500), which converts to `ServiceError`.
 
 Cross-module dependencies (simplified):
 
@@ -96,6 +104,12 @@ flowchart TD
   schedules --> loads
   docks --> warehouses
   inventory --> loads
+  exceptions --> notifications
+  exceptions --> receiving
+  exceptions --> cycle_counts
+  rules --> cycle_counts
+  cycle_counts --> exceptions
+  reports --> workers
   mobile --> workers
   warehouses --> model
   companies --> model
@@ -133,12 +147,13 @@ There is no middleware-level authorization. Each handler is responsible for its 
   - `migrations/0004_login_protection.sql`: lockout settings and `auth_events` indexes (T21).
   - `migrations/0005_data_correctness.sql`: drops `load_pallets` (pallet counts come from `pallets.load_id`), gives "no dock" exceptions code 3, adds indexes (T22, T27).
   - `migrations/0006_core_workflows.sql`: the Phase 1 schema (design.md §13). Maps load statuses to the lifecycle, adds storage capacity and map positions, dock map positions, one layout per warehouse, `load_lines`, `picks`, `maintenance_photos`, a rebuilt `schedule_pallets`, and unique `(warehouse_id, name)` settings.
-  - `migrations/seed/`: demo data, applied only when `SEED_DEMO_DATA=true`. `9000_demo_data.sql` loads only into a DB with no users; later files (`9001_demo_badges_and_shifts.sql`: badges, and a week of shifts from the load date; `9002_demo_workflows.sql`: storage temperatures and capacities, a floor map, a receiving load DEMO-RECV-1, stored strawberries and a shipping load DEMO-SHIP-1) are also added to a DB that already has `9000`. Applied demo files are not checksum-checked again, so an old file can be edited to fit a newer schema.
+  - `migrations/0007_operational_intelligence.sql`: the Phase 2 schema (design.md §14). Rule settings, `items.unit_cost`, notification subscriptions, feed and deliveries, cycle counts and their lines, and the `pallets_history`, `lots_history` and `loads_history` tables with their triggers.
+  - `migrations/seed/`: demo data, applied only when `SEED_DEMO_DATA=true`. `9000_demo_data.sql` loads only into a DB with no users; later files (`9001_demo_badges_and_shifts.sql`: badges, and a week of shifts from the load date; `9002_demo_workflows.sql`: storage temperatures and capacities, a floor map, a receiving load DEMO-RECV-1, stored strawberries and a shipping load DEMO-SHIP-1; `9003_demo_operational.sql`: unit costs, a safety stock for the strawberries, an in-app subscription for the admin, a cycle count of Fresh Veggies due today, and the right codes for 9000's old exceptions) are also added to a DB that already has `9000`. Applied demo files are not checksum-checked again, so an old file can be edited to fit a newer schema.
 - **Legacy:** `sql/0001_schema.sql` is the old MySQL/MariaDB schema used by `start_db`; the app no longer uses it.
 
 ### Tests
 - `src/tests/` (compiled only for `cargo test`). `harness.rs` builds an isolated in-memory SQLite DB per test from the migrations and demo data, and an app wired by the same `configure_app()` as `main`. Seeded users get the password `test-password`.
-- `smoke.rs`, `mobile.rs` (badge login, worker profile, shifts, clock in/out rules, timecard), `security.rs` (CORS, cookie, login errors, roles, lockout), `data_correctness.rs` (pallet counts, item sync, storage, docks, companies, exceptions, scheduling), `robustness.rs` (400s for bad input, settings reload, SPA fallback), `cleanup.rs` (error format, plural routes and aliases, OpenAPI coverage, badge registration) `broken_flows.rs` (badge PINs, receiving pallets, the maintenance lifecycle, the health check) and `timesheets.rs`. Nothing is `#[ignore]`d.
+- `smoke.rs`, `mobile.rs` (badge login, worker profile, shifts, clock in/out rules, timecard), `security.rs` (CORS, cookie, login errors, roles, lockout), `data_correctness.rs` (pallet counts, item sync, storage, docks, companies, exceptions, scheduling), `robustness.rs` (400s for bad input, settings reload, SPA fallback), `cleanup.rs` (error format, plural routes and aliases, OpenAPI coverage, badge registration) `broken_flows.rs` (badge PINs, receiving pallets, the maintenance lifecycle, the health check), `timesheets.rs`, `workflows.rs` (Phase 1) and `operations.rs` (Phase 2: rules, resolve actions, notifications, cycle counts, dashboard, reports, history). Nothing is `#[ignore]`d.
 
 ### Core entities
 
@@ -180,10 +195,13 @@ The full column list is in `ERD.md`.
 - `App.tsx` holds the auth user (persisted in `localStorage`), a global `Notification` snackbar and the route table. `NavBar` appears only when the user is logged in.
 - `service.ts` is a thin `fetch` wrapper (`fetchAll`, `fetchOne`, `create`, `update`, `patch`, `remove`). On a 401 it clears storage and redirects to `/login`. Auth relies on the `token` **cookie** that `/api/login` sets.
 - `schema.ts` holds the TypeScript mirrors of the backend DTOs.
+- Printing: `index.css` prints only the `.print-area` and hides `.no-print` (the nav bar, the help button and the report controls), so the Reports page and manifests print as labels or documents.
+- Tests: `npx vitest run` (`loadCsv.test.ts`, `ExceptionDetailsModal.test.tsx`).
 - Page components are under `src/*.tsx`, shared components under `src/components/`. Each page takes `BaseProps { setNotification }`.
 
 ### Mobile (`client/mobile`)
 - Flutter 3 / Material 3. Routes: `/` (Login), `/settings`, `/start` (Landing), `/barCodeScanner`.
+- Notifications: `components/notifications_card.dart` on the landing screen polls `GET /notifications` every minute (the in-app channel; there is no FCM/APNs push yet).
 - `DeviceSettings` (`device_settings.dart`) keeps the server address and this installation's device id in `shared_preferences`. The id is a random UUID made on first launch; Settings shows it so an admin can register the worker's badge on this device.
 - `Service` holds the `DeviceSettings` and the `token`. Requests send `Cookie: token=...`.
 - State moves up the widget tree through custom `Notification`s (`LoginNotification`, `SettingsNotification`) caught in `main.dart`.
@@ -200,6 +218,8 @@ The full column list is in `ERD.md`.
 | `MAX_DB_CONNECTIONS` | no | `200` | Pool size |
 | `PORT` | no | `8080` | HTTP port |
 | `CLIENT_PATH` | no | `./client/frontend/build/` | SPA static files |
+| `SMTP_URL` | no | – | SMTP server for email notifications, e.g. `smtps://user:password@smtp.example.com` (lettre URL format). Unset: email subscriptions record a FAILED delivery. Keep it in `.env`, never in git. |
+| `SMTP_FROM` | no | `OpenWMS <wms@localhost>` | Sender of notification emails |
 
 Runtime business settings live in the `settings` table (see `feature-index.md`). They resolve by warehouse first, then global (`warehouse_id = 0`), then a hard-coded default.
 

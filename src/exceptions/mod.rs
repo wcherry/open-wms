@@ -1,3 +1,4 @@
+mod actions;
 mod service;
 mod domain;
 mod dto;
@@ -14,7 +15,7 @@ use domain::*;
 pub use dto::*;
 
 pub use service::add_unique_exception;
-pub use domain::{ExceptionCode, ExceptionLevel};
+pub use domain::{Exception, ExceptionCode, ExceptionCodeInfo, ExceptionLevel, ResolveAction};
 
 ///
 /// Get all exceptions
@@ -69,50 +70,63 @@ pub async fn get_all_exceptions(
     Ok(HttpResponse::Ok().append_header(("x-total_count", total)).json(&exceptions))
 }
 
-///
-/// Get all actions for an exception
-///
+/// The exception codes
 #[utoipa::path(
     get,
     tag = "Exceptions",
-    path = "/api/exceptions/{id}/actions",    
+    path = "/api/exceptions/codes",
+    responses((status = 200, body = Vec<ExceptionCodeInfo>, description = "Every exception code with its name, meaning and what refId points at")),
+)]
+#[get("/exceptions/codes")]
+pub async fn get_exception_codes(_jwt: AuthenticatedUser) -> HttpResponse {
+    let codes: Vec<ExceptionCodeInfo> = ExceptionCode::ALL.into_iter().map(ExceptionCodeInfo::from).collect();
+    HttpResponse::Ok().json(codes)
+}
+
+/// The actions that can resolve an exception
+///
+/// They depend on the exception's code and on the warehouse now: for example the docks a load
+/// could use, or locations a pallet fits. "Resolved manually" is always offered, last.
+#[utoipa::path(
+    get,
+    tag = "Exceptions",
+    path = "/api/exceptions/{id}/actions",
+    params(("id" = i64, Path, description = "Id of the exception")),
     responses(
-        (status = 200, description = "Successfully returned exception resolve actions")
+        (status = 200, body = Vec<ResolveAction>, description = "The actions offered"),
+        (status = 404, description = "No such exception"),
     ),
 )]
-#[get("/exceptions/{id}/actions")]
+#[get("/exceptions/{id:[0-9]+}/actions")]
 pub async fn get_resolve_actions(
     path: web::Path<i64>,
     _jwt: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let id = path.into_inner();
-
-    let all_actions = compute_resolve_actions(&app_state.pool, id)
-        .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
-
-    info!(
-        "Returning {} resolve actions for exception {}",
-        all_actions.len(),
-        id
-    );
+    let ex = actions::find_exception(path.into_inner(), &app_state.pool).await?;
+    let all_actions = actions::compute_resolve_actions(&ex, &app_state).await?;
     Ok(HttpResponse::Ok().json(all_actions))
 }
 
+/// Resolve an exception with one of its actions. Admin only.
+///
+/// The body names the action (`actionId`, and `refId` for actions about a dock, location or
+/// lot) and an optional note. The action is carried out, then the exception is resolved.
 #[utoipa::path(
     put,
     tag = "Exceptions",
     path = "/api/exceptions/{id}",
-    request_body = Exception,
+    params(("id" = i64, Path, description = "Id of the exception")),
+    request_body = ResolveActionResponse,
     responses(
-        (status = 200, description = "Successfully updated exception")
-    ),
-    security(
-        ("api_key" = [])
+        (status = 200, body = CreateResponseDto, description = "What was done"),
+        (status = 400, description = "The action isn't offered for this exception, or it failed"),
+        (status = 403, description = "The caller is not an admin"),
+        (status = 404, description = "No such exception"),
+        (status = 409, description = "The exception is already resolved"),
     ),
 )]
-#[put("/exceptions/{id}")]
+#[put("/exceptions/{id:[0-9]+}")]
 pub async fn put_exception_resolve(
     path: web::Path<i64>,
     web::Json(body): web::Json<ResolveActionResponse>,
@@ -121,13 +135,14 @@ pub async fn put_exception_resolve(
 ) -> Result<HttpResponse, Error> {
     has_admin_role(&auth)?;
     let id = path.into_inner();
-    resolve_exception(&auth, id, body, &app_state.pool).await.map_err(|err| ServiceError::BadRequest(err.to_string()))?;
-
-    Ok(HttpResponse::Ok().json(CreateResponseDto { id, message: "Saved Exception Resolve Action".to_string() }))
+    let done = actions::resolve_with_action(id, body.action_id, body.ref_id, body.note, &auth, &app_state).await?;
+    info!("User {} resolved exception {}: {}", auth.user_id, id, done);
+    Ok(HttpResponse::Ok().json(CreateResponseDto { id, message: done }))
 }
 
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf.service(get_all_exceptions)
+        .service(get_exception_codes)
         .service(get_resolve_actions)
         .service(put_exception_resolve);
 }

@@ -1,16 +1,13 @@
-use std::vec;
-
 use chrono::{DateTime, Utc};
 
-use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{AppState, DbError, IdResult};
+use crate::common::{AppState, DbError};
 use sqlx::{query, query_as, query_scalar, SqlitePool};
-use log::info;
 
 use super::{domain::*, ExceptionDto};
 
 /// Inserts the exception unless a NEW exception with the same warehouse, level, code and
-/// `ref_id` already exists. Returns whether it was added.
+/// `ref_id` already exists, and notifies its subscribers (agent_docs/design.md §14.3).
+/// Returns whether it was added.
 pub async fn add_unique_exception(ex: ExceptionDto, app_state: &AppState) -> Result<bool, DbError> {
     let created_by = ex.created_by.unwrap_or(0);
     let result = query("INSERT INTO exceptions (status, warehouse_id, message, level, code, ref_id, created_by, updated_by)
@@ -33,7 +30,12 @@ pub async fn add_unique_exception(ex: ExceptionDto, app_state: &AppState) -> Res
         .bind(ex.ref_id)
         .execute(&app_state.pool)
         .await?;
-    Ok(result.rows_affected() == 1)
+    if result.rows_affected() != 1 {
+        return Ok(false);
+    }
+    let exception: Exception = ex.into();
+    crate::notifications::exception_raised(result.last_insert_rowid(), &exception, app_state).await;
+    Ok(true)
 }
 
 /// Filters for the exception list.
@@ -94,41 +96,4 @@ pub async fn find_all_exceptions(
 
 fn db_time(time: DateTime<Utc>) -> String {
     time.format("%Y-%m-%d %H:%M:%S").to_string()
-}
-
-/// Only the status is allowed to be updated
-pub async fn resolve_exception(user: &AuthenticatedUser, id: i64, resolve_action: ResolveActionResponse, conn: &SqlitePool) -> IdResult {
-    let mut trans = conn.begin().await.map_err(|e| DbError::from(e))?;
-
-    let result = query("UPDATE exceptions SET status = 'RESOLVED', updated_by = ? WHERE id = ?")
-        .bind(&user.user_id)
-        .bind(id)
-        .execute(&mut *trans).await?;
-    info!("result {:?}", &result);
-
-    let result = query("INSERT INTO exception_resolve_actions (exception_id, action_id, text, ref_id, created_by, updated_by) VALUES (?,?,?,?,?,?)")
-        .bind(&id)
-        .bind(&resolve_action.action_id)
-        .bind(&resolve_action.note)
-        .bind(&resolve_action.ref_id)
-        .bind(&user.user_id)
-        .bind(&user.user_id)
-        .execute(&mut *trans).await?;
-
-    info!("result {:?}", &result);
-
-    trans.commit().await?;
-    Ok(result.rows_affected() as i64)
-}
-
-pub async fn compute_resolve_actions(
-    _conn: &SqlitePool,
-    _id: i64,
-) -> Result<Vec<ResolveAction>, DbError> {
-    let actions = vec![ResolveAction {
-        text: String::from("Manually resolved, no further action required"),
-        action_id: 0,
-        ref_id: 0,
-    }];
-    Ok(actions)
 }

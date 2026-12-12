@@ -3,7 +3,7 @@ import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Table, TableBody, TableCell,
   TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
-import { Allocation, Load, LoadLine, Pallet, Pick, StorageLocation } from './schema';
+import { Allocation, HistoryEntry, Load, LoadLine, Pallet, Pick, StorageLocation } from './schema';
 import { api, errorMessage } from './service';
 import { formatShortDate, formatShortDateTime } from './helper';
 import BarCode from './components/BarCode';
@@ -44,6 +44,7 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
   const [picks, setPicks] = useState<Pick[]>([]);
   const [shortages, setShortages] = useState<Allocation['shortages']>([]);
   const [error, setError] = useState('');
+  const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [busy, setBusy] = useState(false);
   // Putaway in progress: the pallet, the suggested location and the scanned code.
   const [putaway, setPutaway] = useState<{ pallet: Pallet, suggestion?: StorageLocation, code: string } | null>(null);
@@ -77,6 +78,7 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
       setError('');
       setShortages([]);
       setPutaway(null);
+      setHistory(null);
       refresh();
     }
   }, [show, value, refresh]);
@@ -290,8 +292,34 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
             })}
           </TableBody>
         </Table>
+
+        <Stack direction="row" sx={{ alignItems: 'center', mt: 2 }}>
+          <Typography variant="h6" sx={{ flexGrow: 1 }}>History</Typography>
+          {history == null && (
+            <Button size="small" onClick={() => api<HistoryEntry[]>('GET', `/api/history/loads/${load.id}`).then(setHistory).catch((e) => setError(errorMessage(e)))}>
+              Show changes
+            </Button>
+          )}
+        </Stack>
+        {history != null && (
+          <Table size="small">
+            <TableHead><TableRow><TableCell>When</TableCell><TableCell>Who</TableCell><TableCell>Change</TableCell><TableCell>Status</TableCell><TableCell>Details</TableCell></TableRow></TableHead>
+            <TableBody>
+              {history.map((h) => (
+                <TableRow key={h.versionId}>
+                  <TableCell>{h.versionAt ? formatShortDateTime(new Date(h.versionAt)) : ''}</TableCell>
+                  <TableCell>{h.changedByName ?? (h.changedBy ? `User ${h.changedBy}` : 'System')}</TableCell>
+                  <TableCell>{h.operation.toLowerCase()}</TableCell>
+                  <TableCell>{h.status ? statusLabel(h.status) : ''}</TableCell>
+                  <TableCell>{h.detail}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </DialogContent>
       <DialogActions>
+        <Button onClick={() => window.open(`/reports?tab=manifest&loadId=${load.id}`, '_blank')}>{load.type === 'SHIPPING' ? 'Bill of lading' : 'Manifest'}</Button>
         <Button variant="contained" onClick={onClose}>Close</Button>
       </DialogActions>
     </Dialog>
