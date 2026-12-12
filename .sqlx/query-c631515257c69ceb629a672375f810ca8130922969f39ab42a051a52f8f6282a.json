@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE maintenance_issues SET\n            status = 'RESOLVED',\n            resolved_by = ?,\n            resolved_at = CURRENT_TIMESTAMP,\n            resolved_notes = ?,\n            updated_by = ?,\n            updated_at = CURRENT_TIMESTAMP\n         WHERE id = ? AND active AND status IN ('OPEN', 'ASSIGNED')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "c631515257c69ceb629a672375f810ca8130922969f39ab42a051a52f8f6282a"
+}

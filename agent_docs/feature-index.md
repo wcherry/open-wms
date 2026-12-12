@@ -52,7 +52,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | POST | `/loads` | `create_load` | admin | ✅ | Creates the load, pallets and lots in a transaction, then assigns a dock. Returns `{id, dockId, message}`. Sample: `samples/CreateLoad.json` |
 | PUT | `/loads/{id}/scan/{scanCode}` | `scan_pallet_for_load` | admin or worker | ✅ | Returns the pallet with its lots |
 | GET | `/loads/{id}/pallets` | `get_all_pallets_for_load` | any | ✅ | |
-| PUT | `/loads/{id}/receive/{palletId}` | `put_load_receive_pallet` | admin or worker | ❌ | SQLite rejects the qualified `lots.updated_by` in SET |
+| PUT | `/loads/{id}/receive/{palletId}` | `put_load_receive_pallet` | admin or worker | ✅ | Marks the pallet's lots `RECEIVED`. 404 if the pallet isn't on the load. Returns `{id, message}`. |
 
 ### Inventory (`src/inventory/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -73,9 +73,9 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
 | GET | `/maintenance?warehouseId&status` | `get_all_maintenance_issues` | any | ✅ | |
-| POST | `/maintenance` | `post_create_maintenance_issue` | admin or worker | ❌ | 13 placeholders for 7 binds |
-| PUT | `/maintenance/{id}/assign` | `put_assign_maintenance_issue` | admin | ❌ | Mismatched quote `'ASSIGNED\``, MySQL `now()`, nonexistent `worker_id` column, extra `)` |
-| PUT | `/maintenance/{id}/resolve` | `put_resolve_maintenance_issue` | admin | ❌ | Same quote/`now()` problems, plus a missing comma |
+| POST | `/maintenance` | `post_create_maintenance_issue` | admin or worker | ✅ | Always starts `OPEN`. 400 for a missing issue type or unknown warehouse. |
+| PUT | `/maintenance/{id}/assign` | `put_assign_maintenance_issue` | admin | ✅ | Body `{assignee}` (a worker id). OPEN or ASSIGNED → ASSIGNED; `assignedBy` is the caller's worker record. 400 if resolved or not a worker, 404 if no issue. |
+| PUT | `/maintenance/{id}/resolve` | `put_resolve_maintenance_issue` | admin | ✅ | Body `{resolver, note}`. OPEN or ASSIGNED → RESOLVED. Same 400/404 rules. |
 | – | – | `update_mantainance_issue` (service) | – | 🔌 | Compile-checked `query!`, no route |
 
 ### Mobile (`src/mobile/`)
@@ -101,7 +101,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 ### Non-API routes (`src/main.rs`)
 | Path | Status | Notes |
 |---|---|---|
-| `/healthcheck` | ❌ | The handler extracts a `web::Path<String>` the route doesn't have, and it doesn't check the DB |
+| `/healthcheck` | ✅ | Runs `SELECT 1` (2 s timeout): 200 `{status, database}` when up, 503 when the database doesn't answer |
 | `/swagger-ui/` and `/api-docs/openapi.json` | ✅ | Every route, with its plural path (a test checks the list) |
 | `/{filename:.*}` | ✅ | Serves the SPA files. Paths with no file extension outside `/api/` fall back to `index.html`, so a refresh on a client route works. |
 

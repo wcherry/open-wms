@@ -29,7 +29,7 @@ An ordered list of work to fix the problems in [known-issues.md](known-issues.md
 - [x] **T4. Add a failing smoke test for each broken endpoint**
   - Cover every endpoint marked ❌ or 🔌 in [feature-index.md](feature-index.md).
   - **Done when:** the tests exist and fail. Phase 2 makes them pass.
-  - They live in `src/tests/broken_endpoints.rs`, each `#[ignore]`d with its task, so `cargo test` stays green. Run them with `cargo test -- --ignored`.
+  - They lived in `src/tests/broken_endpoints.rs`, each `#[ignore]`d with its task. Phase 2 un-ignored them all; the file is now `src/tests/broken_flows.rs`.
 
 - [x] **T5. Commit sqlx offline data and fix the Docker build** (KI-37)
   - Run `cargo sqlx prepare` and commit `.sqlx/`.
@@ -37,7 +37,7 @@ An ordered list of work to fix the problems in [known-issues.md](known-issues.md
 
 ## Phase 2: Fix broken user flows (P1)
 
-Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (its `#[ignore]` reason names the task). A task is done when that test passes: delete its `#[ignore]` line in the same change.
+Most tasks here had a known-failing test in `src/tests/broken_endpoints.rs` (now `broken_flows.rs`). Each task was done when its test passed and its `#[ignore]` was removed.
 
 - [x] **T6. Decide on one punch model and one schedule model** (KI-20). *This is a decision; record it in `design.md`.*
   - Punches: use `timeclock`, or use `shift_workers` with nullable clock columns.
@@ -78,11 +78,11 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
   - Upsert into `user_devices` by `user_id`, storing the PIN hashed with `auth::service::hash_secret` (T21: PINs are Argon2 hashes).
   - **Done when:** the PIN set in the web Workers modal works for the T7 login.
 
-- [ ] **T13. Fix receiving a pallet** (KI-8)
+- [x] **T13. Fix receiving a pallet** (KI-8)
   - File: `src/loads/service.rs`. Change `SET lots.updated_by` to `SET updated_by`.
   - **Done when:** `PUT /load/{id}/receive/{palletId}` marks the pallet's lots `RECEIVED`.
 
-- [ ] **T14. Fix the maintenance queries** (KI-7)
+- [x] **T14. Fix the maintenance queries** (KI-7)
   - File: `src/maintenance/service.rs`.
   - Rewrite create, assign and resolve, preferably with `query!` so they are checked at compile time.
   - Return `rows_affected`.
@@ -93,7 +93,7 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
   - POST for a new location, PUT for an edit, to `/api/warehouse/{id}/storage[/{sid}]`.
   - **Done when:** creating and editing a storage location works from the UI.
 
-- [ ] **T16. Fix the health check** (KI-11)
+- [x] **T16. Fix the health check** (KI-11)
   - File: `src/main.rs`. Remove the unused path parameter and run `SELECT 1` against the DB.
   - **Done when:** `GET /healthcheck` returns 200, or 503 when the DB is down.
 
@@ -188,9 +188,9 @@ Most tasks here have a known-failing test in `src/tests/broken_endpoints.rs` (it
 | Phase | Tasks | Done |
 |---|---|---|
 | 1 Foundation | T1–T5 | 5 / 5 |
-| 2 Broken flows | T6–T16 | 8 / 11 |
+| 2 Broken flows | T6–T16 | 11 / 11 |
 | 3 Security | T17–T21 | 5 / 5 |
 | 4 Data correctness | T22–T28 | 7 / 7 |
 | 5 Robustness | T29–T32 | 4 / 4 |
 | 6 Cleanup | T33–T39 | 7 / 7 |
-| **Total** | | **36 / 39** |
+| **Total** | | **39 / 39** |

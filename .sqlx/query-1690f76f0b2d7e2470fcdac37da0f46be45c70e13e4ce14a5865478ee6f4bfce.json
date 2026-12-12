@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO maintenance_issues (warehouse_id, issue_type, description, status, priority, created_by, updated_by)\n         VALUES (?, ?, ?, 'OPEN', ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "1690f76f0b2d7e2470fcdac37da0f46be45c70e13e4ce14a5865478ee6f4bfce"
+}

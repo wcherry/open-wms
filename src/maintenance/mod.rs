@@ -54,6 +54,8 @@ async fn get_all_maintenance_issues(
     request_body = AssignMantainanceIssueDto,
     responses(
         (status = 200, body = crate::dto::CreateResponseDto, description = "The issue was assigned"),
+        (status = 400, description = "The issue is resolved, or the assignee isn't an active worker"),
+        (status = 404, description = "No such issue"),
         (status = 403, description = "The caller is not an admin"),
     ),
 )]
@@ -68,10 +70,11 @@ async fn put_assign_maintenance_issue(
     has_admin_role(&user)?;
     let issue_id = path.into_inner();
 
-    let result = assign_mantainance_issue(issue_id, body.assignee, &user, &app_state.pool)
+    assign_mantainance_issue(issue_id, body.assignee, &user, &app_state.pool)
         .await
-        .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
-    Ok(HttpResponse::Ok().json(CreateResponseDto { id: result, message: "Assigned".to_string() }))
+        .map_err(|err| issue_error(err, issue_id))?;
+    info!("User {} assigned maintenance issue {} to worker {}", user.user_id, issue_id, body.assignee);
+    Ok(HttpResponse::Ok().json(CreateResponseDto { id: issue_id, message: "Assigned".to_string() }))
 }
 
 /// Resolves a maintenance issue. Admin only.
@@ -82,6 +85,8 @@ async fn put_assign_maintenance_issue(
     request_body = ResolveMantainanceIssueDto,
     responses(
         (status = 200, body = crate::dto::CreateResponseDto, description = "The issue was resolved"),
+        (status = 400, description = "The issue is already resolved, or the resolver isn't an active worker"),
+        (status = 404, description = "No such issue"),
         (status = 403, description = "The caller is not an admin"),
     ),
 )]
@@ -96,10 +101,11 @@ async fn put_resolve_maintenance_issue(
     has_admin_role(&user)?;
     let issue_id = path.into_inner();
 
-    let result = resolve_mantainance_issue(issue_id, body.resolver, &body.note, &user, &app_state.pool)
+    resolve_mantainance_issue(issue_id, body.resolver, &body.note, &user, &app_state.pool)
         .await
-        .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
-    Ok(HttpResponse::Ok().json(CreateResponseDto { id: result, message: "Assigned".to_string() }))
+        .map_err(|err| issue_error(err, issue_id))?;
+    info!("User {} resolved maintenance issue {}", user.user_id, issue_id);
+    Ok(HttpResponse::Ok().json(CreateResponseDto { id: issue_id, message: "Resolved".to_string() }))
 }
 
 /// Reports a new maintenance issue. Admins and workers.
@@ -108,7 +114,8 @@ async fn put_resolve_maintenance_issue(
     path = "/api/maintenance",
     request_body = MantainanceDto,
     responses(
-        (status = 200, body = crate::dto::CreateResponseDto, description = "The issue was created"),
+        (status = 200, body = crate::dto::CreateResponseDto, description = "The issue was created, with status OPEN"),
+        (status = 400, description = "Missing issue type or unknown warehouse"),
         (status = 403, description = "The caller is neither an admin nor a worker"),
     ),
 )]
@@ -122,8 +129,16 @@ async fn post_create_maintenance_issue(
     has_admin_or_worker_role(&user, &app_state.pool).await?;
     let result = create_mantainance_issue(&body, &user, &app_state.pool)
         .await
-        .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
+        .map_err(|err| issue_error(err, 0))?;
     Ok(HttpResponse::Ok().json(CreateResponseDto { id: result, message: "Created".to_string() }))
+}
+
+fn issue_error(err: IssueError, issue_id: i64) -> ServiceError {
+    match err {
+        IssueError::NotFound => ServiceError::NotFound(format!("Maintenance issue {issue_id}")),
+        IssueError::Invalid(message) => ServiceError::BadRequest(message),
+        IssueError::Db(err) => ServiceError::InternalServerError(err.to_string()),
+    }
 }
 
 pub fn configure(conf: &mut web::ServiceConfig) {

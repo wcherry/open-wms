@@ -115,7 +115,7 @@ There is no middleware-level authorization. Each handler is responsible for its 
 ## 5. Data architecture
 
 ### Storage engine
-- **Engine:** SQLite through `sqlx` 0.9 (`sqlite, macros, chrono, bigdecimal`). The `query!` macros compile against `DATABASE_URL`, or against the committed `.sqlx/` data when `SQLX_OFFLINE=true` (as in Docker).
+- **Engine:** SQLite through `sqlx` 0.9 (`sqlite, macros, chrono, bigdecimal`). The `query!` macros (maintenance writes) are checked against the committed `.sqlx/` data: `.cargo/config.toml` sets `SQLX_OFFLINE=true`, so no build needs a database. Regenerate with `cargo sqlx prepare` against a migrated database after changing a query.
 - **Migrations:** `src/db.rs` runs `sqlx::migrate!()` at startup; the app creates the DB file if it is missing.
   - `migrations/0001_schema.sql`: the schema (`IF NOT EXISTS`, so a pre-migration DB such as `temp.db` is adopted).
   - `migrations/0002_bootstrap.sql`: required global settings (inserted only if missing).
@@ -127,7 +127,7 @@ There is no middleware-level authorization. Each handler is responsible for its 
 
 ### Tests
 - `src/tests/` (compiled only for `cargo test`). `harness.rs` builds an isolated in-memory SQLite DB per test from the migrations and demo data, and an app wired by the same `configure_app()` as `main`. Seeded users get the password `test-password`.
-- `smoke.rs`, `mobile.rs` (badge login, worker profile, shifts, clock in/out rules, timecard), `security.rs` (CORS, cookie, login errors, roles, lockout), `data_correctness.rs` (pallet counts, item sync, storage, docks, companies, exceptions, scheduling), `robustness.rs` (400s for bad input, settings reload, SPA fallback), `cleanup.rs` (error format, plural routes and aliases, OpenAPI coverage, badge registration) and `timesheets.rs`: working endpoints. `broken_endpoints.rs`: one known-failing (`#[ignore]`d) test per broken endpoint, run with `cargo test -- --ignored`.
+- `smoke.rs`, `mobile.rs` (badge login, worker profile, shifts, clock in/out rules, timecard), `security.rs` (CORS, cookie, login errors, roles, lockout), `data_correctness.rs` (pallet counts, item sync, storage, docks, companies, exceptions, scheduling), `robustness.rs` (400s for bad input, settings reload, SPA fallback), `cleanup.rs` (error format, plural routes and aliases, OpenAPI coverage, badge registration) `broken_flows.rs` (badge PINs, receiving pallets, the maintenance lifecycle, the health check) and `timesheets.rs`. Nothing is `#[ignore]`d.
 
 ### Core entities
 

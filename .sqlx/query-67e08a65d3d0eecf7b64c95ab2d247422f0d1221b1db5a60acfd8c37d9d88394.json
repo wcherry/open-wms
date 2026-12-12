@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE maintenance_issues SET\n            status = 'ASSIGNED',\n            assigned_to = ?,\n            assigned_by = (SELECT id FROM workers WHERE user_id = ? AND active),\n            assigned_at = CURRENT_TIMESTAMP,\n            updated_by = ?,\n            updated_at = CURRENT_TIMESTAMP\n         WHERE id = ? AND active AND status IN ('OPEN', 'ASSIGNED')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "67e08a65d3d0eecf7b64c95ab2d247422f0d1221b1db5a60acfd8c37d9d88394"
+}
