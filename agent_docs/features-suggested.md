@@ -2,16 +2,16 @@
 
 These suggestions are ordered by how much value they unlock given where the app is now. The schema already anticipates many of them (tables with no code), which keeps them cheap to build. Open GitHub issues are cross-referenced as `#n`. Defect fixes are listed in [known-issues.md](known-issues.md) and referenced here as `KI-n`.
 
-## Phase 0: Stabilize what exists (do first)
+## Phase 0: Stabilize what exists ✅ done
 
-The best return comes from finishing the half-built flows, before adding new surface area.
+The best return comes from finishing the half-built flows, before adding new surface area. **All six items are done**: they were carried out as T1–T39 in [fix-tasks.md](fix-tasks.md) (PRs #11–#20). The task each item maps to is noted after it.
 
-1. **Fix the floor-worker loop end to end.** This covers badge login, the worker profile, clock in/out and timesheets (KI-1 to KI-6). It is the only mobile journey and is entirely broken right now. Decide on a single punch store (`timeclock`, or `shift_workers` with nullable clock columns) and a single schedule model (`shifts` + `shift_workers`, or `schedules`).
-2. **Make SQLite a first-class target.** Replace the MySQL-isms, port `sql/sqlite/0001_schema.sql` so it really runs, adopt `sqlx migrate` (`migrations/`), and commit `.sqlx/` offline data so the Docker build works (KI-36, KI-37).
-3. **Add a backend test harness.** Use `#[actix_web::test]` with an in-memory SQLite pool, seeded from the migrations. Start with the handlers listed as ❌ in the feature index. A smoke test per endpoint would have caught most of the P1 issues.
-4. **Harden auth.** Tighten CORS to a configured origin list. Make the cookie `HttpOnly`/`Secure`/`SameSite`. Honour `JWT_EXPIRED_IN`. Return a generic message for login failures. Require admin for `/register`. Add a lockout for badge PINs and write to `auth_events` (KI-21 to KI-26).
-5. **Remove the duplicate storage code** from `warehouses` and finish the Swagger coverage (KI-32, KI-33).
-6. **Use one error envelope** (`{status, message, code}`) everywhere, and replace `expect()` on input with 400 responses (KI-28, KI-34).
+1. **Fix the floor-worker loop end to end.** This covers badge login, the worker profile, clock in/out and timesheets (KI-1 to KI-6). *Done: T6–T11; the decision is in [design.md §12](design.md#12-decision-one-punch-model-and-one-schedule-model-t6-ki-20).* It is the only mobile journey and is entirely broken right now. Decide on a single punch store (`timeclock`, or `shift_workers` with nullable clock columns) and a single schedule model (`shifts` + `shift_workers`, or `schedules`).
+2. **Make SQLite a first-class target.** Replace the MySQL-isms, port `sql/sqlite/0001_schema.sql` so it really runs, adopt `sqlx migrate` (`migrations/`), and commit `.sqlx/` offline data so the Docker build works (KI-36, KI-37). *Done: T1, T2, T5.*
+3. **Add a backend test harness.** Use `#[actix_web::test]` with an in-memory SQLite pool, seeded from the migrations. Start with the handlers listed as ❌ in the feature index. A smoke test per endpoint would have caught most of the P1 issues. *Done: T3, T4 (`src/tests/`).*
+4. **Harden auth.** Tighten CORS to a configured origin list. Make the cookie `HttpOnly`/`Secure`/`SameSite`. Honour `JWT_EXPIRED_IN`. Return a generic message for login failures. Require admin for `/register`. Add a lockout for badge PINs and write to `auth_events` (KI-21 to KI-26). *Done: T17–T21.*
+5. **Remove the duplicate storage code** from `warehouses` and finish the Swagger coverage (KI-32, KI-33). *Done: T33, T34.*
+6. **Use one error envelope** (`{status, message, code}`) everywhere, and replace `expect()` on input with 400 responses (KI-28, KI-34). *Done: T29, T35.*
 
 ## Phase 1: Complete the core WMS workflows
 
