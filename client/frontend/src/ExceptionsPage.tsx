@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {FormControl, InputLabel, MenuItem, Select, TextField} from '@mui/material';
 import ExceptionsDetailsModal from './ExceptionDetailsModal';
-import { BaseProps, Exception, Warehouse, ResolveAction} from './schema';
-import { fetchAll, update } from './service';
+import { BaseProps, Exception, ExceptionCodeInfo, Warehouse } from './schema';
+import { fetchAll } from './service';
 import BasicTable from './components/BasicTable';
 import WarehouseDropdown from './components/WarehouseDropdown';
 import TimeFrameDropdown from './components/TimeFrameDropdown';
@@ -22,6 +22,11 @@ export default function ExceptionsPage(props : BaseProps) {
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [selectedException, setSelectedException] = useState<Exception|null>(null);
   const [pageNumber, setPageNumber] = useState(0);
+  const [codes, setCodes] = useState<ExceptionCodeInfo[]>([]);
+
+  useEffect(() => {
+    fetchAll('/api/exceptions/codes').then(setCodes);
+  }, []);
 
   const pageSize = 25;
 
@@ -37,28 +42,10 @@ export default function ExceptionsPage(props : BaseProps) {
     handleRefreshData();
   }, [selectedWarehouse, selectedTimeframe, selectedType]);
 
-  const resolveException = async (exception: Exception, resolveAction: ResolveAction) => {
-    const response = await update(`/api/exceptions/${exception.id}`, 
-      {actionId: resolveAction.actionId,
-        refId: resolveAction.refId,
-        note: resolveAction.note,
-      });
-    if(response.status == 'OK') props.setNotification('Successfully resolved exception');
-  };
-
-  // useEffect(() => {
-  //   console.log('Loading...');
-  //   getExceptions();
-  // }, []);
-
-  const handleExceptionResolved = async (action: ResolveAction) => {
+  const handleExceptionResolved = async (done: string) => {
     setShowDetailsModal(false);
-    if(selectedException){
-      await resolveException(selectedException, action);
-      await getExceptions(0, 10);
-    } else {
-      props.setNotification('Unable to resolve exception, please refresh page and try again');
-    }
+    props.setNotification(done);
+    await handleRefreshData();
   };
 
   const handleEditException = (ex: any) => {
@@ -108,6 +95,8 @@ export default function ExceptionsPage(props : BaseProps) {
 
   const headers = [
     { id: 'id', label: 'Id', minWidth: 100 },
+    { id: 'level', label: 'Level', minWidth: 80, format: (v: any) => v === 0 ? 'Error' : 'Warning' },
+    { id: 'code', label: 'Type', minWidth: 120, format: (v: any) => codes.find((c) => c.code === v)?.name ?? (v ? `Code ${v}` : 'Other') },
     { id: 'status', label: 'Status', minWidth: 100 },
     { id: 'message', label: 'Message', minWidth: 100 },
     { id: 'timestamp', label: 'Timestamp', minWidth: 100, format: (v: any) => formatShortDateTime(v) },
@@ -115,7 +104,7 @@ export default function ExceptionsPage(props : BaseProps) {
 
   return (
     <Page>
-      <ExceptionsDetailsModal value={selectedException} show={showDetailsModal} onSubmit={handleExceptionResolved} onCancel={handleCloseDetailsModal} setNotification={props.setNotification}/>
+      <ExceptionsDetailsModal value={selectedException} show={showDetailsModal} onSubmit={handleExceptionResolved} onCancel={handleCloseDetailsModal} setNotification={props.setNotification} codes={codes}/>
       <PanelBar title="Exceptions">
         <WarehouseDropdown onWarehouseChange={handleWarehouseChange}/>
         <FormControl style={{width: "10%", marginLeft: "24px"}}>

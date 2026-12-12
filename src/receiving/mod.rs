@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{has_admin_or_worker_role, AppState};
 
-pub use service::{PutawayResult, ScannedPallet, StorageLocation};
+pub use service::{locations_for_lot, move_lot, put_away_pallet, putaway_candidates, PutawayResult, ScannedPallet, StorageLocation};
 use service::*;
 
 /// The storage location a pallet was put in.

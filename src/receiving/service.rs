@@ -221,9 +221,9 @@ fn check_ready_for_putaway(pallet: &Pallet, lots: &[Lot]) -> FlowResult<()> {
     Ok(())
 }
 
-/// The best storage location for a received pallet. If none fits, a "no storage available"
-/// exception is raised and the error says why the nearest candidates were rejected.
-pub async fn suggest_putaway(pallet_id: i64, app_state: &AppState) -> FlowResult<StorageLocation> {
+/// The locations that can take a received pallet, best first, and why the others can't
+/// (each reason with how many locations it applies to).
+pub async fn putaway_candidates(pallet_id: i64, app_state: &AppState) -> FlowResult<(Vec<StorageLocation>, HashMap<String, usize>)> {
     let mut conn = app_state.pool.acquire().await?;
     let pallet = find_pallet(pallet_id, &mut conn).await?;
     let lots = find_lots_for_pallet(pallet_id, &app_state.pool).await?;
@@ -237,13 +237,29 @@ pub async fn suggest_putaway(pallet_id: i64, app_state: &AppState) -> FlowResult
     // Preferred region first; the sort is stable, so ids stay in order within each group.
     locations.sort_by_key(|loc| region.is_none() || loc.storage_region != region);
 
+    let mut fits = Vec::new();
     let mut reasons: HashMap<String, usize> = HashMap::new();
     for location in locations {
         match unfit_reason(&location, &needs) {
-            None => return Ok(location),
+            None => fits.push(location),
             Some(reason) => *reasons.entry(reason).or_default() += 1,
         }
     }
+    Ok((fits, reasons))
+}
+
+/// The best storage location for a received pallet. If none fits, a "no storage available"
+/// exception is raised and the error says why the nearest candidates were rejected.
+pub async fn suggest_putaway(pallet_id: i64, app_state: &AppState) -> FlowResult<StorageLocation> {
+    let (fits, reasons) = putaway_candidates(pallet_id, app_state).await?;
+    if let Some(best) = fits.into_iter().next() {
+        return Ok(best);
+    }
+    let mut conn = app_state.pool.acquire().await?;
+    let pallet = find_pallet(pallet_id, &mut conn).await?;
+    let lots = find_lots_for_pallet(pallet_id, &app_state.pool).await?;
+    let warehouse_id = pallet.warehouse_id.or(lots[0].warehouse_id).unwrap_or_default();
+    let skus = distinct_skus(&lots);
 
     let ex = ExceptionDto::new(
         format!("No storage location can take pallet {} ({})", pallet.scan_code, skus.join(", ")),
@@ -294,6 +310,40 @@ pub async fn put_away_pallet(pallet_id: i64, storage_scan_code: &str, user: &Aut
     let storage = find_location(location.id, &mut trans).await?.unwrap_or(location);
     trans.commit().await?;
     Ok(PutawayResult { pallet_id, storage, lots: result.rows_affected() })
+}
+
+/// The locations in the lot's warehouse that could hold its item instead of where it is now,
+/// those with the most room left first.
+pub async fn locations_for_lot(lot_id: i64, pool: &SqlitePool) -> FlowResult<Vec<StorageLocation>> {
+    let mut conn = pool.acquire().await?;
+    let lot: Lot = query_as("SELECT * FROM lots WHERE id = ? AND active")
+        .bind(lot_id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .ok_or_else(|| FlowError::NotFound(format!("Lot {lot_id}")))?;
+    let needs = item_needs(&[lot.sku.clone()], &mut conn).await?;
+    let mut fits: Vec<StorageLocation> = find_locations(lot.warehouse_id.unwrap_or_default(), Some(lot.pallet_id), &mut conn)
+        .await?
+        .into_iter()
+        .filter(|loc| Some(loc.id) != lot.storage_id && unfit_reason(loc, &needs).is_none())
+        .collect();
+    fits.sort_by_key(|loc| std::cmp::Reverse(loc.capacity - loc.occupied));
+    Ok(fits)
+}
+
+/// Moves a stored lot to another location that fits it.
+pub async fn move_lot(lot_id: i64, storage_id: i64, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<StorageLocation> {
+    let candidates = locations_for_lot(lot_id, pool).await?;
+    let Some(location) = candidates.into_iter().find(|loc| loc.id == storage_id) else {
+        return Err(FlowError::Invalid(format!("Lot {lot_id} can't be moved to storage location {storage_id}")));
+    };
+    query("UPDATE lots SET storage_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind(storage_id)
+        .bind(user.user_id)
+        .bind(lot_id)
+        .execute(pool)
+        .await?;
+    Ok(location)
 }
 
 /// Finds an active pallet by its scan code, with what to do with it next.

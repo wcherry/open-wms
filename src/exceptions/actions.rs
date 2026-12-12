@@ -1,0 +1,268 @@
+//! Resolve actions (agent_docs/design.md §14.2): what can be done about an exception, by its
+//! code, and doing it. Most actions change the warehouse (reschedule a load, move a lot) and
+//! then resolve the exception; action 0 only records a note.
+//!
+//! An action is identified by `(actionId, refId)`; `refId` says which dock, location or lot it
+//! applies to. Only the actions offered for an exception can be taken.
+
+use sqlx::{query, query_as, query_scalar, SqlitePool};
+
+use crate::auth::jwt_auth::AuthenticatedUser;
+use crate::common::{AppState, FlowError, FlowResult};
+use crate::cycle_counts::{accept_count, schedule_recount};
+use crate::loads::lot_status;
+use crate::loads::status::LoadStatus;
+use crate::receiving::{locations_for_lot, move_lot, put_away_pallet, putaway_candidates};
+
+use super::domain::{Exception, ExceptionCode, ResolveAction};
+
+pub mod action {
+    pub const MANUAL: i32 = 0;
+    pub const DISPOSE_LOT: i32 = 10;
+    pub const DELAY_HOUR: i32 = 20;
+    pub const DELAY_DAY: i32 = 21;
+    pub const CANCEL_LOAD: i32 = 22;
+    pub const ASSIGN_DOCK: i32 = 30;
+    pub const PUT_AWAY: i32 = 40;
+    pub const MOVE_LOT: i32 = 60;
+    pub const MARK_ABSENT: i32 = 70;
+    pub const START_WORK: i32 = 90;
+    pub const ACCEPT_COUNT: i32 = 120;
+    pub const RECOUNT: i32 = 121;
+}
+
+pub async fn find_exception(id: i64, pool: &SqlitePool) -> FlowResult<Exception> {
+    let ex: Option<Exception> = query_as("SELECT * FROM exceptions WHERE id = ? AND active").bind(id).fetch_optional(pool).await?;
+    ex.ok_or_else(|| FlowError::NotFound(format!("Exception {id}")))
+}
+
+#[derive(sqlx::FromRow)]
+struct OpenLoad {
+    load_type: String,
+    status: String,
+    warehouse_id: i64,
+    dock_id: Option<i64>,
+}
+
+async fn open_load(load_id: i64, pool: &SqlitePool) -> Result<Option<OpenLoad>, sqlx::Error> {
+    query_as("SELECT load_type, status, warehouse_id, dock_id FROM loads
+        WHERE id = ? AND active AND status NOT IN ('COMPLETED', 'CANCELLED')")
+        .bind(load_id)
+        .fetch_optional(pool)
+        .await
+}
+
+/// The actions offered for an exception, the manual one always last.
+pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> FlowResult<Vec<ResolveAction>> {
+    let pool = &app_state.pool;
+    let ref_id = ex.ref_id.unwrap_or_default();
+    let mut actions = Vec::new();
+    if ex.status == "NEW" {
+        match ExceptionCode::from_i32(ex.code) {
+            Some(ExceptionCode::LotExpiry) => {
+                let in_stock: bool = query_scalar(sqlx::AssertSqlSafe(format!(
+                    "SELECT EXISTS(SELECT 1 FROM lots WHERE id = ? AND active AND {})",
+                    lot_status::IN_STOCK_SQL
+                )))
+                .bind(ref_id)
+                .fetch_one(pool)
+                .await?;
+                if in_stock {
+                    actions.push(ResolveAction::new(action::DISPOSE_LOT, ref_id, format!("Dispose of lot {ref_id} (remove it from stock)")));
+                }
+            }
+            Some(ExceptionCode::LoadOverdue) | Some(ExceptionCode::EmptyLoad) => {
+                if open_load(ref_id, pool).await?.is_some() {
+                    if ex.code == ExceptionCode::LoadOverdue as i32 {
+                        actions.push(ResolveAction::new(action::DELAY_HOUR, ref_id, format!("Reschedule load {ref_id} one hour later")));
+                        actions.push(ResolveAction::new(action::DELAY_DAY, ref_id, format!("Reschedule load {ref_id} one day later")));
+                    }
+                    actions.push(ResolveAction::new(action::CANCEL_LOAD, ref_id, format!("Cancel load {ref_id}")));
+                }
+            }
+            Some(ExceptionCode::NoDockAvailable) => {
+                if let Some(load) = open_load(ref_id, pool).await? {
+                    let docks: Vec<(i64, String, i64)> = query_as("SELECT d.id, d.name,
+                            (SELECT COUNT(*) FROM loads l WHERE l.dock_id = d.id AND l.active AND l.status NOT IN ('COMPLETED', 'CANCELLED'))
+                        FROM docks d WHERE d.warehouse_id = ? AND d.active AND d.id IS NOT ? ORDER BY d.id")
+                        .bind(load.warehouse_id)
+                        .bind(load.dock_id)
+                        .fetch_all(pool)
+                        .await?;
+                    for (dock_id, name, open) in docks {
+                        actions.push(ResolveAction::new(action::ASSIGN_DOCK, dock_id, format!("Use dock {name} ({open} open loads)")));
+                    }
+                }
+            }
+            Some(ExceptionCode::NoStorageAvailable) | Some(ExceptionCode::NotPutAway) => {
+                if let Ok((fits, _)) = putaway_candidates(ref_id, app_state).await {
+                    for loc in fits.into_iter().take(3) {
+                        actions.push(ResolveAction::new(
+                            action::PUT_AWAY,
+                            loc.id,
+                            format!("Put pallet {ref_id} away in {} ({} of {} used)", loc.name, loc.occupied, loc.capacity),
+                        ));
+                    }
+                }
+            }
+            Some(ExceptionCode::TemperatureMismatch) => {
+                if let Ok(fits) = locations_for_lot(ref_id, pool).await {
+                    for loc in fits.into_iter().take(3) {
+                        let temp = loc.temperature.map(|t| format!(", {t}°")).unwrap_or_default();
+                        actions.push(ResolveAction::new(action::MOVE_LOT, loc.id, format!("Move lot {ref_id} to {}{temp}", loc.name)));
+                    }
+                }
+            }
+            Some(ExceptionCode::MissedClockIn) => {
+                let assigned: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM shift_workers WHERE id = ? AND active)")
+                    .bind(ref_id)
+                    .fetch_one(pool)
+                    .await?;
+                if assigned {
+                    actions.push(ResolveAction::new(action::MARK_ABSENT, ref_id, "Mark the worker absent (take them off the shift)"));
+                }
+            }
+            Some(ExceptionCode::DockIdle) => {
+                if let Some(load) = open_load(ref_id, pool).await? {
+                    if load.status == LoadStatus::AtDock.as_str() {
+                        let next = if load.load_type == "SHIPPING" { "loading" } else { "unloading" };
+                        actions.push(ResolveAction::new(action::START_WORK, ref_id, format!("Start {next} load {ref_id}")));
+                    }
+                }
+            }
+            Some(ExceptionCode::CycleCountVariance) => {
+                actions.push(ResolveAction::new(action::ACCEPT_COUNT, ref_id, "Accept the counted quantities (correct the stock)"));
+                actions.push(ResolveAction::new(action::RECOUNT, ref_id, "Schedule a recount of the location"));
+            }
+            Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | None => {}
+        }
+    }
+    actions.push(ResolveAction::new(action::MANUAL, 0, "Resolved manually, no further action required"));
+    Ok(actions)
+}
+
+/// Takes the action and returns what was done, for the resolve note.
+async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<String> {
+    let pool = &app_state.pool;
+    let ref_id = ex.ref_id.unwrap_or_default();
+    let done = match chosen.action_id {
+        action::MANUAL => "Resolved manually".to_string(),
+        action::DISPOSE_LOT => {
+            query("UPDATE lots SET status = ?, storage_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+                .bind(lot_status::EXPIRED)
+                .bind(user.user_id)
+                .bind(ref_id)
+                .execute(pool)
+                .await?;
+            format!("Disposed of lot {ref_id}")
+        }
+        action::DELAY_HOUR | action::DELAY_DAY => {
+            let minutes = if chosen.action_id == action::DELAY_HOUR { 60 } else { 24 * 60 };
+            query("UPDATE loads SET expected_delivery = datetime(expected_delivery, '+' || ? || ' minutes'),
+                    updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+                .bind(minutes)
+                .bind(user.user_id)
+                .bind(ref_id)
+                .execute(pool)
+                .await?;
+            format!("Rescheduled load {ref_id} by {}", if minutes == 60 { "one hour" } else { "one day" })
+        }
+        action::CANCEL_LOAD => {
+            crate::loads::change_load_status(ref_id, LoadStatus::Cancelled.as_str(), user, pool).await?;
+            format!("Cancelled load {ref_id}")
+        }
+        action::ASSIGN_DOCK => {
+            query("UPDATE loads SET dock_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+                .bind(chosen.ref_id)
+                .bind(user.user_id)
+                .bind(ref_id)
+                .execute(pool)
+                .await?;
+            format!("Assigned load {ref_id} to dock {}", chosen.ref_id)
+        }
+        action::PUT_AWAY => {
+            let scan_code: String = query_scalar("SELECT scan_code FROM storage_space WHERE id = ?")
+                .bind(chosen.ref_id)
+                .fetch_one(pool)
+                .await?;
+            let result = put_away_pallet(ref_id, &scan_code, user, pool).await?;
+            format!("Put pallet {ref_id} away in {}", result.storage.name)
+        }
+        action::MOVE_LOT => {
+            let location = move_lot(ref_id, chosen.ref_id, user, pool).await?;
+            format!("Moved lot {ref_id} to {}", location.name)
+        }
+        action::MARK_ABSENT => {
+            query("UPDATE shift_workers SET active = false, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+                .bind(user.user_id)
+                .bind(ref_id)
+                .execute(pool)
+                .await?;
+            format!("Took the worker off shift assignment {ref_id}")
+        }
+        action::START_WORK => {
+            let load = open_load(ref_id, pool).await?.ok_or_else(|| FlowError::Invalid(format!("Load {ref_id} is finished")))?;
+            let next = if load.load_type == "SHIPPING" { LoadStatus::Loading } else { LoadStatus::Unloading };
+            crate::loads::change_load_status(ref_id, next.as_str(), user, pool).await?;
+            format!("Load {ref_id} is now {next}")
+        }
+        action::ACCEPT_COUNT => {
+            let corrected = accept_count(ref_id, user, pool).await?;
+            format!("Corrected {corrected} lots from cycle count {ref_id}")
+        }
+        action::RECOUNT => {
+            let new_id = schedule_recount(ref_id, user, pool).await?;
+            format!("Scheduled recount {new_id}")
+        }
+        other => return Err(FlowError::Invalid(format!("Unknown action {other}"))),
+    };
+    Ok(done)
+}
+
+/// Takes one of the offered actions and resolves the exception. Returns what was done.
+pub async fn resolve_with_action(
+    id: i64,
+    action_id: i32,
+    action_ref_id: i64,
+    note: Option<String>,
+    user: &AuthenticatedUser,
+    app_state: &AppState,
+) -> FlowResult<String> {
+    let ex = find_exception(id, &app_state.pool).await?;
+    if ex.status != "NEW" {
+        return Err(FlowError::Conflict(format!("Exception {id} is already {}", ex.status)));
+    }
+    let offered = compute_resolve_actions(&ex, app_state).await?;
+    let chosen = offered
+        .into_iter()
+        .find(|a| a.action_id == action_id && (a.action_id == action::MANUAL || a.ref_id == action_ref_id))
+        .ok_or_else(|| FlowError::Invalid(format!("Action {action_id} (ref {action_ref_id}) isn't available for exception {id}")))?;
+
+    let done = apply(&ex, &chosen, user, app_state).await?;
+    let note = note.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+    let text = match &note {
+        Some(n) => format!("{done}. {n}"),
+        None => done.clone(),
+    };
+    let mut trans = app_state.pool.begin().await?;
+    query("UPDATE exceptions SET status = 'RESOLVED', resolve_action_id = ?, resolve_ref_id = ?, resolve_note = ?,
+            updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind(chosen.action_id)
+        .bind(chosen.ref_id)
+        .bind(&text)
+        .bind(user.user_id)
+        .bind(id)
+        .execute(&mut *trans)
+        .await?;
+    query("INSERT INTO exception_resolve_actions (exception_id, action_id, text, ref_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(id)
+        .bind(chosen.action_id)
+        .bind(&text)
+        .bind(chosen.ref_id)
+        .bind(user.user_id)
+        .bind(user.user_id)
+        .execute(&mut *trans)
+        .await?;
+    trans.commit().await?;
+    Ok(done)
+}

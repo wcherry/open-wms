@@ -5,6 +5,11 @@ use crate::auth::dto::*;
 use crate::dto::*;
 use crate::auth;
 use crate::companies;
+use crate::cycle_counts;
+use crate::dashboard;
+use crate::history;
+use crate::notifications;
+use crate::reports;
 use crate::docks;
 use crate::exceptions;
 use crate::inventory;
@@ -35,6 +40,29 @@ use crate::workers;
         exceptions::get_all_exceptions,
         exceptions::get_resolve_actions,
         exceptions::put_exception_resolve,
+        exceptions::get_exception_codes,
+
+        notifications::get_notifications,
+        notifications::put_notification_read,
+        notifications::put_notifications_read_all,
+        notifications::get_subscriptions,
+        notifications::post_subscription,
+        notifications::delete_subscription,
+        notifications::post_test_subscription,
+
+        cycle_counts::get_cycle_counts,
+        cycle_counts::get_cycle_count,
+        cycle_counts::post_cycle_counts,
+        cycle_counts::put_cycle_count,
+        cycle_counts::delete_cycle_count,
+
+        dashboard::get_dashboard,
+
+        reports::get_inventory_valuation,
+        reports::get_timesheet_export,
+        reports::get_load_manifest,
+
+        history::get_history,
 
         inventory::get_all_inventory,
         inventory::get_all_inventory_for_item,

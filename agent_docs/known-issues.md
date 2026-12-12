@@ -68,7 +68,7 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 38 | P3 | The frontend mixes `@material-ui/core` v4 and `@mui/material` v5, and `NavItem` relies on v4 `activeClassName` **Fixed (T37; the MUI move itself landed in #11).** |
 | 39 | P3 | The mobile app hard-codes `hostName` and `deviceId` (`1111-2222-3333-4444`), so every device presents the same id **Fixed (T38).** |
 | 40 | P3 | Large artifacts are committed: `client.tar` (12 MB) and `temp.db`. `.DS_Store` and the Flutter `build/` folder are untracked but not git-ignored. **Fixed (T39).** |
-| 41 | P3 | There are no automated tests: backend, frontend and mobile have only the default scaffold tests **Fixed:** backend (T3, T4: `src/tests/`, run by `cargo test`), mobile (`device_settings_test.dart` from T38, `workflows_test.dart` from Phase 1), frontend (`loadCsv.test.ts`, run by `npm test`, from Phase 1). The web pages themselves still have no component tests. |
+| 41 | P3 | There are no automated tests: backend, frontend and mobile have only the default scaffold tests **Fixed:** backend (T3, T4: `src/tests/`, run by `cargo test`), mobile (`device_settings_test.dart` from T38, `workflows_test.dart` from Phase 1), frontend (`loadCsv.test.ts`, run by `npm test`, from Phase 1). The web pages had no component tests; Phase 2 added `ExceptionDetailsModal.test.tsx`, the rest still have none. |
 
 ## Found while building Phase 1
 
@@ -77,3 +77,16 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 42 | P2 | `items` DECIMAL columns hold whole numbers as INTEGER (SQLite NUMERIC affinity), so `GET /inventory` failed with a decode error once an item had a whole-number size or temperature. **Fixed** (the inventory queries cast to REAL). |
 | 43 | P3 | Times are stored without a zone and sent as UTC, so the web shows them shifted into the browser's zone (a 08:00 shift shows as 0:00 in PST), and the demo seed's "today" is the UTC date. The `time_zone` setting isn't used yet. |
 | 44 | P3 | The iOS app had no camera usage description, so scanning would crash on a device. **Fixed** (`NSCameraUsageDescription` and `NSPhotoLibraryUsageDescription` added for the scanner and issue photos). |
+
+## Found while building Phase 2
+
+| # | Sev | Problem |
+|---|---|---|
+| 45 | P3 | Mobile "push" notifications are the in-app feed, polled every minute while the landing screen is open. Real push needs FCM/APNs device tokens and a provider account. |
+| 46 | P3 | Webhooks are limited to admins and don't follow redirects, but the server will still POST to any http(s) URL an admin enters, including internal addresses. Block private and loopback ranges before letting other roles add webhooks. |
+| 47 | P3 | Seed 9000's demo exceptions all used code 9, which now means DOCK_IDLE. **Fixed** (seed 9003 gives them codes 3, 4 and 0 from their messages). |
+| 48 | P3 | `pallets_history`, `lots_history` and `loads_history` grow with every write and have no retention or archiving. |
+| 49 | P3 | Inventory valuation uses one `unit_cost` per item: there is no FIFO or average costing by lot or receipt. |
+| 50 | P3 | The rule thresholds are evaluated on each engine pass (`POLLING_INTERVAL_MIN`, default 60), so a pallet not put away after 120 minutes may be reported up to an hour later. |
+
+| 51 | P3 | Refreshing `/` while logged in went to the login page: `App` read the saved user in an effect, after the landing page had already redirected. **Fixed** (`App` reads it on the first render). |

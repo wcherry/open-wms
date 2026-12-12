@@ -32,8 +32,8 @@ pub async fn save_item(user: AuthenticatedUser, body: Item, app_state: &AppState
     let mut conn: sqlx::Transaction<'_, sqlx::Sqlite> = app_state.pool.begin().await?;
     let result = query(
         "INSERT INTO items 
-        (prefered_warehouse_id,sku,name,default_uom,safety_stock_qty,saftey_stock_reorder_qty,prefered_vendor_id,default_uom_weight,default_uom_height,default_uom_width,default_uom_depth,temperture_max,temperture_min, created_by, updated_by) 
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (prefered_warehouse_id,sku,name,default_uom,safety_stock_qty,saftey_stock_reorder_qty,prefered_vendor_id,default_uom_weight,default_uom_height,default_uom_width,default_uom_depth,temperture_max,temperture_min,unit_cost, created_by, updated_by) 
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     )
     .bind(body.prefered_warehouse_id)
     .bind(&body.sku)
@@ -48,6 +48,7 @@ pub async fn save_item(user: AuthenticatedUser, body: Item, app_state: &AppState
     .bind(&body.default_uom_depth)
     .bind(&body.temperture_max)
     .bind(&body.temperture_min)
+    .bind(&body.unit_cost)
     .bind(&user.user_id)
     .bind(&user.user_id)
     .execute(&mut *conn)
@@ -65,7 +66,7 @@ const ITEM_COLUMNS: &str = "items.id, items.prefered_warehouse_id, items.sku, it
     CAST(items.default_uom_weight AS REAL) AS default_uom_weight, CAST(items.default_uom_height AS REAL) AS default_uom_height,
     CAST(items.default_uom_width AS REAL) AS default_uom_width, CAST(items.default_uom_depth AS REAL) AS default_uom_depth,
     CAST(items.temperture_max AS REAL) AS temperture_max, CAST(items.temperture_min AS REAL) AS temperture_min,
-    items.image_id";
+    items.image_id, CAST(items.unit_cost AS REAL) AS unit_cost";
 
 ///
 /// Finds all inventory for all warehouses (shipped lots are gone)
@@ -73,7 +74,7 @@ const ITEM_COLUMNS: &str = "items.id, items.prefered_warehouse_id, items.sku, it
 pub async fn find_all_inventory(app_state: &AppState) -> Result<Vec<LotItem>, DbError> {
     let exceptions = query_as(sqlx::AssertSqlSafe(format!("SELECT {ITEM_COLUMNS}, lots.id, lots.warehouse_id, lots.sku, lots.item_best_by_date, lots.item_qty,
             lots.scan_code, lots.pallet_id, lots.storage_id, lots.id AS lot_id, items.id AS item_id
-        FROM lots JOIN items ON lots.sku = items.sku WHERE lots.warehouse_id IS NOT NULL AND lots.status <> 'SHIPPED'")))
+        FROM lots JOIN items ON lots.sku = items.sku WHERE lots.warehouse_id IS NOT NULL AND lots.status NOT IN ('SHIPPED', 'EXPIRED', 'REMOVED')")))
         .fetch_all(&app_state.pool).await?;
     Ok(exceptions)
 }
@@ -83,7 +84,7 @@ pub async fn find_all_inventory_by_sku(
     app_state: &AppState,
 ) -> Result<Vec<LotDto>, DbError> {
     let inventory: Vec<Lot> =
-        query_as("SELECT * FROM lots WHERE warehouse_id IS NOT NULL AND lots.sku = ? AND lots.status <> 'SHIPPED'")
+        query_as("SELECT * FROM lots WHERE warehouse_id IS NOT NULL AND lots.sku = ? AND lots.status NOT IN ('SHIPPED', 'EXPIRED', 'REMOVED')")
             .bind(sku)
             .fetch_all(&app_state.pool)
             .await?;
@@ -92,7 +93,7 @@ pub async fn find_all_inventory_by_sku(
 
 pub async fn find_all_inventory_summary(warehouse_id: i64, app_state: &AppState) -> Result<Vec<ItemSummary>, DbError> {
     let summary = query_as(sqlx::AssertSqlSafe(format!("SELECT {ITEM_COLUMNS}, lots.item_qty, lots.num_of_lots, lots.best_by_date FROM items JOIN
-        (SELECT sku, CAST(SUM(item_qty) AS INT) AS item_qty, count(1) AS num_of_lots, min(item_best_by_date) best_by_date FROM lots WHERE (warehouse_id = ? OR ? = 0) AND status <> 'SHIPPED' GROUP BY sku) lots ON lots.sku = items.sku")))
+        (SELECT sku, CAST(SUM(item_qty) AS INT) AS item_qty, count(1) AS num_of_lots, min(item_best_by_date) best_by_date FROM lots WHERE (warehouse_id = ? OR ? = 0) AND status NOT IN ('SHIPPED', 'EXPIRED', 'REMOVED') GROUP BY sku) lots ON lots.sku = items.sku")))
             .bind(warehouse_id)
             .bind(warehouse_id)
             .fetch_all(&app_state.pool).await?;
@@ -134,8 +135,8 @@ pub async fn sync_items(user: AuthenticatedUser, items : Vec<ItemDto>, app_state
     for item in new_items {
         // The database assigns the id; an id in the request is ignored for new items.
         query("INSERT INTO items 
-        (prefered_warehouse_id,sku,name,default_uom,safety_stock_qty,saftey_stock_reorder_qty,prefered_vendor_id,default_uom_weight,default_uom_height,default_uom_width,default_uom_depth,temperture_max,temperture_min, created_by, updated_by) 
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        (prefered_warehouse_id,sku,name,default_uom,safety_stock_qty,saftey_stock_reorder_qty,prefered_vendor_id,default_uom_weight,default_uom_height,default_uom_width,default_uom_depth,temperture_max,temperture_min,unit_cost, created_by, updated_by) 
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
         .bind(item.prefered_warehouse_id)
         .bind(&item.sku)
         .bind(&item.name)
@@ -149,6 +150,7 @@ pub async fn sync_items(user: AuthenticatedUser, items : Vec<ItemDto>, app_state
         .bind(&item.default_uom_depth)
         .bind(&item.temperture_max)
         .bind(&item.temperture_min)
+        .bind(&item.unit_cost)
         .bind(user.user_id)
         .bind(user.user_id)
         .execute(&mut *conn)
@@ -162,7 +164,7 @@ pub async fn sync_items(user: AuthenticatedUser, items : Vec<ItemDto>, app_state
     let update_items = compare_items(existing_items, sync_items);
     let number_updated = update_items.len();
     for item in update_items {
-        query("UPDATE items SET name=?, prefered_warehouse_id=?,default_uom=?,safety_stock_qty=?,saftey_stock_reorder_qty=?,prefered_vendor_id=?,default_uom_weight=?,default_uom_height=?,default_uom_width=?,default_uom_depth=?,temperture_max=?,temperture_min=?, updated_by=? WHERE id=?")
+        query("UPDATE items SET name=?, prefered_warehouse_id=?,default_uom=?,safety_stock_qty=?,saftey_stock_reorder_qty=?,prefered_vendor_id=?,default_uom_weight=?,default_uom_height=?,default_uom_width=?,default_uom_depth=?,temperture_max=?,temperture_min=?,unit_cost=?, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=?")
         .bind(&item.name)
         .bind(item.prefered_warehouse_id)
         .bind(&item.default_uom)
@@ -175,6 +177,7 @@ pub async fn sync_items(user: AuthenticatedUser, items : Vec<ItemDto>, app_state
         .bind(&item.default_uom_depth)
         .bind(&item.temperture_max)
         .bind(&item.temperture_min)
+        .bind(&item.unit_cost)
         .bind(user.user_id)
         .bind(item.id)
         .execute(&mut *conn)
@@ -205,6 +208,7 @@ fn compare_items(existing_items: Vec<Item>, sync_items: Vec<&ItemDto>) -> Vec<It
                 temperture_max: sync_item.temperture_max,
                 temperture_min: sync_item.temperture_min,
                 image_id: sync_item.image_id.clone(),
+                unit_cost: sync_item.unit_cost,
                 // created_by: existing_item.created_by,
                 // created_at: existing_item.created_at,
                 // updated_by: existing_item.updated_by,

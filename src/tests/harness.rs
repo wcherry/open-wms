@@ -74,6 +74,8 @@ pub fn test_config() -> Config {
         port: 0,
         client_path: "./client/frontend/build/".to_string(),
         seed_demo_data: true,
+        smtp_url: None,
+        smtp_from: "OpenWMS <wms@localhost>".to_string(),
     }
 }
 

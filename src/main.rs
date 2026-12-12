@@ -28,6 +28,11 @@ mod storage;
 mod swagger;
 mod warehouses;
 mod docks;
+mod cycle_counts;
+mod notifications;
+mod dashboard;
+mod reports;
+mod history;
 mod workers;
 
 #[cfg(test)]
@@ -164,6 +169,11 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(receiving::configure)
             .configure(schedules::configure)
             .configure(docks::configure)
+            .configure(cycle_counts::configure)
+            .configure(notifications::configure)
+            .configure(dashboard::configure)
+            .configure(reports::configure)
+            .configure(history::configure)
             .configure(settings::configure)
             .configure(storage::configure)
             .configure(warehouses::configure)

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile/model.dart';
 import 'package:mobile/service.dart';
 import 'package:intl/intl.dart';
+import 'package:mobile/components/notifications_card.dart';
 
 class LandingScreen extends StatefulWidget {
   final Service service;
@@ -83,6 +84,8 @@ class _LandingScreenState extends State<LandingScreen> {
                 label: const Text('Report issue'),
               ),
             ]),
+            const SizedBox(height: 20,),
+            NotificationsCard(load: service.getNotifications, markRead: service.markNotificationRead),
             const SizedBox(height: 20,),
             Table(
           defaultColumnWidth: const FlexColumnWidth(1.0),

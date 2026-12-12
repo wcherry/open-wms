@@ -6,7 +6,7 @@ interface QRCodeProps {
 }
 
 const QRCode: React.FC<QRCodeProps> = ({uuid}) => {
-    const typeNumber = 4;
+    const typeNumber = 0; // the smallest size that fits the data
     const errorCorrectionLevel = 'L';
     const ref = React.useRef<HTMLDivElement>(null);
     

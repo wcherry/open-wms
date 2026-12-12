@@ -106,15 +106,16 @@ export type Load = {
     id: number,
     status: string,
     message: string,
-    warehouse_id: number,
+    warehouseId: number,
+    /** 0 = error, 1 = warning */
     level: number,
     code: number,
-    refId: number,
+    refId?: number,
     timestamp: Date,
-    updated_at: Date,
-    created_by: number,
-    updated_by: number,
-    active: boolean,
+    updatedAt?: Date,
+    createdBy?: number,
+    updatedBy?: number,
+    active?: boolean,
   }
 
   export type Inventory = {
@@ -461,4 +462,114 @@ export type Setting = {
   warehouseId: number,
   name: string,
   value: string,
+}
+
+// ---------------------------------------------------------------- Phase 2 (design.md §14)
+
+/** An exception code, from GET /api/exceptions/codes. */
+export type ExceptionCodeInfo = {
+  code: number,
+  name: string,
+  description: string,
+  /** What refId points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK or CYCLE_COUNT */
+  refKind: string,
+}
+
+export type AppNotification = {
+  id: number,
+  exceptionId: number,
+  warehouseId: number,
+  level: number,
+  code: number,
+  message: string,
+  readAt?: string | null,
+  createdAt?: string,
+}
+
+export type NotificationFeed = { unread: number, items: AppNotification[] }
+
+export type NotificationSubscription = {
+  id: number,
+  userId: number,
+  /** 0 = every warehouse */
+  warehouseId: number,
+  /** 0 = errors only, 1 = errors and warnings */
+  maxLevel: number,
+  channel: 'IN_APP' | 'EMAIL' | 'WEBHOOK' | string,
+  target?: string | null,
+  lastDelivery?: string | null,
+}
+
+export type Dashboard = {
+  warehouseId: number,
+  exceptions: { errors: number, warnings: number, byCode: { code: number, name: string, count: number }[] },
+  inbound: LoadKpis,
+  outbound: LoadKpis,
+  docks: { total: number, occupied: number, utilizationPct: number },
+  inventory: { units: number, lots: number, nearExpiry: number, expired: number, lowStockItems: number, awaitingPutaway: number },
+  workers: { onShift: number, clockedIn: number },
+  cycleCounts: { pending: number, due: number },
+  upcomingLoads: { id: number, loadType: string, status: string, referenceNumber?: string, dockName?: string, expectedDelivery: string }[],
+  recentExceptions: { id: number, warehouseId: number, level: number, code: number, message: string, createdAt?: string }[],
+}
+
+export type LoadKpis = { total: number, completed: number, cancelled: number, open: number, late: number }
+
+export type CycleCount = {
+  id: number,
+  warehouseId: number,
+  storageId: number,
+  storageName?: string,
+  storageScanCode?: string,
+  scheduledFor: string,
+  status: 'PENDING' | 'COUNTED' | 'CANCELLED' | string,
+  countedBy?: number,
+  countedByName?: string,
+  countedAt?: string,
+  notes?: string,
+  variances: number,
+}
+
+export type CycleCountLine = {
+  lotId: number,
+  sku: string,
+  name?: string,
+  palletScanCode?: string,
+  lotScanCode?: string,
+  expectedQty: number,
+  countedQty?: number | null,
+}
+
+export type CycleCountDetail = CycleCount & { lines: CycleCountLine[] }
+
+export type ValuationRow = { warehouseId: number, warehouse: string, sku: string, name: string, qty: number, unitCost?: number | null, value?: number | null }
+export type Valuation = { rows: ValuationRow[], totalQty: number, totalValue: number, itemsWithoutCost: number }
+
+export type ManifestAddress = {
+  name?: string, street1?: string, street2?: string, city?: string, state?: string, postalCode?: string, country?: string,
+  contactName?: string, contactPhone?: string,
+}
+export type ManifestLine = {
+  palletId: number, palletScanCode?: string, lotId: number, sku: string, name?: string, qty: number, uom?: string,
+  bestBy?: string, weight?: number | null, status: string,
+}
+export type Manifest = {
+  load: { id: number, loadType: string, status: string, referenceNumber?: string, dockName?: string, expectedDelivery?: string, actualDelivery?: string, completedAt?: string },
+  warehouse?: ManifestAddress | null,
+  customer?: ManifestAddress | null,
+  lines: ManifestLine[],
+  totalPallets: number,
+  totalUnits: number,
+  totalWeight?: number | null,
+}
+
+export type HistoryEntry = {
+  versionId: number,
+  operation: 'INSERT' | 'UPDATE' | 'DELETE' | string,
+  versionAt?: string,
+  changedBy?: number,
+  changedByName?: string | null,
+  status?: string,
+  warehouseId?: number,
+  detail?: string,
 }

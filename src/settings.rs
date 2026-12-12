@@ -10,7 +10,8 @@ use sqlx::{query, query_as, query_scalar};
 use utoipa::ToSchema;
 
 /// Settings whose value is a whole number of minutes, days or attempts.
-const NUMBER_SETTINGS: [&str; 6] = [
+const NUMBER_SETTINGS: [&str; 7] = [
+    "empty_load_warning_hours",
     "best_by_date_warning_days",
     "max_failed_login_attempts",
     "max_failed_pin_attempts_per_device",
