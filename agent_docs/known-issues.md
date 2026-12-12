@@ -63,8 +63,8 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 33 | P3 | `swagger.rs` leaves out maintenance, mobile, storage, workers, `put_load_receive_pallet`, `get_all_pallets_for_load` and `get_warehouse`. Some annotations have the wrong paths or descriptions (for example `get_all_users` is documented as `/api/logout`). **Fixed (T34).** |
 | 34 | P3 | Two error JSON shapes (`{"error"}` and `{"status","message"}`), plus some plain-string responses (`put_exception_resolve`) **Fixed (T35).** |
 | 35 | P3 | Singular and plural routes are mixed (see `agent-os/standards/backend/api-urls.md`) **Fixed (T36).** |
-| 36 | P3 | `sql/sqlite/0001_schema.sql` still has MySQL syntax: `UNSIGNED`, `CREATE TABLE … SELECT`, `ALTER … FIRST`, `default(uuid())`. It can't recreate `temp.db` cleanly. The SQLite DB seems to have been built by hand. |
-| 37 | P3 | There's no migration tooling (`sqlx migrate` isn't used). The Dockerfile sets `SQLX_OFFLINE=true`, but no `.sqlx/` data is committed. |
+| 36 | P3 | `sql/sqlite/0001_schema.sql` still has MySQL syntax: `UNSIGNED`, `CREATE TABLE … SELECT`, `ALTER … FIRST`, `default(uuid())`. It can't recreate `temp.db` cleanly. The SQLite DB seems to have been built by hand. **Fixed (T1): the schema now lives in `migrations/`.** |
+| 37 | P3 | There's no migration tooling (`sqlx migrate` isn't used). The Dockerfile sets `SQLX_OFFLINE=true`, but no `.sqlx/` data is committed. **Fixed (T2, T5; `.cargo/config.toml` makes offline builds the default since T16).** |
 | 38 | P3 | The frontend mixes `@material-ui/core` v4 and `@mui/material` v5, and `NavItem` relies on v4 `activeClassName` **Fixed (T37; the MUI move itself landed in #11).** |
 | 39 | P3 | The mobile app hard-codes `hostName` and `deviceId` (`1111-2222-3333-4444`), so every device presents the same id **Fixed (T38).** |
 | 40 | P3 | Large artifacts are committed: `client.tar` (12 MB) and `temp.db`. `.DS_Store` and the Flutter `build/` folder are untracked but not git-ignored. **Fixed (T39).** |
