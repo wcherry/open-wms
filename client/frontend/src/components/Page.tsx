@@ -6,8 +6,10 @@ const styles = {
     row: { display: 'flex', flexDirection: 'row', marginTop: "20px", width: "70%" },
 } as const;
 
-export default function Page({display, children}: {display?: "row"|"column", children: React.ReactNode}) {
+/** A page's content area. `width` overrides the default width (65% for a column, 70% for a row). */
+export default function Page({display, width, children}: {display?: "row"|"column", width?: string, children: React.ReactNode}) {
+    const style = display === "row" ? styles.row : styles.column;
     return (
-        <Box sx={display === "row" ? styles.row : styles.column}>{children}</Box>
+        <Box sx={width ? { ...style, width } : style}>{children}</Box>
     )
 }

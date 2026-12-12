@@ -14,7 +14,8 @@ pub struct LoadDto {
     pub id: Option<i64>,
     #[serde(rename = "type")]
     pub load_type: String,
-    /// The status of the load (INCOMING, OUTGOING, IN_TRANSIT)
+    /// The status of the load (see `LoadStatus`). Ignored on create: new loads are `SCHEDULED`.
+    #[serde(default)]
     pub status: String,
     /// The warehouse id where the load is to be delivered or picked up
     pub warehouse_id: i64,
@@ -23,6 +24,7 @@ pub struct LoadDto {
     /// The dock id where the load is to be delivered or picked up
     pub dock_id: Option<i64>,
     /// Customer specified reference number for the load, not guaranteed to be unique
+    #[serde(default)]
     pub reference_number: String,
     /// When the load is expected to be delivered
     pub expected_delivery: chrono::DateTime<chrono::Utc>,
@@ -54,6 +56,9 @@ impl Into <Load> for LoadDto {
             expected_delivery: self.expected_delivery,
             actual_delivery: self.actual_delivery,
             number_of_pallets: self.number_of_pallets,
+            completed_at: None,
+            dock_name: None,
+            next_statuses: vec![],
             created_at: self.created_at,
             updated_at: self.updated_at,
             created_by: self.created_by,
@@ -137,6 +142,7 @@ impl From<&Lot> for LotDto {
 pub struct PalletDto {
     pub id: Option<i64>,
     pub scan_code: String,
+    #[serde(default)]
     pub lots: Vec<LotDto>,
     pub warehouse_id: Option<i64>,
     pub load_id: Option<i64>,
@@ -181,7 +187,28 @@ impl Into<Pallet> for PalletDto {
 #[serde(rename_all = "camelCase")]
 pub struct CreateLoadDto {
     pub load: LoadDto,
+    /// A receiving load's pallets and their lots
+    #[serde(default)]
     pub pallets: Vec<PalletDto>,
+    /// What a shipping load must carry; its pallets are built by picking
+    #[serde(default)]
+    pub lines: Vec<LoadLineDto>,
+}
+
+/// One SKU and quantity a shipping load must carry.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadLineDto {
+    pub sku: String,
+    pub qty: i64,
+}
+
+/// Moves a load to another status.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LoadStatusDto {
+    /// SCHEDULED, IN_TRANSIT, PICKING, AT_DOCK, UNLOADING, LOADING, COMPLETED or CANCELLED
+    pub status: String,
 }
 #[derive(Debug, Clone, Serialize, PartialEq, ToSchema)]
 #[serde(rename_all = "camelCase")]

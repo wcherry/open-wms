@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import {Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@mui/material';
+import {Alert, Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@mui/material';
 import { AuthUser, BaseProps, Storage, Dictionary, Warehouse } from './schema';
-import { create, fetchAll, update } from './service';
+import { api, errorMessage, fetchAll } from './service';
 import { formatPhoneNumberLive, getDict } from './helper';
 
 import Chip from '@mui/material/Chip';
@@ -32,6 +32,7 @@ export default function WorkerDetailsModal({
   const [selectedShift, setSelectedShift] = useState<number>(1);
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
   const [storage, setStorage] = useState<Storage>({...value} as Storage);
+  const [error, setError] = useState('');
 
   // const getUsers = async () => {
   //   const users = await fetchAll(`/api/users?filter=workers`);
@@ -51,9 +52,9 @@ export default function WorkerDetailsModal({
   const saveStorage = async () => {
     const body = {...storage, spaceType: storage.spaceType || 'SHELF', warehouseId};
     if (storage.id) {
-      await update(`/api/warehouses/${warehouseId}/storage/${storage.id}`, body);
+      await api('PUT', `/api/warehouses/${warehouseId}/storage/${storage.id}`, body);
     } else {
-      await create(`/api/warehouses/${warehouseId}/storage`, body);
+      await api('POST', `/api/warehouses/${warehouseId}/storage`, body);
     }
   }
 
@@ -62,14 +63,23 @@ export default function WorkerDetailsModal({
     getSettings();
     getWarehouses();
     setVisible(show);
-    setStorage(value ? {...value} : {spaceType: 'SHELF'} as Storage);
+    setStorage(value ? {...value} : {spaceType: 'SHELF', capacity: 1} as Storage);
+    setError('');
   }, [show, value]);
 
   const handleSave = async () => {
+    try {
+      await saveStorage();
+    } catch (e) {
+      setError(errorMessage(e));
+      return;
+    }
     setVisible(false);
-    await saveStorage();
     onClose == null || onClose();
   };
+
+  /** A whole number, or null when the field is blank. */
+  const optionalInt = (text: string) => (text.trim() === '' ? null : parseInt(text, 10));
 
   const handleClose = () => {
     setVisible(false);
@@ -139,6 +149,17 @@ export default function WorkerDetailsModal({
           <InputLabel id="name-label">Temperture</InputLabel>
           <Input placeholder='Enter temperature' value={storage.temperture} onChange={(event) => setStorage({...storage, temperture: Number(event.target.value)})}></Input>
         </FormControl> 
+        <FormControl fullWidth margin='normal'>
+          <InputLabel id="capacity-label">Capacity (pallets)</InputLabel>
+          <Input type="number" value={storage.capacity ?? 1} onChange={(event) => setStorage({...storage, capacity: parseInt(event.target.value || '0', 10)})}></Input>
+        </FormControl>
+        <div style={{display: 'flex', gap: '8px'}}>
+          {(['mapX', 'mapY', 'mapWidth', 'mapHeight'] as const).map((field) => (
+            <TextField key={field} margin='normal' size='small' type='number' label={`Map ${field.replace('map', '')}`}
+              value={storage[field] ?? ''} onChange={(event) => setStorage({...storage, [field]: optionalInt(event.target.value)})} />
+          ))}
+        </div>
+        {error && <Alert severity="error">{error}</Alert>}
       </DialogContent>
       <DialogActions>
         <Button variant="contained" color="primary" onClick={handleClose}>Close</Button>

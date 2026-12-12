@@ -127,7 +127,7 @@ async fn syncing_items_creates_new_skus_and_updates_existing_ones_without_duplic
     let items: Vec<(i64, String, String)> =
         sqlx::query_as("SELECT id, sku, name FROM items ORDER BY id").fetch_all(&state.pool).await.unwrap();
     let name = |sku: &str| items.iter().filter(|(_, s, _)| s == sku).map(|(_, _, n)| n.as_str()).collect::<Vec<_>>();
-    assert_eq!(items.len(), 6, "4 seeded + 2 new: {items:?}");
+    assert_eq!(items.len(), 7, "5 seeded (9000 + 9002) + 2 new: {items:?}");
     assert_eq!(name("1000-1000-01"), ["Strawberries 10lb (renamed)"]);
     assert_eq!(name("1000-1002-01"), ["Blueberries (renamed)"]);
     assert_eq!(name("NEW-1"), ["First"]);
@@ -314,10 +314,10 @@ async fn load_schedules_use_shift_assignments() {
     sqlx::query("UPDATE loads SET expected_delivery = datetime(date('now'), '+9 hours') WHERE id = 1").execute(&state.pool).await.unwrap();
     sqlx::query("UPDATE pallets SET load_id = 1 WHERE id IN (1, 2, 3)").execute(&state.pool).await.unwrap();
 
-    let schedule = crate::loads::build_schedule_for_loads(1, &shift, &state).await.unwrap();
+    let schedule = crate::schedules::build_schedule_for_loads(1, &shift, 1, &state).await.unwrap();
 
-    // The 5 seeded workers share the load: 3 pallets x 10 min / 5 workers, rounded up = 6 min.
-    assert_eq!(schedule.len(), 5);
+    // Each pallet goes to the worker free first: the first three of the shift's five workers,
+    // all starting when the load arrives, 10 minutes a pallet (Phase 1, design.md §13).
     let assignments: Vec<i64> = sqlx::query_scalar(
         "SELECT sw.id FROM shift_workers sw JOIN shifts s ON s.id = sw.shift_id WHERE s.shift_id = ? AND s.warehouse_id = 1 ORDER BY sw.worker_id",
     )
@@ -325,29 +325,31 @@ async fn load_schedules_use_shift_assignments() {
     .fetch_all(&state.pool)
     .await
     .unwrap();
-    assert_eq!(schedule.iter().map(|s| s.shift_worker_id).collect::<Vec<_>>(), assignments);
-    assert!(schedule.iter().all(|s| s.load_id == 1 && s.end_date - s.start_date == chrono::Duration::minutes(6)));
+    assert_eq!(assignments.len(), 5);
+    assert_eq!(schedule.iter().map(|s| s.shift_worker_id).collect::<Vec<_>>(), assignments[..3].to_vec());
+    assert_eq!(schedule.iter().map(|s| s.pallet_id).collect::<Vec<_>>(), vec![Some(1), Some(2), Some(3)]);
+    assert!(schedule.iter().all(|s| s.load_id == 1 && s.end_time - s.start_time == chrono::Duration::minutes(10)));
+    assert!(schedule.iter().all(|s| s.start_time == schedule[0].start_time));
+
+    // The schedule is saved, and building it again replaces it.
+    crate::schedules::build_schedule_for_loads(1, &shift, 1, &state).await.unwrap();
+    let saved: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schedule_pallets").fetch_one(&state.pool).await.unwrap();
+    assert_eq!(saved, 3);
 }
 
 #[actix_web::test]
 async fn scheduling_a_shift_without_workers_fails_instead_of_dividing_by_zero() {
+    use crate::common::FlowError;
     let state = test_state().await;
     let shift = shift_code_today(&state).await;
-    sqlx::query("DELETE FROM shift_workers").execute(&state.pool).await.unwrap();
+    sqlx::query("UPDATE shift_workers SET active = false").execute(&state.pool).await.unwrap();
 
-    let err = crate::loads::build_schedule_for_loads(1, &shift, &state).await.unwrap_err();
-    assert!(err.to_string().contains("No workers"), "{err}");
-
-    let err = crate::loads::build_schedule_for_loads(1, "1999-01-01-1", &state).await.unwrap_err();
-    assert!(err.to_string().contains("No shift"), "{err}");
-}
-
-#[actix_web::test]
-async fn putaway_fails_instead_of_panicking() {
-    let state = test_state().await;
-
-    let result = crate::loads::compute_storage_location_for_scaned_item(&"123123-132123".to_string(), &state).await;
-
-    let err = result.expect_err("putaway is not implemented");
-    assert!(err.to_string().contains("not implemented"), "{err}");
+    match crate::schedules::build_schedule_for_loads(1, &shift, 1, &state).await {
+        Err(FlowError::Invalid(message)) => assert!(message.contains("No workers"), "{message}"),
+        other => panic!("expected no workers, got {:?}", other.map(|w| w.len())),
+    }
+    match crate::schedules::build_schedule_for_loads(1, "1999-01-01-1", 1, &state).await {
+        Err(FlowError::NotFound(message)) => assert!(message.contains("Shift 1999-01-01-1"), "{message}"),
+        other => panic!("expected no shift, got {:?}", other.map(|w| w.len())),
+    }
 }

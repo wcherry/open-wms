@@ -5,11 +5,15 @@ use crate::auth::dto::*;
 use crate::dto::*;
 use crate::auth;
 use crate::companies;
+use crate::docks;
 use crate::exceptions;
 use crate::inventory;
 use crate::loads;
 use crate::maintenance;
 use crate::mobile;
+use crate::picking;
+use crate::receiving;
+use crate::schedules;
 use crate::settings;
 use crate::storage;
 use crate::warehouses;
@@ -38,15 +42,41 @@ use crate::workers;
         inventory::patch_items,
 
         loads::get_all_loads,
+        loads::get_load,
         loads::create_load,
+        loads::put_load_status,
         loads::scan_pallet_for_load,
         loads::put_load_receive_pallet,
         loads::get_all_pallets_for_load,
+
+        picking::get_load_lines,
+        picking::get_load_picks,
+        picking::post_allocate_picks,
+        picking::put_confirm_pick,
+        picking::delete_pick,
+
+        receiving::get_pallet_by_scan_code,
+        receiving::get_putaway_suggestion,
+        receiving::put_pallet_away,
+
+        docks::get_docks,
+        docks::post_dock,
+        docks::put_dock,
+        docks::delete_dock,
+        docks::get_layout,
+        docks::put_layout,
+
+        schedules::get_load_schedule,
+        schedules::post_build_load_schedule,
+        schedules::put_assignment,
+        schedules::post_copy_week,
 
         maintenance::get_all_maintenance_issues,
         maintenance::post_create_maintenance_issue,
         maintenance::put_assign_maintenance_issue,
         maintenance::put_resolve_maintenance_issue,
+        maintenance::put_maintenance_photo,
+        maintenance::get_maintenance_photo,
 
         mobile::get_mobile_worker,
         mobile::get_mobile_worker_shifts,
@@ -56,6 +86,8 @@ use crate::workers;
         settings::get_all_settings,
         settings::get_all_settings_group_by_warehouse,
         settings::post_reload_settings,
+        settings::put_setting,
+        settings::delete_setting,
 
         storage::get_all_storages,
         storage::get_storage,

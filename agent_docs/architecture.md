@@ -58,7 +58,7 @@ src/
 ├── config.rs        # env → Config
 ├── common.rs        # AppState, DbPool/DbError/IdResult, ServiceError, settings helpers,
 │                    #   week/date helpers, has_admin_role, bucket/bucket_map
-├── model.rs         # shared domain structs: Address, Carrier, LotItem, ScheduleLoad, SchedulePallet, Setting
+├── model.rs         # shared domain structs: Address, Carrier, LotItem, Setting
 ├── dto.rs           # shared DTOs: CreateResponseDto, BadgeSignInDto, AddressDto
 ├── settings.rs      # /settings endpoints (single-file module)
 ├── swagger.rs       # utoipa OpenApi aggregation (every handler)
@@ -67,6 +67,11 @@ src/
 │   ├── mod.rs           RulesEngine::run_perodic_rules (try_join! of rule groups)
 │   ├── inventory_rules.rs   best-by-date near/past
 │   └── loading_rules.rs     overdue loads
+├── loads/status.rs  # LoadStatus: the load lifecycle (design.md §13.1)
+├── receiving/       # pallet scan, putaway suggestion and confirmation (§13.2)
+├── picking/         # load lines, FEFO allocation, pick confirmation (§13.3)
+├── docks/           # dock CRUD and the warehouse floor map (§13.4)
+├── schedules/       # load schedule, shift assignment, copy week (§13.5)
 └── <feature>/       # one folder per bounded area
     ├── mod.rs       # HTTP handlers + utoipa annotations + configure()
     ├── service.rs   # SQL and business logic (async fns taking &SqlitePool or &AppState)
@@ -74,7 +79,7 @@ src/
     └── dto.rs       # request/response shapes (camelCase serde)
 ```
 
-Feature modules: `auth`, `companies`, `exceptions`, `inventory`, `loads`, `maintenance`, `mobile`, `storage`, `warehouses`, `workers`.
+Feature modules: `auth`, `companies`, `docks`, `exceptions`, `inventory`, `loads`, `maintenance`, `mobile`, `picking`, `receiving`, `schedules`, `storage`, `warehouses`, `workers`. Workflow modules return `common::FlowError` (404/400/409/500), which converts to `ServiceError`.
 
 Cross-module dependencies (simplified):
 
@@ -85,6 +90,11 @@ flowchart TD
   loads --> exceptions
   loads --> warehouses
   loads --> model
+  receiving --> loads
+  receiving --> exceptions
+  picking --> loads
+  schedules --> loads
+  docks --> warehouses
   inventory --> loads
   mobile --> workers
   warehouses --> model
@@ -122,7 +132,8 @@ There is no middleware-level authorization. Each handler is responsible for its 
   - `migrations/0003_punch_schedule_model.sql`: one punch model and one schedule model (design.md §12). Adds `timeclock.shift_worker_id`, drops the `shift_workers` clock columns and the `schedules` table.
   - `migrations/0004_login_protection.sql`: lockout settings and `auth_events` indexes (T21).
   - `migrations/0005_data_correctness.sql`: drops `load_pallets` (pallet counts come from `pallets.load_id`), gives "no dock" exceptions code 3, adds indexes (T22, T27).
-  - `migrations/seed/`: demo data, applied only when `SEED_DEMO_DATA=true`. `9000_demo_data.sql` loads only into a DB with no users; later files (`9001_demo_badges_and_shifts.sql`: badges, and a week of shifts from the load date) are also added to a DB that already has `9000`. Applied demo files are not checksum-checked again, so an old file can be edited to fit a newer schema.
+  - `migrations/0006_core_workflows.sql`: the Phase 1 schema (design.md §13). Maps load statuses to the lifecycle, adds storage capacity and map positions, dock map positions, one layout per warehouse, `load_lines`, `picks`, `maintenance_photos`, a rebuilt `schedule_pallets`, and unique `(warehouse_id, name)` settings.
+  - `migrations/seed/`: demo data, applied only when `SEED_DEMO_DATA=true`. `9000_demo_data.sql` loads only into a DB with no users; later files (`9001_demo_badges_and_shifts.sql`: badges, and a week of shifts from the load date; `9002_demo_workflows.sql`: storage temperatures and capacities, a floor map, a receiving load DEMO-RECV-1, stored strawberries and a shipping load DEMO-SHIP-1) are also added to a DB that already has `9000`. Applied demo files are not checksum-checked again, so an old file can be edited to fit a newer schema.
 - **Legacy:** `sql/0001_schema.sql` is the old MySQL/MariaDB schema used by `start_db`; the app no longer uses it.
 
 ### Tests

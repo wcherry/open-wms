@@ -1,33 +1,59 @@
 use std::collections::HashMap;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{has_admin_role, AppState, DbError, ServiceError};
+use crate::common::{has_admin_role, shift_time_min, AppState, DbError, FlowError, ServiceError};
 use crate::model::Setting;
-use actix_web::{get, post, web, Error, HttpResponse};
+use actix_web::{delete, get, post, put, web, Error, HttpResponse};
 use log::info;
-use sqlx::query_as;
+use serde::Deserialize;
+use sqlx::{query, query_as, query_scalar};
+use utoipa::ToSchema;
 
-// pub async fn add_to_inventory(lot: &Lot, conn: &mut MySqlConnection) -> Result<u64, DbError> {
-//     let result = query(
-//         "INSERT INTO lots 
-//         (warehouse_id,sku,item_best_by_date,item_qty,scan_code,pallet_id,storage_id) 
-//         VALUES (?,?,?,?,?,?,?)",
-//     )
-//     .bind(lot.warehouse_id)
-//     .bind(lot.sku.clone())
-//     .bind(lot.item_best_by_date)
-//     .bind(lot.item_qty)
-//     .bind(lot.scan_code.clone())
-//     .bind(lot.pallet_id)
-//     .bind(lot.storage_id)
-//     .execute(conn)
-//     .await?;
+/// Settings whose value is a whole number of minutes, days or attempts.
+const NUMBER_SETTINGS: [&str; 6] = [
+    "best_by_date_warning_days",
+    "max_failed_login_attempts",
+    "max_failed_pin_attempts_per_device",
+    "failed_login_window_min",
+    "login_lockout_min",
+    "max_early_clock_in_min",
+];
 
-//     Ok(result.last_insert_id())
-// }
+/// A setting to save: global (`warehouseId` 0) or a warehouse's override.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingDto {
+    #[serde(default)]
+    pub warehouse_id: i64,
+    pub name: String,
+    pub value: String,
+}
+
+/// Checks a setting's name and value. Known settings must have a value of the right kind: a
+/// whole number for counts and durations (`*_min`, `*_days`, ...), `HH:MM` for shift times.
+pub fn validate_setting(name: &str, value: &str) -> Result<(), String> {
+    let valid_name = !name.is_empty()
+        && name.len() <= 64
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    if !valid_name {
+        return Err(format!("Setting names are lower_snake_case, up to 64 characters: {name:?}"));
+    }
+    if value.chars().count() > 256 {
+        return Err("Setting values are at most 256 characters".to_string());
+    }
+    let is_number = NUMBER_SETTINGS.contains(&name) || name.ends_with("_min") || name.ends_with("_days");
+    if is_number && value.parse::<u32>().is_err() {
+        return Err(format!("{name} must be a whole number of 0 or more"));
+    }
+    if name.starts_with("shift_") && name.ends_with("_time") && shift_time_min(value).is_none() {
+        return Err(format!("{name} must be a time of day, HH:MM (24:00 is the end of the day)"));
+    }
+    Ok(())
+}
 
 pub async fn find_settings(app_state: &AppState) -> Result<Vec<Setting>, DbError> {
-    let settings = query_as("SELECT * FROM settings ORDER BY warehouse_id")
+    let settings = query_as("SELECT * FROM settings ORDER BY warehouse_id, name")
             .fetch_all(&app_state.pool).await?;
     Ok(settings)
 }
@@ -120,8 +146,118 @@ pub async fn post_reload_settings(
     Ok(HttpResponse::Ok().json(serde_json::json!({ "status": "success", "settings": count })))
 }
 
+///
+/// Save a setting, global or for one warehouse, and reload the settings. Admin only.
+///
+#[utoipa::path(
+    put,
+    tag = "Settings",
+    path = "/api/settings",
+    request_body = SettingDto,
+    responses(
+        (status = 200, description = "The setting was saved and the settings reloaded"),
+        (status = 400, description = "Bad name or value, or unknown warehouse"),
+        (status = 403, description = "The caller is not an admin"),
+    ),
+)]
+#[put("/settings")]
+pub async fn put_setting(
+    web::Json(body): web::Json<SettingDto>,
+    app_state: web::Data<AppState>,
+    auth: AuthenticatedUser,
+) -> Result<HttpResponse, Error> {
+    has_admin_role(&auth)?;
+    let name = body.name.trim();
+    let value = body.value.trim();
+    validate_setting(name, value).map_err(ServiceError::BadRequest)?;
+    if body.warehouse_id != 0 {
+        let exists: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM warehouses WHERE id = ? AND active)")
+            .bind(body.warehouse_id)
+            .fetch_one(&app_state.pool)
+            .await
+            .map_err(FlowError::from)?;
+        if !exists {
+            return Err(ServiceError::BadRequest(format!("Unknown warehouse {}", body.warehouse_id)).into());
+        }
+    }
+    query("INSERT INTO settings (warehouse_id, name, value, created_by, updated_by) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(warehouse_id, name) DO UPDATE SET value = excluded.value, active = true,
+            updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP")
+        .bind(body.warehouse_id)
+        .bind(name)
+        .bind(value)
+        .bind(auth.user_id)
+        .bind(auth.user_id)
+        .execute(&app_state.pool)
+        .await
+        .map_err(FlowError::from)?;
+    app_state.reload_settings().await.map_err(FlowError::from)?;
+    info!("User {} set {} = {:?} for warehouse {}", auth.user_id, name, value, body.warehouse_id);
+    Ok(HttpResponse::Ok().json(serde_json::json!({ "warehouseId": body.warehouse_id, "name": name, "value": value })))
+}
+
+///
+/// Remove a warehouse's override of a setting, so the global value applies again. Admin only.
+///
+#[utoipa::path(
+    delete,
+    tag = "Settings",
+    path = "/api/settings/{warehouse_id}/{name}",
+    params(
+        ("warehouse_id" = i64, Path, description = "Id of the warehouse (not 0: global settings can't be removed)"),
+        ("name" = String, Path, description = "The setting's name"),
+    ),
+    responses(
+        (status = 200, description = "The override was removed and the settings reloaded"),
+        (status = 400, description = "Global settings can't be removed"),
+        (status = 403, description = "The caller is not an admin"),
+        (status = 404, description = "The warehouse doesn't override that setting"),
+    ),
+)]
+#[delete("/settings/{warehouse_id}/{name}")]
+pub async fn delete_setting(
+    path: web::Path<(i64, String)>,
+    app_state: web::Data<AppState>,
+    auth: AuthenticatedUser,
+) -> Result<HttpResponse, Error> {
+    has_admin_role(&auth)?;
+    let (warehouse_id, name) = path.into_inner();
+    if warehouse_id == 0 {
+        return Err(ServiceError::BadRequest("Global settings can't be removed; change the value instead".to_string()).into());
+    }
+    let result = query("DELETE FROM settings WHERE warehouse_id = ? AND name = ?")
+        .bind(warehouse_id)
+        .bind(&name)
+        .execute(&app_state.pool)
+        .await
+        .map_err(FlowError::from)?;
+    if result.rows_affected() == 0 {
+        return Err(ServiceError::NotFound(format!("Setting {name} for warehouse {warehouse_id}")).into());
+    }
+    app_state.reload_settings().await.map_err(FlowError::from)?;
+    info!("User {} removed warehouse {}'s override of {}", auth.user_id, warehouse_id, name);
+    Ok(HttpResponse::Ok().json(serde_json::json!({ "warehouseId": warehouse_id, "name": name })))
+}
+
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf.service(get_all_settings)
         .service(get_all_settings_group_by_warehouse)
-        .service(post_reload_settings);
+        .service(post_reload_settings)
+        .service(put_setting)
+        .service(delete_setting);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_setting;
+
+    #[test]
+    fn settings_are_checked_by_kind() {
+        assert!(validate_setting("pallet_unload_time_min", "12").is_ok());
+        assert!(validate_setting("pallet_unload_time_min", "soon").is_err());
+        assert!(validate_setting("shift_1_start_time", "07:30").is_ok());
+        assert!(validate_setting("shift_1_start_time", "7.30").is_err());
+        assert!(validate_setting("default_storage_region", "Produce").is_ok());
+        assert!(validate_setting("Bad Name", "x").is_err());
+    }
 }

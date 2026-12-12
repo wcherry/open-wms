@@ -6,9 +6,12 @@ use super::domain::*;
 use super::dto::*;
 
 pub async fn find_all_maintenance_issues(warehouse_id: i64, status: &String, _user: AuthenticatedUser, conn: &SqlitePool) -> Result<Vec<Mantainance>, DbError> {
-    let issues = query_as("SELECT * FROM maintenance_issues WHERE 
-    (? = 0 OR warehouse_id = ?) AND
-    (? = 'ALL' OR ? = status)")
+    let issues = query_as("SELECT mi.*,
+        EXISTS(SELECT 1 FROM maintenance_photos p WHERE p.issue_id = mi.id AND p.active) AS has_photo
+    FROM maintenance_issues mi WHERE mi.active AND
+    (? = 0 OR mi.warehouse_id = ?) AND
+    (? = 'ALL' OR ? = mi.status)
+    ORDER BY datetime(mi.created_at) DESC, mi.id DESC")
         .bind(&warehouse_id)
         .bind(&warehouse_id)
         .bind(&status)
@@ -16,18 +19,6 @@ pub async fn find_all_maintenance_issues(warehouse_id: i64, status: &String, _us
         .fetch_all(conn).await?;
     Ok(issues)
 }
-
-// pub async fn find_all_maintenance_issues(warehouse_id: i64, status: &String, _user: AuthenticatedUser, conn: &SqlitePool) -> Result<Vec<Mantainance>, DbError> {
-//     let issues: Vec<Mantainance> = query_as!(Mantainance, "SELECT * FROM maintenance_issues WHERE 
-//     (? = 0 OR warehouse_id = ?) AND
-//     (? = 'ALL' OR ? = status)", 
-//         warehouse_id,
-//         warehouse_id,
-//         status,
-//         status)
-//         .fetch_all(conn).await?;
-//     Ok(issues)
-// }
 
 /// Why a maintenance issue couldn't be changed.
 #[derive(Debug)]
@@ -142,4 +133,46 @@ async fn unchanged_issue_error(rows: u64, issue_id: i64, action: &str, conn: &Sq
             status.unwrap_or_else(|| "without a status".to_string())
         ))),
     }
+}
+
+/// Photo types a maintenance issue accepts.
+pub const PHOTO_TYPES: [&str; 3] = ["image/jpeg", "image/png", "image/webp"];
+
+/// Attaches a photo to an issue, replacing any earlier one. Returns the photo's id.
+pub async fn save_issue_photo(issue_id: i64, content_type: &str, data: &[u8], user: &AuthenticatedUser, pool: &SqlitePool) -> Result<i64, IssueError> {
+    let exists: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM maintenance_issues WHERE id = ? AND active)")
+        .bind(issue_id)
+        .fetch_one(pool)
+        .await
+        .map_err(|err| IssueError::Db(err.into()))?;
+    if !exists {
+        return Err(IssueError::NotFound);
+    }
+    let mut trans = pool.begin().await.map_err(|err| IssueError::Db(err.into()))?;
+    query("UPDATE maintenance_photos SET active = false, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE issue_id = ? AND active")
+        .bind(user.user_id)
+        .bind(issue_id)
+        .execute(&mut *trans)
+        .await
+        .map_err(|err| IssueError::Db(err.into()))?;
+    let id = query("INSERT INTO maintenance_photos (issue_id, content_type, data, created_by, updated_by) VALUES (?, ?, ?, ?, ?)")
+        .bind(issue_id)
+        .bind(content_type)
+        .bind(data)
+        .bind(user.user_id)
+        .bind(user.user_id)
+        .execute(&mut *trans)
+        .await
+        .map_err(|err| IssueError::Db(err.into()))?
+        .last_insert_rowid();
+    trans.commit().await.map_err(|err| IssueError::Db(err.into()))?;
+    Ok(id)
+}
+
+/// The issue's photo: its content type and bytes.
+pub async fn find_issue_photo(issue_id: i64, pool: &SqlitePool) -> Result<Option<(String, Vec<u8>)>, DbError> {
+    Ok(query_as("SELECT content_type, data FROM maintenance_photos WHERE issue_id = ? AND active ORDER BY id DESC LIMIT 1")
+        .bind(issue_id)
+        .fetch_optional(pool)
+        .await?)
 }

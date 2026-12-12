@@ -1,80 +1,78 @@
 import React, { useEffect, useState } from 'react';
-import { TableContainer, TableHead, Table, TableCell, TableRow, TableBody, Paper, Fab } from '@mui/material';
+import { Button, FormControlLabel, Paper, Stack, Switch, TableContainer } from '@mui/material';
 import { BaseProps, Load } from './schema';
-import {formatShortDate, formatShortTime} from './helper';
+import { formatShortDate, formatShortTime } from './helper';
 import { fetchOne } from './service';
 import Title from './components/Title';
-import ReceiveDetailsModal from './ReceiveDetailsModal';
-import { minWidth } from '@mui/system';
+import LoadDetailsModal, { StatusChip } from './LoadDetailsModal';
+import CreateLoadModal from './CreateLoadModal';
 import BasicTable from './components/BasicTable';
 import Spacer from './components/Spacer';
 import Page from './components/Page';
 
-export default function ShipRecvPage({setNotification}: BaseProps) {
-  const [incomingLoads, setIncomingLoads] = useState<Load[]>([]);
-  const [outgoingLoads, setOutgoingLoads] = useState<Load[]>([]);
+const FINISHED = ['COMPLETED', 'CANCELLED'];
+
+export default function ShipRecvPage({ setNotification }: BaseProps) {
+  const [loads, setLoads] = useState<Load[]>([]);
   const [refreshWhen, setRefreshWhen] = useState<Date>(new Date());
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [showFinished, setShowFinished] = useState(false);
   const [selectedLoad, setSelectedLoad] = useState<Load | undefined>(undefined);
 
-  const getLoads = async () => {
-    const loads = await fetchOne('/api/loads');
-    setIncomingLoads(loads.filter((it:Load)=>it.type==='RECEIVING'));
-    setOutgoingLoads(loads.filter((it:Load)=>it.type==='SHIPPING'));
+  const refreshData = async () => {
+    setLoads(await fetchOne('/api/loads', undefined, []));
+    setRefreshWhen(new Date());
   };
 
   useEffect(() => {
     refreshData();
-    const id = setInterval(function() {
-      refreshData();
-    }, 30*1000);  
+    const id = setInterval(refreshData, 30 * 1000);
     return () => clearInterval(id);
   }, []);
 
-  const handleEdit = (p: Load) => {
-    setSelectedLoad(p);
-    setShowCreateModal(true);
-    console.log("Edit clicked");
+  const handleOpen = (load: Load) => {
+    setSelectedLoad(load);
+    setShowDetails(true);
   };
 
-  const handleHelp = () => {
-    console.log("Help clicked")
-  }
-
-  const refreshData = async () =>{
-    await getLoads();
-    setRefreshWhen(new Date());
-  }
+  const visible = loads.filter((it) => showFinished || !FINISHED.includes(it.status));
+  const incomingLoads = visible.filter((it) => it.type === 'RECEIVING');
+  const outgoingLoads = visible.filter((it) => it.type === 'SHIPPING');
 
   const headers = [
-    {id: "id", label: "Load#", minWidth: "10%", format: (v: number) => v.toString().padStart(6,'0')},
-    {id: "expectedDelivery", key: "expectedDeliveryDate", label: "Date", minWidth: "22%", format: (v: Date) => formatShortDate(v)},
-    {id: "expectedDelivery", key: "expectedDeliveryTime", label: "Time", minWidth: "8%", format: (v: Date) => formatShortTime(v)},
-    {id: "dock", label: "Dock", minWidth: "8%"},
-    {id: "numberOfPallets", label: "Pallets", minWidth: "8%"},
-    {id: "referenceNumber", label: "Notes", minWidth: "44%", format: (v: string) => v ? `Ref #${v}` :''},
+    { id: "id", label: "Load#", minWidth: "10%", format: (v: number) => v.toString().padStart(6, '0') },
+    { id: "expectedDelivery", key: "expectedDeliveryDate", label: "Date", minWidth: "16%", format: (v: Date) => formatShortDate(v) },
+    { id: "expectedDelivery", key: "expectedDeliveryTime", label: "Time", minWidth: "8%", format: (v: Date) => formatShortTime(v) },
+    { id: "status", label: "Status", minWidth: "14%", format: (v: string) => <StatusChip status={v} /> },
+    { id: "dockName", label: "Dock", minWidth: "8%" },
+    { id: "numberOfPallets", label: "Pallets", minWidth: "8%" },
+    { id: "referenceNumber", label: "Notes", minWidth: "36%", format: (v: string) => v ? `Ref #${v}` : '' },
   ];
 
   return (
-    <Page display="row">
-    {/* <div style={{ display: 'flex', flexDirection: 'row', marginTop: "20px", width: "70%"}}> */}
-      <ReceiveDetailsModal value={selectedLoad} show={showCreateModal} onClose={() => setShowCreateModal(false)} />
-      <TableContainer component={Paper}>
-        <Title>Receiving</Title>
-        <BasicTable headers={headers} data={incomingLoads} onRowClick={handleEdit} refreshData={refreshData} />
-        <span>
-        Last Updated: {refreshWhen.toLocaleTimeString()}
-        </span>
-      </TableContainer>
-      <Spacer width="24px"/>
-      <TableContainer component={Paper}>
-        <Title>Shipping</Title>
-        <BasicTable headers={headers} data={outgoingLoads} onRowClick={handleEdit} refreshData={refreshData} />
-        <span>
-        Last Updated: {refreshWhen.toLocaleTimeString()}
-        </span>
-      </TableContainer>
-    {/* </div> */}
+    <Page display="column" width="calc(100% - 360px)">
+      <LoadDetailsModal value={selectedLoad} show={showDetails} onClose={() => setShowDetails(false)}
+        onChanged={refreshData} setNotification={setNotification} />
+      <CreateLoadModal show={showCreate} setNotification={setNotification}
+        onClose={(created) => { setShowCreate(false); if (created) refreshData(); }} />
+      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mt: 2, mb: 1, p: 1, backgroundColor: 'white' }}>
+        <Button variant="contained" onClick={() => setShowCreate(true)}>New load</Button>
+        <FormControlLabel control={<Switch checked={showFinished} onChange={(e) => setShowFinished(e.target.checked)} />} label="Show completed and cancelled" />
+        <span style={{ flexGrow: 1 }} />
+        <span>Last updated: {refreshWhen.toLocaleTimeString()}</span>
+      </Stack>
+      <Stack direction="row">
+        <TableContainer component={Paper}>
+          <Title>Receiving</Title>
+          <BasicTable headers={headers} data={incomingLoads} onRowClick={handleOpen} refreshData={refreshData} />
+        </TableContainer>
+        <Spacer width="24px" />
+        <TableContainer component={Paper}>
+          <Title>Shipping</Title>
+          <BasicTable headers={headers} data={outgoingLoads} onRowClick={handleOpen} refreshData={refreshData} />
+        </TableContainer>
+      </Stack>
     </Page>
   );
 }

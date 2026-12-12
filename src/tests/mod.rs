@@ -1,5 +1,6 @@
 //! Backend tests. `harness` builds an in-memory app; `smoke`, `mobile`, `security`, `timesheets`,
-//! `data_correctness`, `robustness` and `cleanup` cover working endpoints; `broken_flows` covers the Phase 2 fixes (badge PINs, receiving, maintenance, health check).
+//! `data_correctness`, `robustness` and `cleanup` cover working endpoints; `broken_flows` covers the Phase 2 fixes (badge PINs, receiving, maintenance, health check);
+//! `workflows` covers the Phase 1 features of features-suggested.md (design.md §13).
 
 mod broken_flows;
 mod cleanup;
@@ -10,3 +11,4 @@ mod robustness;
 mod security;
 mod smoke;
 mod timesheets;
+mod workflows;

@@ -2,6 +2,7 @@ mod dto;
 mod domain;
 mod helper;
 mod service;
+pub mod status;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, ServiceError, has_admin_role, has_admin_or_worker_role};
@@ -11,9 +12,8 @@ use log::info;
 
 pub use dto::*;
 pub use domain::*;
+pub use service::{find_all_pallets_for_load, find_load, find_lots_for_pallet, find_lots_for_pallets, insert_pallet, pallet_minutes};
 use service::*;
-#[cfg(test)]
-pub(crate) use service::{build_schedule_for_loads, compute_storage_location_for_scaned_item};
 use helper::*;
 
 ///
@@ -22,9 +22,9 @@ use helper::*;
 #[utoipa::path(
     get,
     tag = "Load",
-    path = "/api/loads",    
+    path = "/api/loads",
     responses(
-        (status = 200, description = "Successfully returned all loads")
+        (status = 200, description = "Every active load, earliest expected first, with its next possible statuses")
     ),
 )]
 #[get("/loads")]
@@ -40,16 +40,41 @@ pub async fn get_all_loads(
     Ok(HttpResponse::Ok().json(all_loads))
 }
 
+/// Get one load
+#[utoipa::path(
+    get,
+    tag = "Load",
+    path = "/api/loads/{id}",
+    params(("id" = i64, Path, description = "Id of the load")),
+    responses(
+        (status = 200, description = "The load, with its next possible statuses"),
+        (status = 404, description = "No such load"),
+    ),
+)]
+#[get("/loads/{id:[0-9]+}")]
+pub async fn get_load(
+    path: web::Path<i64>,
+    app_state: web::Data<AppState>,
+    _jwt: AuthenticatedUser,
+) -> Result<HttpResponse, Error> {
+    let mut conn = app_state.pool.acquire().await.map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    let load = find_load(path.into_inner(), &mut conn).await?;
+    Ok(HttpResponse::Ok().json(load))
+}
+
 ///
 /// Create a new load
-/// User must have admin role
+/// User must have admin role. A receiving load lists its pallets and their lots; a shipping
+/// load lists lines (SKU and quantity) and gets its pallets by picking. New loads are SCHEDULED.
 #[utoipa::path(
     post,
     tag = "Load",
     path = "/api/loads",
     request_body = CreateLoadDto,
     responses(
-        (status = 200, description = "Successfully created a load")
+        (status = 200, body = CreateLoadResponseDto, description = "Successfully created a load"),
+        (status = 400, description = "Unknown warehouse or SKUs, a bad load type, or bad pallets or lines"),
+        (status = 409, description = "A pallet scan code is already in use"),
     ),
     security(
         ("api_key" = [])
@@ -62,9 +87,7 @@ pub async fn create_load(
     web::Json(body): web::Json<CreateLoadDto>,
 ) -> Result<HttpResponse, Error> {
     has_admin_role(&auth)?;
-    let (id, dock_id) = save_load(&auth, body, &app_state)
-        .await
-        .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
+    let (id, dock_id) = save_load(&auth, body, &app_state).await?;
 
     Ok(HttpResponse::Ok().json(CreateLoadResponseDto {
         id,
@@ -73,12 +96,49 @@ pub async fn create_load(
     }))
 }
 
+/// Move a load to another status
+///
+/// RECEIVING loads go SCHEDULED → IN_TRANSIT → AT_DOCK → UNLOADING → COMPLETED and SHIPPING
+/// loads SCHEDULED → PICKING → AT_DOCK → LOADING → COMPLETED. Loads move forward only (steps
+/// may be skipped), and any open load can be CANCELLED. Admins and workers.
+#[utoipa::path(
+    put,
+    tag = "Load",
+    path = "/api/loads/{id}/status",
+    params(("id" = i64, Path, description = "Id of the load")),
+    request_body = LoadStatusDto,
+    responses(
+        (status = 200, description = "The updated load"),
+        (status = 400, description = "Unknown status, a move the lifecycle doesn't allow, or a load that isn't ready to complete"),
+        (status = 403, description = "The caller is neither an admin nor a worker"),
+        (status = 404, description = "No such load"),
+    ),
+)]
+#[put("/loads/{id}/status")]
+pub async fn put_load_status(
+    path: web::Path<i64>,
+    web::Json(body): web::Json<LoadStatusDto>,
+    user: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    has_admin_or_worker_role(&user, &app_state.pool).await?;
+    let load_id = path.into_inner();
+    let load = change_load_status(load_id, &body.status, &user, &app_state.pool).await?;
+    info!("User {} moved load {} to {}", user.user_id, load_id, load.status);
+    Ok(HttpResponse::Ok().json(load))
+}
+
 #[utoipa::path(
     put,
     tag = "Load",
     path = "/api/loads/{id}/scan/{scan_code}",
+    params(
+        ("id" = i64, Path, description = "Id of the load"),
+        ("scan_code" = String, Path, description = "The pallet's scan code"),
+    ),
     responses(
-        (status = 200, description = "Successfully scanned a pallet")
+        (status = 200, body = PalletDto, description = "The pallet and its lots"),
+        (status = 404, description = "No pallet with that scan code on the load"),
     ),
     security(
         ("api_key" = [])
@@ -92,21 +152,13 @@ pub async fn scan_pallet_for_load(
 ) -> Result<HttpResponse, Error> {
     has_admin_or_worker_role(&auth, &app_state.pool).await?;
     let (load_id, scan_code): (i64, String) = path.into_inner();
-    let pallet = find_pallet_by_load_id_and_scan_code(load_id, scan_code, &app_state.pool)
-        .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;    
-    let lots = find_lots_for_pallet(pallet.id.unwrap(), &app_state.pool)
+    let pallet = find_pallet_by_load_id_and_scan_code(load_id, scan_code, &app_state.pool).await?;
+    let lots = find_lots_for_pallet(pallet.id.unwrap_or_default(), &app_state.pool)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
-    
-    let pallet = PalletDto {
-        id: pallet.id,
-        scan_code: pallet.scan_code,
-        lots: lots.into_iter().map(|lot| LotDto::from(&lot)).collect(),
-        warehouse_id: pallet.warehouse_id,
-        load_id: pallet.load_id,
-    };
-    return Ok(HttpResponse::Ok().json(pallet));
+
+    let pallet = PalletDto::from(&pallet).add_lots(lots.iter().map(LotDto::from).collect());
+    Ok(HttpResponse::Ok().json(pallet))
 }
 
 #[utoipa::path(
@@ -118,7 +170,8 @@ pub async fn scan_pallet_for_load(
         ("pallet_id" = i64, Path, description = "Id of a pallet on the load"),
     ),
     responses(
-        (status = 200, body = CreateResponseDto, description = "The pallet's lots are marked RECEIVED; returns the pallet id"),
+        (status = 200, body = CreateResponseDto, description = "The pallet's incoming lots are marked RECEIVED; returns the pallet id. The load becomes UNLOADING."),
+        (status = 400, description = "The load isn't an open receiving load"),
         (status = 403, description = "The caller is neither an admin nor a worker"),
         (status = 404, description = "The pallet isn't on that load"),
     ),
@@ -135,10 +188,7 @@ pub async fn put_load_receive_pallet(
 ) -> Result<HttpResponse, Error> {
     has_admin_or_worker_role(&user, &app_state.pool).await?;
     let (load_id, pallet_id) = path.into_inner();
-    let received = receive_pallet_for_load(load_id, pallet_id, user.user_id, &app_state.pool)
-        .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?
-        .ok_or_else(|| ServiceError::NotFound(format!("Pallet {pallet_id} on load {load_id}")))?;
+    let received = receive_pallet_for_load(load_id, pallet_id, user.user_id, &app_state.pool).await?;
     info!("User {} received pallet {} on load {} ({} lots)", user.user_id, pallet_id, load_id, received);
 
     Ok(HttpResponse::Ok().json(CreateResponseDto {
@@ -151,8 +201,9 @@ pub async fn put_load_receive_pallet(
     get,
     tag = "Load",
     path = "/api/loads/{load_id}/pallets",
+    params(("load_id" = i64, Path, description = "Id of the load")),
     responses(
-        (status = 200, description = "Successfully got all pallets")
+        (status = 200, body = Vec<PalletDto>, description = "The load's pallets with their lots")
     ),
     security(
         ("api_key" = [])
@@ -168,18 +219,20 @@ pub async fn get_all_pallets_for_load(
     let pallets = find_all_pallets_for_load(load_id, &app_state.pool)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
-    let lots = find_lots_for_pallets(pallets.iter().map(|pallet| pallet.id.unwrap()).collect(), &app_state.pool)
+    let lots = find_lots_for_pallets(pallets.iter().filter_map(|pallet| pallet.id).collect(), &app_state.pool)
         .await
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
 
     let pallets:Vec<PalletDto> = pallets.into_iter().map(|pallet| PalletDto::from(&pallet).add_lots(filter_lots_by_pallet_id(pallet.id.unwrap_or_default(), &lots))).collect();
-    
+
     Ok(HttpResponse::Ok().json(pallets))
 }
 
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf.service(get_all_loads)
+        .service(get_load)
         .service(create_load)
+        .service(put_load_status)
         .service(put_load_receive_pallet)
         .service(get_all_pallets_for_load)
         .service(scan_pallet_for_load);

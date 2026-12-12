@@ -98,6 +98,8 @@ class WorkerInfo {
   final String lastName;
   final String emailAddress;
   final bool? isClockedIn;
+  /// The warehouse the worker usually works in (where issues they report are filed).
+  final int? defaultWarehouseId;
   // final int nextOrCurrentShiftId;
   final DateTime? clockIn;
   final DateTime? clockOut;
@@ -115,6 +117,7 @@ class WorkerInfo {
     required this.emailAddress,
     required this.role,
     this.isClockedIn,
+    this.defaultWarehouseId,
     // required this.nextOrCurrentShiftId,
     this.clockIn,
     this.clockOut,
@@ -147,6 +150,7 @@ class WorkerInfo {
           emailAddress: emailAddress,
           role: role,
           isClockedIn: clockIn != null && clockOut == null,
+          defaultWarehouseId: json['defaultWarehouseId'] as int?,
           clockIn: clockIn != null ? DateTime.parse(clockIn) : null, // "2024-01-25T06:00:00Z
           clockOut: clockOut != null ? DateTime.parse(clockOut) : null,
           shiftStart: shiftStart != null ? DateTime.parse(shiftStart) : null,
@@ -213,3 +217,83 @@ class Shift {
     }
 }
 
+
+/// What the floor does next with a scanned pallet.
+enum PalletStep { receive, putaway, none }
+
+class PalletLot {
+  final int id;
+  final String sku;
+  final int itemQty;
+  final String status;
+
+  const PalletLot({required this.id, required this.sku, required this.itemQty, required this.status});
+
+  factory PalletLot.fromJson(Map<String, dynamic> json) => PalletLot(
+        id: json['id'] as int,
+        sku: json['sku'] as String,
+        itemQty: (json['itemQty'] as num).toInt(),
+        status: json['status'] as String,
+      );
+}
+
+/// A storage location: a putaway suggestion, or where a pallet is.
+class StorageLocation {
+  final int id;
+  final String name;
+  final String scanCode;
+  final String? region;
+  final int? capacity;
+  final int? occupied;
+  final double? temperature;
+
+  const StorageLocation({required this.id, required this.name, required this.scanCode, this.region, this.capacity, this.occupied, this.temperature});
+
+  factory StorageLocation.fromJson(Map<String, dynamic> json) => StorageLocation(
+        id: json['id'] as int,
+        name: json['name'] as String,
+        scanCode: (json['scanCode'] ?? '') as String,
+        region: json['storageRegion'] as String?,
+        capacity: (json['capacity'] as num?)?.toInt(),
+        occupied: (json['occupied'] as num?)?.toInt(),
+        temperature: (json['temperature'] as num?)?.toDouble(),
+      );
+}
+
+/// A pallet found by its scan code, with its load and what to do next.
+class ScannedPallet {
+  final int id;
+  final String scanCode;
+  final int loadId;
+  final String loadType;
+  final String loadStatus;
+  final PalletStep nextStep;
+  final List<PalletLot> lots;
+  final StorageLocation? storage;
+
+  const ScannedPallet({
+    required this.id,
+    required this.scanCode,
+    required this.loadId,
+    required this.loadType,
+    required this.loadStatus,
+    required this.nextStep,
+    required this.lots,
+    this.storage,
+  });
+
+  factory ScannedPallet.fromJson(Map<String, dynamic> json) => ScannedPallet(
+        id: json['id'] as int,
+        scanCode: json['scanCode'] as String,
+        loadId: json['loadId'] as int,
+        loadType: json['loadType'] as String,
+        loadStatus: json['loadStatus'] as String,
+        nextStep: switch (json['nextStep']) {
+          'RECEIVE' => PalletStep.receive,
+          'PUTAWAY' => PalletStep.putaway,
+          _ => PalletStep.none,
+        },
+        lots: ((json['lots'] ?? []) as List<dynamic>).map((l) => PalletLot.fromJson(l as Map<String, dynamic>)).toList(),
+        storage: json['storage'] == null ? null : StorageLocation.fromJson(json['storage'] as Map<String, dynamic>),
+      );
+}

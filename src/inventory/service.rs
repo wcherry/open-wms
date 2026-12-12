@@ -58,11 +58,22 @@ pub async fn save_item(user: AuthenticatedUser, body: Item, app_state: &AppState
     Ok(item_id)
 }
 
+/// An item's columns. The size and temperature columns are DECIMAL, so SQLite stores a whole
+/// number (`20.0`) as an INTEGER; CAST them so they always decode as floating point.
+const ITEM_COLUMNS: &str = "items.id, items.prefered_warehouse_id, items.sku, items.name, items.default_uom,
+    items.safety_stock_qty, items.saftey_stock_reorder_qty, items.prefered_vendor_id,
+    CAST(items.default_uom_weight AS REAL) AS default_uom_weight, CAST(items.default_uom_height AS REAL) AS default_uom_height,
+    CAST(items.default_uom_width AS REAL) AS default_uom_width, CAST(items.default_uom_depth AS REAL) AS default_uom_depth,
+    CAST(items.temperture_max AS REAL) AS temperture_max, CAST(items.temperture_min AS REAL) AS temperture_min,
+    items.image_id";
+
 ///
-/// Finds all inventory for all warehouses
+/// Finds all inventory for all warehouses (shipped lots are gone)
 /// 
 pub async fn find_all_inventory(app_state: &AppState) -> Result<Vec<LotItem>, DbError> {
-    let exceptions = query_as("SELECT *,lots.id AS lot_id, items.id AS item_id FROM lots JOIN items ON lots.sku = items.sku WHERE warehouse_id is not NULL")
+    let exceptions = query_as(sqlx::AssertSqlSafe(format!("SELECT {ITEM_COLUMNS}, lots.id, lots.warehouse_id, lots.sku, lots.item_best_by_date, lots.item_qty,
+            lots.scan_code, lots.pallet_id, lots.storage_id, lots.id AS lot_id, items.id AS item_id
+        FROM lots JOIN items ON lots.sku = items.sku WHERE lots.warehouse_id IS NOT NULL AND lots.status <> 'SHIPPED'")))
         .fetch_all(&app_state.pool).await?;
     Ok(exceptions)
 }
@@ -72,7 +83,7 @@ pub async fn find_all_inventory_by_sku(
     app_state: &AppState,
 ) -> Result<Vec<LotDto>, DbError> {
     let inventory: Vec<Lot> =
-        query_as("SELECT * FROM lots WHERE warehouse_id IS NOT NULL AND lots.sku = ?")
+        query_as("SELECT * FROM lots WHERE warehouse_id IS NOT NULL AND lots.sku = ? AND lots.status <> 'SHIPPED'")
             .bind(sku)
             .fetch_all(&app_state.pool)
             .await?;
@@ -80,8 +91,8 @@ pub async fn find_all_inventory_by_sku(
 }
 
 pub async fn find_all_inventory_summary(warehouse_id: i64, app_state: &AppState) -> Result<Vec<ItemSummary>, DbError> {
-    let summary = query_as("SELECT * FROM items JOIN
-        (SELECT sku, CAST(SUM(item_qty) AS INT) AS item_qty, count(1) AS num_of_lots, min(item_best_by_date) best_by_date FROM lots WHERE warehouse_id = ? OR ? = 0 GROUP BY sku) lots ON lots.sku = items.sku")
+    let summary = query_as(sqlx::AssertSqlSafe(format!("SELECT {ITEM_COLUMNS}, lots.item_qty, lots.num_of_lots, lots.best_by_date FROM items JOIN
+        (SELECT sku, CAST(SUM(item_qty) AS INT) AS item_qty, count(1) AS num_of_lots, min(item_best_by_date) best_by_date FROM lots WHERE (warehouse_id = ? OR ? = 0) AND status <> 'SHIPPED' GROUP BY sku) lots ON lots.sku = items.sku")))
             .bind(warehouse_id)
             .bind(warehouse_id)
             .fetch_all(&app_state.pool).await?;
@@ -109,7 +120,7 @@ pub async fn sync_items(user: AuthenticatedUser, items : Vec<ItemDto>, app_state
     // SQLite allows up to 32766 bound values; stay well under it.
     for chunk in unique.chunks(500) {
         let placeholders = vec!["?"; chunk.len()].join(",");
-        let sql = format!("SELECT * FROM items WHERE sku IN ({placeholders})");
+        let sql = format!("SELECT {ITEM_COLUMNS} FROM items WHERE sku IN ({placeholders})");
         let mut q = query_as::<_, Item>(sqlx::AssertSqlSafe(sql));
         for item in chunk {
             q = q.bind(&item.sku);

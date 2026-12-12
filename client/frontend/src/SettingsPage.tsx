@@ -1,50 +1,117 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { BaseProps } from './schema';
-import { useNavigate } from "react-router";
-import { fetchOne } from './service';
-import qrcode from 'qrcode-generator';
+import React, { useEffect, useState } from 'react';
+import {
+  Alert, Button, FormControl, InputLabel, MenuItem, Paper, Select, Stack, Table, TableBody, TableCell, TableHead,
+  TableRow, TextField, Typography,
+} from '@mui/material';
+import { BaseProps, Setting, Warehouse } from './schema';
+import { api, errorMessage, fetchAll } from './service';
+import Title from './components/Title';
 
-export default function SettingsPage(props : BaseProps) {
-  const [settings, setSettings] = useState<any[]>([]);
-  const nav = useNavigate();
-  const typeNumber = 4;
-  const errorCorrectionLevel = 'L';
-  const qr = qrcode(typeNumber, errorCorrectionLevel);
-  qr.addData('209-769-1410');
-  qr.make();
-  
-  const handleHelp = () => {
-    console.log("Help clicked")
-  }
+/**
+ * Edits the settings. Global settings (warehouse 0) apply everywhere; a warehouse can override
+ * any of them. Saving takes effect at once: the server reloads its settings.
+ */
+export default function SettingsPage({ setNotification }: BaseProps) {
+  const [settings, setSettings] = useState<Setting[]>([]);
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [scope, setScope] = useState(0);
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [newName, setNewName] = useState('');
+  const [newValue, setNewValue] = useState('');
+  const [error, setError] = useState('');
 
-  const ref = React.useRef<HTMLDivElement>(null);
+  const refresh = async () => setSettings(await fetchAll('/api/settings'));
 
-  const getSettings = async () => {
-    const settings = await fetchOne('/api/settings');
-    setSettings(settings);
+  useEffect(() => {
+    refresh();
+    fetchAll('/api/warehouses').then(setWarehouses);
+  }, []);
+  useEffect(() => setEdits({}), [scope]);
+
+  const globals = new Map(settings.filter((s) => s.warehouseId === 0).map((s) => [s.name, s.value]));
+  const overrides = new Map(settings.filter((s) => s.warehouseId === scope).map((s) => [s.name, s.value]));
+  const names = [...new Set([...globals.keys(), ...(scope ? overrides.keys() : [])])].sort();
+
+  const run = async (work: () => Promise<unknown>, message: string) => {
+    try {
+      await work();
+      setNotification(message);
+      setError('');
+      await refresh();
+      return true;
+    } catch (e) {
+      setError(errorMessage(e));
+      return false;
+    }
   };
 
-  const generateCode = async () => {
-    // const typeNumber = 4;
-    // const errorCorrectionLevel = 'L';
-    // const qr = qrcode(typeNumber, errorCorrectionLevel);
-    // qr.addData('209-769-1410');
-    
-//document?.getElementById('placeHolder')?.innerHTML = qr.createImgTag();
-  }
-
-  useEffect(()=>{
-    getSettings()
-    if (ref.current) {
-      ref.current.innerHTML = qr.createImgTag(4);
+  const save = async (name: string, value: string) => {
+    if (await run(() => api('PUT', '/api/settings', { warehouseId: scope, name, value }), `Saved ${name}`)) {
+      setEdits(({ [name]: _, ...rest }) => rest);
     }
-  }, [])
+  };
 
+  const reset = (name: string) =>
+    run(() => api('DELETE', `/api/settings/${scope}/${encodeURIComponent(name)}`), `${name} uses the global value again`);
+
+  const add = async () => {
+    if (await run(() => api('PUT', '/api/settings', { warehouseId: scope, name: newName.trim(), value: newValue }), `Added ${newName.trim()}`)) {
+      setNewName('');
+      setNewValue('');
+    }
+  };
 
   return (
-    <div style={{backgroundColor: 'white', padding:"8px", marginBottom: "8px", marginTop: "20px", width: "640px"}}>
-      {settings.map((it) => (<div key={it.name}><span style={{display: "inline-block", minWidth: "220px"}}>{it.name}</span><span>{it.value}</span></div>))}
-      <div id="placeHolder" ref={ref}></div>
-    </div>
+    <Paper sx={{ mt: 2, width: 900 }}>
+      <Title>Settings</Title>
+      <Stack direction="row" spacing={2} sx={{ p: 2, alignItems: 'center' }}>
+        <FormControl sx={{ minWidth: 240 }}>
+          <InputLabel id="settings-scope">Applies to</InputLabel>
+          <Select labelId="settings-scope" label="Applies to" value={scope} onChange={(e) => setScope(Number(e.target.value))}>
+            <MenuItem value={0}>All warehouses (global)</MenuItem>
+            {warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
+          </Select>
+        </FormControl>
+        <Typography variant="body2" color="text.secondary">
+          {scope ? 'Values set here override the global value for this warehouse.' : 'Changes take effect at once.'}
+        </Typography>
+      </Stack>
+      {error && <Alert severity="error" sx={{ mx: 2 }} onClose={() => setError('')}>{error}</Alert>}
+      <Table size="small">
+        <TableHead>
+          <TableRow><TableCell>Name</TableCell><TableCell>Value</TableCell>{scope ? <TableCell>Global value</TableCell> : null}<TableCell /></TableRow>
+        </TableHead>
+        <TableBody>
+          {names.map((name) => {
+            const overridden = scope !== 0 && overrides.has(name);
+            const current = scope ? overrides.get(name) ?? globals.get(name) ?? '' : globals.get(name) ?? '';
+            const value = edits[name] ?? current;
+            const changed = edits[name] !== undefined && edits[name] !== current;
+            return (
+              <TableRow key={name}>
+                <TableCell sx={{ fontWeight: overridden ? 700 : 400 }}>{name}</TableCell>
+                <TableCell>
+                  <TextField size="small" value={value} onChange={(e) => setEdits({ ...edits, [name]: e.target.value })}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && changed) save(name, value); }} />
+                </TableCell>
+                {scope ? <TableCell>{globals.get(name) ?? '–'}</TableCell> : null}
+                <TableCell>
+                  <Stack direction="row" spacing={1}>
+                    <Button size="small" variant="contained" disabled={!changed} onClick={() => save(name, value)}>Save</Button>
+                    {overridden && <Button size="small" onClick={() => reset(name)}>Reset to global</Button>}
+                  </Stack>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+          <TableRow>
+            <TableCell><TextField size="small" placeholder="new_setting_name" value={newName} onChange={(e) => setNewName(e.target.value)} /></TableCell>
+            <TableCell><TextField size="small" placeholder="value" value={newValue} onChange={(e) => setNewValue(e.target.value)} /></TableCell>
+            {scope ? <TableCell /> : null}
+            <TableCell><Button size="small" disabled={!newName.trim()} onClick={add}>Add</Button></TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </Paper>
   );
 }

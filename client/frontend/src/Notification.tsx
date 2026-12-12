@@ -1,35 +1,25 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Snackbar } from '@mui/material';
 
-function Notification({ message, showNotification }: { message: string, showNotification: boolean }) {
-  const [shouldShow, setShouldShow] = useState(showNotification);
-  const [displayMessage, setDisplayMessage] = useState(message);
+/**
+ * Shows `message` for a few seconds. `showNotification` changes each time a message is sent,
+ * so the same message can be shown twice in a row.
+ */
+function Notification({ message, showNotification }: { message: string, showNotification: number | boolean }) {
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    const show = message != null && message.trim().length > 0;
-    setShouldShow(show);
-    setDisplayMessage(message);
-    if (show) {
-      setTimeout(() => setShouldShow(false), 9000);
-    }
-    setShouldShow(false)
+    setOpen(message != null && message.trim().length > 0);
   }, [message, showNotification]);
 
-  const top = shouldShow ? '20px' : '-400px';
-
   return (
-    <div
-      style={{
-        position: 'absolute',
-        right: '20px',
-        top: top,
-        backgroundColor: 'orange',
-        height: '40px',
-        width: '280px',
-        padding: '8px',
-      }}
-    >
-      {displayMessage}
-    </div>
+    <Snackbar
+      open={open}
+      message={message}
+      autoHideDuration={8000}
+      onClose={() => setOpen(false)}
+      anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+    />
   );
 }
 
