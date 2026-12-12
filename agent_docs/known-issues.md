@@ -68,7 +68,7 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 38 | P3 | The frontend mixes `@material-ui/core` v4 and `@mui/material` v5, and `NavItem` relies on v4 `activeClassName` **Fixed (T37; the MUI move itself landed in #11).** |
 | 39 | P3 | The mobile app hard-codes `hostName` and `deviceId` (`1111-2222-3333-4444`), so every device presents the same id **Fixed (T38).** |
 | 40 | P3 | Large artifacts are committed: `client.tar` (12 MB) and `temp.db`. `.DS_Store` and the Flutter `build/` folder are untracked but not git-ignored. **Fixed (T39).** |
-| 41 | P3 | There are no automated tests: backend, frontend and mobile have only the default scaffold tests |
+| 41 | P3 | There are no automated tests: backend, frontend and mobile have only the default scaffold tests **Fixed:** backend (T3, T4: `src/tests/`, run by `cargo test`), mobile (`device_settings_test.dart` from T38, `workflows_test.dart` from Phase 1), frontend (`loadCsv.test.ts`, run by `npm test`, from Phase 1). The web pages themselves still have no component tests. |
 
 ## Found while building Phase 1
 
