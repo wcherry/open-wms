@@ -105,3 +105,10 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 59 | P3 | The hand-written `schema.ts` and `model.dart` types remain for the older pages and screens; only new code uses the generated `api-types.ts` / `api_models.dart`. |
 | 60 | P3 | Database portability is groundwork only (design.md §15.10): SQLite is the only engine, and some SQLite-only SQL remains outside `sql.rs`. |
 | 61 | P3 | Checking a truck in links its loads but doesn't move them (e.g. to AT_DOCK); the dock team still changes the load status. |
+
+## Found while building Group B
+
+| # | Sev | Problem |
+|---|---|---|
+| 62 | P3 | The inventory ledger (`inventory_transactions`) has no retention or archiving, like the history tables (KI-48). It must be archived, never deleted, because it is the audit trail. |
+| 63 | P3 | Stock that existed before the ledger has only an opening balance, timed when the ledger started, so the ledger can't explain earlier movements. |

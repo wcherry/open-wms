@@ -63,9 +63,11 @@ async fn every_exception_code_is_documented() {
     let user = login_user(&app).await;
     let codes = call(&app, test::TestRequest::get().uri("/api/exceptions/codes"), &user, StatusCode::OK).await;
     let codes = codes.as_array().unwrap();
-    assert_eq!(codes.len(), 12);
-    for (i, c) in codes.iter().enumerate() {
-        assert_eq!(c["code"], i as i64 + 1);
+    assert_eq!(codes.len(), 13);
+    // 1–12, then 17 (13–16 are reserved for the outbound roadmap).
+    let numbers: Vec<i64> = codes.iter().map(|c| c["code"].as_i64().unwrap()).collect();
+    assert_eq!(numbers, (1..=12).chain([17]).collect::<Vec<i64>>());
+    for c in codes {
         assert!(c["name"].as_str().unwrap().chars().all(|ch| ch.is_ascii_uppercase() || ch == '_'), "{c}");
         assert!(!c["description"].as_str().unwrap().is_empty());
     }

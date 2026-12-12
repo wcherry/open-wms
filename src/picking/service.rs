@@ -12,6 +12,7 @@ use utoipa::ToSchema;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{FlowError, FlowResult};
+use crate::inventory::ledger;
 use crate::loads::status::{LoadStatus, SHIPPING};
 use crate::loads::{find_load, insert_pallet, lot_status, Load, Pallet};
 
@@ -251,6 +252,7 @@ pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, us
     }
 
     let pallet_id = outbound_pallet(&load, pallet_scan_code, user, &mut trans).await?;
+    let before = ledger::snapshot(&mut trans, &[pick.lot_id]).await?;
     let picked_lot_id = if lot_qty == pick.qty {
         query("UPDATE lots SET pallet_id = ?, storage_id = NULL, status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
             .bind(pallet_id)
@@ -279,6 +281,13 @@ pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, us
             .await?
             .last_insert_rowid()
     };
+
+    let after = ledger::snapshot(&mut trans, &[pick.lot_id, picked_lot_id]).await?;
+    let mut cause = ledger::Cause::new(ledger::txn_type::PICK, ledger::ref_type::PICK, pick_id, user.user_id).note(format!("Load {load_id}"));
+    if picked_lot_id != pick.lot_id {
+        cause = cause.note(format!("Load {load_id}; split from lot {} into lot {picked_lot_id}", pick.lot_id));
+    }
+    ledger::record(&mut trans, &cause, &before, &after).await?;
 
     query("UPDATE picks SET status = 'PICKED', pallet_id = ?, picked_lot_id = ?, picked_by = ?, picked_at = CURRENT_TIMESTAMP,
             updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")

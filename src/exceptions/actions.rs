@@ -10,6 +10,7 @@ use sqlx::{query, query_as, query_scalar, SqlitePool};
 use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, FlowError, FlowResult};
 use crate::cycle_counts::{accept_count, schedule_recount};
+use crate::inventory::ledger;
 use crate::loads::lot_status;
 use crate::loads::status::LoadStatus;
 use crate::receiving::{locations_for_lot, move_lot, put_away_pallet, putaway_candidates};
@@ -134,7 +135,7 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                 actions.push(ResolveAction::new(action::ACCEPT_COUNT, ref_id, "Accept the counted quantities (correct the stock)"));
                 actions.push(ResolveAction::new(action::RECOUNT, ref_id, "Schedule a recount of the location"));
             }
-            Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | None => {}
+            Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | Some(ExceptionCode::LedgerMismatch) | None => {}
         }
     }
     actions.push(ResolveAction::new(action::MANUAL, 0, "Resolved manually, no further action required"));
@@ -148,12 +149,19 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
     let done = match chosen.action_id {
         action::MANUAL => "Resolved manually".to_string(),
         action::DISPOSE_LOT => {
+            let mut trans = pool.begin().await?;
+            let before = ledger::snapshot(&mut trans, &[ref_id]).await?;
             query("UPDATE lots SET status = ?, storage_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
                 .bind(lot_status::EXPIRED)
                 .bind(user.user_id)
                 .bind(ref_id)
-                .execute(pool)
+                .execute(&mut *trans)
                 .await?;
+            let after = ledger::snapshot(&mut trans, &[ref_id]).await?;
+            let cause = ledger::Cause::new(ledger::txn_type::DISPOSE, ledger::ref_type::EXCEPTION, ex.id.unwrap_or_default(), user.user_id)
+                .note("Expired");
+            ledger::record(&mut trans, &cause, &before, &after).await?;
+            trans.commit().await?;
             format!("Disposed of lot {ref_id}")
         }
         action::DELAY_HOUR | action::DELAY_DAY => {
@@ -189,7 +197,7 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
             format!("Put pallet {ref_id} away in {}", result.storage.name)
         }
         action::MOVE_LOT => {
-            let location = move_lot(ref_id, chosen.ref_id, user, pool).await?;
+            let location = move_lot(ref_id, chosen.ref_id, ex.id.unwrap_or_default(), user, pool).await?;
             format!("Moved lot {ref_id} to {}", location.name)
         }
         action::MARK_ABSENT => {

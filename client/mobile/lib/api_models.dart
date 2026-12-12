@@ -1527,6 +1527,108 @@ class InventoryKpis {
       };
 }
 
+/// A ledger row, for the API.
+class InventoryTransaction {
+  /// For a SKU's ledger: its stock on hand in this warehouse after this row
+  final int? balanceAfter;
+  final String createdAt;
+  final int createdBy;
+  final String? createdByName;
+  final String? fromStatus;
+  final int? fromStorageId;
+  final String? fromStorageName;
+  final int id;
+  final int lotId;
+  final String? note;
+  /// How much the row is about: the size of the change, or the lot's quantity for a move
+  final int qty;
+  /// The change in stock on hand (signed)
+  final int qtyDelta;
+  final String? reasonCode;
+  final int? refId;
+  /// LOAD, PALLET, PICK, CYCLE_COUNT or EXCEPTION
+  final String? refType;
+  final String sku;
+  final String? toStatus;
+  final int? toStorageId;
+  final String? toStorageName;
+  /// RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT or DISPOSE
+  final String txnType;
+  final int warehouseId;
+
+  const InventoryTransaction({
+    this.balanceAfter,
+    required this.createdAt,
+    required this.createdBy,
+    this.createdByName,
+    this.fromStatus,
+    this.fromStorageId,
+    this.fromStorageName,
+    required this.id,
+    required this.lotId,
+    this.note,
+    required this.qty,
+    required this.qtyDelta,
+    this.reasonCode,
+    this.refId,
+    this.refType,
+    required this.sku,
+    this.toStatus,
+    this.toStorageId,
+    this.toStorageName,
+    required this.txnType,
+    required this.warehouseId,
+  });
+
+  factory InventoryTransaction.fromJson(Map<String, dynamic> json) => InventoryTransaction(
+        balanceAfter: json['balanceAfter'] == null ? null : (json['balanceAfter'] as num).toInt(),
+        createdAt: json['createdAt'] as String,
+        createdBy: (json['createdBy'] as num).toInt(),
+        createdByName: json['createdByName'] == null ? null : json['createdByName'] as String,
+        fromStatus: json['fromStatus'] == null ? null : json['fromStatus'] as String,
+        fromStorageId: json['fromStorageId'] == null ? null : (json['fromStorageId'] as num).toInt(),
+        fromStorageName: json['fromStorageName'] == null ? null : json['fromStorageName'] as String,
+        id: (json['id'] as num).toInt(),
+        lotId: (json['lotId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        qty: (json['qty'] as num).toInt(),
+        qtyDelta: (json['qtyDelta'] as num).toInt(),
+        reasonCode: json['reasonCode'] == null ? null : json['reasonCode'] as String,
+        refId: json['refId'] == null ? null : (json['refId'] as num).toInt(),
+        refType: json['refType'] == null ? null : json['refType'] as String,
+        sku: json['sku'] as String,
+        toStatus: json['toStatus'] == null ? null : json['toStatus'] as String,
+        toStorageId: json['toStorageId'] == null ? null : (json['toStorageId'] as num).toInt(),
+        toStorageName: json['toStorageName'] == null ? null : json['toStorageName'] as String,
+        txnType: json['txnType'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'balanceAfter': balanceAfter,
+        'createdAt': createdAt,
+        'createdBy': createdBy,
+        'createdByName': createdByName,
+        'fromStatus': fromStatus,
+        'fromStorageId': fromStorageId,
+        'fromStorageName': fromStorageName,
+        'id': id,
+        'lotId': lotId,
+        'note': note,
+        'qty': qty,
+        'qtyDelta': qtyDelta,
+        'reasonCode': reasonCode,
+        'refId': refId,
+        'refType': refType,
+        'sku': sku,
+        'toStatus': toStatus,
+        'toStorageId': toStorageId,
+        'toStorageName': toStorageName,
+        'txnType': txnType,
+        'warehouseId': warehouseId,
+      };
+}
+
 class Item {
   final String? defaultUom;
   final double? defaultUomDepth;
@@ -1701,6 +1803,31 @@ class LayoutSizeDto {
   Map<String, dynamic> toJson() => {
         'layoutHeight': layoutHeight,
         'layoutWidth': layoutWidth,
+      };
+}
+
+/// A SKU's stock on hand in one warehouse, from the ledger and from the lots (they should match).
+class LedgerBalance {
+  final int ledger;
+  final int onHand;
+  final int warehouseId;
+
+  const LedgerBalance({
+    required this.ledger,
+    required this.onHand,
+    required this.warehouseId,
+  });
+
+  factory LedgerBalance.fromJson(Map<String, dynamic> json) => LedgerBalance(
+        ledger: (json['ledger'] as num).toInt(),
+        onHand: (json['onHand'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'ledger': ledger,
+        'onHand': onHand,
+        'warehouseId': warehouseId,
       };
 }
 
@@ -3269,6 +3396,32 @@ class Shortage {
   Map<String, dynamic> toJson() => {
         'qty': qty,
         'sku': sku,
+      };
+}
+
+/// A SKU's ledger: balances per warehouse and the latest rows (newest first) with the running
+/// balance in their warehouse after each.
+class SkuLedger {
+  final List<LedgerBalance> balances;
+  final String sku;
+  final List<InventoryTransaction> transactions;
+
+  const SkuLedger({
+    required this.balances,
+    required this.sku,
+    required this.transactions,
+  });
+
+  factory SkuLedger.fromJson(Map<String, dynamic> json) => SkuLedger(
+        balances: (json['balances'] as List<dynamic>).map((e) => LedgerBalance.fromJson(e as Map<String, dynamic>)).toList(),
+        sku: json['sku'] as String,
+        transactions: (json['transactions'] as List<dynamic>).map((e) => InventoryTransaction.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'balances': balances.map((e) => e.toJson()).toList(),
+        'sku': sku,
+        'transactions': transactions.map((e) => e.toJson()).toList(),
       };
 }
 

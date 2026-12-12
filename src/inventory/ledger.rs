@@ -1,0 +1,444 @@
+//! The inventory ledger (agent_docs/design.md §16.1): one `inventory_transactions` row for every
+//! change to a lot's quantity, location or status.
+//!
+//! Every write path takes a [`LotSnapshot`] of the lots it is about to change, makes the change,
+//! takes another snapshot and calls [`record`] in the same database transaction. `record` works
+//! out the change in on-hand stock from the two snapshots, so the ledger balances by
+//! construction: per lot, `SUM(qty_delta)` is its quantity while it is on hand (RECEIVED,
+//! STORED, PICKED) and 0 otherwise.
+
+use std::collections::HashMap;
+
+use serde::Serialize;
+use sqlx::{query, query_as, FromRow, SqliteConnection, SqlitePool};
+use utoipa::ToSchema;
+
+use crate::common::DbError;
+
+/// Ledger SQL is assembled from constants in this file, never from user input.
+fn dyn_sql(sql: String) -> sqlx::AssertSqlSafe<String> {
+    sqlx::AssertSqlSafe(sql)
+}
+
+/// `inventory_transactions.txn_type` values.
+pub mod txn_type {
+    /// A pallet was unloaded: its lots came into stock. Also the opening balance of stock that
+    /// existed before the ledger (reason `OPENING_BALANCE`).
+    pub const RECEIVE: &str = "RECEIVE";
+    /// Received stock was stored in a location.
+    pub const PUTAWAY: &str = "PUTAWAY";
+    /// Stored stock moved to another location.
+    pub const MOVE: &str = "MOVE";
+    /// Stock was picked onto an outbound pallet (a partial pick splits the lot: the source lot
+    /// goes down and the picked lot comes up).
+    pub const PICK: &str = "PICK";
+    /// A shipping load was completed: its lots left the building.
+    pub const SHIP: &str = "SHIP";
+    /// A cycle count's variance was accepted.
+    pub const COUNT: &str = "COUNT";
+    /// Stock was disposed of (an expired lot).
+    pub const DISPOSE: &str = "DISPOSE";
+
+    pub const ALL: [&str; 7] = [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE];
+}
+
+/// What a transaction points at (`ref_type`).
+pub mod ref_type {
+    pub const LOAD: &str = "LOAD";
+    pub const PALLET: &str = "PALLET";
+    pub const PICK: &str = "PICK";
+    pub const CYCLE_COUNT: &str = "CYCLE_COUNT";
+    pub const EXCEPTION: &str = "EXCEPTION";
+}
+
+/// The reason given to opening balances.
+pub const OPENING_BALANCE: &str = "OPENING_BALANCE";
+
+/// Lot statuses in which a lot counts as stock on hand.
+pub const ON_HAND_STATUSES: [&str; 3] = ["RECEIVED", "STORED", "PICKED"];
+/// SQL: `status IN (on-hand statuses)`.
+const ON_HAND_SQL: &str = "status IN ('RECEIVED', 'STORED', 'PICKED')";
+
+/// The parts of a lot the ledger follows.
+#[derive(Debug, Clone, PartialEq, FromRow)]
+pub struct LotSnapshot {
+    pub id: i64,
+    pub warehouse_id: Option<i64>,
+    pub sku: String,
+    pub item_qty: i64,
+    pub status: String,
+    pub storage_id: Option<i64>,
+}
+
+impl LotSnapshot {
+    /// The lot's quantity if it is on hand, else 0.
+    pub fn on_hand(&self) -> i64 {
+        if ON_HAND_STATUSES.contains(&self.status.as_str()) { self.item_qty } else { 0 }
+    }
+}
+
+const SNAPSHOT_SELECT: &str = "SELECT id, warehouse_id, sku, item_qty, status, storage_id FROM lots";
+
+/// Snapshots of the lots with these ids (missing ids are left out).
+pub async fn snapshot(conn: &mut SqliteConnection, ids: &[i64]) -> Result<Vec<LotSnapshot>, DbError> {
+    let mut lots = Vec::with_capacity(ids.len());
+    for id in ids {
+        let lot: Option<LotSnapshot> = query_as(dyn_sql(format!("{SNAPSHOT_SELECT} WHERE id = ?"))).bind(id).fetch_optional(&mut *conn).await?;
+        lots.extend(lot);
+    }
+    Ok(lots)
+}
+
+/// Snapshots of every lot on a pallet.
+pub async fn snapshot_pallet(conn: &mut SqliteConnection, pallet_id: i64) -> Result<Vec<LotSnapshot>, DbError> {
+    Ok(query_as(dyn_sql(format!("{SNAPSHOT_SELECT} WHERE pallet_id = ? ORDER BY id"))).bind(pallet_id).fetch_all(conn).await?)
+}
+
+/// Snapshots of every lot on the pallets of a load.
+pub async fn snapshot_load(conn: &mut SqliteConnection, load_id: i64) -> Result<Vec<LotSnapshot>, DbError> {
+    Ok(query_as(dyn_sql(format!("{SNAPSHOT_SELECT} WHERE pallet_id IN (SELECT id FROM pallets WHERE load_id = ?) ORDER BY id")))
+        .bind(load_id)
+        .fetch_all(conn)
+        .await?)
+}
+
+/// What caused a change, for the rows [`record`] writes.
+#[derive(Debug, Clone)]
+pub struct Cause<'a> {
+    pub txn_type: &'a str,
+    pub ref_type: &'a str,
+    pub ref_id: i64,
+    pub reason_code: Option<&'a str>,
+    pub note: Option<String>,
+    pub user_id: i64,
+}
+
+impl<'a> Cause<'a> {
+    pub fn new(txn_type: &'a str, ref_type: &'a str, ref_id: i64, user_id: i64) -> Self {
+        Self { txn_type, ref_type, ref_id, reason_code: None, note: None, user_id }
+    }
+
+    pub fn note(mut self, note: impl Into<String>) -> Self {
+        self.note = Some(note.into());
+        self
+    }
+}
+
+/// One ledger row worked out from a lot before and after a change.
+#[derive(Debug, Clone, PartialEq)]
+struct Change {
+    lot: LotSnapshot,
+    qty: i64,
+    qty_delta: i64,
+    from_storage_id: Option<i64>,
+    from_status: Option<String>,
+}
+
+/// The rows for a change: one per lot whose quantity, status or location changed. A lot only in
+/// `after` is new (it had nothing on hand before).
+fn changes(before: &[LotSnapshot], after: &[LotSnapshot]) -> Vec<Change> {
+    let before: HashMap<i64, &LotSnapshot> = before.iter().map(|l| (l.id, l)).collect();
+    after
+        .iter()
+        .filter_map(|lot| {
+            let old = before.get(&lot.id).copied();
+            if old == Some(lot) {
+                return None;
+            }
+            let qty_delta = lot.on_hand() - old.map(LotSnapshot::on_hand).unwrap_or(0);
+            let qty = if qty_delta != 0 { qty_delta.abs() } else { lot.item_qty };
+            Some(Change {
+                lot: lot.clone(),
+                qty,
+                qty_delta,
+                from_storage_id: old.and_then(|o| o.storage_id),
+                from_status: old.map(|o| o.status.clone()),
+            })
+        })
+        .collect()
+}
+
+/// Writes a ledger row for every lot that changed between the two snapshots; returns how many.
+pub async fn record(conn: &mut SqliteConnection, cause: &Cause<'_>, before: &[LotSnapshot], after: &[LotSnapshot]) -> Result<usize, DbError> {
+    let changes = changes(before, after);
+    for change in &changes {
+        query(
+            "INSERT INTO inventory_transactions
+                (warehouse_id, txn_type, sku, lot_id, qty, qty_delta, from_storage_id, to_storage_id, from_status, to_status,
+                 reason_code, ref_type, ref_id, note, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(change.lot.warehouse_id.unwrap_or_default())
+        .bind(cause.txn_type)
+        .bind(&change.lot.sku)
+        .bind(change.lot.id)
+        .bind(change.qty)
+        .bind(change.qty_delta)
+        .bind(change.from_storage_id)
+        .bind(change.lot.storage_id)
+        .bind(&change.from_status)
+        .bind(&change.lot.status)
+        .bind(cause.reason_code)
+        .bind(cause.ref_type)
+        .bind(cause.ref_id)
+        .bind(&cause.note)
+        .bind(cause.user_id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(changes.len())
+}
+
+/// Gives every on-hand lot with no ledger rows an opening balance (a RECEIVE row with reason
+/// `OPENING_BALANCE`): stock that existed before the ledger, or demo data. Run at startup;
+/// returns how many lots got one.
+pub async fn backfill(pool: &SqlitePool) -> Result<u64, DbError> {
+    let result = query(dyn_sql(format!(
+        "INSERT INTO inventory_transactions
+            (warehouse_id, txn_type, sku, lot_id, qty, qty_delta, to_storage_id, to_status, reason_code, ref_type, ref_id, note, created_by)
+        SELECT COALESCE(warehouse_id, 0), '{receive}', sku, id, item_qty, item_qty, storage_id, status, '{opening}', NULL, NULL,
+            'Stock on hand when the ledger started', 0
+        FROM lots
+        WHERE {ON_HAND_SQL} AND item_qty <> 0
+            AND NOT EXISTS (SELECT 1 FROM inventory_transactions t WHERE t.lot_id = lots.id)",
+        receive = txn_type::RECEIVE,
+        opening = OPENING_BALANCE,
+    )))
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected())
+}
+
+/// A lot whose ledger doesn't add up to its quantity on hand.
+#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LedgerMismatch {
+    pub lot_id: i64,
+    pub warehouse_id: i64,
+    pub sku: String,
+    /// The lot's quantity if on hand, else 0
+    pub on_hand: i64,
+    /// The sum of the lot's ledger rows
+    pub ledger: i64,
+}
+
+/// Every lot whose ledger total differs from its quantity on hand. Should always be empty.
+pub async fn mismatches(conn: &mut SqliteConnection) -> Result<Vec<LedgerMismatch>, DbError> {
+    Ok(query_as(dyn_sql(format!(
+        "SELECT l.id AS lot_id, COALESCE(l.warehouse_id, 0) AS warehouse_id, l.sku,
+            CASE WHEN l.{ON_HAND_SQL} THEN l.item_qty ELSE 0 END AS on_hand,
+            COALESCE((SELECT SUM(t.qty_delta) FROM inventory_transactions t WHERE t.lot_id = l.id), 0) AS ledger
+        FROM lots l
+        WHERE CASE WHEN l.{ON_HAND_SQL} THEN l.item_qty ELSE 0 END
+            <> COALESCE((SELECT SUM(t.qty_delta) FROM inventory_transactions t WHERE t.lot_id = l.id), 0)
+        ORDER BY l.id"
+    )))
+    .fetch_all(conn)
+    .await?)
+}
+
+/// A ledger row, for the API.
+#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct InventoryTransaction {
+    pub id: i64,
+    pub warehouse_id: i64,
+    /// RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT or DISPOSE
+    pub txn_type: String,
+    pub sku: String,
+    pub lot_id: i64,
+    /// How much the row is about: the size of the change, or the lot's quantity for a move
+    pub qty: i64,
+    /// The change in stock on hand (signed)
+    pub qty_delta: i64,
+    pub from_storage_id: Option<i64>,
+    pub from_storage_name: Option<String>,
+    pub to_storage_id: Option<i64>,
+    pub to_storage_name: Option<String>,
+    pub from_status: Option<String>,
+    pub to_status: Option<String>,
+    pub reason_code: Option<String>,
+    /// LOAD, PALLET, PICK, CYCLE_COUNT or EXCEPTION
+    pub ref_type: Option<String>,
+    pub ref_id: Option<i64>,
+    pub note: Option<String>,
+    pub created_at: String,
+    pub created_by: i64,
+    pub created_by_name: Option<String>,
+    /// For a SKU's ledger: its stock on hand in this warehouse after this row
+    #[sqlx(default)]
+    pub balance_after: Option<i64>,
+}
+
+/// Filters for [`find_transactions`].
+#[derive(Debug, Clone, Default)]
+pub struct TransactionFilter {
+    pub warehouse_id: i64,
+    pub sku: Option<String>,
+    pub lot_id: Option<i64>,
+    pub txn_type: Option<String>,
+    /// Inclusive, `YYYY-MM-DD` or a timestamp
+    pub from: Option<String>,
+    /// Inclusive day, `YYYY-MM-DD` or a timestamp
+    pub to: Option<String>,
+}
+
+const TRANSACTION_SELECT: &str = "SELECT t.id, t.warehouse_id, t.txn_type, t.sku, t.lot_id, t.qty, t.qty_delta,
+        t.from_storage_id, fs.name AS from_storage_name, t.to_storage_id, ts.name AS to_storage_name,
+        t.from_status, t.to_status, t.reason_code, t.ref_type, t.ref_id, t.note,
+        strftime('%Y-%m-%dT%H:%M:%SZ', t.created_at) AS created_at, t.created_by,
+        NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), '') AS created_by_name
+    FROM inventory_transactions t
+    LEFT JOIN storage_space fs ON fs.id = t.from_storage_id
+    LEFT JOIN storage_space ts ON ts.id = t.to_storage_id
+    LEFT JOIN users u ON u.id = t.created_by";
+
+/// The ledger rows matching the filter, newest first, a page at a time; with the total count.
+pub async fn find_transactions(pool: &SqlitePool, filter: &TransactionFilter, page: i64, page_size: i64) -> Result<(Vec<InventoryTransaction>, i64), DbError> {
+    let mut conditions = vec!["(? = 0 OR t.warehouse_id = ?)".to_string()];
+    if filter.sku.is_some() {
+        conditions.push("t.sku = ?".into());
+    }
+    if filter.lot_id.is_some() {
+        conditions.push("t.lot_id = ?".into());
+    }
+    if filter.txn_type.is_some() {
+        conditions.push("t.txn_type = ?".into());
+    }
+    if filter.from.is_some() {
+        conditions.push("t.created_at >= ?".into());
+    }
+    if filter.to.is_some() {
+        conditions.push("t.created_at < datetime(?, '+1 day')".into());
+    }
+    let where_sql = conditions.join(" AND ");
+
+    macro_rules! bind_filter {
+        ($q:expr) => {{
+            let mut q = $q.bind(filter.warehouse_id).bind(filter.warehouse_id);
+            if let Some(sku) = &filter.sku {
+                q = q.bind(sku);
+            }
+            if let Some(lot_id) = filter.lot_id {
+                q = q.bind(lot_id);
+            }
+            if let Some(txn_type) = &filter.txn_type {
+                q = q.bind(txn_type);
+            }
+            if let Some(from) = &filter.from {
+                q = q.bind(from);
+            }
+            if let Some(to) = &filter.to {
+                q = q.bind(to);
+            }
+            q
+        }};
+    }
+
+    let total: (i64,) = bind_filter!(query_as(dyn_sql(format!("SELECT COUNT(*) FROM inventory_transactions t WHERE {where_sql}"))))
+        .fetch_one(pool)
+        .await?;
+    let rows: Vec<InventoryTransaction> =
+        bind_filter!(query_as(dyn_sql(format!("{TRANSACTION_SELECT} WHERE {where_sql} ORDER BY t.id DESC LIMIT ? OFFSET ?"))))
+            .bind(page_size)
+            .bind(page.max(0) * page_size)
+            .fetch_all(pool)
+            .await?;
+    Ok((rows, total.0))
+}
+
+/// A SKU's stock on hand in one warehouse, from the ledger and from the lots (they should match).
+#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LedgerBalance {
+    pub warehouse_id: i64,
+    pub ledger: i64,
+    pub on_hand: i64,
+}
+
+/// A SKU's ledger: balances per warehouse and the latest rows (newest first) with the running
+/// balance in their warehouse after each.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SkuLedger {
+    pub sku: String,
+    pub balances: Vec<LedgerBalance>,
+    pub transactions: Vec<InventoryTransaction>,
+}
+
+pub async fn sku_ledger(pool: &SqlitePool, sku: &str, warehouse_id: i64, limit: i64) -> Result<SkuLedger, DbError> {
+    let balances: Vec<LedgerBalance> = query_as(dyn_sql(format!(
+        "SELECT w.warehouse_id,
+            COALESCE((SELECT SUM(t.qty_delta) FROM inventory_transactions t WHERE t.sku = ?1 AND t.warehouse_id = w.warehouse_id), 0) AS ledger,
+            COALESCE((SELECT SUM(l.item_qty) FROM lots l WHERE l.sku = ?1 AND COALESCE(l.warehouse_id, 0) = w.warehouse_id AND l.{ON_HAND_SQL}), 0) AS on_hand
+        FROM (SELECT DISTINCT warehouse_id FROM inventory_transactions WHERE sku = ?1
+              UNION SELECT DISTINCT COALESCE(warehouse_id, 0) FROM lots WHERE sku = ?1 AND {ON_HAND_SQL}) w
+        WHERE (?2 = 0 OR w.warehouse_id = ?2)
+        ORDER BY w.warehouse_id"
+    )))
+    .bind(sku)
+    .bind(warehouse_id)
+    .fetch_all(pool)
+    .await?;
+
+    let mut transactions: Vec<InventoryTransaction> = query_as(dyn_sql(format!(
+        "{TRANSACTION_SELECT} WHERE t.sku = ? AND (? = 0 OR t.warehouse_id = ?) ORDER BY t.id DESC LIMIT ?"
+    )))
+    .bind(sku)
+    .bind(warehouse_id)
+    .bind(warehouse_id)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+
+    // Walk back from each warehouse's ledger balance to give every row its balance after.
+    let mut running: HashMap<i64, i64> = balances.iter().map(|b| (b.warehouse_id, b.ledger)).collect();
+    for txn in transactions.iter_mut() {
+        let balance = running.entry(txn.warehouse_id).or_insert(0);
+        txn.balance_after = Some(*balance);
+        *balance -= txn.qty_delta;
+    }
+    Ok(SkuLedger { sku: sku.to_string(), balances, transactions })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lot(id: i64, qty: i64, status: &str, storage: Option<i64>) -> LotSnapshot {
+        LotSnapshot { id, warehouse_id: Some(1), sku: "SKU".into(), item_qty: qty, status: status.into(), storage_id: storage }
+    }
+
+    #[test]
+    fn receiving_brings_stock_on_hand() {
+        let rows = changes(&[lot(1, 10, "INCOMING", None)], &[lot(1, 10, "RECEIVED", None)]);
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].qty, rows[0].qty_delta), (10, 10));
+        assert_eq!(rows[0].from_status.as_deref(), Some("INCOMING"));
+    }
+
+    #[test]
+    fn a_move_changes_nothing_on_hand() {
+        let rows = changes(&[lot(1, 10, "STORED", Some(3))], &[lot(1, 10, "STORED", Some(4))]);
+        assert_eq!((rows[0].qty, rows[0].qty_delta), (10, 0));
+        assert_eq!((rows[0].from_storage_id, rows[0].lot.storage_id), (Some(3), Some(4)));
+    }
+
+    #[test]
+    fn a_split_balances_and_unchanged_lots_are_skipped() {
+        let before = [lot(1, 10, "STORED", Some(3)), lot(2, 5, "STORED", Some(3))];
+        let after = [lot(1, 6, "STORED", Some(3)), lot(2, 5, "STORED", Some(3)), lot(9, 4, "PICKED", None)];
+        let rows = changes(&before, &after);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows.iter().map(|r| r.qty_delta).sum::<i64>(), 0);
+        assert_eq!(rows[1].from_status, None);
+    }
+
+    #[test]
+    fn leaving_stock_takes_it_off_hand() {
+        let rows = changes(&[lot(1, 10, "PICKED", None)], &[lot(1, 10, "SHIPPED", None)]);
+        assert_eq!((rows[0].qty, rows[0].qty_delta), (10, -10));
+        let rows = changes(&[lot(1, 10, "INCOMING", None)], &[lot(1, 10, "EXPIRED", None)]);
+        assert_eq!(rows[0].qty_delta, 0);
+    }
+}

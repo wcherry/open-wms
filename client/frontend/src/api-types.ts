@@ -448,6 +448,36 @@ export interface InventoryKpis {
   units: number;
 }
 
+// A ledger row, for the API.
+export interface InventoryTransaction {
+  // For a SKU's ledger: its stock on hand in this warehouse after this row
+  balanceAfter?: number | null;
+  createdAt: string;
+  createdBy: number;
+  createdByName?: string | null;
+  fromStatus?: string | null;
+  fromStorageId?: number | null;
+  fromStorageName?: string | null;
+  id: number;
+  lotId: number;
+  note?: string | null;
+  // How much the row is about: the size of the change, or the lot's quantity for a move
+  qty: number;
+  // The change in stock on hand (signed)
+  qtyDelta: number;
+  reasonCode?: string | null;
+  refId?: number | null;
+  // LOAD, PALLET, PICK, CYCLE_COUNT or EXCEPTION
+  refType?: string | null;
+  sku: string;
+  toStatus?: string | null;
+  toStorageId?: number | null;
+  toStorageName?: string | null;
+  // RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT or DISPOSE
+  txnType: string;
+  warehouseId: number;
+}
+
 export interface Item {
   defaultUom?: string | null;
   defaultUomDepth?: number | null;
@@ -494,6 +524,13 @@ export interface LayoutSizeDto {
   layoutHeight: number;
   // In inches
   layoutWidth: number;
+}
+
+// A SKU's stock on hand in one warehouse, from the ledger and from the lots (they should match).
+export interface LedgerBalance {
+  ledger: number;
+  onHand: number;
+  warehouseId: number;
 }
 
 export interface LoadCarrierDto {
@@ -956,6 +993,14 @@ export interface Shortage {
   // How much of the line couldn't be allocated
   qty: number;
   sku: string;
+}
+
+// A SKU's ledger: balances per warehouse and the latest rows (newest first) with the running
+// balance in their warehouse after each.
+export interface SkuLedger {
+  balances: LedgerBalance[];
+  sku: string;
+  transactions: InventoryTransaction[];
 }
 
 // Whether single sign-on is on, for the login page.

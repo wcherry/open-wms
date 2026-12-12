@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import {Button, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer, Paper, Table, TableHead, TableRow, TableCell, TableBody} from '@mui/material';
+import {Button, Dialog, DialogTitle, DialogContent, DialogActions, Table, TableHead, TableRow, TableCell, TableBody, Tab, Tabs} from '@mui/material';
 import { BaseProps, Inventory, Lot } from './schema';
 import { fetchOne } from './service';
 import { formatShortDate } from './helper';
+import InventoryMovements from './InventoryMovements';
 
 
 interface InventoryDetailsModalProps extends BaseProps {
@@ -18,6 +19,7 @@ export default function InventoryDetailsModal({
 }: InventoryDetailsModalProps) {
   const [visible, setVisible] = useState(show);
   const [lots, setLots] = useState<Lot[]>([]);
+  const [tab, setTab] = useState(0);
 
   const getInventoryLots = async () => {
     if(value){
@@ -29,6 +31,7 @@ export default function InventoryDetailsModal({
   useEffect(() => {
     getInventoryLots();
     setVisible(show);
+    setTab(0);
   }, [show, value]);
 
   const handleClose = () => {
@@ -37,12 +40,16 @@ export default function InventoryDetailsModal({
   };
 
   return (
-    <Dialog open={visible}>
+    <Dialog open={visible} maxWidth="md" fullWidth>
       <DialogTitle>Inventory Details</DialogTitle>
       <DialogContent dividers>
       <div><span>Item SKU</span><span>{value?.sku}</span></div>
       <div><span>Item Name</span><span>{value?.name}</span></div>
-      <br/>
+      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 1 }}>
+        <Tab label="Lots" />
+        <Tab label="Movements" />
+      </Tabs>
+      {tab === 1 && value ? <InventoryMovements sku={value.sku} /> : (
         <Table style={{ minWidth: "80%" }}>
           <TableHead>
             <TableRow>
@@ -63,6 +70,7 @@ export default function InventoryDetailsModal({
             ))}
           </TableBody>
         </Table>
+      )}
       </DialogContent>
       <DialogActions>
         <Button variant="contained" color="primary" onClick={handleClose}>Close</Button>
