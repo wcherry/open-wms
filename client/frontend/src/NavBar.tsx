@@ -1,93 +1,164 @@
 import React from 'react';
-import { Link as NavLink } from 'react-router';
-import { Collapse, Link, List, ListItem, ListItemText, ListSubheader, Menu } from "@mui/material"; 
-import { Stack } from "@mui/system"; 
-import ListItemButton from '@mui/material/ListItemButton';
-import ListItemIcon from '@mui/material/ListItemIcon';
-import { ExpandLess, ExpandMore } from '@mui/icons-material';
-import NavItem from './components/NavItem';
-import CollapsableListItem from './components/CollapsableListItem';
-import { Badge } from '@mui/material';
+import { Badge, Box, Collapse, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip, Typography } from '@mui/material';
+import { NavLink } from 'react-router';
+import {
+  Assessment, Build, ChevronLeft, ChevronRight, Dashboard, ExpandLess, ExpandMore, Error as ErrorIcon, Event, Inventory2,
+  Logout, Notifications, People, Settings, Factory, LocalShipping, FactCheck, Warehouse,
+} from '@mui/icons-material';
+import { useQuery } from '@tanstack/react-query';
 import { api } from './service';
 import { NOTIFICATIONS_CHANGED } from './NotificationsPage';
+import { useAuth } from './auth';
+import type { Permission } from './api-types';
 
 const POLL_MS = 60_000;
+const COLLAPSED_KEY = 'nav-collapsed';
+const WIDTH = 264;
+const MINI = 64;
 
 /** The number of unread notifications, polled and refreshed when the feed changes. */
 function useUnreadCount() {
-  const [unread, setUnread] = React.useState(0);
+  const query = useQuery({
+    queryKey: ['notifications', 'unread'],
+    queryFn: () => api<{ unread: number }>('GET', '/api/notifications?unreadOnly=true'),
+    refetchInterval: POLL_MS,
+  });
+  const { refetch } = query;
   React.useEffect(() => {
-    const load = () => api<{ unread: number }>('GET', '/api/notifications?unreadOnly=true').then((f) => setUnread(f.unread)).catch(() => {});
-    load();
-    const timer = window.setInterval(load, POLL_MS);
+    const load = () => { refetch(); };
     window.addEventListener(NOTIFICATIONS_CHANGED, load);
-    return () => { window.clearInterval(timer); window.removeEventListener(NOTIFICATIONS_CHANGED, load); };
-  }, []);
-  return unread;
+    return () => window.removeEventListener(NOTIFICATIONS_CHANGED, load);
+  }, [refetch]);
+  return query.data?.unread ?? 0;
 }
 
-const menuSx = {
-  '& > *': {
-    paddingLeft: "18px",
-    fontWeight: 600,
-    fontSize: "20px",
-    color: 'text.secondary',
-    textDecoration: "none",
-  },
-  // NavLink adds the `active` class to the link for the current page.
-  '& a.active': {
-    color: 'primary.main',
-    backgroundColor: 'action.selected',
-    borderLeft: '4px solid',
-    borderColor: 'primary.main',
-    paddingLeft: '14px',
-  },
-} as const;
+type Entry = { to: string; label: string; end?: boolean; needs?: Permission };
+type Section = { label: string; icon: React.ReactNode; to?: string; end?: boolean; needs?: Permission; badge?: number; children?: Entry[] };
 
+function NavRow({ to, end, icon, label, collapsed, badge, nested }: { to: string; end?: boolean; icon?: React.ReactNode; label: string; collapsed: boolean; badge?: number; nested?: boolean }) {
+  const row = (
+    <ListItemButton
+      component={NavLink}
+      to={to}
+      end={end}
+      sx={{
+        borderRadius: 2, mx: 1, my: 0.25, pl: nested && !collapsed ? 7 : 1.5, minHeight: 44,
+        color: 'text.secondary',
+        '&.active': { color: 'primary.main', bgcolor: 'action.selected', fontWeight: 700 },
+        '&.active .MuiListItemIcon-root': { color: 'primary.main' },
+      }}
+    >
+      {icon && (
+        <ListItemIcon sx={{ minWidth: collapsed ? 0 : 40 }}>
+          <Badge color="error" badgeContent={badge} max={99} invisible={!badge}>{icon}</Badge>
+        </ListItemIcon>
+      )}
+      {!collapsed && <ListItemText primary={label} slotProps={{ primary: { sx: { fontWeight: 600, fontSize: 16 } } }} />}
+    </ListItemButton>
+  );
+  return collapsed ? <Tooltip title={label} placement="right">{row}</Tooltip> : row;
+}
+
+function NavSection({ section, collapsed, onExpand }: { section: Section; collapsed: boolean; onExpand: () => void }) {
+  const [open, setOpen] = React.useState(false);
+  const header = (
+    <ListItemButton
+      onClick={() => (collapsed ? onExpand() : setOpen(!open))}
+      sx={{ borderRadius: 2, mx: 1, my: 0.25, pl: 1.5, minHeight: 44, color: open ? 'text.primary' : 'text.secondary' }}
+    >
+      <ListItemIcon sx={{ minWidth: collapsed ? 0 : 40 }}>{section.icon}</ListItemIcon>
+      {!collapsed && <ListItemText primary={section.label} slotProps={{ primary: { sx: { fontWeight: 600, fontSize: 16 } } }} />}
+      {!collapsed && (open ? <ExpandLess /> : <ExpandMore />)}
+    </ListItemButton>
+  );
+  return (
+    <>
+      {collapsed ? <Tooltip title={section.label} placement="right">{header}</Tooltip> : header}
+      <Collapse in={open && !collapsed} timeout="auto" unmountOnExit>
+        <List disablePadding>
+          {section.children!.map((c) => <NavRow key={c.to} to={c.to} end={c.end} label={c.label} collapsed={false} nested />)}
+        </List>
+      </Collapse>
+    </>
+  );
+}
 
 function NavBar() {
-  const [open, setOpen] = React.useState([false, false]);
   const unread = useUnreadCount();
-
-  const handleClick = (i: number) => {
-    let opens = [...open];
-    opens[i] = !opens[i];
-    setOpen(opens);
+  const { can, session } = useAuth();
+  const [collapsed, setCollapsed] = React.useState(() => localStorage.getItem(COLLAPSED_KEY) === 'true');
+  const toggle = (value: boolean) => {
+    localStorage.setItem(COLLAPSED_KEY, String(value));
+    setCollapsed(value);
   };
+
+  const allowed = (needs?: Permission) => !needs || can(needs);
+  const sections: Section[] = ([
+    { label: 'Dashboard', icon: <Dashboard />, to: '/', end: true },
+    { label: 'Notifications', icon: <Notifications />, to: '/notifications', badge: unread },
+    { label: 'Exceptions', icon: <ErrorIcon />, to: '/exceptions' },
+    { label: 'Inventory', icon: <Inventory2 />, to: '/inventory' },
+    { label: 'Cycle Counts', icon: <FactCheck />, to: '/cycle-counts' },
+    { label: 'Shipping & Receiving', icon: <LocalShipping />, to: '/ship-receive' },
+    { label: 'Gate', icon: <Factory />, to: '/gate', needs: 'FLOOR_WORK' },
+    { label: 'Schedules', icon: <Event />, children: [{ to: '/schedule', end: true, label: 'Workers' }, { to: '/schedule/loads', label: 'Loads' }] },
+    { label: 'Reports & Printables', icon: <Assessment />, to: '/reports' },
+    { label: 'Maintenance', icon: <Build />, to: '/maintenance' },
+    { label: 'Warehouses', icon: <Warehouse />, to: '/warehouses' },
+    {
+      label: 'People', icon: <People />, children: [
+        { to: '/workers', label: 'Workers', needs: 'MANAGE_WORKFORCE' },
+        { to: '/users', label: 'Users & roles', needs: 'MANAGE_USERS' },
+        { to: '/timesheets', label: 'Timesheets', needs: 'MANAGE_WORKFORCE' },
+        { to: '/reports?tab=timesheets', label: 'Timesheet export', needs: 'MANAGE_WORKFORCE' },
+      ],
+    },
+    {
+      label: 'Settings', icon: <Settings />, children: [
+        { to: '/settings', label: 'Settings', needs: 'MANAGE_SETTINGS' },
+        { to: '/companies', label: 'Companies' },
+        { to: '/integrations', label: 'Integrations', needs: 'MANAGE_INTEGRATIONS' },
+      ],
+    },
+  ] as Section[])
+    .filter((s) => allowed(s.needs))
+    .map((s) => (s.children ? { ...s, children: s.children.filter((c) => allowed(c.needs)) } : s))
+    .filter((s) => !s.children || s.children.length > 0);
+
   return (
-    <div className="no-print" style={{ float: 'left', width: '280px', margin: "20px", padding: "8px", height: '90vh', backgroundColor: 'lightyellow', overflowY: 'scroll', scrollBehavior: 'auto' }}>
-      <Stack spacing={1} direction="column" sx={{ justifyContent: "center" }}>
-        <h1>OpenWMS</h1>
-        <List sx={menuSx}>
-          <ListItem to="/" end component={NavItem}>Dashboard</ListItem>
-          <ListItem to="/notifications" component={NavItem}>
-            <Badge color="error" badgeContent={unread} max={99} sx={{ '& .MuiBadge-badge': { right: -16, top: 12 } }}>Notifications</Badge>
-          </ListItem>
-          <ListItem to="/exceptions" component={NavItem}>Exceptions</ListItem>
-          <ListItem to="/inventory" component={NavItem}>Inventory</ListItem>
-          <ListItem to="/cycle-counts" component={NavItem}>Cycle Counts</ListItem>
-          <ListItem to="/ship-receive" component={NavItem}>Shipping & Receiving</ListItem>
-          <CollapsableListItem title="Schedules">
-              <ListItem to="/schedule" end component={NavItem}>Workers</ListItem>
-              <ListItem to="/schedule/loads" component={NavItem}>Loads</ListItem>
-          </CollapsableListItem>
-          <ListItem to="/reports" component={NavItem}>Reports & Printables</ListItem>
-          <ListItem to="/maintenance" component={NavItem}>Maintenance Issues</ListItem>
-          <ListItem to="/warehouses" component={NavItem}>Warehouses</ListItem>
-          <CollapsableListItem title="HR">
-            <ListItem to="/workers" component={NavItem}>Workers</ListItem>
-            <ListItem to="/users" component={NavItem}>Users</ListItem>
-            <ListItem to="/timesheets" component={NavItem}>Timesheets</ListItem>
-            <ListItem to="/reports?tab=timesheets" component={NavItem}>Timesheet export</ListItem>
-          </CollapsableListItem>
-          <CollapsableListItem title="Settings">
-            <ListItem to="/settings" component={NavItem}>Settings</ListItem>
-            <ListItem to="/companies" component={NavItem}>Companies</ListItem>
-          </CollapsableListItem>
-          <ListItem to="/logout" component={NavItem}>Logout</ListItem>
-        </List>
-      </Stack>
-    </div>
+    <Box
+      component="nav"
+      className="no-print"
+      aria-label="Main menu"
+      sx={{
+        width: collapsed ? MINI : WIDTH, flexShrink: 0, m: 2, py: 1, height: 'calc(100vh - 32px)', overflowY: 'auto', overflowX: 'hidden',
+        bgcolor: 'lightyellow', borderRadius: 3, boxShadow: 1, transition: 'width 150ms ease', display: 'flex', flexDirection: 'column',
+      }}
+    >
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'space-between', px: collapsed ? 0 : 2, py: 1 }}>
+        {!collapsed && <Typography variant="h5" sx={{ fontWeight: 800 }}>OpenWMS</Typography>}
+        <IconButton aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} onClick={() => toggle(!collapsed)} size="small">
+          {collapsed ? <ChevronRight /> : <ChevronLeft />}
+        </IconButton>
+      </Box>
+      {!collapsed && session && (
+        <Typography variant="caption" color="text.secondary" sx={{ px: 2, pb: 1 }}>
+          {session.user.firstName} {session.user.lastName} · {session.user.role}{session.tenant !== 'default' ? ` · ${session.tenant}` : ''}
+        </Typography>
+      )}
+      <Divider />
+      <List sx={{ flexGrow: 1 }}>
+        {sections.map((s) =>
+          s.children
+            ? <NavSection key={s.label} section={s} collapsed={collapsed} onExpand={() => toggle(false)} />
+            : <NavRow key={s.to} to={s.to!} end={s.end} icon={s.icon} label={s.label} collapsed={collapsed} badge={s.badge} />,
+        )}
+      </List>
+      <Divider />
+      <List>
+        <NavRow to="/logout" icon={<Logout />} label="Logout" collapsed={collapsed} />
+      </List>
+    </Box>
   );
 }
 

@@ -5,14 +5,14 @@ mod service;
 pub mod status;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{AppState, ServiceError, has_admin_role, has_admin_or_worker_role};
+use crate::common::{AppState, ServiceError};
 use crate::dto::CreateResponseDto;
 use actix_web::{get, post, put, web, HttpResponse, Error};
 use log::info;
 
 pub use dto::*;
 pub use domain::*;
-pub use service::{change_load_status, find_all_pallets_for_load, find_load, find_lots_for_pallet, find_lots_for_pallets, insert_pallet, pallet_minutes};
+pub use service::{change_load_status, save_load, find_all_pallets_for_load, find_load, find_lots_for_pallet, find_lots_for_pallets, insert_pallet, pallet_minutes};
 use service::*;
 use helper::*;
 
@@ -86,7 +86,7 @@ pub async fn create_load(
     auth: AuthenticatedUser,
     web::Json(body): web::Json<CreateLoadDto>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth)?;
+    crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageOperations)?;
     let (id, dock_id) = save_load(&auth, body, &app_state).await?;
 
     Ok(HttpResponse::Ok().json(CreateLoadResponseDto {
@@ -121,10 +121,11 @@ pub async fn put_load_status(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_or_worker_role(&user, &app_state.pool).await?;
+    crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     let load_id = path.into_inner();
     let load = change_load_status(load_id, &body.status, &user, &app_state.pool).await?;
     info!("User {} moved load {} to {}", user.user_id, load_id, load.status);
+    crate::integrations::load_status_changed(&app_state, &load);
     Ok(HttpResponse::Ok().json(load))
 }
 
@@ -150,7 +151,7 @@ pub async fn scan_pallet_for_load(
     app_state: web::Data<AppState>,
     auth: AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
-    has_admin_or_worker_role(&auth, &app_state.pool).await?;
+    crate::auth::rbac::require_floor(&auth, &app_state.pool).await?;
     let (load_id, scan_code): (i64, String) = path.into_inner();
     let pallet = find_pallet_by_load_id_and_scan_code(load_id, scan_code, &app_state.pool).await?;
     let lots = find_lots_for_pallet(pallet.id.unwrap_or_default(), &app_state.pool)
@@ -186,10 +187,14 @@ pub async fn put_load_receive_pallet(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_or_worker_role(&user, &app_state.pool).await?;
+    crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     let (load_id, pallet_id) = path.into_inner();
     let received = receive_pallet_for_load(load_id, pallet_id, user.user_id, &app_state.pool).await?;
     info!("User {} received pallet {} on load {} ({} lots)", user.user_id, pallet_id, load_id, received);
+    if received > 0 {
+        crate::integrations::emit(&app_state, crate::integrations::event::PALLET_RECEIVED,
+            serde_json::json!({ "loadId": load_id, "palletId": pallet_id, "lotsReceived": received }));
+    }
 
     Ok(HttpResponse::Ok().json(CreateResponseDto {
         id: pallet_id,

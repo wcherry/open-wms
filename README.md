@@ -22,7 +22,12 @@ At runtime pass `DATABASE_URL` and `JWT_SECRET`, and mount a directory for the d
 Optional: `JWT_EXPIRED_IN` and `JWT_MAXAGE` (login lifetime, default `12h`), `ALLOWED_ORIGINS`
 (other sites allowed to call the API from a browser) and `COOKIE_SECURE` (default `true`; the
 login cookie is then sent only over HTTPS, so serve the image behind TLS or set it to `false`). The database is created and migrated on first start, e.g.
-`docker run -p 8080:8080 -v open-wms-data:/data -e DATABASE_URL=sqlite:///data/open_wms.db ... open-wms`.
+`docker run -p 8080:8080 -v open-wms-data:/data -e JWT_SECRET=... open-wms` (the image keeps the
+database on `/data` and has a health check on `/healthcheck`).
+
+With Compose: `cp .env.example .env`, set `JWT_SECRET` (e.g. `openssl rand -hex 32`), then
+`docker compose up -d --build`. Multi-tenancy (`TENANTS`) and single sign-on (`OIDC_*`) are set in
+`.env` too; see `.env.example` and `agent_docs/design.md` §15.
 
 ### Run
 
@@ -53,14 +58,18 @@ the database with sqlx-cli 0.9 instead of starting the app:
 ### Development
 
 Run `cargo run` to run the backend -or-
-Use the docker-compose.yaml file to run the application and all of it dependencies
+Use `docker compose up` (docker-compose.yaml) to run the application in a container.
+
+The web and mobile API types (`client/frontend/src/api-types.ts`, `client/mobile/lib/api_models.dart`)
+are generated from the OpenAPI document. After changing a DTO run `cargo run -- --generate-clients`;
+`cargo test` fails until they are current.
 
 ### Testing
 
 Backend tests live in `src/tests/`. Each test gets its own in-memory SQLite database, built from
 `migrations/` plus the demo data, and calls the real routes:
 
-- `cargo test`: run the test suite. No tests are ignored; a known bug gets a failing test marked
+- `cargo test`: run the test suite (CI also runs it, with the web and mobile tests: `.github/workflows/ci.yml`). No tests are ignored; a known bug gets a failing test marked
   `#[ignore = "<task>: <reason>"]` until its fix lands (run those with `cargo test -- --ignored`).
 
 `query!` macros are checked against the committed `.sqlx/` data (`.cargo/config.toml` sets

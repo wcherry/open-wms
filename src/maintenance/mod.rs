@@ -4,7 +4,7 @@ mod service;
 
 use std::collections::HashMap;
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{has_admin_or_worker_role, has_admin_role, query_i64, AppState, ServiceError};
+use crate::common::{query_i64, AppState, ServiceError};
 use crate::dto::CreateResponseDto;
 use actix_web::web::Query;
 use actix_web::{get, post, put, web, Error, HttpResponse};
@@ -67,7 +67,7 @@ async fn put_assign_maintenance_issue(
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     info!("assign_mantainance_issue");
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageMaintenance)?;
     let issue_id = path.into_inner();
 
     assign_mantainance_issue(issue_id, body.assignee, &user, &app_state.pool)
@@ -98,7 +98,7 @@ async fn put_resolve_maintenance_issue(
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     info!("resolve_mantainance_issue");
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageMaintenance)?;
     let issue_id = path.into_inner();
 
     resolve_mantainance_issue(issue_id, body.resolver, &body.note, &user, &app_state.pool)
@@ -126,7 +126,7 @@ async fn post_create_maintenance_issue(
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     info!("create_mantainance_issue");
-    has_admin_or_worker_role(&user, &app_state.pool).await?;
+    crate::auth::rbac::require_floor_or(&user, crate::auth::rbac::Permission::ManageMaintenance, &app_state.pool).await?;
     let result = create_mantainance_issue(&body, &user, &app_state.pool)
         .await
         .map_err(|err| issue_error(err, 0))?;
@@ -161,7 +161,7 @@ async fn put_maintenance_photo(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_or_worker_role(&user, &app_state.pool).await?;
+    crate::auth::rbac::require_floor_or(&user, crate::auth::rbac::Permission::ManageMaintenance, &app_state.pool).await?;
     let issue_id = path.into_inner();
     let content_type = request
         .headers()

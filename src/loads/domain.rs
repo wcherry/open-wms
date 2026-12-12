@@ -34,6 +34,12 @@ pub struct Load {
     pub expected_delivery: chrono::DateTime<chrono::Utc>,
     pub actual_delivery: Option<chrono::DateTime<chrono::Utc>>,
     pub number_of_pallets: Option<i64>,
+    /// The carrier company bringing or taking the load
+    #[sqlx(default)]
+    pub carrier_company_id: Option<i64>,
+    /// The carrier's name, for display
+    #[sqlx(default)]
+    pub carrier_name: Option<String>,
     /// When the load finished (status `COMPLETED`)
     #[sqlx(default)]
     pub completed_at: Option<chrono::DateTime<chrono::Utc>>,

@@ -8,26 +8,34 @@ import 'package:mobile/screens/quick_scan.dart';
 import 'package:mobile/screens/receive_screen.dart';
 import 'package:mobile/screens/report_issue_screen.dart';
 import 'package:mobile/screens/settings_screen.dart';
+import 'package:mobile/screens/next_task_screen.dart';
 import 'package:mobile/service.dart';
+import 'package:mobile/offline_queue.dart';
+import 'package:mobile/token_store.dart';
 import 'package:mobile/settings_notification.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final settings = await DeviceSettings.load();
-  runApp(OpenWmsApp(settings: settings));
+  final service = Service(settings, tokens: SecureTokenStore(), queue: await OfflineQueue.load());
+  // A saved login the server still accepts skips the badge scan (design.md §15.8).
+  final loggedIn = await service.restoreLogin();
+  runApp(OpenWmsApp(settings: settings, service: service, loggedIn: loggedIn));
 }
 
 class OpenWmsApp extends StatefulWidget {
-  const OpenWmsApp({super.key, required this.settings});
+  const OpenWmsApp({super.key, required this.settings, this.service, this.loggedIn = false});
 
   final DeviceSettings settings;
+  final Service? service;
+  final bool loggedIn;
 
   @override
   State<OpenWmsApp> createState() => _OpenWmsState();
 }
 
 class _OpenWmsState extends State<OpenWmsApp> {
-  late final Service service = Service(widget.settings);
+  late final Service service = widget.service ?? Service(widget.settings);
   User? user;
   String? token;
 
@@ -41,10 +49,11 @@ class _OpenWmsState extends State<OpenWmsApp> {
             user = n.user;
             token = n.token;
           });
-          service.token = n.token;
+          service.setToken(n.token);
           return true;
         } else if (n is SettingsNotification) {
           service.settings.saveHostName(n.hostname);
+          service.settings.saveTenant(n.tenant);
           return true;
         }
         
@@ -56,7 +65,7 @@ class _OpenWmsState extends State<OpenWmsApp> {
           colorScheme: ColorScheme.fromSeed(seedColor: Colors.blueGrey),
           useMaterial3: true,
         ),
-        initialRoute: "/",
+        initialRoute: widget.loggedIn ? "/start" : "/",
         routes: {
           "/": (context) => LoginScreen(title: 'OpenWMS Mobile', service: service),
           "/settings": (context) => SettingsPanel(settings: service.settings),
@@ -64,6 +73,7 @@ class _OpenWmsState extends State<OpenWmsApp> {
           "/barCodeScanner": (context) => const QuickScanPanel(),
           "/receive": (context) => ReceiveScreen(service: service),
           "/reportIssue": (context) => ReportIssueScreen(service: service),
+          "/nextTask": (context) => NextTaskScreen(service: service, warehouseId: (ModalRoute.of(context)?.settings.arguments as int?) ?? 1),
         },
       ),
     );

@@ -7,7 +7,7 @@ Paths are relative to the repo root.
 
 ## 1. REST API endpoints
 
-All endpoints are under `/api` and need an authenticated user (JWT cookie or Bearer) unless the table says otherwise. "Admin" means the handler calls `has_admin_role`.
+All endpoints are under `/api` and need an authenticated user (JWT cookie, Bearer token or `X-Api-Key`) unless the table says otherwise. Since Phase 3, "admin" in an Auth column means the permission that replaced the admin check (design.md §15.2; admins have them all) and "admin or worker" means floor work (FLOOR_WORK or an active worker record). Requests go to the tenant of their token, or of `X-Tenant` before login (§15.4).
 
 All resource routes are plural. The old singular paths (`/load…`, `/warehouse…`, `/worker`, `/exception/…`, `/item`, and `PATCH /items/`) still work: `src/legacy_routes.rs` rewrites them and marks the response `Deprecation: true` with a `Link` to the plural path. Errors are `{status, message, code}` (design.md §3).
 
@@ -15,10 +15,18 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
 | POST | `/register` | `register_user_handler` | admin | ✅ | Argon2 hash. 409 if the username exists. |
-| POST | `/login` | `login_user_handler` | public | ✅ | Sets the HttpOnly `token` cookie and returns `{status, token, user}`. Same 400 for an unknown user and a wrong password; 429 when locked out. |
+| POST | `/login` | `login_user_handler` | public | ✅ | Sets the HttpOnly `token` cookie and returns `{status, token, user, permissions, tenant}`; `X-Tenant` picks the tenant. Same 400 for an unknown user and a wrong password; 429 when locked out. |
 | POST | `/pin/login` | `pin_login_handler` | public | ✅ | Badge code + device id from `user_devices`, PIN checked against its Argon2 hash. 429 when the user is locked out or the device has too many failures. Demo badges are seeded. |
 | GET | `/logout` | `logout_handler` | any user | ✅ | Expires the cookie |
-| GET | `/users?filter=workers` | `get_all_users` | admin | ✅ | `filter=workers` returns users who are not yet workers |
+| GET | `/users?filter=workers` | `get_all_users` | MANAGE_USERS | ✅ | `filter=workers` returns users who are not yet workers |
+| GET | `/me` | `get_me` | any | ✅ | The user, effective permissions, tenant and whether they are a worker |
+| GET | `/roles` | `get_roles` | any | ✅ | Roles with descriptions and permissions (design.md §15.2) |
+| PUT | `/users/{id}/role` | `put_user_role` | MANAGE_USERS | ✅ | `{role}`; not your own; applies at the user's next login |
+| GET/POST | `/api-keys` | `get_api_keys`, `post_api_key` | MANAGE_INTEGRATIONS | ✅ | `{name, role}` (not admin); the key is returned once, only its hash is stored (§15.5) |
+| DELETE | `/api-keys/{id}` | `delete_api_key` | MANAGE_INTEGRATIONS | ✅ | Revokes |
+| GET | `/sso/config` | `get_sso_config` (`src/sso.rs`) | public | ✅ | `{enabled, label}` for the login page |
+| GET | `/sso/login?tenant` | `get_sso_login` | public | ✅ | Redirects to the OpenID Connect provider (PKCE, state cookie); 404 when SSO is off (§15.3) |
+| GET | `/sso/callback` | `get_sso_callback` | public | ✅ | Checks state and ID token, finds/links/creates the user, sets the login cookie, redirects to `/login?sso=1` or `/login?sso_error=…` |
 
 ### Companies (`src/companies/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -154,6 +162,31 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | PUT | `/mobile/worker/timecard/{IN\|OUT}` | `put_worker_timecard` | any | ✅ | Writes `timeclock`, linked to the shift. Rule violations return 400 (design.md §12). |
 | GET | `/mobile/worker/timecard?startDate&endDate` | `get_worker_timecard` | any | ✅ | Punches grouped by weekday, with normal and overtime hours. Defaults to this week. |
 
+### Integrations (`src/integrations/`)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/integrations/events` | `get_events` | any | ✅ | The webhook event names |
+| GET/POST | `/integrations/webhooks` | `get_webhooks`, `post_webhook` | MANAGE_INTEGRATIONS | ✅ | `{name, url, events}`; the signing secret is returned once; the list shows each one's last delivery (design.md §15.6) |
+| DELETE | `/integrations/webhooks/{id}` | `delete_webhook` | MANAGE_INTEGRATIONS | ✅ | |
+| GET | `/integrations/webhooks/{id}/deliveries` | `get_deliveries` | MANAGE_INTEGRATIONS | ✅ | Last 50 attempts |
+| POST | `/integrations/webhooks/{id}/test` | `post_test_webhook` | MANAGE_INTEGRATIONS | ✅ | Sends a `test` event now; 400 with the reason if it fails |
+| POST | `/loads/asn` | `post_asn` | MANAGE_OPERATIONS | ✅ | ASN → receiving load; 409 for an ASN number already imported |
+| GET | `/carriers` | `get_carriers` | any | ✅ | Companies with `is_carrier` |
+| PUT | `/loads/{id}/carrier` | `put_load_carrier` | MANAGE_OPERATIONS | ✅ | `{carrierCompanyId}` or null |
+
+### Gate (`src/gate/`)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| POST | `/gate/check-in` | `post_check_in` | floor work | ✅ | Plate and driver required; loads by id or reference; 409 if the plate is on site (design.md §15.7) |
+| GET | `/gate/visits?warehouseId&all` | `get_visits` | floor work | ✅ | On site, or the last 7 days |
+| PUT | `/gate/visits/{id}/check-out` | `put_check_out` | floor work | ✅ | 409 if already out |
+
+### Work queue (`src/mobile/work.rs`)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/mobile/tasks/next?warehouseId&kinds&skip` | `get_next_task` | floor work | ✅ | The next pick, receive, putaway or count; 204 when none (design.md §15.8) |
+| – | any POST/PUT/PATCH with `X-Device-Id` + `X-Client-Request-Id` | `replay` middleware | – | ✅ | The first answer is saved for 7 days and replayed (`X-Replayed: true`) for a resend |
+
 ### Workers / timesheets (`src/workers/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
@@ -164,14 +197,14 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 |---|---|---|---|
 | GET | `/settings` | `get_all_settings` | ✅ |
 | GET | `/settings/warehouse` | `get_all_settings_group_by_warehouse` | ✅ |
-| POST | `/settings/reload` | `post_reload_settings` | ✅ Admin only. Reloads the settings cache from the database. |
-| PUT | `/settings` | `put_setting` | ✅ Admin only. Body `{warehouseId, name, value}`; validated, upserted, reloaded at once (design.md §13.6) |
-| DELETE | `/settings/{warehouseId}/{name}` | `delete_setting` | ✅ Admin only. Removes a warehouse override; 400 for a global setting |
+| POST | `/settings/reload` | `post_reload_settings` | ✅ MANAGE_SETTINGS. Reloads the settings cache from the database. |
+| PUT | `/settings` | `put_setting` | ✅ MANAGE_SETTINGS. Body `{warehouseId, name, value}`; validated (`time_zone` an IANA zone, `country_code` a locale), upserted, reloaded at once (design.md §13.6) |
+| DELETE | `/settings/{warehouseId}/{name}` | `delete_setting` | ✅ MANAGE_SETTINGS. Removes a warehouse override; 400 for a global setting |
 
 ### Non-API routes (`src/main.rs`)
 | Path | Status | Notes |
 |---|---|---|
-| `/healthcheck` | ✅ | Runs `SELECT 1` (2 s timeout): 200 `{status, database}` when up, 503 when the database doesn't answer |
+| `/healthcheck` | ✅ | Used by the Docker `HEALTHCHECK` and compose (design.md §15.1). Runs `SELECT 1` (2 s timeout): 200 `{status, database}` when up, 503 when the database doesn't answer |
 | `/swagger-ui/` and `/api-docs/openapi.json` | ✅ | Every route, with its plural path (a test checks the list) |
 | `/{filename:.*}` | ✅ | Serves the SPA files. Paths with no file extension outside `/api/` fall back to `index.html`, so a refresh on a client route works. |
 
@@ -182,7 +215,9 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/` | `LandingPage` | `GET /dashboard` | ✅ Dashboard: KPI tiles (click through to the pages), next loads, open exceptions; warehouse filter; refreshes every minute. Redirects to `/login` when logged out. |
 | `/notifications` | `NotificationsPage` | notification endpoints | ✅ Feed (mark read, mark all read) and subscriptions (add, test, remove). The nav bar shows the unread count, polled every minute. |
 | `/cycle-counts` | `CycleCountsPage` | cycle count endpoints | ✅ List by warehouse and status, Schedule counts (pick locations and a day), and a count dialog (blind entry, submit, cancel) |
-| `/login`, `/logout` | `LoginPage` | `POST /login`, `GET /logout` | ✅ |
+| `/login`, `/logout` | `LoginPage` | `POST /login`, `GET /logout`, `GET /sso/config`, `GET /me` | ✅ Optional Organization (tenant) field; SSO button when configured; returns to `?next=` |
+| `/gate` | `GatePage` | gate endpoints, `GET /carriers`, `GET /warehouses` | ✅ Check-in kiosk form and the on-site list with Check out (FLOOR_WORK) |
+| `/integrations` | `IntegrationsPage` | API key and webhook endpoints, `GET /roles` | ✅ Create/revoke keys and add/test/remove webhooks; secrets shown once (MANAGE_INTEGRATIONS) |
 | `/exceptions` | `ExceptionsPage`, `ExceptionDetailsModal` | `GET /exceptions`, `GET /exceptions/codes`, `GET /exceptions/{id}/actions`, `PUT /exceptions/{id}` | ✅ Filters: warehouse, timeframe, status. Paging. Level and type columns; the dialog offers the code's actions with a note and shows the server's answer or error. |
 | `/inventory` | `InventoryPage`, `InventoryDetailsModal` | `GET /inventory`, `GET /inventory/{sku}/lots` | ✅ |
 | `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest/BOL. Auto-refreshes every 30 seconds. |
@@ -192,24 +227,27 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/warehouse/:id` | `WarehousePage`, `FloorMap` | `GET /warehouses/{id}?embed=address`, docks and layout endpoints | ✅ Address, the SVG floor map (size editor, regions coloured, occupancy shown) and dock management |
 | `/warehouse/storage` | `WarehouseStoragePage`, `StorageDetailsModal` | `GET /warehouses/{id}/storage`, `GET /settings/warehouse`, `GET /warehouses` | ✅ Create New POSTs to `/warehouses/{id}/storage`; clicking a row edits it with PUT |
 | `/workers` | `WorkersPage`, `WorkerDetailsModal`, `UserDeviceRegisterModal` | `GET /warehouses/{id}/workers`, `GET /users?filter=workers`, `POST /workers`, `PATCH /workers/{id}/pin` | ⚠️ Setting the PIN fails (see the API table) |
-| `/users` | `UsersPage` | – | 🚧 One button. The register modal was removed. |
+| `/users` | `UsersPage` | `GET /users`, `GET /roles`, `PUT /users/{id}/role` | ✅ Users with a role picker (MANAGE_USERS) |
 | `/timesheets` | `TimesheetPage` | `GET /workers/timeclocks` | ⚠️ Works. The page fills the weekday columns from `days[0..6]` by position, so a worker who skips a day has the following days shifted left. |
 | `/companies` | `CompaniesPage` | `GET /companies?type=` | ✅ |
 | `/settings` | `SettingsPage` | `GET /settings`, `PUT /settings`, `DELETE /settings/…` | ✅ Global values or one warehouse's overrides; Save, Reset to global, Add |
 | `/maintenance` | `MaintenancePage` | maintenance endpoints | ✅ Filters, Report issue (with photo), and a detail dialog to assign, resolve and view or replace the photo |
 | `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, CSV, print), Timesheets (CSV download), Manifest / BOL (print; `?tab=manifest&loadId=N`) |
 
-Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchBar`, `WarehouseDropdown`, `TimeFrameDropdown`, `CollapsableListItem`, `NavItem`, `BarCode`, `QRCode`.
+Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchBar`, `WarehouseDropdown`, `TimeFrameDropdown`, `BarCode`, `QRCode`.
+
+App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by permission), `auth.tsx` (session, `RequireAuth`, `RequirePermission`), `queryClient.ts` (React Query), `locale.ts` (dates in the warehouse `time_zone` and `country_code`), `api-types.ts` (generated from the OpenAPI document; `cargo run -- --generate-clients`). Unknown routes show "Page not found".
 
 ## 3. Mobile screens (`client/mobile/lib`)
 
 | Route | Screen | Backend calls | Status |
 |---|---|---|---|
-| `/` | `LoginScreen` (QR badge scan + PIN, drawer menu) | `POST /pin/login` | ✅ The app sends its own device id (Settings shows it); the badge must be registered on that device in the web Workers page |
-| `/start` | `LandingScreen` (welcome, shift list, clock in/out, notifications) | `GET /mobile/worker`, `GET /mobile/worker/shifts`, `PUT /mobile/worker/timecard/{dir}`, `GET /notifications`, `PUT /notifications/{id}/read` | ✅ Backend fixed (T7–T10); not re-tested on a device. `NotificationsCard` lists unread notifications, polled every minute. |
-| `/settings` | `SettingsPanel` (hostname, theme) | – | ✅ Local only, not persisted |
+| `/` | `LoginScreen` (QR badge scan + PIN, drawer menu) | `POST /pin/login` | ✅ The app sends its own device id (Settings shows it) and Organization (`X-Tenant`); the badge must be registered on that device in the web Workers page. The token is kept in secure storage, and a saved login skips this screen. |
+| `/start` | `LandingScreen` (welcome, shift list, clock in/out, notifications) | `GET /mobile/worker`, `GET /mobile/worker/shifts`, `PUT /mobile/worker/timecard/{dir}`, `GET /notifications`, `PUT /notifications/{id}/read` | ✅ Backend fixed (T7–T10); not re-tested on a device. `NotificationsCard` lists unread notifications, polled every minute. Get next task; an offline card with Sync now when changes are queued; Log out. |
+| `/settings` | `SettingsPanel` (device id, server, organization, theme) | – | ✅ Server and organization are saved on the device |
+| `/nextTask` | `NextTaskScreen` | `GET /mobile/tasks/next` | ✅ Get next task: Start (receive/putaway open the Receive screen), Skip, Done |
 | `/barCodeScanner` | `QuickScanPanel` | – | 🚧 Shows the scanned value only |
-| `/receive` | `ReceiveScreen` | `GET /pallets/scan/{code}`, `PUT /loads/{id}/receive/{pallet}`, `GET`/`PUT /pallets/{id}/putaway` | ✅ Scan (or type) a pallet, receive it, see the suggested location, scan the location to store it. Opened from the landing screen. |
+| `/receive` | `ReceiveScreen` | `GET /pallets/scan/{code}`, `PUT /loads/{id}/receive/{pallet}`, `GET`/`PUT /pallets/{id}/putaway` | ✅ Scan (or type) a pallet, receive it, see the suggested location, scan the location to store it. Opened from the landing screen. Offline, receive and putaway are queued and sent later, once (design.md §15.8). |
 | `/reportIssue` | `ReportIssueScreen` | `GET /mobile/worker`, `POST /maintenance`, `PUT /maintenance/{id}/photo` | ✅ Type, priority, description and a photo (camera or gallery, `image_picker`), filed in the worker's default warehouse |
 
 ## 4. Background rules (`src/rules/`)
@@ -248,7 +286,7 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 | `max_early_clock_out_min` | 10 | ✅ mobile clock-out |
 | `max_late_clock_out_min` | 10 | ❌ Reserved for a lateness rule |
 | `pallet_load_time_min`, `max_load_load_time_min` | 10 / 240 | ✅ dock time and scheduling for shipping loads |
-| `time_zone`, `country_code` | PST / en-US | ❌ |
+| `time_zone`, `country_code` | UTC (0008 maps the old PST to America/Los_Angeles) / en-US | ✅ IANA zone and locale; shift windows, the dashboard's day and web dates use them (design.md §15.9) |
 
 ## 6. Database tables (see `ERD.md` for the columns)
 
@@ -270,5 +308,8 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 | `exceptions`, `exception_resolve_actions` | exceptions, rules | Resolving records the action, its ref and note on both |
 | `settings` | common, settings | |
 | `companies` (+ a legacy `company` in `temp.db`) | companies | |
-| `container_details`, `container_loads` | – | Planned trailer/driver tracking |
+| `container_details`, `container_loads` | gate, integrations | Gate visits (truck, driver, carrier, in/out) and their loads (design.md §15.7) |
+| `api_keys` | auth | Hashed integration keys with a role |
+| `integration_webhooks`, `integration_deliveries` | integrations | Event webhooks and their delivery attempts |
+| `mobile_requests` | mobile (replay) | Saved answers per (device, request id), 7 days |
 | `maintenance_issues` | maintenance | |

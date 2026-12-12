@@ -229,7 +229,7 @@ export function ManifestView({ manifest }: { manifest: Manifest }) {
         <Box>
           <Typography variant="h5" sx={{ fontWeight: 800 }}>{shipping ? 'Bill of Lading' : 'Receiving Manifest'}</Typography>
           <Typography variant="body2">
-            Load {String(load.id).padStart(6, '0')} · Ref {load.referenceNumber || '–'} · Dock {load.dockName ?? '–'} · {load.status.toLowerCase()}
+            Load {String(load.id).padStart(6, '0')} · Ref {load.referenceNumber || '–'} · Dock {load.dockName ?? '–'}{load.carrierName ? ` · Carrier ${load.carrierName}` : ''} · {load.status.toLowerCase()}
           </Typography>
           <Typography variant="body2">
             Expected {load.expectedDelivery ? formatShortDateTime(new Date(load.expectedDelivery)) : '–'}

@@ -1,25 +1,68 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:mobile/device_settings.dart';
+import 'package:mobile/api_models.dart' show WorkTask;
 import 'package:mobile/model.dart';
+import 'package:mobile/offline_queue.dart';
+import 'package:mobile/token_store.dart';
 
 class Service {
-  Service(this.settings);
+  Service(this.settings, {http.Client? client, TokenStore? tokens, OfflineQueue? queue})
+      : _client = client ?? http.Client(),
+        tokens = tokens ?? MemoryTokenStore(),
+        queue = queue ?? OfflineQueue.inMemory();
 
   /// The server address and this device's id, saved on the device.
   final DeviceSettings settings;
+  final http.Client _client;
+
+  /// Keeps the login token between launches.
+  final TokenStore tokens;
+
+  /// Changes waiting for the network.
+  final OfflineQueue queue;
   var token = '';
+
+  /// Saves the token so the next launch skips the login (design.md §15.8).
+  Future<void> setToken(String value) async {
+    token = value;
+    await tokens.write(value);
+  }
+
+  Future<void> logout() async {
+    token = '';
+    await tokens.clear();
+  }
+
+  /// Restores a saved login if the server still accepts it.
+  Future<bool> restoreLogin() async {
+    final saved = await tokens.read();
+    if (saved == null || saved.isEmpty) return false;
+    token = saved;
+    try {
+      final response = await _client.get(Uri.parse('$hostName/api/me'), headers: _headers).timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200) return true;
+      if (response.statusCode == 401) await logout();
+      return false;
+    } catch (_) {
+      // Offline: keep the token and let the user work; queued changes go when the network returns.
+      return true;
+    }
+  }
 
   String get hostName => settings.hostName;
 
   Future<AuthResponse> loginByPinA(String qrCode, String pin) async {
-    final response = await http.post(Uri.parse('$hostName/api/pin/login'), 
+    final response = await _client.post(Uri.parse('$hostName/api/pin/login'),
       headers: {
         "Content-Type": "application/json",
         "Accept": "application/json",
+        if (settings.tenant.isNotEmpty) "X-Tenant": settings.tenant,
       },
       body: jsonEncode({
         "badgeCode": qrCode, 
@@ -42,7 +85,7 @@ class Service {
   }
 
   Future<WorkerInfo> getMobileWorkerInfo() async {
-    final response = await http.get(Uri.parse('$hostName/api/mobile/worker'), 
+    final response = await _client.get(Uri.parse('$hostName/api/mobile/worker'), 
       headers: {
         "Content-Type": "application/json",
         "Accept": "application/json",
@@ -60,7 +103,7 @@ class Service {
   }
 
   Future<List<Shift>> getMobileWorkerShifts() async {
-    final response = await http.get(Uri.parse('$hostName/api/mobile/worker/shifts'), 
+    final response = await _client.get(Uri.parse('$hostName/api/mobile/worker/shifts'), 
       headers: {
         "Content-Type": "application/json",
         "Accept": "application/json",
@@ -80,7 +123,7 @@ class Service {
 
   // TODO: Clock In/Out
   Future<WorkerInfo> clockInClockOut(String direction) async {
-    final response = await http.put(Uri.parse('$hostName/api/mobile/worker/timecard/$direction'), 
+    final response = await _client.put(Uri.parse('$hostName/api/mobile/worker/timecard/$direction'), 
       headers: {
         "Content-Type": "application/json",
         "Accept": "application/json",
@@ -101,7 +144,62 @@ class Service {
         "Content-Type": "application/json",
         "Accept": "application/json",
         "Cookie": "token=$token",
+        "X-Device-Id": settings.deviceId,
       };
+
+  static bool _isOffline(Object e) => e is SocketException || e is http.ClientException || e is TimeoutException;
+
+  Future<http.Response> _send(String method, String path, String? body, String requestId) {
+    final request = http.Request(method, Uri.parse('$hostName$path'))
+      ..headers.addAll({..._headers, 'X-Client-Request-Id': requestId});
+    if (body != null) request.body = body;
+    return _client.send(request).then(http.Response.fromStream).timeout(const Duration(seconds: 10));
+  }
+
+  /// Sends a change now, or queues it if the server can't be reached. Returns the decoded answer,
+  /// or null when queued.
+  Future<dynamic> sendOrQueue(String method, String path, {Object? body, required String description}) async {
+    final encoded = body == null ? null : jsonEncode(body);
+    final requestId = DeviceSettings.newDeviceId();
+    try {
+      return _decode(await _send(method, path, encoded, requestId));
+    } catch (e) {
+      if (!_isOffline(e)) rethrow;
+      await queue.add(method: method, path: path, body: encoded, description: description);
+      return null;
+    }
+  }
+
+  /// Sends the queued changes in order. Stops at the first network failure; a change the server
+  /// refuses is dropped and its reason kept in `queue.failures`. Returns how many were sent.
+  Future<int> flushQueue() async {
+    var sent = 0;
+    for (final item in queue.items) {
+      try {
+        final response = await _send(item.method, item.path, item.body, item.id);
+        if (response.statusCode >= 500) break;
+        if (response.statusCode >= 400) {
+          final body = response.body.isEmpty ? null : jsonDecode(response.body);
+          queue.failures.add('${item.description}: ${body is Map ? body['message'] : response.statusCode}');
+        } else {
+          sent++;
+        }
+        await queue.remove(item.id);
+      } catch (e) {
+        if (_isOffline(e)) break;
+        rethrow;
+      }
+    }
+    return sent;
+  }
+
+  /// The next piece of floor work, or null when there is none.
+  Future<WorkTask?> nextTask(int warehouseId, {List<String> skip = const []}) async {
+    final query = 'warehouseId=$warehouseId${skip.isEmpty ? '' : '&skip=${Uri.encodeComponent(skip.join(','))}'}';
+    final response = await _client.get(Uri.parse('$hostName/api/mobile/tasks/next?$query'), headers: _headers);
+    if (response.statusCode == 204) return null;
+    return WorkTask.fromJson(_decode(response) as Map<String, dynamic>);
+  }
 
   /// The decoded body of a successful response; otherwise throws an ApiException with the
   /// server's message.
@@ -114,32 +212,34 @@ class Service {
 
   /// Finds a pallet by its scan code.
   Future<ScannedPallet> scanPallet(String scanCode) async {
-    final response = await http.get(Uri.parse('$hostName/api/pallets/scan/${Uri.encodeComponent(scanCode)}'), headers: _headers);
+    final response = await _client.get(Uri.parse('$hostName/api/pallets/scan/${Uri.encodeComponent(scanCode)}'), headers: _headers);
     return ScannedPallet.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
-  /// Receives a pallet of an inbound load; returns the server's message.
+  /// Receives a pallet of an inbound load; returns the server's message. Offline, the receipt
+  /// is queued and sent later.
   Future<String> receivePallet(int loadId, int palletId) async {
-    final response = await http.put(Uri.parse('$hostName/api/loads/$loadId/receive/$palletId'), headers: _headers);
-    return (_decode(response) as Map<String, dynamic>)['message'] as String;
+    final answer = await sendOrQueue('PUT', '/api/loads/$loadId/receive/$palletId', description: 'Receive pallet $palletId of load $loadId');
+    return answer == null ? 'Saved offline; it will be sent when the network is back' : (answer as Map<String, dynamic>)['message'] as String;
   }
 
   /// Where to put a received pallet.
   Future<StorageLocation> getPutaway(int palletId) async {
-    final response = await http.get(Uri.parse('$hostName/api/pallets/$palletId/putaway'), headers: _headers);
+    final response = await _client.get(Uri.parse('$hostName/api/pallets/$palletId/putaway'), headers: _headers);
     return StorageLocation.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
-  /// Stores a pallet in the location with this scan code.
-  Future<StorageLocation> putAway(int palletId, String storageScanCode) async {
-    final response = await http.put(Uri.parse('$hostName/api/pallets/$palletId/putaway'),
-        headers: _headers, body: jsonEncode({"storageScanCode": storageScanCode}));
-    return StorageLocation.fromJson((_decode(response) as Map<String, dynamic>)['storage'] as Map<String, dynamic>);
+  /// Stores a pallet in the location with this scan code. Returns null when queued offline.
+  Future<StorageLocation?> putAway(int palletId, String storageScanCode) async {
+    final answer = await sendOrQueue('PUT', '/api/pallets/$palletId/putaway',
+        body: {"storageScanCode": storageScanCode}, description: 'Put pallet $palletId away in $storageScanCode');
+    if (answer == null) return null;
+    return StorageLocation.fromJson((answer as Map<String, dynamic>)['storage'] as Map<String, dynamic>);
   }
 
   /// Reports a maintenance issue; returns its id.
   Future<int> createMaintenanceIssue({required int warehouseId, required String issueType, required String priority, required String description}) async {
-    final response = await http.post(Uri.parse('$hostName/api/maintenance'),
+    final response = await _client.post(Uri.parse('$hostName/api/maintenance'),
         headers: _headers,
         body: jsonEncode({"warehouseId": warehouseId, "issueType": issueType, "priority": priority, "description": description}));
     return (_decode(response) as Map<String, dynamic>)['id'] as int;
@@ -147,20 +247,20 @@ class Service {
 
   /// Attaches a photo (JPEG, PNG or WebP) to a maintenance issue.
   Future<void> uploadPhoto(int issueId, Uint8List bytes, String contentType) async {
-    final response = await http.put(Uri.parse('$hostName/api/maintenance/$issueId/photo'),
+    final response = await _client.put(Uri.parse('$hostName/api/maintenance/$issueId/photo'),
         headers: {..._headers, "Content-Type": contentType}, body: bytes);
     _decode(response);
   }
 
   /// The user's notification feed: new exceptions from their subscriptions.
   Future<NotificationFeed> getNotifications({bool unreadOnly = false}) async {
-    final response = await http.get(Uri.parse('$hostName/api/notifications${unreadOnly ? '?unreadOnly=true' : ''}'), headers: _headers);
+    final response = await _client.get(Uri.parse('$hostName/api/notifications${unreadOnly ? '?unreadOnly=true' : ''}'), headers: _headers);
     return NotificationFeed.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
   /// Marks one notification read.
   Future<void> markNotificationRead(int id) async {
-    _decode(await http.put(Uri.parse('$hostName/api/notifications/$id/read'), headers: _headers));
+    _decode(await _client.put(Uri.parse('$hostName/api/notifications/$id/read'), headers: _headers));
   }
 }
 

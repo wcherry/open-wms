@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{has_admin_role, shift_time_min, AppState, DbError, FlowError, ServiceError};
+use crate::common::{shift_time_min, AppState, DbError, FlowError, ServiceError};
 use crate::model::Setting;
 use actix_web::{delete, get, post, put, web, Error, HttpResponse};
 use log::info;
@@ -32,6 +32,17 @@ pub struct SettingDto {
 
 /// Checks a setting's name and value. Known settings must have a value of the right kind: a
 /// whole number for counts and durations (`*_min`, `*_days`, ...), `HH:MM` for shift times.
+/// A BCP 47 locale of the simple kind: a language, optionally a region (`en`, `en-US`, `pt-BR`).
+fn is_locale(value: &str) -> bool {
+    let mut parts = value.split('-');
+    let lang = parts.next().unwrap_or_default();
+    let region = parts.next();
+    parts.next().is_none()
+        && (2..=3).contains(&lang.len())
+        && lang.chars().all(|c| c.is_ascii_lowercase())
+        && region.is_none_or(|r| r.len() == 2 && r.chars().all(|c| c.is_ascii_uppercase()))
+}
+
 pub fn validate_setting(name: &str, value: &str) -> Result<(), String> {
     let valid_name = !name.is_empty()
         && name.len() <= 64
@@ -49,6 +60,12 @@ pub fn validate_setting(name: &str, value: &str) -> Result<(), String> {
     }
     if name.starts_with("shift_") && name.ends_with("_time") && shift_time_min(value).is_none() {
         return Err(format!("{name} must be a time of day, HH:MM (24:00 is the end of the day)"));
+    }
+    if name == "time_zone" && value.parse::<chrono_tz::Tz>().is_err() {
+        return Err(format!("time_zone must be an IANA time zone such as America/Chicago or Europe/London, not {value:?}"));
+    }
+    if name == "country_code" && !is_locale(value) {
+        return Err(format!("country_code must be a locale such as en-US or de-DE, not {value:?}"));
     }
     Ok(())
 }
@@ -138,7 +155,7 @@ pub async fn post_reload_settings(
     app_state: web::Data<AppState>,
     auth: AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth)?;
+    crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageSettings)?;
     let count = app_state
         .reload_settings()
         .await
@@ -167,7 +184,7 @@ pub async fn put_setting(
     app_state: web::Data<AppState>,
     auth: AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth)?;
+    crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageSettings)?;
     let name = body.name.trim();
     let value = body.value.trim();
     validate_setting(name, value).map_err(ServiceError::BadRequest)?;
@@ -221,7 +238,7 @@ pub async fn delete_setting(
     app_state: web::Data<AppState>,
     auth: AuthenticatedUser,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth)?;
+    crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageSettings)?;
     let (warehouse_id, name) = path.into_inner();
     if warehouse_id == 0 {
         return Err(ServiceError::BadRequest("Global settings can't be removed; change the value instead".to_string()).into());

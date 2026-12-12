@@ -11,7 +11,7 @@ use sqlx::{query_as, FromRow, SqlitePool};
 use utoipa::ToSchema;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{has_admin_role, query_i64, AppState, FlowError, FlowResult};
+use crate::common::{query_i64, AppState, FlowError, FlowResult};
 
 /// One CSV field, quoted when it holds a comma, quote or line break. A field that a spreadsheet
 /// would read as a formula gets a leading apostrophe.
@@ -120,7 +120,7 @@ pub async fn get_inventory_valuation(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ViewFinancials)?;
     let warehouse_id = query_i64(&query, "warehouseId", 0)?;
     let valuation = inventory_valuation(warehouse_id, &app_state.pool).await.map_err(FlowError::from)?;
     if !wants_csv(&query) {
@@ -165,7 +165,7 @@ pub async fn get_timesheet_export(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageWorkforce)?;
     let (Some(start), Some(end)) = (query_date(&query, "startDate")?, query_date(&query, "endDate")?) else {
         return Err(FlowError::Invalid("startDate and endDate are required".to_string()).into());
     };
@@ -235,6 +235,8 @@ pub struct ManifestLoad {
     pub expected_delivery: Option<chrono::DateTime<chrono::Utc>>,
     pub actual_delivery: Option<chrono::DateTime<chrono::Utc>>,
     pub completed_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The carrier (design.md §15.6)
+    pub carrier_name: Option<String>,
 }
 
 /// A load's manifest: for a shipping load it is also the bill of lading (the warehouse ships to
@@ -253,8 +255,8 @@ pub struct Manifest {
 
 pub async fn load_manifest(load_id: i64, pool: &SqlitePool) -> FlowResult<Manifest> {
     let load: ManifestLoad = query_as(
-        "SELECT l.id, l.load_type, l.status, l.reference_number, d.name AS dock_name, l.expected_delivery, l.actual_delivery, l.completed_at
-        FROM loads l LEFT JOIN docks d ON d.id = l.dock_id WHERE l.id = ? AND l.active",
+        "SELECT l.id, l.load_type, l.status, l.reference_number, d.name AS dock_name, l.expected_delivery, l.actual_delivery, l.completed_at, c.name AS carrier_name
+        FROM loads l LEFT JOIN docks d ON d.id = l.dock_id LEFT JOIN companies c ON c.id = l.carrier_company_id WHERE l.id = ? AND l.active",
     )
     .bind(load_id)
     .fetch_optional(pool)

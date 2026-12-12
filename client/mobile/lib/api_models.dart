@@ -1,0 +1,3980 @@
+// Generated from the OpenAPI document by `cargo run -- --generate-clients` (src/codegen.rs). Do not edit.
+// ignore_for_file: constant_identifier_names, non_constant_identifier_names
+
+/// Address and contact information for a customer/vendor and/or warehouse
+class AddressDto {
+  final bool? active;
+  final String city;
+  final String? contactEmail;
+  final String? contactFax;
+  final String? contactName;
+  final String? contactPhone;
+  final String? contactUrl;
+  final String country;
+  final DateTime? createdAt;
+  final int? createdBy;
+  final int? id;
+  final double? latitude;
+  final double? longitude;
+  final String postalCode;
+  final String? region;
+  final String state;
+  final String street1;
+  final String? street2;
+  final DateTime? updatedAt;
+  final int? updatedBy;
+
+  const AddressDto({
+    this.active,
+    required this.city,
+    this.contactEmail,
+    this.contactFax,
+    this.contactName,
+    this.contactPhone,
+    this.contactUrl,
+    required this.country,
+    this.createdAt,
+    this.createdBy,
+    this.id,
+    this.latitude,
+    this.longitude,
+    required this.postalCode,
+    this.region,
+    required this.state,
+    required this.street1,
+    this.street2,
+    this.updatedAt,
+    this.updatedBy,
+  });
+
+  factory AddressDto.fromJson(Map<String, dynamic> json) => AddressDto(
+        active: json['active'] == null ? null : json['active'] as bool,
+        city: json['city'] as String,
+        contactEmail: json['contactEmail'] == null ? null : json['contactEmail'] as String,
+        contactFax: json['contactFax'] == null ? null : json['contactFax'] as String,
+        contactName: json['contactName'] == null ? null : json['contactName'] as String,
+        contactPhone: json['contactPhone'] == null ? null : json['contactPhone'] as String,
+        contactUrl: json['contactUrl'] == null ? null : json['contactUrl'] as String,
+        country: json['country'] as String,
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        latitude: json['latitude'] == null ? null : (json['latitude'] as num).toDouble(),
+        longitude: json['longitude'] == null ? null : (json['longitude'] as num).toDouble(),
+        postalCode: json['postalCode'] as String,
+        region: json['region'] == null ? null : json['region'] as String,
+        state: json['state'] as String,
+        street1: json['street1'] as String,
+        street2: json['street2'] == null ? null : json['street2'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'city': city,
+        'contactEmail': contactEmail,
+        'contactFax': contactFax,
+        'contactName': contactName,
+        'contactPhone': contactPhone,
+        'contactUrl': contactUrl,
+        'country': country,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'createdBy': createdBy,
+        'id': id,
+        'latitude': latitude,
+        'longitude': longitude,
+        'postalCode': postalCode,
+        'region': region,
+        'state': state,
+        'street1': street1,
+        'street2': street2,
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        'updatedBy': updatedBy,
+      };
+}
+
+class Allocation {
+  /// Picks made by this allocation
+  final List<Pick> picks;
+  /// Lines that couldn't be fully allocated
+  final List<Shortage> shortages;
+
+  const Allocation({
+    required this.picks,
+    required this.shortages,
+  });
+
+  factory Allocation.fromJson(Map<String, dynamic> json) => Allocation(
+        picks: (json['picks'] as List<dynamic>).map((e) => Pick.fromJson(e as Map<String, dynamic>)).toList(),
+        shortages: (json['shortages'] as List<dynamic>).map((e) => Shortage.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'picks': picks.map((e) => e.toJson()).toList(),
+        'shortages': shortages.map((e) => e.toJson()).toList(),
+      };
+}
+
+class ApiKey {
+  final DateTime? createdAt;
+  final int createdBy;
+  final int id;
+  /// The first characters of the key, to tell keys apart
+  final String keyPrefix;
+  final DateTime? lastUsedAt;
+  final String name;
+  final String role;
+
+  const ApiKey({
+    this.createdAt,
+    required this.createdBy,
+    required this.id,
+    required this.keyPrefix,
+    this.lastUsedAt,
+    required this.name,
+    required this.role,
+  });
+
+  factory ApiKey.fromJson(Map<String, dynamic> json) => ApiKey(
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: (json['createdBy'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        keyPrefix: json['keyPrefix'] as String,
+        lastUsedAt: json['lastUsedAt'] == null ? null : DateTime.parse(json['lastUsedAt'] as String),
+        name: json['name'] as String,
+        role: json['role'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'createdBy': createdBy,
+        'id': id,
+        'keyPrefix': keyPrefix,
+        'lastUsedAt': lastUsedAt?.toUtc().toIso8601String(),
+        'name': name,
+        'role': role,
+      };
+}
+
+class ApiKeyDto {
+  final String name;
+  final String role;
+
+  const ApiKeyDto({
+    required this.name,
+    required this.role,
+  });
+
+  factory ApiKeyDto.fromJson(Map<String, dynamic> json) => ApiKeyDto(
+        name: json['name'] as String,
+        role: json['role'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'role': role,
+      };
+}
+
+/// An advance ship notice: an inbound shipment, its pallets (SSCC / license plates) and what is
+/// on each. Imported as a receiving load.
+class AsnDto {
+  /// The shipper's ASN or shipment number; must be new for the warehouse
+  final String asnNumber;
+  /// A carrier company (`isCarrier`)
+  final int? carrierCompanyId;
+  final DateTime expectedDelivery;
+  final List<AsnPalletDto> pallets;
+  final int warehouseId;
+
+  const AsnDto({
+    required this.asnNumber,
+    this.carrierCompanyId,
+    required this.expectedDelivery,
+    required this.pallets,
+    required this.warehouseId,
+  });
+
+  factory AsnDto.fromJson(Map<String, dynamic> json) => AsnDto(
+        asnNumber: json['asnNumber'] as String,
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        expectedDelivery: DateTime.parse(json['expectedDelivery'] as String),
+        pallets: (json['pallets'] as List<dynamic>).map((e) => AsnPalletDto.fromJson(e as Map<String, dynamic>)).toList(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'asnNumber': asnNumber,
+        'carrierCompanyId': carrierCompanyId,
+        'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
+        'pallets': pallets.map((e) => e.toJson()).toList(),
+        'warehouseId': warehouseId,
+      };
+}
+
+class AsnLineDto {
+  final DateTime? bestBy;
+  /// Lot or batch code, used as the lot's scan code
+  final String? lot;
+  final int qty;
+  final String sku;
+
+  const AsnLineDto({
+    this.bestBy,
+    this.lot,
+    required this.qty,
+    required this.sku,
+  });
+
+  factory AsnLineDto.fromJson(Map<String, dynamic> json) => AsnLineDto(
+        bestBy: json['bestBy'] == null ? null : DateTime.parse(json['bestBy'] as String),
+        lot: json['lot'] == null ? null : json['lot'] as String,
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bestBy': bestBy?.toUtc().toIso8601String(),
+        'lot': lot,
+        'qty': qty,
+        'sku': sku,
+      };
+}
+
+class AsnPalletDto {
+  final List<AsnLineDto> lines;
+  /// The pallet's SSCC or license plate, used as its scan code
+  final String sscc;
+
+  const AsnPalletDto({
+    required this.lines,
+    required this.sscc,
+  });
+
+  factory AsnPalletDto.fromJson(Map<String, dynamic> json) => AsnPalletDto(
+        lines: (json['lines'] as List<dynamic>).map((e) => AsnLineDto.fromJson(e as Map<String, dynamic>)).toList(),
+        sscc: json['sscc'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'sscc': sscc,
+      };
+}
+
+class AssignMantainanceIssueDto {
+  final int assignee;
+
+  const AssignMantainanceIssueDto({
+    required this.assignee,
+  });
+
+  factory AssignMantainanceIssueDto.fromJson(Map<String, dynamic> json) => AssignMantainanceIssueDto(
+        assignee: (json['assignee'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'assignee': assignee,
+      };
+}
+
+/// A worker's part of one load.
+class AssignedWorker {
+  final DateTime endTime;
+  final String name;
+  final DateTime startTime;
+  /// How many units (pallets or lines) the worker handles
+  final int units;
+  final int workerId;
+
+  const AssignedWorker({
+    required this.endTime,
+    required this.name,
+    required this.startTime,
+    required this.units,
+    required this.workerId,
+  });
+
+  factory AssignedWorker.fromJson(Map<String, dynamic> json) => AssignedWorker(
+        endTime: DateTime.parse(json['endTime'] as String),
+        name: json['name'] as String,
+        startTime: DateTime.parse(json['startTime'] as String),
+        units: (json['units'] as num).toInt(),
+        workerId: (json['workerId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'endTime': endTime.toUtc().toIso8601String(),
+        'name': name,
+        'startTime': startTime.toUtc().toIso8601String(),
+        'units': units,
+        'workerId': workerId,
+      };
+}
+
+/// Puts a worker on a shift, or gives them the day off.
+class AssignmentDto {
+  final String date;
+  /// 1, 2 or 3; null or absent for a day off
+  final int? shiftNumber;
+  final int warehouseId;
+  final int workerId;
+
+  const AssignmentDto({
+    required this.date,
+    this.shiftNumber,
+    required this.warehouseId,
+    required this.workerId,
+  });
+
+  factory AssignmentDto.fromJson(Map<String, dynamic> json) => AssignmentDto(
+        date: json['date'] as String,
+        shiftNumber: json['shiftNumber'] == null ? null : (json['shiftNumber'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        workerId: (json['workerId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'date': date,
+        'shiftNumber': shiftNumber,
+        'warehouseId': warehouseId,
+        'workerId': workerId,
+      };
+}
+
+/// The badge a worker was registered with.
+class BadgeRegistrationDto {
+  final String badgeCode;
+  final String deviceId;
+  final int id;
+  final String message;
+
+  const BadgeRegistrationDto({
+    required this.badgeCode,
+    required this.deviceId,
+    required this.id,
+    required this.message,
+  });
+
+  factory BadgeRegistrationDto.fromJson(Map<String, dynamic> json) => BadgeRegistrationDto(
+        badgeCode: json['badgeCode'] as String,
+        deviceId: json['deviceId'] as String,
+        id: (json['id'] as num).toInt(),
+        message: json['message'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'badgeCode': badgeCode,
+        'deviceId': deviceId,
+        'id': id,
+        'message': message,
+      };
+}
+
+/// The shift to build a load schedule for.
+class BuildScheduleDto {
+  /// The shift's code, `YYYY-MM-DD-N`
+  final String shiftId;
+  final int warehouseId;
+
+  const BuildScheduleDto({
+    required this.shiftId,
+    required this.warehouseId,
+  });
+
+  factory BuildScheduleDto.fromJson(Map<String, dynamic> json) => BuildScheduleDto(
+        shiftId: json['shiftId'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'shiftId': shiftId,
+        'warehouseId': warehouseId,
+      };
+}
+
+class BuildScheduleResponse {
+  final String message;
+  final List<ScheduledWork> work;
+
+  const BuildScheduleResponse({
+    required this.message,
+    required this.work,
+  });
+
+  factory BuildScheduleResponse.fromJson(Map<String, dynamic> json) => BuildScheduleResponse(
+        message: json['message'] as String,
+        work: (json['work'] as List<dynamic>).map((e) => ScheduledWork.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'message': message,
+        'work': work.map((e) => e.toJson()).toList(),
+      };
+}
+
+class Carrier {
+  final String? contactEmail;
+  final String? contactName;
+  final String? contactPhone;
+  final int id;
+  final String name;
+
+  const Carrier({
+    this.contactEmail,
+    this.contactName,
+    this.contactPhone,
+    required this.id,
+    required this.name,
+  });
+
+  factory Carrier.fromJson(Map<String, dynamic> json) => Carrier(
+        contactEmail: json['contactEmail'] == null ? null : json['contactEmail'] as String,
+        contactName: json['contactName'] == null ? null : json['contactName'] as String,
+        contactPhone: json['contactPhone'] == null ? null : json['contactPhone'] as String,
+        id: (json['id'] as num).toInt(),
+        name: json['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'contactEmail': contactEmail,
+        'contactName': contactName,
+        'contactPhone': contactPhone,
+        'id': id,
+        'name': name,
+      };
+}
+
+class CheckInDto {
+  final int? carrierCompanyId;
+  /// A carrier not in the companies list
+  final String? carrierName;
+  /// TRAILER or CONTAINER (default TRAILER)
+  final String? containerType;
+  final String? driverLicense;
+  final String? driverLicenseState;
+  final String driverName;
+  final String? driverPhone;
+  /// Loads by id
+  final List<int>? loadIds;
+  final String? notes;
+  final String plateNumber;
+  /// Loads by reference (PO/BOL/ASN) number, as the driver's paperwork shows it
+  final List<String>? referenceNumbers;
+  final String? sealNumber;
+  final String? trailerNumber;
+  final int warehouseId;
+
+  const CheckInDto({
+    this.carrierCompanyId,
+    this.carrierName,
+    this.containerType,
+    this.driverLicense,
+    this.driverLicenseState,
+    required this.driverName,
+    this.driverPhone,
+    this.loadIds,
+    this.notes,
+    required this.plateNumber,
+    this.referenceNumbers,
+    this.sealNumber,
+    this.trailerNumber,
+    required this.warehouseId,
+  });
+
+  factory CheckInDto.fromJson(Map<String, dynamic> json) => CheckInDto(
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        carrierName: json['carrierName'] == null ? null : json['carrierName'] as String,
+        containerType: json['containerType'] == null ? null : json['containerType'] as String,
+        driverLicense: json['driverLicense'] == null ? null : json['driverLicense'] as String,
+        driverLicenseState: json['driverLicenseState'] == null ? null : json['driverLicenseState'] as String,
+        driverName: json['driverName'] as String,
+        driverPhone: json['driverPhone'] == null ? null : json['driverPhone'] as String,
+        loadIds: json['loadIds'] == null ? null : (json['loadIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        notes: json['notes'] == null ? null : json['notes'] as String,
+        plateNumber: json['plateNumber'] as String,
+        referenceNumbers: json['referenceNumbers'] == null ? null : (json['referenceNumbers'] as List<dynamic>).map((e) => e as String).toList(),
+        sealNumber: json['sealNumber'] == null ? null : json['sealNumber'] as String,
+        trailerNumber: json['trailerNumber'] == null ? null : json['trailerNumber'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrierCompanyId': carrierCompanyId,
+        'carrierName': carrierName,
+        'containerType': containerType,
+        'driverLicense': driverLicense,
+        'driverLicenseState': driverLicenseState,
+        'driverName': driverName,
+        'driverPhone': driverPhone,
+        'loadIds': loadIds,
+        'notes': notes,
+        'plateNumber': plateNumber,
+        'referenceNumbers': referenceNumbers,
+        'sealNumber': sealNumber,
+        'trailerNumber': trailerNumber,
+        'warehouseId': warehouseId,
+      };
+}
+
+class CheckInResponse {
+  /// Each load's dock, where it has one, to send the driver to
+  final List<String> docks;
+  final int id;
+  final List<int> loadIds;
+  final String message;
+
+  const CheckInResponse({
+    required this.docks,
+    required this.id,
+    required this.loadIds,
+    required this.message,
+  });
+
+  factory CheckInResponse.fromJson(Map<String, dynamic> json) => CheckInResponse(
+        docks: (json['docks'] as List<dynamic>).map((e) => e as String).toList(),
+        id: (json['id'] as num).toInt(),
+        loadIds: (json['loadIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        message: json['message'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'docks': docks,
+        'id': id,
+        'loadIds': loadIds,
+        'message': message,
+      };
+}
+
+class CodeCount {
+  final int code;
+  final int count;
+  final String name;
+
+  const CodeCount({
+    required this.code,
+    required this.count,
+    required this.name,
+  });
+
+  factory CodeCount.fromJson(Map<String, dynamic> json) => CodeCount(
+        code: (json['code'] as num).toInt(),
+        count: (json['count'] as num).toInt(),
+        name: json['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        'count': count,
+        'name': name,
+      };
+}
+
+class CompanyDto {
+  /// METADATA: Active flag
+  final bool? active;
+  final AddressDto? address;
+  /// Address id of primary address
+  final int? addressId;
+  /// Contact email for company
+  final String? contactEmail;
+  /// Contact fax for company
+  final String? contactFax;
+  /// Contact name for company
+  final String? contactName;
+  /// Contact phone number for company
+  final String? contactPhone;
+  /// Contact URL for company
+  final String? contactUrl;
+  /// METADATA: Created at timestamp
+  final DateTime? createdAt;
+  /// METADATA: Created by user id
+  final int? createdBy;
+  /// Unique identifier
+  final int? id;
+  /// Flag indicating if company is a carrier
+  final bool isCarrier;
+  /// Flag indicating if company is a customer
+  final bool isCustomer;
+  /// Flag indicating if company is a vendor
+  final bool isVendor;
+  /// Company name
+  final String name;
+  /// METADATA: Updated at timestamp
+  final DateTime? updatedAt;
+  /// METADATA: Updated by user id
+  final int? updatedBy;
+
+  const CompanyDto({
+    this.active,
+    this.address,
+    this.addressId,
+    this.contactEmail,
+    this.contactFax,
+    this.contactName,
+    this.contactPhone,
+    this.contactUrl,
+    this.createdAt,
+    this.createdBy,
+    this.id,
+    required this.isCarrier,
+    required this.isCustomer,
+    required this.isVendor,
+    required this.name,
+    this.updatedAt,
+    this.updatedBy,
+  });
+
+  factory CompanyDto.fromJson(Map<String, dynamic> json) => CompanyDto(
+        active: json['active'] == null ? null : json['active'] as bool,
+        address: json['address'] == null ? null : AddressDto.fromJson(json['address'] as Map<String, dynamic>),
+        addressId: json['addressId'] == null ? null : (json['addressId'] as num).toInt(),
+        contactEmail: json['contactEmail'] == null ? null : json['contactEmail'] as String,
+        contactFax: json['contactFax'] == null ? null : json['contactFax'] as String,
+        contactName: json['contactName'] == null ? null : json['contactName'] as String,
+        contactPhone: json['contactPhone'] == null ? null : json['contactPhone'] as String,
+        contactUrl: json['contactUrl'] == null ? null : json['contactUrl'] as String,
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        isCarrier: json['isCarrier'] as bool,
+        isCustomer: json['isCustomer'] as bool,
+        isVendor: json['isVendor'] as bool,
+        name: json['name'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'address': address?.toJson(),
+        'addressId': addressId,
+        'contactEmail': contactEmail,
+        'contactFax': contactFax,
+        'contactName': contactName,
+        'contactPhone': contactPhone,
+        'contactUrl': contactUrl,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'createdBy': createdBy,
+        'id': id,
+        'isCarrier': isCarrier,
+        'isCustomer': isCustomer,
+        'isVendor': isVendor,
+        'name': name,
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        'updatedBy': updatedBy,
+      };
+}
+
+/// The outbound pallet a pick goes onto.
+class ConfirmPickDto {
+  /// Scan code of the outbound pallet; a new code builds a new pallet on the load
+  final String palletScanCode;
+
+  const ConfirmPickDto({
+    required this.palletScanCode,
+  });
+
+  factory ConfirmPickDto.fromJson(Map<String, dynamic> json) => ConfirmPickDto(
+        palletScanCode: json['palletScanCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'palletScanCode': palletScanCode,
+      };
+}
+
+/// Copies one week's shift assignments onto another.
+class CopyWeekDto {
+  /// The first day of the week to copy
+  final String fromDate;
+  /// The first day of the week to copy onto
+  final String toDate;
+  /// 0 for every warehouse
+  final int? warehouseId;
+
+  const CopyWeekDto({
+    required this.fromDate,
+    required this.toDate,
+    this.warehouseId,
+  });
+
+  factory CopyWeekDto.fromJson(Map<String, dynamic> json) => CopyWeekDto(
+        fromDate: json['fromDate'] as String,
+        toDate: json['toDate'] as String,
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'fromDate': fromDate,
+        'toDate': toDate,
+        'warehouseId': warehouseId,
+      };
+}
+
+class CopyWeekResponse {
+  /// How many assignments were copied
+  final int copied;
+
+  const CopyWeekResponse({
+    required this.copied,
+  });
+
+  factory CopyWeekResponse.fromJson(Map<String, dynamic> json) => CopyWeekResponse(
+        copied: (json['copied'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'copied': copied,
+      };
+}
+
+/// One counted lot.
+class CountedLotDto {
+  final int countedQty;
+  final int lotId;
+
+  const CountedLotDto({
+    required this.countedQty,
+    required this.lotId,
+  });
+
+  factory CountedLotDto.fromJson(Map<String, dynamic> json) => CountedLotDto(
+        countedQty: (json['countedQty'] as num).toInt(),
+        lotId: (json['lotId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'countedQty': countedQty,
+        'lotId': lotId,
+      };
+}
+
+class CreateLoadDto {
+  /// What a shipping load must carry; its pallets are built by picking
+  final List<LoadLineDto>? lines;
+  final LoadDto load;
+  /// A receiving load's pallets and their lots
+  final List<PalletDto>? pallets;
+
+  const CreateLoadDto({
+    this.lines,
+    required this.load,
+    this.pallets,
+  });
+
+  factory CreateLoadDto.fromJson(Map<String, dynamic> json) => CreateLoadDto(
+        lines: json['lines'] == null ? null : (json['lines'] as List<dynamic>).map((e) => LoadLineDto.fromJson(e as Map<String, dynamic>)).toList(),
+        load: LoadDto.fromJson(json['load'] as Map<String, dynamic>),
+        pallets: json['pallets'] == null ? null : (json['pallets'] as List<dynamic>).map((e) => PalletDto.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lines': lines?.map((e) => e.toJson()).toList(),
+        'load': load.toJson(),
+        'pallets': pallets?.map((e) => e.toJson()).toList(),
+      };
+}
+
+class CreateLoadResponseDto {
+  final int? dockId;
+  final int id;
+  final String message;
+
+  const CreateLoadResponseDto({
+    this.dockId,
+    required this.id,
+    required this.message,
+  });
+
+  factory CreateLoadResponseDto.fromJson(Map<String, dynamic> json) => CreateLoadResponseDto(
+        dockId: json['dockId'] == null ? null : (json['dockId'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        message: json['message'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'dockId': dockId,
+        'id': id,
+        'message': message,
+      };
+}
+
+class CreatePinLoginRequestDto {
+  final String badgeCode;
+  final String badgePin;
+  final String deviceId;
+
+  const CreatePinLoginRequestDto({
+    required this.badgeCode,
+    required this.badgePin,
+    required this.deviceId,
+  });
+
+  factory CreatePinLoginRequestDto.fromJson(Map<String, dynamic> json) => CreatePinLoginRequestDto(
+        badgeCode: json['badgeCode'] as String,
+        badgePin: json['badgePin'] as String,
+        deviceId: json['deviceId'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'badgeCode': badgeCode,
+        'badgePin': badgePin,
+        'deviceId': deviceId,
+      };
+}
+
+class CreateResponseDto {
+  /// The id of the created resource
+  final int id;
+  /// A user friendly message to display to the user
+  final String message;
+
+  const CreateResponseDto({
+    required this.id,
+    required this.message,
+  });
+
+  factory CreateResponseDto.fromJson(Map<String, dynamic> json) => CreateResponseDto(
+        id: (json['id'] as num).toInt(),
+        message: json['message'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'message': message,
+      };
+}
+
+class CreateWarehouseDto {
+  /// The name of the warehouse to be created
+  final String name;
+
+  const CreateWarehouseDto({
+    required this.name,
+  });
+
+  factory CreateWarehouseDto.fromJson(Map<String, dynamic> json) => CreateWarehouseDto(
+        name: json['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+      };
+}
+
+/// A created key: the only time the key itself is returned.
+class CreatedApiKey {
+  final int id;
+  final String key;
+  final String message;
+
+  const CreatedApiKey({
+    required this.id,
+    required this.key,
+    required this.message,
+  });
+
+  factory CreatedApiKey.fromJson(Map<String, dynamic> json) => CreatedApiKey(
+        id: (json['id'] as num).toInt(),
+        key: json['key'] as String,
+        message: json['message'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'key': key,
+        'message': message,
+      };
+}
+
+/// A created webhook, with its signing secret: shown once.
+class CreatedWebhook {
+  final int id;
+  final String message;
+  final String secret;
+
+  const CreatedWebhook({
+    required this.id,
+    required this.message,
+    required this.secret,
+  });
+
+  factory CreatedWebhook.fromJson(Map<String, dynamic> json) => CreatedWebhook(
+        id: (json['id'] as num).toInt(),
+        message: json['message'] as String,
+        secret: json['secret'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'message': message,
+        'secret': secret,
+      };
+}
+
+/// A cycle count of one location.
+class CycleCount {
+  final DateTime? countedAt;
+  final int? countedBy;
+  final String? countedByName;
+  final int id;
+  final String? notes;
+  /// YYYY-MM-DD
+  final String scheduledFor;
+  /// PENDING, COUNTED or CANCELLED
+  final String status;
+  final int storageId;
+  final String storageName;
+  final String storageScanCode;
+  /// Lots whose counted quantity differs from the expected one (0 until counted)
+  final int variances;
+  final int warehouseId;
+
+  const CycleCount({
+    this.countedAt,
+    this.countedBy,
+    this.countedByName,
+    required this.id,
+    this.notes,
+    required this.scheduledFor,
+    required this.status,
+    required this.storageId,
+    required this.storageName,
+    required this.storageScanCode,
+    required this.variances,
+    required this.warehouseId,
+  });
+
+  factory CycleCount.fromJson(Map<String, dynamic> json) => CycleCount(
+        countedAt: json['countedAt'] == null ? null : DateTime.parse(json['countedAt'] as String),
+        countedBy: json['countedBy'] == null ? null : (json['countedBy'] as num).toInt(),
+        countedByName: json['countedByName'] == null ? null : json['countedByName'] as String,
+        id: (json['id'] as num).toInt(),
+        notes: json['notes'] == null ? null : json['notes'] as String,
+        scheduledFor: json['scheduledFor'] as String,
+        status: json['status'] as String,
+        storageId: (json['storageId'] as num).toInt(),
+        storageName: json['storageName'] as String,
+        storageScanCode: json['storageScanCode'] as String,
+        variances: (json['variances'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'countedAt': countedAt?.toUtc().toIso8601String(),
+        'countedBy': countedBy,
+        'countedByName': countedByName,
+        'id': id,
+        'notes': notes,
+        'scheduledFor': scheduledFor,
+        'status': status,
+        'storageId': storageId,
+        'storageName': storageName,
+        'storageScanCode': storageScanCode,
+        'variances': variances,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A count with its lines.
+abstract final class CycleCountDetail {
+  static const values = <String>[];
+}
+
+class CycleCountKpis {
+  /// Pending counts scheduled for today or earlier
+  final int due;
+  final int pending;
+
+  const CycleCountKpis({
+    required this.due,
+    required this.pending,
+  });
+
+  factory CycleCountKpis.fromJson(Map<String, dynamic> json) => CycleCountKpis(
+        due: (json['due'] as num).toInt(),
+        pending: (json['pending'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'due': due,
+        'pending': pending,
+      };
+}
+
+/// One lot in a count.
+class CycleCountLine {
+  /// `None` until the count is submitted
+  final int? countedQty;
+  final int expectedQty;
+  final int lotId;
+  final String? lotScanCode;
+  final String? name;
+  final String? palletScanCode;
+  final String sku;
+
+  const CycleCountLine({
+    this.countedQty,
+    required this.expectedQty,
+    required this.lotId,
+    this.lotScanCode,
+    this.name,
+    this.palletScanCode,
+    required this.sku,
+  });
+
+  factory CycleCountLine.fromJson(Map<String, dynamic> json) => CycleCountLine(
+        countedQty: json['countedQty'] == null ? null : (json['countedQty'] as num).toInt(),
+        expectedQty: (json['expectedQty'] as num).toInt(),
+        lotId: (json['lotId'] as num).toInt(),
+        lotScanCode: json['lotScanCode'] == null ? null : json['lotScanCode'] as String,
+        name: json['name'] == null ? null : json['name'] as String,
+        palletScanCode: json['palletScanCode'] == null ? null : json['palletScanCode'] as String,
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'countedQty': countedQty,
+        'expectedQty': expectedQty,
+        'lotId': lotId,
+        'lotScanCode': lotScanCode,
+        'name': name,
+        'palletScanCode': palletScanCode,
+        'sku': sku,
+      };
+}
+
+class Dashboard {
+  final CycleCountKpis cycleCounts;
+  final DockKpis docks;
+  final ExceptionKpis exceptions;
+  final LoadKpis inbound;
+  final InventoryKpis inventory;
+  final LoadKpis outbound;
+  /// The latest open exceptions
+  final List<RecentException> recentExceptions;
+  /// The next open loads, soonest first
+  final List<UpcomingLoad> upcomingLoads;
+  final int warehouseId;
+  final WorkerKpis workers;
+
+  const Dashboard({
+    required this.cycleCounts,
+    required this.docks,
+    required this.exceptions,
+    required this.inbound,
+    required this.inventory,
+    required this.outbound,
+    required this.recentExceptions,
+    required this.upcomingLoads,
+    required this.warehouseId,
+    required this.workers,
+  });
+
+  factory Dashboard.fromJson(Map<String, dynamic> json) => Dashboard(
+        cycleCounts: CycleCountKpis.fromJson(json['cycleCounts'] as Map<String, dynamic>),
+        docks: DockKpis.fromJson(json['docks'] as Map<String, dynamic>),
+        exceptions: ExceptionKpis.fromJson(json['exceptions'] as Map<String, dynamic>),
+        inbound: LoadKpis.fromJson(json['inbound'] as Map<String, dynamic>),
+        inventory: InventoryKpis.fromJson(json['inventory'] as Map<String, dynamic>),
+        outbound: LoadKpis.fromJson(json['outbound'] as Map<String, dynamic>),
+        recentExceptions: (json['recentExceptions'] as List<dynamic>).map((e) => RecentException.fromJson(e as Map<String, dynamic>)).toList(),
+        upcomingLoads: (json['upcomingLoads'] as List<dynamic>).map((e) => UpcomingLoad.fromJson(e as Map<String, dynamic>)).toList(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        workers: WorkerKpis.fromJson(json['workers'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cycleCounts': cycleCounts.toJson(),
+        'docks': docks.toJson(),
+        'exceptions': exceptions.toJson(),
+        'inbound': inbound.toJson(),
+        'inventory': inventory.toJson(),
+        'outbound': outbound.toJson(),
+        'recentExceptions': recentExceptions.map((e) => e.toJson()).toList(),
+        'upcomingLoads': upcomingLoads.map((e) => e.toJson()).toList(),
+        'warehouseId': warehouseId,
+        'workers': workers.toJson(),
+      };
+}
+
+class Delivery {
+  final DateTime? createdAt;
+  final String? detail;
+  final String event;
+  final int id;
+  final String status;
+
+  const Delivery({
+    this.createdAt,
+    this.detail,
+    required this.event,
+    required this.id,
+    required this.status,
+  });
+
+  factory Delivery.fromJson(Map<String, dynamic> json) => Delivery(
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        detail: json['detail'] == null ? null : json['detail'] as String,
+        event: json['event'] as String,
+        id: (json['id'] as num).toInt(),
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'detail': detail,
+        'event': event,
+        'id': id,
+        'status': status,
+      };
+}
+
+/// A new or changed dock.
+class DockDto {
+  final int? mapHeight;
+  final int? mapWidth;
+  final int? mapX;
+  final int? mapY;
+  /// Up to 12 characters, unique in the warehouse
+  final String name;
+
+  const DockDto({
+    this.mapHeight,
+    this.mapWidth,
+    this.mapX,
+    this.mapY,
+    required this.name,
+  });
+
+  factory DockDto.fromJson(Map<String, dynamic> json) => DockDto(
+        mapHeight: json['mapHeight'] == null ? null : (json['mapHeight'] as num).toInt(),
+        mapWidth: json['mapWidth'] == null ? null : (json['mapWidth'] as num).toInt(),
+        mapX: json['mapX'] == null ? null : (json['mapX'] as num).toInt(),
+        mapY: json['mapY'] == null ? null : (json['mapY'] as num).toInt(),
+        name: json['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'mapHeight': mapHeight,
+        'mapWidth': mapWidth,
+        'mapX': mapX,
+        'mapY': mapY,
+        'name': name,
+      };
+}
+
+class DockKpis {
+  /// Docks with a load at them (at the dock, unloading or loading)
+  final int occupied;
+  final int total;
+  final int utilizationPct;
+
+  const DockKpis({
+    required this.occupied,
+    required this.total,
+    required this.utilizationPct,
+  });
+
+  factory DockKpis.fromJson(Map<String, dynamic> json) => DockKpis(
+        occupied: (json['occupied'] as num).toInt(),
+        total: (json['total'] as num).toInt(),
+        utilizationPct: (json['utilizationPct'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'occupied': occupied,
+        'total': total,
+        'utilizationPct': utilizationPct,
+      };
+}
+
+/// A dock, with how many open loads use it.
+class DockView {
+  final int id;
+  final int? mapHeight;
+  final int? mapWidth;
+  final int? mapX;
+  final int? mapY;
+  final String name;
+  /// Loads assigned to the dock that aren't completed or cancelled
+  final int openLoads;
+  final int warehouseId;
+
+  const DockView({
+    required this.id,
+    this.mapHeight,
+    this.mapWidth,
+    this.mapX,
+    this.mapY,
+    required this.name,
+    required this.openLoads,
+    required this.warehouseId,
+  });
+
+  factory DockView.fromJson(Map<String, dynamic> json) => DockView(
+        id: (json['id'] as num).toInt(),
+        mapHeight: json['mapHeight'] == null ? null : (json['mapHeight'] as num).toInt(),
+        mapWidth: json['mapWidth'] == null ? null : (json['mapWidth'] as num).toInt(),
+        mapX: json['mapX'] == null ? null : (json['mapX'] as num).toInt(),
+        mapY: json['mapY'] == null ? null : (json['mapY'] as num).toInt(),
+        name: json['name'] as String,
+        openLoads: (json['openLoads'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'mapHeight': mapHeight,
+        'mapWidth': mapWidth,
+        'mapX': mapX,
+        'mapY': mapY,
+        'name': name,
+        'openLoads': openLoads,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// An exception code, for the API (`GET /exceptions/codes`).
+class ExceptionCodeInfo {
+  final int code;
+  final String description;
+  final String name;
+  /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK or CYCLE_COUNT
+  final String refKind;
+
+  const ExceptionCodeInfo({
+    required this.code,
+    required this.description,
+    required this.name,
+    required this.refKind,
+  });
+
+  factory ExceptionCodeInfo.fromJson(Map<String, dynamic> json) => ExceptionCodeInfo(
+        code: (json['code'] as num).toInt(),
+        description: json['description'] as String,
+        name: json['name'] as String,
+        refKind: json['refKind'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        'description': description,
+        'name': name,
+        'refKind': refKind,
+      };
+}
+
+class ExceptionDto {
+  /// METADATA: Active flag
+  final bool? active;
+  final int code;
+  /// METADATA: Created by user id
+  final int? createdBy;
+  final int? id;
+  final int level;
+  final String message;
+  final int? refId;
+  final String status;
+  /// METADATA: Created at timestamp
+  final DateTime? timestamp;
+  /// METADATA: Updated at timestamp
+  final DateTime? updatedAt;
+  /// METADATA: Updated by user id
+  final int? updatedBy;
+  final int warehouseId;
+
+  const ExceptionDto({
+    this.active,
+    required this.code,
+    this.createdBy,
+    this.id,
+    required this.level,
+    required this.message,
+    this.refId,
+    required this.status,
+    this.timestamp,
+    this.updatedAt,
+    this.updatedBy,
+    required this.warehouseId,
+  });
+
+  factory ExceptionDto.fromJson(Map<String, dynamic> json) => ExceptionDto(
+        active: json['active'] == null ? null : json['active'] as bool,
+        code: (json['code'] as num).toInt(),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        level: (json['level'] as num).toInt(),
+        message: json['message'] as String,
+        refId: json['refId'] == null ? null : (json['refId'] as num).toInt(),
+        status: json['status'] as String,
+        timestamp: json['timestamp'] == null ? null : DateTime.parse(json['timestamp'] as String),
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'code': code,
+        'createdBy': createdBy,
+        'id': id,
+        'level': level,
+        'message': message,
+        'refId': refId,
+        'status': status,
+        'timestamp': timestamp?.toUtc().toIso8601String(),
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        'updatedBy': updatedBy,
+        'warehouseId': warehouseId,
+      };
+}
+
+class ExceptionKpis {
+  final List<CodeCount> byCode;
+  /// Open (NEW) exceptions at level 0
+  final int errors;
+  /// Open exceptions at level 1
+  final int warnings;
+
+  const ExceptionKpis({
+    required this.byCode,
+    required this.errors,
+    required this.warnings,
+  });
+
+  factory ExceptionKpis.fromJson(Map<String, dynamic> json) => ExceptionKpis(
+        byCode: (json['byCode'] as List<dynamic>).map((e) => CodeCount.fromJson(e as Map<String, dynamic>)).toList(),
+        errors: (json['errors'] as num).toInt(),
+        warnings: (json['warnings'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'byCode': byCode.map((e) => e.toJson()).toList(),
+        'errors': errors,
+        'warnings': warnings,
+      };
+}
+
+class GateVisit {
+  final int? carrierCompanyId;
+  final String? carrierName;
+  final DateTime? checkedInAt;
+  final DateTime? checkedOutAt;
+  final String containerType;
+  final String? driverLicense;
+  final String? driverLicenseState;
+  final String? driverName;
+  final String? driverPhone;
+  final int id;
+  final List<int> loadIds;
+  final String? notes;
+  final String? plateNumber;
+  final String? sealNumber;
+  final String status;
+  final String? trailerNumber;
+  final int? warehouseId;
+
+  const GateVisit({
+    this.carrierCompanyId,
+    this.carrierName,
+    this.checkedInAt,
+    this.checkedOutAt,
+    required this.containerType,
+    this.driverLicense,
+    this.driverLicenseState,
+    this.driverName,
+    this.driverPhone,
+    required this.id,
+    required this.loadIds,
+    this.notes,
+    this.plateNumber,
+    this.sealNumber,
+    required this.status,
+    this.trailerNumber,
+    this.warehouseId,
+  });
+
+  factory GateVisit.fromJson(Map<String, dynamic> json) => GateVisit(
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        carrierName: json['carrierName'] == null ? null : json['carrierName'] as String,
+        checkedInAt: json['checkedInAt'] == null ? null : DateTime.parse(json['checkedInAt'] as String),
+        checkedOutAt: json['checkedOutAt'] == null ? null : DateTime.parse(json['checkedOutAt'] as String),
+        containerType: json['containerType'] as String,
+        driverLicense: json['driverLicense'] == null ? null : json['driverLicense'] as String,
+        driverLicenseState: json['driverLicenseState'] == null ? null : json['driverLicenseState'] as String,
+        driverName: json['driverName'] == null ? null : json['driverName'] as String,
+        driverPhone: json['driverPhone'] == null ? null : json['driverPhone'] as String,
+        id: (json['id'] as num).toInt(),
+        loadIds: (json['loadIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        notes: json['notes'] == null ? null : json['notes'] as String,
+        plateNumber: json['plateNumber'] == null ? null : json['plateNumber'] as String,
+        sealNumber: json['sealNumber'] == null ? null : json['sealNumber'] as String,
+        status: json['status'] as String,
+        trailerNumber: json['trailerNumber'] == null ? null : json['trailerNumber'] as String,
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrierCompanyId': carrierCompanyId,
+        'carrierName': carrierName,
+        'checkedInAt': checkedInAt?.toUtc().toIso8601String(),
+        'checkedOutAt': checkedOutAt?.toUtc().toIso8601String(),
+        'containerType': containerType,
+        'driverLicense': driverLicense,
+        'driverLicenseState': driverLicenseState,
+        'driverName': driverName,
+        'driverPhone': driverPhone,
+        'id': id,
+        'loadIds': loadIds,
+        'notes': notes,
+        'plateNumber': plateNumber,
+        'sealNumber': sealNumber,
+        'status': status,
+        'trailerNumber': trailerNumber,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// One version of a record.
+class HistoryEntry {
+  /// Who made the change (`updated_by`); 0 = the system
+  final int? changedBy;
+  final String? changedByName;
+  final String? detail;
+  /// INSERT, UPDATE or DELETE
+  final String operation;
+  /// The record's columns after the change (before it, for a delete)
+  final String? status;
+  final DateTime? versionAt;
+  final int versionId;
+  final int? warehouseId;
+
+  const HistoryEntry({
+    this.changedBy,
+    this.changedByName,
+    this.detail,
+    required this.operation,
+    this.status,
+    this.versionAt,
+    required this.versionId,
+    this.warehouseId,
+  });
+
+  factory HistoryEntry.fromJson(Map<String, dynamic> json) => HistoryEntry(
+        changedBy: json['changedBy'] == null ? null : (json['changedBy'] as num).toInt(),
+        changedByName: json['changedByName'] == null ? null : json['changedByName'] as String,
+        detail: json['detail'] == null ? null : json['detail'] as String,
+        operation: json['operation'] as String,
+        status: json['status'] == null ? null : json['status'] as String,
+        versionAt: json['versionAt'] == null ? null : DateTime.parse(json['versionAt'] as String),
+        versionId: (json['versionId'] as num).toInt(),
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'changedBy': changedBy,
+        'changedByName': changedByName,
+        'detail': detail,
+        'operation': operation,
+        'status': status,
+        'versionAt': versionAt?.toUtc().toIso8601String(),
+        'versionId': versionId,
+        'warehouseId': warehouseId,
+      };
+}
+
+class InventoryKpis {
+  /// Pallets received but not put away
+  final int awaitingPutaway;
+  /// In-stock lots past their best-by date
+  final int expired;
+  final int lots;
+  /// Items with an open low-stock exception
+  final int lowStockItems;
+  /// In-stock lots whose best-by date is within `best_by_date_warning_days`
+  final int nearExpiry;
+  /// Units received or stored
+  final int units;
+
+  const InventoryKpis({
+    required this.awaitingPutaway,
+    required this.expired,
+    required this.lots,
+    required this.lowStockItems,
+    required this.nearExpiry,
+    required this.units,
+  });
+
+  factory InventoryKpis.fromJson(Map<String, dynamic> json) => InventoryKpis(
+        awaitingPutaway: (json['awaitingPutaway'] as num).toInt(),
+        expired: (json['expired'] as num).toInt(),
+        lots: (json['lots'] as num).toInt(),
+        lowStockItems: (json['lowStockItems'] as num).toInt(),
+        nearExpiry: (json['nearExpiry'] as num).toInt(),
+        units: (json['units'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'awaitingPutaway': awaitingPutaway,
+        'expired': expired,
+        'lots': lots,
+        'lowStockItems': lowStockItems,
+        'nearExpiry': nearExpiry,
+        'units': units,
+      };
+}
+
+class Item {
+  final String? defaultUom;
+  final double? defaultUomDepth;
+  final double? defaultUomHeight;
+  final double? defaultUomWeight;
+  final double? defaultUomWidth;
+  final int? id;
+  final String? imageId;
+  final String name;
+  final int? preferedVendorId;
+  final int? preferedWarehouseId;
+  final int? safetyStockQty;
+  final int? safteyStockReorderQty;
+  final String sku;
+  final double? tempertureMax;
+  final double? tempertureMin;
+  /// What one unit is worth, for the valuation report
+  final double? unitCost;
+
+  const Item({
+    this.defaultUom,
+    this.defaultUomDepth,
+    this.defaultUomHeight,
+    this.defaultUomWeight,
+    this.defaultUomWidth,
+    this.id,
+    this.imageId,
+    required this.name,
+    this.preferedVendorId,
+    this.preferedWarehouseId,
+    this.safetyStockQty,
+    this.safteyStockReorderQty,
+    required this.sku,
+    this.tempertureMax,
+    this.tempertureMin,
+    this.unitCost,
+  });
+
+  factory Item.fromJson(Map<String, dynamic> json) => Item(
+        defaultUom: json['defaultUom'] == null ? null : json['defaultUom'] as String,
+        defaultUomDepth: json['defaultUomDepth'] == null ? null : (json['defaultUomDepth'] as num).toDouble(),
+        defaultUomHeight: json['defaultUomHeight'] == null ? null : (json['defaultUomHeight'] as num).toDouble(),
+        defaultUomWeight: json['defaultUomWeight'] == null ? null : (json['defaultUomWeight'] as num).toDouble(),
+        defaultUomWidth: json['defaultUomWidth'] == null ? null : (json['defaultUomWidth'] as num).toDouble(),
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        imageId: json['imageId'] == null ? null : json['imageId'] as String,
+        name: json['name'] as String,
+        preferedVendorId: json['preferedVendorId'] == null ? null : (json['preferedVendorId'] as num).toInt(),
+        preferedWarehouseId: json['preferedWarehouseId'] == null ? null : (json['preferedWarehouseId'] as num).toInt(),
+        safetyStockQty: json['safetyStockQty'] == null ? null : (json['safetyStockQty'] as num).toInt(),
+        safteyStockReorderQty: json['safteyStockReorderQty'] == null ? null : (json['safteyStockReorderQty'] as num).toInt(),
+        sku: json['sku'] as String,
+        tempertureMax: json['tempertureMax'] == null ? null : (json['tempertureMax'] as num).toDouble(),
+        tempertureMin: json['tempertureMin'] == null ? null : (json['tempertureMin'] as num).toDouble(),
+        unitCost: json['unitCost'] == null ? null : (json['unitCost'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'defaultUom': defaultUom,
+        'defaultUomDepth': defaultUomDepth,
+        'defaultUomHeight': defaultUomHeight,
+        'defaultUomWeight': defaultUomWeight,
+        'defaultUomWidth': defaultUomWidth,
+        'id': id,
+        'imageId': imageId,
+        'name': name,
+        'preferedVendorId': preferedVendorId,
+        'preferedWarehouseId': preferedWarehouseId,
+        'safetyStockQty': safetyStockQty,
+        'safteyStockReorderQty': safteyStockReorderQty,
+        'sku': sku,
+        'tempertureMax': tempertureMax,
+        'tempertureMin': tempertureMin,
+        'unitCost': unitCost,
+      };
+}
+
+class ItemDto {
+  final String? defaultUom;
+  final double? defaultUomDepth;
+  final double? defaultUomHeight;
+  final double? defaultUomWeight;
+  final double? defaultUomWidth;
+  final int? id;
+  final String? imageId;
+  final String name;
+  final int? preferedVendorId;
+  final int? preferedWarehouseId;
+  final int? safetyStockQty;
+  final int? safteyStockReorderQty;
+  final String sku;
+  final double? tempertureMax;
+  final double? tempertureMin;
+  /// What one unit is worth, for the valuation report
+  final double? unitCost;
+
+  const ItemDto({
+    this.defaultUom,
+    this.defaultUomDepth,
+    this.defaultUomHeight,
+    this.defaultUomWeight,
+    this.defaultUomWidth,
+    this.id,
+    this.imageId,
+    required this.name,
+    this.preferedVendorId,
+    this.preferedWarehouseId,
+    this.safetyStockQty,
+    this.safteyStockReorderQty,
+    required this.sku,
+    this.tempertureMax,
+    this.tempertureMin,
+    this.unitCost,
+  });
+
+  factory ItemDto.fromJson(Map<String, dynamic> json) => ItemDto(
+        defaultUom: json['defaultUom'] == null ? null : json['defaultUom'] as String,
+        defaultUomDepth: json['defaultUomDepth'] == null ? null : (json['defaultUomDepth'] as num).toDouble(),
+        defaultUomHeight: json['defaultUomHeight'] == null ? null : (json['defaultUomHeight'] as num).toDouble(),
+        defaultUomWeight: json['defaultUomWeight'] == null ? null : (json['defaultUomWeight'] as num).toDouble(),
+        defaultUomWidth: json['defaultUomWidth'] == null ? null : (json['defaultUomWidth'] as num).toDouble(),
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        imageId: json['imageId'] == null ? null : json['imageId'] as String,
+        name: json['name'] as String,
+        preferedVendorId: json['preferedVendorId'] == null ? null : (json['preferedVendorId'] as num).toInt(),
+        preferedWarehouseId: json['preferedWarehouseId'] == null ? null : (json['preferedWarehouseId'] as num).toInt(),
+        safetyStockQty: json['safetyStockQty'] == null ? null : (json['safetyStockQty'] as num).toInt(),
+        safteyStockReorderQty: json['safteyStockReorderQty'] == null ? null : (json['safteyStockReorderQty'] as num).toInt(),
+        sku: json['sku'] as String,
+        tempertureMax: json['tempertureMax'] == null ? null : (json['tempertureMax'] as num).toDouble(),
+        tempertureMin: json['tempertureMin'] == null ? null : (json['tempertureMin'] as num).toDouble(),
+        unitCost: json['unitCost'] == null ? null : (json['unitCost'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'defaultUom': defaultUom,
+        'defaultUomDepth': defaultUomDepth,
+        'defaultUomHeight': defaultUomHeight,
+        'defaultUomWeight': defaultUomWeight,
+        'defaultUomWidth': defaultUomWidth,
+        'id': id,
+        'imageId': imageId,
+        'name': name,
+        'preferedVendorId': preferedVendorId,
+        'preferedWarehouseId': preferedWarehouseId,
+        'safetyStockQty': safetyStockQty,
+        'safteyStockReorderQty': safteyStockReorderQty,
+        'sku': sku,
+        'tempertureMax': tempertureMax,
+        'tempertureMin': tempertureMin,
+        'unitCost': unitCost,
+      };
+}
+
+/// The size of a warehouse's floor map.
+class LayoutSizeDto {
+  /// In inches
+  final int layoutHeight;
+  /// In inches
+  final int layoutWidth;
+
+  const LayoutSizeDto({
+    required this.layoutHeight,
+    required this.layoutWidth,
+  });
+
+  factory LayoutSizeDto.fromJson(Map<String, dynamic> json) => LayoutSizeDto(
+        layoutHeight: (json['layoutHeight'] as num).toInt(),
+        layoutWidth: (json['layoutWidth'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'layoutHeight': layoutHeight,
+        'layoutWidth': layoutWidth,
+      };
+}
+
+class LoadCarrierDto {
+  /// A carrier company, or null to clear
+  final int? carrierCompanyId;
+
+  const LoadCarrierDto({
+    this.carrierCompanyId,
+  });
+
+  factory LoadCarrierDto.fromJson(Map<String, dynamic> json) => LoadCarrierDto(
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrierCompanyId': carrierCompanyId,
+      };
+}
+
+/// Data Transfer Object for Load
+class LoadDto {
+  /// METADATA: Active flag
+  final bool? active;
+  /// When the load was actually delivered
+  final DateTime? actualDelivery;
+  /// The carrier company (`companies.is_carrier`) bringing or taking the load
+  final int? carrierCompanyId;
+  /// METADATA: Created at timestamp
+  final DateTime? createdAt;
+  /// METADATA: Created by user id
+  final int? createdBy;
+  /// The customer address id where the load is to be delivered or picked up
+  final int? customerAddressId;
+  /// The dock id where the load is to be delivered or picked up
+  final int? dockId;
+  /// When the load is expected to be delivered
+  final DateTime expectedDelivery;
+  /// The unique identifier for the load
+  final int? id;
+  final int? numberOfPallets;
+  /// Customer specified reference number for the load, not guaranteed to be unique
+  final String? referenceNumber;
+  /// The status of the load (see `LoadStatus`). Ignored on create: new loads are `SCHEDULED`.
+  final String? status;
+  final String type;
+  /// METADATA: Updated at timestamp
+  final DateTime? updatedAt;
+  /// METADATA: Updated by user id
+  final int? updatedBy;
+  /// The warehouse id where the load is to be delivered or picked up
+  final int warehouseId;
+
+  const LoadDto({
+    this.active,
+    this.actualDelivery,
+    this.carrierCompanyId,
+    this.createdAt,
+    this.createdBy,
+    this.customerAddressId,
+    this.dockId,
+    required this.expectedDelivery,
+    this.id,
+    this.numberOfPallets,
+    this.referenceNumber,
+    this.status,
+    required this.type,
+    this.updatedAt,
+    this.updatedBy,
+    required this.warehouseId,
+  });
+
+  factory LoadDto.fromJson(Map<String, dynamic> json) => LoadDto(
+        active: json['active'] == null ? null : json['active'] as bool,
+        actualDelivery: json['actualDelivery'] == null ? null : DateTime.parse(json['actualDelivery'] as String),
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        customerAddressId: json['customerAddressId'] == null ? null : (json['customerAddressId'] as num).toInt(),
+        dockId: json['dockId'] == null ? null : (json['dockId'] as num).toInt(),
+        expectedDelivery: DateTime.parse(json['expectedDelivery'] as String),
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        numberOfPallets: json['numberOfPallets'] == null ? null : (json['numberOfPallets'] as num).toInt(),
+        referenceNumber: json['referenceNumber'] == null ? null : json['referenceNumber'] as String,
+        status: json['status'] == null ? null : json['status'] as String,
+        type: json['type'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'actualDelivery': actualDelivery?.toUtc().toIso8601String(),
+        'carrierCompanyId': carrierCompanyId,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'createdBy': createdBy,
+        'customerAddressId': customerAddressId,
+        'dockId': dockId,
+        'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
+        'id': id,
+        'numberOfPallets': numberOfPallets,
+        'referenceNumber': referenceNumber,
+        'status': status,
+        'type': type,
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        'updatedBy': updatedBy,
+        'warehouseId': warehouseId,
+      };
+}
+
+class LoadKpis {
+  final int cancelled;
+  final int completed;
+  /// Open and past their expected time
+  final int late;
+  /// Neither completed nor cancelled
+  final int open;
+  /// Loads expected today
+  final int total;
+
+  const LoadKpis({
+    required this.cancelled,
+    required this.completed,
+    required this.late,
+    required this.open,
+    required this.total,
+  });
+
+  factory LoadKpis.fromJson(Map<String, dynamic> json) => LoadKpis(
+        cancelled: (json['cancelled'] as num).toInt(),
+        completed: (json['completed'] as num).toInt(),
+        late: (json['late'] as num).toInt(),
+        open: (json['open'] as num).toInt(),
+        total: (json['total'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cancelled': cancelled,
+        'completed': completed,
+        'late': late,
+        'open': open,
+        'total': total,
+      };
+}
+
+class LoadLine {
+  /// Quantity in pending or picked picks
+  final int allocated;
+  final int id;
+  final int loadId;
+  /// The item's name
+  final String? name;
+  /// Quantity picked onto pallets
+  final int picked;
+  final int qty;
+  final String sku;
+
+  const LoadLine({
+    required this.allocated,
+    required this.id,
+    required this.loadId,
+    this.name,
+    required this.picked,
+    required this.qty,
+    required this.sku,
+  });
+
+  factory LoadLine.fromJson(Map<String, dynamic> json) => LoadLine(
+        allocated: (json['allocated'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        loadId: (json['loadId'] as num).toInt(),
+        name: json['name'] == null ? null : json['name'] as String,
+        picked: (json['picked'] as num).toInt(),
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'allocated': allocated,
+        'id': id,
+        'loadId': loadId,
+        'name': name,
+        'picked': picked,
+        'qty': qty,
+        'sku': sku,
+      };
+}
+
+/// One SKU and quantity a shipping load must carry.
+class LoadLineDto {
+  final int qty;
+  final String sku;
+
+  const LoadLineDto({
+    required this.qty,
+    required this.sku,
+  });
+
+  factory LoadLineDto.fromJson(Map<String, dynamic> json) => LoadLineDto(
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'qty': qty,
+        'sku': sku,
+      };
+}
+
+/// A load during a shift, with the workers scheduled to it.
+class LoadSchedule {
+  final String? dockName;
+  final DateTime? endTime;
+  final DateTime expectedDelivery;
+  final int loadId;
+  final String loadType;
+  final int numberOfPallets;
+  final String referenceNumber;
+  /// When the work on the load is scheduled to start and end (`None` until scheduled)
+  final DateTime? startTime;
+  final String status;
+  final List<AssignedWorker> workers;
+
+  const LoadSchedule({
+    this.dockName,
+    this.endTime,
+    required this.expectedDelivery,
+    required this.loadId,
+    required this.loadType,
+    required this.numberOfPallets,
+    required this.referenceNumber,
+    this.startTime,
+    required this.status,
+    required this.workers,
+  });
+
+  factory LoadSchedule.fromJson(Map<String, dynamic> json) => LoadSchedule(
+        dockName: json['dockName'] == null ? null : json['dockName'] as String,
+        endTime: json['endTime'] == null ? null : DateTime.parse(json['endTime'] as String),
+        expectedDelivery: DateTime.parse(json['expectedDelivery'] as String),
+        loadId: (json['loadId'] as num).toInt(),
+        loadType: json['loadType'] as String,
+        numberOfPallets: (json['numberOfPallets'] as num).toInt(),
+        referenceNumber: json['referenceNumber'] as String,
+        startTime: json['startTime'] == null ? null : DateTime.parse(json['startTime'] as String),
+        status: json['status'] as String,
+        workers: (json['workers'] as List<dynamic>).map((e) => AssignedWorker.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'dockName': dockName,
+        'endTime': endTime?.toUtc().toIso8601String(),
+        'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
+        'loadId': loadId,
+        'loadType': loadType,
+        'numberOfPallets': numberOfPallets,
+        'referenceNumber': referenceNumber,
+        'startTime': startTime?.toUtc().toIso8601String(),
+        'status': status,
+        'workers': workers.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// Moves a load to another status.
+class LoadStatusDto {
+  /// SCHEDULED, IN_TRANSIT, PICKING, AT_DOCK, UNLOADING, LOADING, COMPLETED or CANCELLED
+  final String status;
+
+  const LoadStatusDto({
+    required this.status,
+  });
+
+  factory LoadStatusDto.fromJson(Map<String, dynamic> json) => LoadStatusDto(
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'status': status,
+      };
+}
+
+class LoginRequestDto {
+  final String password;
+  final String username;
+
+  const LoginRequestDto({
+    required this.password,
+    required this.username,
+  });
+
+  factory LoginRequestDto.fromJson(Map<String, dynamic> json) => LoginRequestDto(
+        password: json['password'] as String,
+        username: json['username'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'password': password,
+        'username': username,
+      };
+}
+
+class LoginResponseDto {
+  /// What the user may do (design.md §15.2)
+  final List<String> permissions;
+  final String status;
+  /// The tenant the token is for
+  final String tenant;
+  final String token;
+  final User user;
+
+  const LoginResponseDto({
+    required this.permissions,
+    required this.status,
+    required this.tenant,
+    required this.token,
+    required this.user,
+  });
+
+  factory LoginResponseDto.fromJson(Map<String, dynamic> json) => LoginResponseDto(
+        permissions: (json['permissions'] as List<dynamic>).map((e) => e as String).toList(),
+        status: json['status'] as String,
+        tenant: json['tenant'] as String,
+        token: json['token'] as String,
+        user: User.fromJson(json['user'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'permissions': permissions,
+        'status': status,
+        'tenant': tenant,
+        'token': token,
+        'user': user.toJson(),
+      };
+}
+
+class LotDto {
+  final int? id;
+  final DateTime? itemBestByDate;
+  final int itemQty;
+  final int? palletId;
+  final String? scanCode;
+  final String sku;
+  final String? status;
+  final int? storageId;
+  final int? warehouseId;
+
+  const LotDto({
+    this.id,
+    this.itemBestByDate,
+    required this.itemQty,
+    this.palletId,
+    this.scanCode,
+    required this.sku,
+    this.status,
+    this.storageId,
+    this.warehouseId,
+  });
+
+  factory LotDto.fromJson(Map<String, dynamic> json) => LotDto(
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        itemBestByDate: json['itemBestByDate'] == null ? null : DateTime.parse(json['itemBestByDate'] as String),
+        itemQty: (json['itemQty'] as num).toInt(),
+        palletId: json['palletId'] == null ? null : (json['palletId'] as num).toInt(),
+        scanCode: json['scanCode'] == null ? null : json['scanCode'] as String,
+        sku: json['sku'] as String,
+        status: json['status'] == null ? null : json['status'] as String,
+        storageId: json['storageId'] == null ? null : (json['storageId'] as num).toInt(),
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'itemBestByDate': itemBestByDate?.toUtc().toIso8601String(),
+        'itemQty': itemQty,
+        'palletId': palletId,
+        'scanCode': scanCode,
+        'sku': sku,
+        'status': status,
+        'storageId': storageId,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A load's manifest: for a shipping load it is also the bill of lading (the warehouse ships to
+/// the customer); for a receiving load the warehouse is the consignee.
+class Manifest {
+  final ManifestAddress? customer;
+  final List<ManifestLine> lines;
+  final ManifestLoad load;
+  final int totalPallets;
+  final int totalUnits;
+  final double? totalWeight;
+  final ManifestAddress? warehouse;
+
+  const Manifest({
+    this.customer,
+    required this.lines,
+    required this.load,
+    required this.totalPallets,
+    required this.totalUnits,
+    this.totalWeight,
+    this.warehouse,
+  });
+
+  factory Manifest.fromJson(Map<String, dynamic> json) => Manifest(
+        customer: json['customer'] == null ? null : ManifestAddress.fromJson(json['customer'] as Map<String, dynamic>),
+        lines: (json['lines'] as List<dynamic>).map((e) => ManifestLine.fromJson(e as Map<String, dynamic>)).toList(),
+        load: ManifestLoad.fromJson(json['load'] as Map<String, dynamic>),
+        totalPallets: (json['totalPallets'] as num).toInt(),
+        totalUnits: (json['totalUnits'] as num).toInt(),
+        totalWeight: json['totalWeight'] == null ? null : (json['totalWeight'] as num).toDouble(),
+        warehouse: json['warehouse'] == null ? null : ManifestAddress.fromJson(json['warehouse'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'customer': customer?.toJson(),
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'load': load.toJson(),
+        'totalPallets': totalPallets,
+        'totalUnits': totalUnits,
+        'totalWeight': totalWeight,
+        'warehouse': warehouse?.toJson(),
+      };
+}
+
+class ManifestAddress {
+  final String? city;
+  final String? contactName;
+  final String? contactPhone;
+  final String? country;
+  final String? name;
+  final String? postalCode;
+  final String? state;
+  final String? street1;
+  final String? street2;
+
+  const ManifestAddress({
+    this.city,
+    this.contactName,
+    this.contactPhone,
+    this.country,
+    this.name,
+    this.postalCode,
+    this.state,
+    this.street1,
+    this.street2,
+  });
+
+  factory ManifestAddress.fromJson(Map<String, dynamic> json) => ManifestAddress(
+        city: json['city'] == null ? null : json['city'] as String,
+        contactName: json['contactName'] == null ? null : json['contactName'] as String,
+        contactPhone: json['contactPhone'] == null ? null : json['contactPhone'] as String,
+        country: json['country'] == null ? null : json['country'] as String,
+        name: json['name'] == null ? null : json['name'] as String,
+        postalCode: json['postalCode'] == null ? null : json['postalCode'] as String,
+        state: json['state'] == null ? null : json['state'] as String,
+        street1: json['street1'] == null ? null : json['street1'] as String,
+        street2: json['street2'] == null ? null : json['street2'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'city': city,
+        'contactName': contactName,
+        'contactPhone': contactPhone,
+        'country': country,
+        'name': name,
+        'postalCode': postalCode,
+        'state': state,
+        'street1': street1,
+        'street2': street2,
+      };
+}
+
+class ManifestLine {
+  final DateTime? bestBy;
+  final int lotId;
+  final String? name;
+  final int palletId;
+  final String? palletScanCode;
+  final int qty;
+  final String sku;
+  final String status;
+  final String? uom;
+  /// Unit weight × quantity, when the item has a weight
+  final double? weight;
+
+  const ManifestLine({
+    this.bestBy,
+    required this.lotId,
+    this.name,
+    required this.palletId,
+    this.palletScanCode,
+    required this.qty,
+    required this.sku,
+    required this.status,
+    this.uom,
+    this.weight,
+  });
+
+  factory ManifestLine.fromJson(Map<String, dynamic> json) => ManifestLine(
+        bestBy: json['bestBy'] == null ? null : DateTime.parse(json['bestBy'] as String),
+        lotId: (json['lotId'] as num).toInt(),
+        name: json['name'] == null ? null : json['name'] as String,
+        palletId: (json['palletId'] as num).toInt(),
+        palletScanCode: json['palletScanCode'] == null ? null : json['palletScanCode'] as String,
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] as String,
+        status: json['status'] as String,
+        uom: json['uom'] == null ? null : json['uom'] as String,
+        weight: json['weight'] == null ? null : (json['weight'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bestBy': bestBy?.toUtc().toIso8601String(),
+        'lotId': lotId,
+        'name': name,
+        'palletId': palletId,
+        'palletScanCode': palletScanCode,
+        'qty': qty,
+        'sku': sku,
+        'status': status,
+        'uom': uom,
+        'weight': weight,
+      };
+}
+
+class ManifestLoad {
+  final DateTime? actualDelivery;
+  /// The carrier (design.md §15.6)
+  final String? carrierName;
+  final DateTime? completedAt;
+  final String? dockName;
+  final DateTime? expectedDelivery;
+  final int id;
+  final String loadType;
+  final String? referenceNumber;
+  final String status;
+
+  const ManifestLoad({
+    this.actualDelivery,
+    this.carrierName,
+    this.completedAt,
+    this.dockName,
+    this.expectedDelivery,
+    required this.id,
+    required this.loadType,
+    this.referenceNumber,
+    required this.status,
+  });
+
+  factory ManifestLoad.fromJson(Map<String, dynamic> json) => ManifestLoad(
+        actualDelivery: json['actualDelivery'] == null ? null : DateTime.parse(json['actualDelivery'] as String),
+        carrierName: json['carrierName'] == null ? null : json['carrierName'] as String,
+        completedAt: json['completedAt'] == null ? null : DateTime.parse(json['completedAt'] as String),
+        dockName: json['dockName'] == null ? null : json['dockName'] as String,
+        expectedDelivery: json['expectedDelivery'] == null ? null : DateTime.parse(json['expectedDelivery'] as String),
+        id: (json['id'] as num).toInt(),
+        loadType: json['loadType'] as String,
+        referenceNumber: json['referenceNumber'] == null ? null : json['referenceNumber'] as String,
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'actualDelivery': actualDelivery?.toUtc().toIso8601String(),
+        'carrierName': carrierName,
+        'completedAt': completedAt?.toUtc().toIso8601String(),
+        'dockName': dockName,
+        'expectedDelivery': expectedDelivery?.toUtc().toIso8601String(),
+        'id': id,
+        'loadType': loadType,
+        'referenceNumber': referenceNumber,
+        'status': status,
+      };
+}
+
+class Mantainance {
+  /// METADATA: Active flag
+  final bool? active;
+  final DateTime? assignedAt;
+  final int? assignedBy;
+  final int? assignedTo;
+  /// METADATA: Created at timestamp
+  final DateTime? createdAt;
+  /// METADATA: Created by user id
+  final int? createdBy;
+  final String description;
+  /// Whether a photo was attached (`GET /api/maintenance/{id}/photo`)
+  final bool hasPhoto;
+  final int id;
+  final String issueType;
+  final String priority;
+  final DateTime? resolvedAt;
+  final int? resolvedBy;
+  final String? resolvedNotes;
+  final String status;
+  /// METADATA: Updated at timestamp
+  final DateTime? updatedAt;
+  /// METADATA: Updated by user id
+  final int? updatedBy;
+  final int warehouseId;
+
+  const Mantainance({
+    this.active,
+    this.assignedAt,
+    this.assignedBy,
+    this.assignedTo,
+    this.createdAt,
+    this.createdBy,
+    required this.description,
+    required this.hasPhoto,
+    required this.id,
+    required this.issueType,
+    required this.priority,
+    this.resolvedAt,
+    this.resolvedBy,
+    this.resolvedNotes,
+    required this.status,
+    this.updatedAt,
+    this.updatedBy,
+    required this.warehouseId,
+  });
+
+  factory Mantainance.fromJson(Map<String, dynamic> json) => Mantainance(
+        active: json['active'] == null ? null : json['active'] as bool,
+        assignedAt: json['assignedAt'] == null ? null : DateTime.parse(json['assignedAt'] as String),
+        assignedBy: json['assignedBy'] == null ? null : (json['assignedBy'] as num).toInt(),
+        assignedTo: json['assignedTo'] == null ? null : (json['assignedTo'] as num).toInt(),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        description: json['description'] as String,
+        hasPhoto: json['hasPhoto'] as bool,
+        id: (json['id'] as num).toInt(),
+        issueType: json['issueType'] as String,
+        priority: json['priority'] as String,
+        resolvedAt: json['resolvedAt'] == null ? null : DateTime.parse(json['resolvedAt'] as String),
+        resolvedBy: json['resolvedBy'] == null ? null : (json['resolvedBy'] as num).toInt(),
+        resolvedNotes: json['resolvedNotes'] == null ? null : json['resolvedNotes'] as String,
+        status: json['status'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'assignedAt': assignedAt?.toUtc().toIso8601String(),
+        'assignedBy': assignedBy,
+        'assignedTo': assignedTo,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'createdBy': createdBy,
+        'description': description,
+        'hasPhoto': hasPhoto,
+        'id': id,
+        'issueType': issueType,
+        'priority': priority,
+        'resolvedAt': resolvedAt?.toUtc().toIso8601String(),
+        'resolvedBy': resolvedBy,
+        'resolvedNotes': resolvedNotes,
+        'status': status,
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        'updatedBy': updatedBy,
+        'warehouseId': warehouseId,
+      };
+}
+
+class MantainanceDto {
+  /// METADATA: Active flag
+  final bool? active;
+  final DateTime? assignedAt;
+  final int? assignedBy;
+  final int? assignedTo;
+  /// METADATA: Created at timestamp
+  final DateTime? createdAt;
+  /// METADATA: Created by user id
+  final int? createdBy;
+  final String description;
+  final int? id;
+  final String issueType;
+  final String priority;
+  final DateTime? resolvedAt;
+  final int? resolvedBy;
+  final String? resolvedNotes;
+  /// Ignored on create: new issues are always `OPEN`.
+  final String? status;
+  /// METADATA: Updated at timestamp
+  final DateTime? updatedAt;
+  /// METADATA: Updated by user id
+  final int? updatedBy;
+  final int warehouseId;
+
+  const MantainanceDto({
+    this.active,
+    this.assignedAt,
+    this.assignedBy,
+    this.assignedTo,
+    this.createdAt,
+    this.createdBy,
+    required this.description,
+    this.id,
+    required this.issueType,
+    required this.priority,
+    this.resolvedAt,
+    this.resolvedBy,
+    this.resolvedNotes,
+    this.status,
+    this.updatedAt,
+    this.updatedBy,
+    required this.warehouseId,
+  });
+
+  factory MantainanceDto.fromJson(Map<String, dynamic> json) => MantainanceDto(
+        active: json['active'] == null ? null : json['active'] as bool,
+        assignedAt: json['assignedAt'] == null ? null : DateTime.parse(json['assignedAt'] as String),
+        assignedBy: json['assignedBy'] == null ? null : (json['assignedBy'] as num).toInt(),
+        assignedTo: json['assignedTo'] == null ? null : (json['assignedTo'] as num).toInt(),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        description: json['description'] as String,
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        issueType: json['issueType'] as String,
+        priority: json['priority'] as String,
+        resolvedAt: json['resolvedAt'] == null ? null : DateTime.parse(json['resolvedAt'] as String),
+        resolvedBy: json['resolvedBy'] == null ? null : (json['resolvedBy'] as num).toInt(),
+        resolvedNotes: json['resolvedNotes'] == null ? null : json['resolvedNotes'] as String,
+        status: json['status'] == null ? null : json['status'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'assignedAt': assignedAt?.toUtc().toIso8601String(),
+        'assignedBy': assignedBy,
+        'assignedTo': assignedTo,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'createdBy': createdBy,
+        'description': description,
+        'id': id,
+        'issueType': issueType,
+        'priority': priority,
+        'resolvedAt': resolvedAt?.toUtc().toIso8601String(),
+        'resolvedBy': resolvedBy,
+        'resolvedNotes': resolvedNotes,
+        'status': status,
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        'updatedBy': updatedBy,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A storage space as drawn on the map.
+class MapStorage {
+  final int capacity;
+  final int id;
+  final int? mapHeight;
+  final int? mapWidth;
+  final int? mapX;
+  final int? mapY;
+  final String name;
+  /// Pallets stored in it now
+  final int occupied;
+  final String scanCode;
+  final String? spaceType;
+  final String? storageRegion;
+  final double? temperature;
+
+  const MapStorage({
+    required this.capacity,
+    required this.id,
+    this.mapHeight,
+    this.mapWidth,
+    this.mapX,
+    this.mapY,
+    required this.name,
+    required this.occupied,
+    required this.scanCode,
+    this.spaceType,
+    this.storageRegion,
+    this.temperature,
+  });
+
+  factory MapStorage.fromJson(Map<String, dynamic> json) => MapStorage(
+        capacity: (json['capacity'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        mapHeight: json['mapHeight'] == null ? null : (json['mapHeight'] as num).toInt(),
+        mapWidth: json['mapWidth'] == null ? null : (json['mapWidth'] as num).toInt(),
+        mapX: json['mapX'] == null ? null : (json['mapX'] as num).toInt(),
+        mapY: json['mapY'] == null ? null : (json['mapY'] as num).toInt(),
+        name: json['name'] as String,
+        occupied: (json['occupied'] as num).toInt(),
+        scanCode: json['scanCode'] as String,
+        spaceType: json['spaceType'] == null ? null : json['spaceType'] as String,
+        storageRegion: json['storageRegion'] == null ? null : json['storageRegion'] as String,
+        temperature: json['temperature'] == null ? null : (json['temperature'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'capacity': capacity,
+        'id': id,
+        'mapHeight': mapHeight,
+        'mapWidth': mapWidth,
+        'mapX': mapX,
+        'mapY': mapY,
+        'name': name,
+        'occupied': occupied,
+        'scanCode': scanCode,
+        'spaceType': spaceType,
+        'storageRegion': storageRegion,
+        'temperature': temperature,
+      };
+}
+
+/// The caller, with what they may do.
+class MeDto {
+  final bool isWorker;
+  final List<String> permissions;
+  final String tenant;
+  final User user;
+
+  const MeDto({
+    required this.isWorker,
+    required this.permissions,
+    required this.tenant,
+    required this.user,
+  });
+
+  factory MeDto.fromJson(Map<String, dynamic> json) => MeDto(
+        isWorker: json['isWorker'] as bool,
+        permissions: (json['permissions'] as List<dynamic>).map((e) => e as String).toList(),
+        tenant: json['tenant'] as String,
+        user: User.fromJson(json['user'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'isWorker': isWorker,
+        'permissions': permissions,
+        'tenant': tenant,
+        'user': user.toJson(),
+      };
+}
+
+/// An entry in the in-app feed.
+class Notification {
+  final int code;
+  final DateTime? createdAt;
+  final int exceptionId;
+  final int id;
+  final int level;
+  final String message;
+  final DateTime? readAt;
+  final int warehouseId;
+
+  const Notification({
+    required this.code,
+    this.createdAt,
+    required this.exceptionId,
+    required this.id,
+    required this.level,
+    required this.message,
+    this.readAt,
+    required this.warehouseId,
+  });
+
+  factory Notification.fromJson(Map<String, dynamic> json) => Notification(
+        code: (json['code'] as num).toInt(),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        exceptionId: (json['exceptionId'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        level: (json['level'] as num).toInt(),
+        message: json['message'] as String,
+        readAt: json['readAt'] == null ? null : DateTime.parse(json['readAt'] as String),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'exceptionId': exceptionId,
+        'id': id,
+        'level': level,
+        'message': message,
+        'readAt': readAt?.toUtc().toIso8601String(),
+        'warehouseId': warehouseId,
+      };
+}
+
+/// The feed: the latest entries and how many are unread.
+class NotificationFeed {
+  final List<Notification> items;
+  final int unread;
+
+  const NotificationFeed({
+    required this.items,
+    required this.unread,
+  });
+
+  factory NotificationFeed.fromJson(Map<String, dynamic> json) => NotificationFeed(
+        items: (json['items'] as List<dynamic>).map((e) => Notification.fromJson(e as Map<String, dynamic>)).toList(),
+        unread: (json['unread'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'items': items.map((e) => e.toJson()).toList(),
+        'unread': unread,
+      };
+}
+
+class PalletDto {
+  final int? id;
+  final int? loadId;
+  final List<LotDto>? lots;
+  final String scanCode;
+  final int? warehouseId;
+
+  const PalletDto({
+    this.id,
+    this.loadId,
+    this.lots,
+    required this.scanCode,
+    this.warehouseId,
+  });
+
+  factory PalletDto.fromJson(Map<String, dynamic> json) => PalletDto(
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        loadId: json['loadId'] == null ? null : (json['loadId'] as num).toInt(),
+        lots: json['lots'] == null ? null : (json['lots'] as List<dynamic>).map((e) => LotDto.fromJson(e as Map<String, dynamic>)).toList(),
+        scanCode: json['scanCode'] as String,
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'loadId': loadId,
+        'lots': lots?.map((e) => e.toJson()).toList(),
+        'scanCode': scanCode,
+        'warehouseId': warehouseId,
+      };
+}
+
+abstract final class Permission {
+  static const manageUsers = 'MANAGE_USERS';
+  static const manageSettings = 'MANAGE_SETTINGS';
+  static const manageIntegrations = 'MANAGE_INTEGRATIONS';
+  static const manageOperations = 'MANAGE_OPERATIONS';
+  static const resolveExceptions = 'RESOLVE_EXCEPTIONS';
+  static const manageCounts = 'MANAGE_COUNTS';
+  static const manageMaintenance = 'MANAGE_MAINTENANCE';
+  static const manageWorkforce = 'MANAGE_WORKFORCE';
+  static const viewFinancials = 'VIEW_FINANCIALS';
+  static const floorWork = 'FLOOR_WORK';
+  static const values = <String>[manageUsers, manageSettings, manageIntegrations, manageOperations, resolveExceptions, manageCounts, manageMaintenance, manageWorkforce, viewFinancials, floorWork];
+}
+
+class Pick {
+  /// The pallet the lot is on now (before the pick, the source pallet)
+  final String? fromPalletScanCode;
+  final int id;
+  final DateTime? itemBestByDate;
+  final int loadId;
+  final int loadLineId;
+  final int lotId;
+  /// The outbound pallet, once picked
+  final String? palletScanCode;
+  final DateTime? pickedAt;
+  final int qty;
+  final String sku;
+  /// PENDING, PICKED or CANCELLED
+  final String status;
+  /// Where to pick from
+  final String? storageName;
+  final String? storageScanCode;
+
+  const Pick({
+    this.fromPalletScanCode,
+    required this.id,
+    this.itemBestByDate,
+    required this.loadId,
+    required this.loadLineId,
+    required this.lotId,
+    this.palletScanCode,
+    this.pickedAt,
+    required this.qty,
+    required this.sku,
+    required this.status,
+    this.storageName,
+    this.storageScanCode,
+  });
+
+  factory Pick.fromJson(Map<String, dynamic> json) => Pick(
+        fromPalletScanCode: json['fromPalletScanCode'] == null ? null : json['fromPalletScanCode'] as String,
+        id: (json['id'] as num).toInt(),
+        itemBestByDate: json['itemBestByDate'] == null ? null : DateTime.parse(json['itemBestByDate'] as String),
+        loadId: (json['loadId'] as num).toInt(),
+        loadLineId: (json['loadLineId'] as num).toInt(),
+        lotId: (json['lotId'] as num).toInt(),
+        palletScanCode: json['palletScanCode'] == null ? null : json['palletScanCode'] as String,
+        pickedAt: json['pickedAt'] == null ? null : DateTime.parse(json['pickedAt'] as String),
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] as String,
+        status: json['status'] as String,
+        storageName: json['storageName'] == null ? null : json['storageName'] as String,
+        storageScanCode: json['storageScanCode'] == null ? null : json['storageScanCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'fromPalletScanCode': fromPalletScanCode,
+        'id': id,
+        'itemBestByDate': itemBestByDate?.toUtc().toIso8601String(),
+        'loadId': loadId,
+        'loadLineId': loadLineId,
+        'lotId': lotId,
+        'palletScanCode': palletScanCode,
+        'pickedAt': pickedAt?.toUtc().toIso8601String(),
+        'qty': qty,
+        'sku': sku,
+        'status': status,
+        'storageName': storageName,
+        'storageScanCode': storageScanCode,
+      };
+}
+
+/// The storage location a pallet was put in.
+class PutawayDto {
+  /// The scan code of the storage location
+  final String storageScanCode;
+
+  const PutawayDto({
+    required this.storageScanCode,
+  });
+
+  factory PutawayDto.fromJson(Map<String, dynamic> json) => PutawayDto(
+        storageScanCode: json['storageScanCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'storageScanCode': storageScanCode,
+      };
+}
+
+/// The result of a putaway.
+class PutawayResult {
+  /// How many lots were stored
+  final int lots;
+  final int palletId;
+  final StorageLocation storage;
+
+  const PutawayResult({
+    required this.lots,
+    required this.palletId,
+    required this.storage,
+  });
+
+  factory PutawayResult.fromJson(Map<String, dynamic> json) => PutawayResult(
+        lots: (json['lots'] as num).toInt(),
+        palletId: (json['palletId'] as num).toInt(),
+        storage: StorageLocation.fromJson(json['storage'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lots': lots,
+        'palletId': palletId,
+        'storage': storage.toJson(),
+      };
+}
+
+class RecentException {
+  final int code;
+  final DateTime? createdAt;
+  final int id;
+  final int level;
+  final String message;
+  final int warehouseId;
+
+  const RecentException({
+    required this.code,
+    this.createdAt,
+    required this.id,
+    required this.level,
+    required this.message,
+    required this.warehouseId,
+  });
+
+  factory RecentException.fromJson(Map<String, dynamic> json) => RecentException(
+        code: (json['code'] as num).toInt(),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        id: (json['id'] as num).toInt(),
+        level: (json['level'] as num).toInt(),
+        message: json['message'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'id': id,
+        'level': level,
+        'message': message,
+        'warehouseId': warehouseId,
+      };
+}
+
+class RegisterUserDto {
+  final String email;
+  final String firstName;
+  final String lastName;
+  final String password;
+  final String username;
+
+  const RegisterUserDto({
+    required this.email,
+    required this.firstName,
+    required this.lastName,
+    required this.password,
+    required this.username,
+  });
+
+  factory RegisterUserDto.fromJson(Map<String, dynamic> json) => RegisterUserDto(
+        email: json['email'] as String,
+        firstName: json['firstName'] as String,
+        lastName: json['lastName'] as String,
+        password: json['password'] as String,
+        username: json['username'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'email': email,
+        'firstName': firstName,
+        'lastName': lastName,
+        'password': password,
+        'username': username,
+      };
+}
+
+class ResolveAction {
+  final int actionId;
+  final int refId;
+  final String text;
+
+  const ResolveAction({
+    required this.actionId,
+    required this.refId,
+    required this.text,
+  });
+
+  factory ResolveAction.fromJson(Map<String, dynamic> json) => ResolveAction(
+        actionId: (json['actionId'] as num).toInt(),
+        refId: (json['refId'] as num).toInt(),
+        text: json['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'actionId': actionId,
+        'refId': refId,
+        'text': text,
+      };
+}
+
+class ResolveActionResponse {
+  final int actionId;
+  final String? note;
+  final int refId;
+
+  const ResolveActionResponse({
+    required this.actionId,
+    this.note,
+    required this.refId,
+  });
+
+  factory ResolveActionResponse.fromJson(Map<String, dynamic> json) => ResolveActionResponse(
+        actionId: (json['actionId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        refId: (json['refId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'actionId': actionId,
+        'note': note,
+        'refId': refId,
+      };
+}
+
+class ResolveMantainanceIssueDto {
+  final String note;
+  final int resolver;
+
+  const ResolveMantainanceIssueDto({
+    required this.note,
+    required this.resolver,
+  });
+
+  factory ResolveMantainanceIssueDto.fromJson(Map<String, dynamic> json) => ResolveMantainanceIssueDto(
+        note: json['note'] as String,
+        resolver: (json['resolver'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'note': note,
+        'resolver': resolver,
+      };
+}
+
+class RoleChangeDto {
+  final String role;
+
+  const RoleChangeDto({
+    required this.role,
+  });
+
+  factory RoleChangeDto.fromJson(Map<String, dynamic> json) => RoleChangeDto(
+        role: json['role'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'role': role,
+      };
+}
+
+/// A role and what it may do.
+class RoleInfo {
+  final String description;
+  final List<String> permissions;
+  final String role;
+
+  const RoleInfo({
+    required this.description,
+    required this.permissions,
+    required this.role,
+  });
+
+  factory RoleInfo.fromJson(Map<String, dynamic> json) => RoleInfo(
+        description: json['description'] as String,
+        permissions: (json['permissions'] as List<dynamic>).map((e) => e as String).toList(),
+        role: json['role'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'description': description,
+        'permissions': permissions,
+        'role': role,
+      };
+}
+
+/// A pallet found by its scan code, with its lots and load.
+abstract final class ScannedPallet {
+  static const values = <String>[];
+}
+
+/// The schedule for each worker
+class Schedule {
+  /// METADATA: Active flag
+  final bool? active;
+  /// METADATA: Created at timestamp
+  final DateTime? createdAt;
+  /// METADATA: Created by user id
+  final int? createdBy;
+  /// Optional end date - otherwise use the shift-ids end date and default shift end time
+  final DateTime? endDate;
+  final int? id;
+  /// YYYY-MM-DD-ShiftNumber
+  final String shiftId;
+  /// Optional start date - otherwise use the shift-ids start date and default shift start time
+  final DateTime? startDate;
+  /// METADATA: Updated at timestamp
+  final DateTime? updatedAt;
+  /// METADATA: Updated by user id
+  final int? updatedBy;
+  /// The warehouse id
+  final int warehouseId;
+  /// The worker id
+  final int workerId;
+
+  const Schedule({
+    this.active,
+    this.createdAt,
+    this.createdBy,
+    this.endDate,
+    this.id,
+    required this.shiftId,
+    this.startDate,
+    this.updatedAt,
+    this.updatedBy,
+    required this.warehouseId,
+    required this.workerId,
+  });
+
+  factory Schedule.fromJson(Map<String, dynamic> json) => Schedule(
+        active: json['active'] == null ? null : json['active'] as bool,
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        endDate: json['endDate'] == null ? null : DateTime.parse(json['endDate'] as String),
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        shiftId: json['shiftId'] as String,
+        startDate: json['startDate'] == null ? null : DateTime.parse(json['startDate'] as String),
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        workerId: (json['workerId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'createdBy': createdBy,
+        'endDate': endDate?.toUtc().toIso8601String(),
+        'id': id,
+        'shiftId': shiftId,
+        'startDate': startDate?.toUtc().toIso8601String(),
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        'updatedBy': updatedBy,
+        'warehouseId': warehouseId,
+        'workerId': workerId,
+      };
+}
+
+/// Counts to schedule.
+class ScheduleCountsDto {
+  /// YYYY-MM-DD; today when left out
+  final String? scheduledFor;
+  final List<int> storageIds;
+  final int warehouseId;
+
+  const ScheduleCountsDto({
+    this.scheduledFor,
+    required this.storageIds,
+    required this.warehouseId,
+  });
+
+  factory ScheduleCountsDto.fromJson(Map<String, dynamic> json) => ScheduleCountsDto(
+        scheduledFor: json['scheduledFor'] == null ? null : json['scheduledFor'] as String,
+        storageIds: (json['storageIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'scheduledFor': scheduledFor,
+        'storageIds': storageIds,
+        'warehouseId': warehouseId,
+      };
+}
+
+class ScheduleDto {
+  /// METADATA: Active flag
+  final bool? active;
+  /// METADATA: Created at timestamp
+  final DateTime? createdAt;
+  /// METADATA: Created by user id
+  final int? createdBy;
+  /// Optional end date - otherwise use the shift-ids end date and default shift end time
+  final DateTime? endDate;
+  final int? id;
+  /// YYYY-MM-DD-ShiftNumber
+  final String shiftId;
+  /// Optional start date - otherwise use the shift-ids start date and default shift start time
+  final DateTime? startDate;
+  /// METADATA: Updated at timestamp
+  final DateTime? updatedAt;
+  /// METADATA: Updated by user id
+  final int? updatedBy;
+  /// The warehouse id
+  final int warehouseId;
+  /// The worker id
+  final int workerId;
+
+  const ScheduleDto({
+    this.active,
+    this.createdAt,
+    this.createdBy,
+    this.endDate,
+    this.id,
+    required this.shiftId,
+    this.startDate,
+    this.updatedAt,
+    this.updatedBy,
+    required this.warehouseId,
+    required this.workerId,
+  });
+
+  factory ScheduleDto.fromJson(Map<String, dynamic> json) => ScheduleDto(
+        active: json['active'] == null ? null : json['active'] as bool,
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        endDate: json['endDate'] == null ? null : DateTime.parse(json['endDate'] as String),
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        shiftId: json['shiftId'] as String,
+        startDate: json['startDate'] == null ? null : DateTime.parse(json['startDate'] as String),
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        workerId: (json['workerId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'createdBy': createdBy,
+        'endDate': endDate?.toUtc().toIso8601String(),
+        'id': id,
+        'shiftId': shiftId,
+        'startDate': startDate?.toUtc().toIso8601String(),
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        'updatedBy': updatedBy,
+        'warehouseId': warehouseId,
+        'workerId': workerId,
+      };
+}
+
+/// What was scheduled.
+class ScheduledCounts {
+  final List<int> created;
+  /// Locations skipped because they already have a pending count
+  final List<int> skipped;
+
+  const ScheduledCounts({
+    required this.created,
+    required this.skipped,
+  });
+
+  factory ScheduledCounts.fromJson(Map<String, dynamic> json) => ScheduledCounts(
+        created: (json['created'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        skipped: (json['skipped'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'created': created,
+        'skipped': skipped,
+      };
+}
+
+/// One unit of work given to one worker.
+class ScheduledWork {
+  final int? dockId;
+  final DateTime endTime;
+  final int id;
+  final int loadId;
+  /// The pallet, when the unit is a pallet
+  final int? palletId;
+  /// `shifts.id`
+  final int shiftId;
+  /// The worker's assignment to the shift (`shift_workers.id`)
+  final int shiftWorkerId;
+  final DateTime startTime;
+  final int workerId;
+
+  const ScheduledWork({
+    this.dockId,
+    required this.endTime,
+    required this.id,
+    required this.loadId,
+    this.palletId,
+    required this.shiftId,
+    required this.shiftWorkerId,
+    required this.startTime,
+    required this.workerId,
+  });
+
+  factory ScheduledWork.fromJson(Map<String, dynamic> json) => ScheduledWork(
+        dockId: json['dockId'] == null ? null : (json['dockId'] as num).toInt(),
+        endTime: DateTime.parse(json['endTime'] as String),
+        id: (json['id'] as num).toInt(),
+        loadId: (json['loadId'] as num).toInt(),
+        palletId: json['palletId'] == null ? null : (json['palletId'] as num).toInt(),
+        shiftId: (json['shiftId'] as num).toInt(),
+        shiftWorkerId: (json['shiftWorkerId'] as num).toInt(),
+        startTime: DateTime.parse(json['startTime'] as String),
+        workerId: (json['workerId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'dockId': dockId,
+        'endTime': endTime.toUtc().toIso8601String(),
+        'id': id,
+        'loadId': loadId,
+        'palletId': palletId,
+        'shiftId': shiftId,
+        'shiftWorkerId': shiftWorkerId,
+        'startTime': startTime.toUtc().toIso8601String(),
+        'workerId': workerId,
+      };
+}
+
+/// A setting to save: global (`warehouseId` 0) or a warehouse's override.
+class SettingDto {
+  final String name;
+  final String value;
+  final int? warehouseId;
+
+  const SettingDto({
+    required this.name,
+    required this.value,
+    this.warehouseId,
+  });
+
+  factory SettingDto.fromJson(Map<String, dynamic> json) => SettingDto(
+        name: json['name'] as String,
+        value: json['value'] as String,
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'value': value,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A shift with its loads.
+class ShiftLoadSchedule {
+  final DateTime endTime;
+  final List<LoadSchedule> loads;
+  /// `YYYY-MM-DD-N`
+  final String shiftCode;
+  final int shiftId;
+  final DateTime startTime;
+  final int warehouseId;
+  /// How many workers are assigned to the shift
+  final int workers;
+
+  const ShiftLoadSchedule({
+    required this.endTime,
+    required this.loads,
+    required this.shiftCode,
+    required this.shiftId,
+    required this.startTime,
+    required this.warehouseId,
+    required this.workers,
+  });
+
+  factory ShiftLoadSchedule.fromJson(Map<String, dynamic> json) => ShiftLoadSchedule(
+        endTime: DateTime.parse(json['endTime'] as String),
+        loads: (json['loads'] as List<dynamic>).map((e) => LoadSchedule.fromJson(e as Map<String, dynamic>)).toList(),
+        shiftCode: json['shiftCode'] as String,
+        shiftId: (json['shiftId'] as num).toInt(),
+        startTime: DateTime.parse(json['startTime'] as String),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        workers: (json['workers'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'endTime': endTime.toUtc().toIso8601String(),
+        'loads': loads.map((e) => e.toJson()).toList(),
+        'shiftCode': shiftCode,
+        'shiftId': shiftId,
+        'startTime': startTime.toUtc().toIso8601String(),
+        'warehouseId': warehouseId,
+        'workers': workers,
+      };
+}
+
+class Shortage {
+  /// How much of the line couldn't be allocated
+  final int qty;
+  final String sku;
+
+  const Shortage({
+    required this.qty,
+    required this.sku,
+  });
+
+  factory Shortage.fromJson(Map<String, dynamic> json) => Shortage(
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'qty': qty,
+        'sku': sku,
+      };
+}
+
+/// Whether single sign-on is on, for the login page.
+class SsoConfig {
+  final bool enabled;
+  final String? label;
+
+  const SsoConfig({
+    required this.enabled,
+    this.label,
+  });
+
+  factory SsoConfig.fromJson(Map<String, dynamic> json) => SsoConfig(
+        enabled: json['enabled'] as bool,
+        label: json['label'] == null ? null : json['label'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'label': label,
+      };
+}
+
+class Storage {
+  final bool? active;
+  /// How many pallets the space holds (default 1)
+  final int? capacity;
+  final DateTime? createdAt;
+  final int? createdBy;
+  final int? id;
+  final int? mapHeight;
+  final int? mapWidth;
+  /// Where the space is drawn on the warehouse map, in inches from the top-left corner
+  final int? mapX;
+  final int? mapY;
+  final String name;
+  final String scanCode;
+  final double? shelfDepth;
+  final double? shelfHeight;
+  final double? shelfWidth;
+  final String spaceType;
+  /// The putaway region this space belongs to
+  final String? storageRegion;
+  final double? temperture;
+  final DateTime? updatedAt;
+  final int? updatedBy;
+  final int warehouseId;
+
+  const Storage({
+    this.active,
+    this.capacity,
+    this.createdAt,
+    this.createdBy,
+    this.id,
+    this.mapHeight,
+    this.mapWidth,
+    this.mapX,
+    this.mapY,
+    required this.name,
+    required this.scanCode,
+    this.shelfDepth,
+    this.shelfHeight,
+    this.shelfWidth,
+    required this.spaceType,
+    this.storageRegion,
+    this.temperture,
+    this.updatedAt,
+    this.updatedBy,
+    required this.warehouseId,
+  });
+
+  factory Storage.fromJson(Map<String, dynamic> json) => Storage(
+        active: json['active'] == null ? null : json['active'] as bool,
+        capacity: json['capacity'] == null ? null : (json['capacity'] as num).toInt(),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        mapHeight: json['mapHeight'] == null ? null : (json['mapHeight'] as num).toInt(),
+        mapWidth: json['mapWidth'] == null ? null : (json['mapWidth'] as num).toInt(),
+        mapX: json['mapX'] == null ? null : (json['mapX'] as num).toInt(),
+        mapY: json['mapY'] == null ? null : (json['mapY'] as num).toInt(),
+        name: json['name'] as String,
+        scanCode: json['scanCode'] as String,
+        shelfDepth: json['shelfDepth'] == null ? null : (json['shelfDepth'] as num).toDouble(),
+        shelfHeight: json['shelfHeight'] == null ? null : (json['shelfHeight'] as num).toDouble(),
+        shelfWidth: json['shelfWidth'] == null ? null : (json['shelfWidth'] as num).toDouble(),
+        spaceType: json['spaceType'] as String,
+        storageRegion: json['storageRegion'] == null ? null : json['storageRegion'] as String,
+        temperture: json['temperture'] == null ? null : (json['temperture'] as num).toDouble(),
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'capacity': capacity,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'createdBy': createdBy,
+        'id': id,
+        'mapHeight': mapHeight,
+        'mapWidth': mapWidth,
+        'mapX': mapX,
+        'mapY': mapY,
+        'name': name,
+        'scanCode': scanCode,
+        'shelfDepth': shelfDepth,
+        'shelfHeight': shelfHeight,
+        'shelfWidth': shelfWidth,
+        'spaceType': spaceType,
+        'storageRegion': storageRegion,
+        'temperture': temperture,
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        'updatedBy': updatedBy,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A storage space and how full it is.
+class StorageLocation {
+  /// How many pallets it holds
+  final int capacity;
+  final int id;
+  final String name;
+  /// How many pallets are stored in it now
+  final int occupied;
+  final String scanCode;
+  final String? storageRegion;
+  final double? temperature;
+  final int warehouseId;
+
+  const StorageLocation({
+    required this.capacity,
+    required this.id,
+    required this.name,
+    required this.occupied,
+    required this.scanCode,
+    this.storageRegion,
+    this.temperature,
+    required this.warehouseId,
+  });
+
+  factory StorageLocation.fromJson(Map<String, dynamic> json) => StorageLocation(
+        capacity: (json['capacity'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        name: json['name'] as String,
+        occupied: (json['occupied'] as num).toInt(),
+        scanCode: json['scanCode'] as String,
+        storageRegion: json['storageRegion'] == null ? null : json['storageRegion'] as String,
+        temperature: json['temperature'] == null ? null : (json['temperature'] as num).toDouble(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'capacity': capacity,
+        'id': id,
+        'name': name,
+        'occupied': occupied,
+        'scanCode': scanCode,
+        'storageRegion': storageRegion,
+        'temperature': temperature,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A submitted count: every lot in the location, counted.
+class SubmitCountDto {
+  final List<CountedLotDto> lines;
+  final String? notes;
+
+  const SubmitCountDto({
+    required this.lines,
+    this.notes,
+  });
+
+  factory SubmitCountDto.fromJson(Map<String, dynamic> json) => SubmitCountDto(
+        lines: (json['lines'] as List<dynamic>).map((e) => CountedLotDto.fromJson(e as Map<String, dynamic>)).toList(),
+        notes: json['notes'] == null ? null : json['notes'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'notes': notes,
+      };
+}
+
+/// A user's subscription.
+class Subscription {
+  /// IN_APP, EMAIL or WEBHOOK
+  final String channel;
+  final int id;
+  /// The last email or webhook delivery: SENT or FAILED, and why
+  final String? lastDelivery;
+  /// 0 = errors only, 1 = errors and warnings
+  final int maxLevel;
+  /// The email address or webhook URL
+  final String? target;
+  final int userId;
+  /// 0 = every warehouse
+  final int warehouseId;
+
+  const Subscription({
+    required this.channel,
+    required this.id,
+    this.lastDelivery,
+    required this.maxLevel,
+    this.target,
+    required this.userId,
+    required this.warehouseId,
+  });
+
+  factory Subscription.fromJson(Map<String, dynamic> json) => Subscription(
+        channel: json['channel'] as String,
+        id: (json['id'] as num).toInt(),
+        lastDelivery: json['lastDelivery'] == null ? null : json['lastDelivery'] as String,
+        maxLevel: (json['maxLevel'] as num).toInt(),
+        target: json['target'] == null ? null : json['target'] as String,
+        userId: (json['userId'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'channel': channel,
+        'id': id,
+        'lastDelivery': lastDelivery,
+        'maxLevel': maxLevel,
+        'target': target,
+        'userId': userId,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A new subscription.
+class SubscriptionDto {
+  final String channel;
+  final int? maxLevel;
+  final String? target;
+  final int? warehouseId;
+
+  const SubscriptionDto({
+    required this.channel,
+    this.maxLevel,
+    this.target,
+    this.warehouseId,
+  });
+
+  factory SubscriptionDto.fromJson(Map<String, dynamic> json) => SubscriptionDto(
+        channel: json['channel'] as String,
+        maxLevel: json['maxLevel'] == null ? null : (json['maxLevel'] as num).toInt(),
+        target: json['target'] == null ? null : json['target'] as String,
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'channel': channel,
+        'maxLevel': maxLevel,
+        'target': target,
+        'warehouseId': warehouseId,
+      };
+}
+
+class UpcomingLoad {
+  final String? dockName;
+  final DateTime expectedDelivery;
+  final int id;
+  final String loadType;
+  final String? referenceNumber;
+  final String status;
+
+  const UpcomingLoad({
+    this.dockName,
+    required this.expectedDelivery,
+    required this.id,
+    required this.loadType,
+    this.referenceNumber,
+    required this.status,
+  });
+
+  factory UpcomingLoad.fromJson(Map<String, dynamic> json) => UpcomingLoad(
+        dockName: json['dockName'] == null ? null : json['dockName'] as String,
+        expectedDelivery: DateTime.parse(json['expectedDelivery'] as String),
+        id: (json['id'] as num).toInt(),
+        loadType: json['loadType'] as String,
+        referenceNumber: json['referenceNumber'] == null ? null : json['referenceNumber'] as String,
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'dockName': dockName,
+        'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
+        'id': id,
+        'loadType': loadType,
+        'referenceNumber': referenceNumber,
+        'status': status,
+      };
+}
+
+class User {
+  /// METADATA: Active flag
+  final bool? active;
+  /// METADATA: Created at timestamp
+  final DateTime? createdAt;
+  /// METADATA: Created by user id
+  final int? createdBy;
+  final String emailAddress;
+  final String? firstName;
+  final int id;
+  final String? lastName;
+  final String? password;
+  final String role;
+  /// METADATA: Updated at timestamp
+  final DateTime? updatedAt;
+  /// METADATA: Updated by user id
+  final int? updatedBy;
+  final String username;
+
+  const User({
+    this.active,
+    this.createdAt,
+    this.createdBy,
+    required this.emailAddress,
+    this.firstName,
+    required this.id,
+    this.lastName,
+    this.password,
+    required this.role,
+    this.updatedAt,
+    this.updatedBy,
+    required this.username,
+  });
+
+  factory User.fromJson(Map<String, dynamic> json) => User(
+        active: json['active'] == null ? null : json['active'] as bool,
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        emailAddress: json['emailAddress'] as String,
+        firstName: json['firstName'] == null ? null : json['firstName'] as String,
+        id: (json['id'] as num).toInt(),
+        lastName: json['lastName'] == null ? null : json['lastName'] as String,
+        password: json['password'] == null ? null : json['password'] as String,
+        role: json['role'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        username: json['username'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'createdBy': createdBy,
+        'emailAddress': emailAddress,
+        'firstName': firstName,
+        'id': id,
+        'lastName': lastName,
+        'password': password,
+        'role': role,
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        'updatedBy': updatedBy,
+        'username': username,
+      };
+}
+
+class Valuation {
+  /// Items with stock but no unit cost (left out of the total value)
+  final int itemsWithoutCost;
+  final List<ValuationRow> rows;
+  final int totalQty;
+  final double totalValue;
+
+  const Valuation({
+    required this.itemsWithoutCost,
+    required this.rows,
+    required this.totalQty,
+    required this.totalValue,
+  });
+
+  factory Valuation.fromJson(Map<String, dynamic> json) => Valuation(
+        itemsWithoutCost: (json['itemsWithoutCost'] as num).toInt(),
+        rows: (json['rows'] as List<dynamic>).map((e) => ValuationRow.fromJson(e as Map<String, dynamic>)).toList(),
+        totalQty: (json['totalQty'] as num).toInt(),
+        totalValue: (json['totalValue'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'itemsWithoutCost': itemsWithoutCost,
+        'rows': rows.map((e) => e.toJson()).toList(),
+        'totalQty': totalQty,
+        'totalValue': totalValue,
+      };
+}
+
+/// One item's on-hand stock (received, stored or picked) in a warehouse, and its value.
+class ValuationRow {
+  final String name;
+  final int qty;
+  final String sku;
+  /// `None` when the item has no unit cost
+  final double? unitCost;
+  final double? value;
+  final String warehouse;
+  final int warehouseId;
+
+  const ValuationRow({
+    required this.name,
+    required this.qty,
+    required this.sku,
+    this.unitCost,
+    this.value,
+    required this.warehouse,
+    required this.warehouseId,
+  });
+
+  factory ValuationRow.fromJson(Map<String, dynamic> json) => ValuationRow(
+        name: json['name'] as String,
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] as String,
+        unitCost: json['unitCost'] == null ? null : (json['unitCost'] as num).toDouble(),
+        value: json['value'] == null ? null : (json['value'] as num).toDouble(),
+        warehouse: json['warehouse'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'qty': qty,
+        'sku': sku,
+        'unitCost': unitCost,
+        'value': value,
+        'warehouse': warehouse,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A warehouse's floor map: its size, and every storage space and dock (placed or not).
+class WarehouseLayout {
+  final List<DockView> docks;
+  final int? layoutHeight;
+  /// `None` until the layout size is set
+  final int? layoutWidth;
+  final List<MapStorage> storage;
+  final int warehouseId;
+
+  const WarehouseLayout({
+    required this.docks,
+    this.layoutHeight,
+    this.layoutWidth,
+    required this.storage,
+    required this.warehouseId,
+  });
+
+  factory WarehouseLayout.fromJson(Map<String, dynamic> json) => WarehouseLayout(
+        docks: (json['docks'] as List<dynamic>).map((e) => DockView.fromJson(e as Map<String, dynamic>)).toList(),
+        layoutHeight: json['layoutHeight'] == null ? null : (json['layoutHeight'] as num).toInt(),
+        layoutWidth: json['layoutWidth'] == null ? null : (json['layoutWidth'] as num).toInt(),
+        storage: (json['storage'] as List<dynamic>).map((e) => MapStorage.fromJson(e as Map<String, dynamic>)).toList(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'docks': docks.map((e) => e.toJson()).toList(),
+        'layoutHeight': layoutHeight,
+        'layoutWidth': layoutWidth,
+        'storage': storage.map((e) => e.toJson()).toList(),
+        'warehouseId': warehouseId,
+      };
+}
+
+class Webhook {
+  final DateTime? createdAt;
+  /// Comma-separated event names, or `*`
+  final String events;
+  final int id;
+  final String? lastDetail;
+  /// The last delivery's status (SENT or FAILED)
+  final String? lastStatus;
+  final String name;
+  final String url;
+
+  const Webhook({
+    this.createdAt,
+    required this.events,
+    required this.id,
+    this.lastDetail,
+    this.lastStatus,
+    required this.name,
+    required this.url,
+  });
+
+  factory Webhook.fromJson(Map<String, dynamic> json) => Webhook(
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        events: json['events'] as String,
+        id: (json['id'] as num).toInt(),
+        lastDetail: json['lastDetail'] == null ? null : json['lastDetail'] as String,
+        lastStatus: json['lastStatus'] == null ? null : json['lastStatus'] as String,
+        name: json['name'] as String,
+        url: json['url'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'events': events,
+        'id': id,
+        'lastDetail': lastDetail,
+        'lastStatus': lastStatus,
+        'name': name,
+        'url': url,
+      };
+}
+
+class WebhookDto {
+  /// Event names (see `GET /api/integrations/events`); empty or `["*"]` for all
+  final List<String>? events;
+  final String name;
+  final String url;
+
+  const WebhookDto({
+    this.events,
+    required this.name,
+    required this.url,
+  });
+
+  factory WebhookDto.fromJson(Map<String, dynamic> json) => WebhookDto(
+        events: json['events'] == null ? null : (json['events'] as List<dynamic>).map((e) => e as String).toList(),
+        name: json['name'] as String,
+        url: json['url'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'events': events,
+        'name': name,
+        'url': url,
+      };
+}
+
+/// A piece of floor work.
+class WorkTask {
+  final int? countId;
+  final String detail;
+  /// `KIND:id`, to skip it in the next request
+  final String key;
+  /// PICK, RECEIVE, PUTAWAY or COUNT
+  final String kind;
+  final int? loadId;
+  /// Where to go
+  final String? location;
+  final int? palletId;
+  final int? pickId;
+  /// What to scan first: a pallet, lot or storage location
+  final String? scanCode;
+  final String title;
+
+  const WorkTask({
+    this.countId,
+    required this.detail,
+    required this.key,
+    required this.kind,
+    this.loadId,
+    this.location,
+    this.palletId,
+    this.pickId,
+    this.scanCode,
+    required this.title,
+  });
+
+  factory WorkTask.fromJson(Map<String, dynamic> json) => WorkTask(
+        countId: json['countId'] == null ? null : (json['countId'] as num).toInt(),
+        detail: json['detail'] as String,
+        key: json['key'] as String,
+        kind: json['kind'] as String,
+        loadId: json['loadId'] == null ? null : (json['loadId'] as num).toInt(),
+        location: json['location'] == null ? null : json['location'] as String,
+        palletId: json['palletId'] == null ? null : (json['palletId'] as num).toInt(),
+        pickId: json['pickId'] == null ? null : (json['pickId'] as num).toInt(),
+        scanCode: json['scanCode'] == null ? null : json['scanCode'] as String,
+        title: json['title'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'countId': countId,
+        'detail': detail,
+        'key': key,
+        'kind': kind,
+        'loadId': loadId,
+        'location': location,
+        'palletId': palletId,
+        'pickId': pickId,
+        'scanCode': scanCode,
+        'title': title,
+      };
+}
+
+class Worker {
+  /// METADATA: Active flag
+  final bool? active;
+  final int? addressId;
+  /// METADATA: Created at timestamp
+  final DateTime? createdAt;
+  /// METADATA: Created by user id
+  final int? createdBy;
+  /// Default shift number for the worker (1 = morning, 2 = swing, 3 = overnite)
+  final int defaultShiftNumber;
+  final int defaultWarehouseId;
+  final int? id;
+  final String? phoneNumber;
+  /// Comma-separated list of skills (e.g. forklift, pallet jack, etc)
+  final String skills;
+  /// METADATA: Updated at timestamp
+  final DateTime? updatedAt;
+  /// METADATA: Updated by user id
+  final int? updatedBy;
+  final int userId;
+
+  const Worker({
+    this.active,
+    this.addressId,
+    this.createdAt,
+    this.createdBy,
+    required this.defaultShiftNumber,
+    required this.defaultWarehouseId,
+    this.id,
+    this.phoneNumber,
+    required this.skills,
+    this.updatedAt,
+    this.updatedBy,
+    required this.userId,
+  });
+
+  factory Worker.fromJson(Map<String, dynamic> json) => Worker(
+        active: json['active'] == null ? null : json['active'] as bool,
+        addressId: json['addressId'] == null ? null : (json['addressId'] as num).toInt(),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        defaultShiftNumber: (json['defaultShiftNumber'] as num).toInt(),
+        defaultWarehouseId: (json['defaultWarehouseId'] as num).toInt(),
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        phoneNumber: json['phoneNumber'] == null ? null : json['phoneNumber'] as String,
+        skills: json['skills'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        userId: (json['userId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'addressId': addressId,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'createdBy': createdBy,
+        'defaultShiftNumber': defaultShiftNumber,
+        'defaultWarehouseId': defaultWarehouseId,
+        'id': id,
+        'phoneNumber': phoneNumber,
+        'skills': skills,
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        'updatedBy': updatedBy,
+        'userId': userId,
+      };
+}
+
+class WorkerKpis {
+  /// Users clocked in now
+  final int clockedIn;
+  /// Workers assigned to a shift running now
+  final int onShift;
+
+  const WorkerKpis({
+    required this.clockedIn,
+    required this.onShift,
+  });
+
+  factory WorkerKpis.fromJson(Map<String, dynamic> json) => WorkerKpis(
+        clockedIn: (json['clockedIn'] as num).toInt(),
+        onShift: (json['onShift'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'clockedIn': clockedIn,
+        'onShift': onShift,
+      };
+}
+
+class WorkerPin {
+  /// The worker's badge code (the QR code on their badge). Optional: a worker without a badge
+  /// gets a new random code. If given, it must match the badge the worker already has.
+  final String? badgeCode;
+  /// 4 to 8 digits. Stored as an Argon2 hash.
+  final String badgePin;
+  /// The id the mobile app shows in its Settings screen. Badge logins are accepted only from
+  /// this device; registering again moves the badge to the new device.
+  final String deviceId;
+
+  const WorkerPin({
+    this.badgeCode,
+    required this.badgePin,
+    required this.deviceId,
+  });
+
+  factory WorkerPin.fromJson(Map<String, dynamic> json) => WorkerPin(
+        badgeCode: json['badgeCode'] == null ? null : json['badgeCode'] as String,
+        badgePin: json['badgePin'] as String,
+        deviceId: json['deviceId'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'badgeCode': badgeCode,
+        'badgePin': badgePin,
+        'deviceId': deviceId,
+      };
+}

@@ -1,0 +1,31 @@
+# OpenWMS with its SQLite databases on a named volume (agent_docs/design.md §15.1).
+#
+#   cp .env.example .env    # then set JWT_SECRET (openssl rand -hex 32) and the rest
+#   docker compose up -d --build
+#   open http://localhost:8080
+#
+# Secrets come from .env, which is not committed. Behind an HTTPS proxy keep COOKIE_SECURE=true.
+services:
+  open-wms:
+    build: .
+    image: open-wms:latest
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    env_file: .env
+    environment:
+      # Inside the container the databases are on the volume, whatever .env says for local runs.
+      DATABASE_URL: sqlite:///data/open_wms.db
+      PORT: "8080"
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - open-wms-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  open-wms-data:

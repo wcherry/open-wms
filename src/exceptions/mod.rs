@@ -5,7 +5,7 @@ mod dto;
 
 use std::collections::HashMap;
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{current_and_prior_shift, query_i64, AppState, ServiceError, has_admin_role};
+use crate::common::{current_and_prior_shift, query_i64, AppState, ServiceError};
 use actix_web::{get, put, web, Error, HttpResponse};
 use crate::dto::CreateResponseDto;
 use log::info;
@@ -133,7 +133,7 @@ pub async fn put_exception_resolve(
     auth: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth)?;
+    crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ResolveExceptions)?;
     let id = path.into_inner();
     let done = actions::resolve_with_action(id, body.action_id, body.ref_id, body.note, &auth, &app_state).await?;
     info!("User {} resolved exception {}: {}", auth.user_id, id, done);

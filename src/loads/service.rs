@@ -13,7 +13,8 @@ use super::{CreateLoadDto, LoadDto};
 /// Each load's pallet count comes from `pallets.load_id`.
 const LOAD_COLUMNS: &str = "loads.*,
     (SELECT COUNT(*) FROM pallets p WHERE p.load_id = loads.id) AS number_of_pallets,
-    (SELECT d.name FROM docks d WHERE d.id = loads.dock_id) AS dock_name";
+    (SELECT d.name FROM docks d WHERE d.id = loads.dock_id) AS dock_name,
+    (SELECT c.name FROM companies c WHERE c.id = loads.carrier_company_id) AS carrier_name";
 
 pub async fn find_all_loads(pool: &SqlitePool) -> Result<Vec<Load>, DbError> {
     let loads: Vec<Load> = query_as(sqlx::AssertSqlSafe(format!("SELECT {LOAD_COLUMNS} FROM loads WHERE loads.active ORDER BY datetime(loads.expected_delivery), loads.id")))
@@ -87,7 +88,7 @@ async fn find_loads_expected_between(
 }
 
 pub async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut SqliteConnection) -> Result<i64, DbError> {
-    let result = query("INSERT INTO loads (load_type, status, warehouse_id, customer_address_id, dock_id, reference_number, expected_delivery, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?)")
+    let result = query("INSERT INTO loads (load_type, status, warehouse_id, customer_address_id, dock_id, reference_number, expected_delivery, carrier_company_id, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?)")
         .bind(&load.load_type)
         .bind(&load.status)
         .bind(load.warehouse_id)
@@ -95,6 +96,7 @@ pub async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut Sqlit
         .bind(load.dock_id)
         .bind(&load.reference_number)
         .bind(load.expected_delivery)
+        .bind(load.carrier_company_id)
         .bind(user.user_id)
         .bind(user.user_id)
         .execute(conn)
@@ -152,6 +154,15 @@ async fn validate_new_load(create: &CreateLoadDto, conn: &mut SqliteConnection) 
         .await?;
     if !warehouse {
         return Err(FlowError::Invalid(format!("Unknown warehouse {}", load.warehouse_id)));
+    }
+    if let Some(carrier) = load.carrier_company_id {
+        let is_carrier: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM companies WHERE id = ? AND is_carrier AND active)")
+            .bind(carrier)
+            .fetch_one(&mut *conn)
+            .await?;
+        if !is_carrier {
+            return Err(FlowError::Invalid(format!("Company {carrier} isn't a carrier")));
+        }
     }
 
     let skus: Vec<&str> = if load.load_type == RECEIVING {
@@ -260,6 +271,10 @@ pub async fn save_load(user: &AuthenticatedUser, mut create: CreateLoadDto, app_
         add_unique_exception(ex, app_state).await?;
     }
 
+    crate::integrations::emit(app_state, crate::integrations::event::LOAD_CREATED, serde_json::json!({
+        "loadId": load_id, "type": load.load_type, "warehouseId": load.warehouse_id, "referenceNumber": load.reference_number,
+        "expectedDelivery": load.expected_delivery, "dockId": dock_id, "carrierCompanyId": load.carrier_company_id,
+    }));
     Ok((load_id, dock_id))
 }
 

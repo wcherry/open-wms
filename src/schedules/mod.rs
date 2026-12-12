@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{has_admin_role, query_date, query_i64, AppState, FlowError};
+use crate::common::{query_date, query_i64, AppState, FlowError};
 
 pub use service::{build_schedule_for_loads, ScheduledWork, ShiftLoadSchedule};
 use service::*;
@@ -122,7 +122,7 @@ pub async fn post_build_load_schedule(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageOperations)?;
     let work = build_schedule_for_loads(body.warehouse_id, &body.shift_id, user.user_id, &app_state).await?;
     let loads = work.iter().map(|w| w.load_id).collect::<std::collections::HashSet<_>>().len();
     let message = format!("Scheduled {} units of work on {} loads", work.len(), loads);
@@ -153,7 +153,7 @@ pub async fn put_assignment(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageWorkforce)?;
     let shift_id = assign_worker(&app_state, body.warehouse_id, body.worker_id, body.date, body.shift_number, user.user_id).await?;
     info!("User {} set worker {} on {} to shift {:?}", user.user_id, body.worker_id, body.date, body.shift_number);
     Ok(HttpResponse::Ok().json(serde_json::json!({ "shiftId": shift_id })))
@@ -181,7 +181,7 @@ pub async fn post_copy_week(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageWorkforce)?;
     let copied = copy_week(&app_state, body.warehouse_id, body.from_date, body.to_date, user.user_id).await?;
     info!("User {} copied {} shift assignments from {} to {}", user.user_id, copied, body.from_date, body.to_date);
     Ok(HttpResponse::Ok().json(CopyWeekResponse { copied }))

@@ -545,23 +545,8 @@ export type CycleCountDetail = CycleCount & { lines: CycleCountLine[] }
 export type ValuationRow = { warehouseId: number, warehouse: string, sku: string, name: string, qty: number, unitCost?: number | null, value?: number | null }
 export type Valuation = { rows: ValuationRow[], totalQty: number, totalValue: number, itemsWithoutCost: number }
 
-export type ManifestAddress = {
-  name?: string, street1?: string, street2?: string, city?: string, state?: string, postalCode?: string, country?: string,
-  contactName?: string, contactPhone?: string,
-}
-export type ManifestLine = {
-  palletId: number, palletScanCode?: string, lotId: number, sku: string, name?: string, qty: number, uom?: string,
-  bestBy?: string, weight?: number | null, status: string,
-}
-export type Manifest = {
-  load: { id: number, loadType: string, status: string, referenceNumber?: string, dockName?: string, expectedDelivery?: string, actualDelivery?: string, completedAt?: string },
-  warehouse?: ManifestAddress | null,
-  customer?: ManifestAddress | null,
-  lines: ManifestLine[],
-  totalPallets: number,
-  totalUnits: number,
-  totalWeight?: number | null,
-}
+// The manifest types are generated from the OpenAPI document (api-types.ts).
+export type { Manifest, ManifestAddress, ManifestLine } from './api-types';
 
 export type HistoryEntry = {
   versionId: number,

@@ -30,6 +30,15 @@ tokio = {version = "1.54.1", features = ["full"] }
 itertools = "0.15.0"
 # Notifications: webhook delivery and email (agent_docs/design.md §14.3)
 reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls"] }
+# Integration webhooks (HMAC signatures) and API keys (SHA-256 hashes) — design.md §15
+sha2 = "0.10"
+hmac = "0.12"
+hex = "0.4"
+# Single sign-on: PKCE and URL building (design.md §15.3)
+base64 = "0.22"
+url = "2"
+# Warehouse time zones (design.md §15.9)
+chrono-tz = "0.10"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-native-tls"] }
 
 

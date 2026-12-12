@@ -1,6 +1,7 @@
 mod service;
 mod domain;
 mod dto;
+pub mod work;
 
 use std::collections::HashMap;
 
@@ -139,6 +140,7 @@ pub async fn get_worker_timecard(
 }
 
 pub fn configure(conf: &mut web::ServiceConfig) {
+    conf.service(work::get_next_task);
     conf.service(get_mobile_worker)
         .service(get_mobile_worker_shifts)
         .service(put_worker_timecard)

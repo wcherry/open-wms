@@ -129,8 +129,8 @@ pub async fn add_subscription(dto: &SubscriptionDto, user: &AuthenticatedUser, p
             _ => return Err(FlowError::Invalid("An email subscription needs a valid email address".to_string())),
         },
         channel::WEBHOOK => {
-            if user.role != "admin" {
-                return Err(FlowError::Invalid("Only admins can add webhooks".to_string()));
+            if !crate::auth::rbac::has(user, crate::auth::rbac::Permission::ManageIntegrations) {
+                return Err(FlowError::Invalid("Only users who manage integrations can add webhooks".to_string()));
             }
             match target {
                 Some(t) if is_webhook_url(&t) => Some(t),

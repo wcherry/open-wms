@@ -3,13 +3,15 @@ pub mod events;
 pub mod jwt_auth;
 pub mod service;
 pub mod domain;
+pub mod rbac;
+pub mod api_keys;
 
 use std::collections::HashMap;
 use log::{info, warn};
 
 use actix_web::{
     cookie::{time::Duration as ActixWebDuration, Cookie, SameSite},
-    get, post, web, Error, HttpResponse,
+    delete, get, post, put, web, Error, HttpResponse,
 };
 
 use chrono::{prelude::*, Duration};
@@ -17,7 +19,7 @@ use jsonwebtoken::{encode, EncodingKey, Header};
 use serde_json::json;
 
 use actix_web::ResponseError;
-use crate::{common::{has_admin_role, AppState, ServiceError}, auth::{service::create_user, jwt_auth::AuthenticatedUser}};
+use crate::{common::{AppState, ServiceError}, auth::{service::create_user, jwt_auth::AuthenticatedUser}};
 use domain::User;
 use dto::{LoginRequestDto, LoginResponseDto, TokenClaims, CreatePinLoginRequestDto};
 use service::{find_user, find_user_by_badge, find_user_by_username, verify_secret};
@@ -50,13 +52,13 @@ fn token_cookie<'a>(value: String, max_age: ActixWebDuration, app_state: &AppSta
 
 /// Issues a token for the user: as the `token` cookie (for the web app) and in the body
 /// (for the mobile app and other API clients, which send it as a bearer token).
-fn login_response(mut user: User, app_state: &AppState) -> Result<HttpResponse, Error> {
+pub(crate) async fn login_response(mut user: User, app_state: &AppState) -> Result<HttpResponse, Error> {
     let config = &app_state.config;
     let now = Utc::now();
     let claims = TokenClaims {
         sub: user.id.to_string(),
         role: user.role.clone(),
-        tenant_id: String::from("0"),
+        tenant_id: app_state.tenant.clone(),
         iat: now.timestamp() as usize,
         exp: (now + Duration::minutes(config.jwt_expires_in_min)).timestamp() as usize,
     };
@@ -65,11 +67,15 @@ fn login_response(mut user: User, app_state: &AppState) -> Result<HttpResponse, 
 
     let cookie = token_cookie(token.clone(), ActixWebDuration::minutes(config.jwt_maxage_min), app_state);
     user.password = None;
-    info!("User {} logged in", user.username);
+    info!("User {} logged in to tenant {}", user.username, app_state.tenant);
+    let caller = AuthenticatedUser { user_id: user.id, role: user.role.clone(), api_key_id: None };
+    let permissions = rbac::effective_permissions(&caller, &app_state.pool).await?;
     Ok(HttpResponse::Ok().cookie(cookie).json(LoginResponseDto {
         status: String::from("success"),
         token,
         user,
+        permissions,
+        tenant: app_state.tenant.clone(),
     }))
 }
 
@@ -92,7 +98,7 @@ pub async fn register_user_handler(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageUsers)?;
     let mut conn = app_state
         .pool
         .acquire().await
@@ -155,7 +161,7 @@ async fn login_user_handler(
 
     let user = user.expect("verified a password, so the user exists");
     events::record(&app_state, Some(user.id), events::LOGIN, false, None).await.map_err(internal)?;
-    login_response(user, &app_state)
+    login_response(user, &app_state).await
 }
 
 ///
@@ -200,7 +206,7 @@ async fn pin_login_handler(
 
     let (user, _) = found.expect("verified a PIN, so the badge exists");
     events::record(&app_state, Some(user.id), events::LOGIN, true, Some(device)).await.map_err(internal)?;
-    login_response(user, &app_state)
+    login_response(user, &app_state).await
 }
 
 ///
@@ -237,7 +243,7 @@ async fn logout_handler(_: jwt_auth::AuthenticatedUser, app_state: web::Data<App
 )]
 #[get("/users")]
 async fn get_all_users(auth_user: jwt_auth::AuthenticatedUser, web::Query(query): web::Query<HashMap<String, String>>, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth_user)?;
+    crate::auth::rbac::require(&auth_user, crate::auth::rbac::Permission::ManageUsers)?;
     let mut filter = query.get("filter").unwrap_or(&String::from("none")).to_string();
     let users =service::find_all_users(&mut filter, &app.pool)
         .await
@@ -246,8 +252,151 @@ async fn get_all_users(auth_user: jwt_auth::AuthenticatedUser, web::Query(query)
 }
 
 
+///
+/// The caller: their user record, permissions and tenant.
+///
+#[utoipa::path(
+    get,
+    tag = "Authentication",
+    path = "/api/me",
+    responses((status = 200, body = dto::MeDto), (status = 401, description = "Not logged in")),
+)]
+#[get("/me")]
+pub async fn get_me(auth_user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    let mut user = service::find_user_by_id(auth_user.user_id, &app.pool)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| ServiceError::NotFound(format!("User {}", auth_user.user_id)))?;
+    user.password = None;
+    if auth_user.api_key_id.is_some() {
+        user.role = auth_user.role.clone();
+    }
+    let permissions = rbac::effective_permissions(&auth_user, &app.pool).await?;
+    let is_worker = rbac::is_worker(&auth_user, &app.pool).await?;
+    Ok(HttpResponse::Ok().json(dto::MeDto { user, permissions, tenant: app.tenant.clone(), is_worker }))
+}
+
+///
+/// The roles and their permissions.
+///
+#[utoipa::path(
+    get,
+    tag = "Authentication",
+    path = "/api/roles",
+    responses((status = 200, body = Vec<rbac::RoleInfo>)),
+)]
+#[get("/roles")]
+pub async fn get_roles(_user: AuthenticatedUser) -> Result<HttpResponse, Error> {
+    Ok(HttpResponse::Ok().json(rbac::role_infos()))
+}
+
+///
+/// Change a user's role. Needs MANAGE_USERS; nobody can change their own role.
+///
+#[utoipa::path(
+    put,
+    tag = "Authentication",
+    path = "/api/users/{id}/role",
+    params(("id" = i64, Path, description = "Id of the user")),
+    request_body = dto::RoleChangeDto,
+    responses(
+        (status = 200, body = crate::dto::CreateResponseDto),
+        (status = 400, description = "Unknown role, or the caller's own account"),
+        (status = 403, description = "The caller may not manage users"),
+        (status = 404, description = "No such user"),
+    ),
+)]
+#[put("/users/{id}/role")]
+pub async fn put_user_role(
+    path: web::Path<i64>,
+    web::Json(body): web::Json<dto::RoleChangeDto>,
+    auth_user: AuthenticatedUser,
+    app: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    rbac::require(&auth_user, rbac::Permission::ManageUsers)?;
+    let id = path.into_inner();
+    let role = body.role.trim().to_lowercase();
+    if !rbac::is_role(&role) {
+        return Err(ServiceError::BadRequest(format!("Unknown role {role}")).into());
+    }
+    if id == auth_user.user_id {
+        return Err(ServiceError::BadRequest("You can't change your own role".to_string()).into());
+    }
+    let changed = sqlx::query("UPDATE users SET role = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND active")
+        .bind(&role)
+        .bind(auth_user.user_id)
+        .bind(id)
+        .execute(&app.pool)
+        .await
+        .map_err(internal)?
+        .rows_affected();
+    if changed == 0 {
+        return Err(ServiceError::NotFound(format!("User {id}")).into());
+    }
+    Ok(HttpResponse::Ok().json(crate::dto::CreateResponseDto { id, message: format!("Role set to {role}; it applies from the user's next login") }))
+}
+
+///
+/// API keys. Needs MANAGE_INTEGRATIONS.
+///
+#[utoipa::path(
+    get,
+    tag = "Integrations",
+    path = "/api/api-keys",
+    responses((status = 200, body = Vec<api_keys::ApiKey>), (status = 403, description = "The caller may not manage integrations")),
+)]
+#[get("/api-keys")]
+pub async fn get_api_keys(auth_user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    rbac::require(&auth_user, rbac::Permission::ManageIntegrations)?;
+    Ok(HttpResponse::Ok().json(api_keys::find_keys(&app.pool).await.map_err(internal)?))
+}
+
+///
+/// Create an API key. The key is in the answer and is never shown again.
+///
+#[utoipa::path(
+    post,
+    tag = "Integrations",
+    path = "/api/api-keys",
+    request_body = api_keys::ApiKeyDto,
+    responses(
+        (status = 200, body = api_keys::CreatedApiKey),
+        (status = 400, description = "Bad name or role (admin can't be given to a key)"),
+        (status = 403, description = "The caller may not manage integrations"),
+    ),
+)]
+#[post("/api-keys")]
+pub async fn post_api_key(web::Json(body): web::Json<api_keys::ApiKeyDto>, auth_user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    rbac::require(&auth_user, rbac::Permission::ManageIntegrations)?;
+    Ok(HttpResponse::Ok().json(api_keys::create_key(&body, &auth_user, &app.pool).await?))
+}
+
+///
+/// Revoke an API key.
+///
+#[utoipa::path(
+    delete,
+    tag = "Integrations",
+    path = "/api/api-keys/{id}",
+    params(("id" = i64, Path, description = "Id of the key")),
+    responses((status = 200, body = crate::dto::CreateResponseDto), (status = 404, description = "No such key")),
+)]
+#[delete("/api-keys/{id}")]
+pub async fn delete_api_key(path: web::Path<i64>, auth_user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    rbac::require(&auth_user, rbac::Permission::ManageIntegrations)?;
+    let id = path.into_inner();
+    api_keys::revoke_key(id, &auth_user, &app.pool).await?;
+    Ok(HttpResponse::Ok().json(crate::dto::CreateResponseDto { id, message: "Revoked".to_string() }))
+}
+
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf
+        .service(get_me)
+        .service(get_roles)
+        .service(put_user_role)
+        .service(get_api_keys)
+        .service(post_api_key)
+        .service(delete_api_key)
         .service(register_user_handler)
         .service(login_user_handler)
         .service(pin_login_handler)

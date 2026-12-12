@@ -26,6 +26,12 @@ mod schedules;
 mod settings;
 mod storage;
 mod swagger;
+mod codegen;
+mod sql;
+mod tenancy;
+mod sso;
+mod integrations;
+mod gate;
 mod warehouses;
 mod docks;
 mod cycle_counts;
@@ -154,11 +160,16 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
 
     cfg.service(
         web::scope("/api")
+            .wrap(actix_web::middleware::from_fn(mobile::work::replay))
+            .wrap(actix_web::middleware::from_fn(tenancy::select_tenant))
             .wrap_fn(legacy_routes::rewrite)
             .default_service(web::to(|| async {
                 Err::<actix_web::HttpResponse, _>(common::ServiceError::NotFound("Endpoint".to_string()))
             }))
             .configure(auth::configure)
+            .configure(sso::configure)
+            .configure(integrations::configure)
+            .configure(gate::configure)
             .configure(companies::configure)
             .configure(exceptions::configure)
             .configure(inventory::configure)
@@ -187,52 +198,70 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
     .route("/{filename:.*}", web::get().to(index));
 }
 
+/// Connects to a tenant's database (creating the file if needed), runs the migrations and loads
+/// its settings. Demo data goes only into the default tenant.
+async fn open_tenant(code: &str, database_url: &str, config: &Config) -> AppState {
+    info!("Tenant {code}: connecting to database at {database_url}");
+    let connect_options = SqliteConnectOptions::from_str(database_url)
+        .unwrap_or_else(|_| panic!("Invalid database URL for tenant {code}"))
+        .create_if_missing(true)
+        .foreign_keys(true);
+    let pool = SqlitePoolOptions::new()
+        .max_connections(config.max_db_connections)
+        .connect_with(connect_options)
+        .await
+        .unwrap_or_else(|err| panic!("Could not connect to the database of tenant {code}: {err}"));
+    db::run_migrations(&pool, config.seed_demo_data && code == tenancy::DEFAULT_TENANT)
+        .await
+        .unwrap_or_else(|err| panic!("Database migration failed for tenant {code}: {err}"));
+    let settings = load_settings(&pool).await.expect("Could not load settings");
+    AppState::new(pool, config.clone(), settings).for_tenant(code)
+}
+
 #[actix_web::main]
 async fn main() -> io::Result<()> {
     dotenv::dotenv().ok();
+    // `--generate-clients`: write the TypeScript and Dart API types and stop (design.md §15.8).
+    if std::env::args().any(|a| a == "--generate-clients") {
+        codegen::write_clients(std::path::Path::new("."))?;
+        println!("Wrote {} and {}", codegen::TS_PATH, codegen::DART_PATH);
+        return Ok(());
+    }
     env_logger::init_from_env(env_logger::Env::new().default_filter_or("info"));
 
     let config = Config::init();
     let polling_interval_min = config.polling_interval_min;
     let port = config.port;
 
-    // set up database connection pool
-    info!("Connecting to database at {}", config.database_url);
-    let connect_options = SqliteConnectOptions::from_str(&config.database_url)
-        .expect("Invalid DATABASE_URL")
-        .create_if_missing(true);
-    let pool = SqlitePoolOptions::new()
-        .max_connections(config.max_db_connections)
-        .connect_with(connect_options)
-        .await
-        .expect("Could not connect to the database");
+    // One database per tenant: DATABASE_URL is the default tenant, TENANTS adds more.
+    let default_state = open_tenant(tenancy::DEFAULT_TENANT, &config.database_url, &config).await;
+    let mut states = vec![default_state.clone()];
+    for (code, url) in &config.tenants {
+        states.push(open_tenant(code, url, &config).await);
+    }
+    let registry = tenancy::TenantRegistry::new(states.clone());
 
-    db::run_migrations(&pool, config.seed_demo_data)
-        .await
-        .expect("Database migration failed");
-
-    let settings = load_settings(&pool).await.expect("Could not load settings");
-    let app_state = common::AppState::new(pool, config, settings);
-
-    let rules_engine = RulesEngine {
-        app_state: app_state.clone()
-    };
-    tokio::spawn(async move {
-        loop {
-            // Pick up settings changed in the database since the last run.
-            if let Err(err) = rules_engine.app_state.reload_settings().await {
-                log::warn!("Could not reload settings: {err}");
+    for state in states {
+        let rules_engine = RulesEngine { app_state: state };
+        tokio::spawn(async move {
+            loop {
+                // Pick up settings changed in the database since the last run.
+                if let Err(err) = rules_engine.app_state.reload_settings().await {
+                    log::warn!("Could not reload settings for tenant {}: {err}", rules_engine.app_state.tenant);
+                }
+                rules_engine.run_perodic_rules().await;
+                sleep(Duration::from_secs(polling_interval_min as u64 * 60)).await;
             }
-            rules_engine.run_perodic_rules().await;
-            sleep(Duration::from_secs(polling_interval_min as u64 * 60)).await;
-        }
-    });
+        });
+    }
+    let app_state = default_state;
 
     // Start HTTP server
     HttpServer::new(move || {
         let cors = build_cors(&app_state.config.allowed_origins);
         App::new()
             .app_data(web::Data::new(app_state.clone()))
+            .app_data(web::Data::new(registry.clone()))
             .wrap(cors)
             .wrap(Logger::default())
             .configure(configure_app)

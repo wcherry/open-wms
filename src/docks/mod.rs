@@ -11,7 +11,7 @@ use sqlx::{query, query_as, query_scalar, FromRow, SqlitePool};
 use utoipa::ToSchema;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{has_admin_role, AppState, FlowError, FlowResult};
+use crate::common::{AppState, FlowError, FlowResult};
 use crate::dto::CreateResponseDto;
 use crate::storage::validate_map_position;
 
@@ -157,7 +157,7 @@ pub async fn post_dock(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageSettings)?;
     let warehouse_id = path.into_inner();
     require_warehouse(warehouse_id, &app_state.pool).await?;
     let name = validate_dock(warehouse_id, None, &body, &app_state.pool).await?;
@@ -203,7 +203,7 @@ pub async fn put_dock(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageSettings)?;
     let (warehouse_id, dock_id) = path.into_inner();
     let name = validate_dock(warehouse_id, Some(dock_id), &body, &app_state.pool).await?;
     let result = query("UPDATE docks SET name = ?, map_x = ?, map_y = ?, map_width = ?, map_height = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
@@ -246,7 +246,7 @@ pub async fn put_dock(
 )]
 #[delete("/warehouses/{warehouse_id}/docks/{dock_id}")]
 pub async fn delete_dock(path: web::Path<(i64, i64)>, user: AuthenticatedUser, app_state: web::Data<AppState>) -> Result<HttpResponse, Error> {
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageSettings)?;
     let (warehouse_id, dock_id) = path.into_inner();
     let dock: Option<DockView> = query_as(sqlx::AssertSqlSafe(format!("{DOCK_SELECT} WHERE d.id = ? AND d.warehouse_id = ? AND d.active")))
         .bind(dock_id)
@@ -324,7 +324,7 @@ pub async fn put_layout(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&user)?;
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageSettings)?;
     let warehouse_id = path.into_inner();
     require_warehouse(warehouse_id, &app_state.pool).await?;
     if body.layout_width <= 0 || body.layout_height <= 0 {

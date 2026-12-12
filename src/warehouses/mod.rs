@@ -5,7 +5,7 @@ mod dto;
 use std::collections::HashMap;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{AppState, ServiceError, start_of_this_week, end_of_this_week, query_date, query_i64, has_admin_role};
+use crate::common::{AppState, ServiceError, start_of_this_week, end_of_this_week, query_date, query_i64};
 use crate::dto::CreateResponseDto;
 use actix_web::web::Query;
 use actix_web::{get, patch, post, web, Error, HttpResponse};
@@ -189,7 +189,7 @@ pub async fn patch_worker(
     auth: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth)?;
+    crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageWorkforce)?;
     let worker_id = path.into_inner();
 
     let (id, badge_code) = update_pin(&auth, &worker_id, &body, &app_state.pool)
@@ -227,7 +227,7 @@ pub async fn create_worker(
     auth: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth)?;
+    crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageWorkforce)?;
     let id = save_worker(&auth, &body, &app_state.pool)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;
@@ -256,7 +256,7 @@ pub async fn create_warehouse(
     auth: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    has_admin_role(&auth)?;
+    crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageSettings)?;
     let id = create_new_warehouse(&auth, &body, &app_state.pool)
         .await
         .map_err(|err| ServiceError::BadRequest(err.to_string()))?;

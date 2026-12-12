@@ -23,6 +23,9 @@ use crate::settings;
 use crate::storage;
 use crate::warehouses;
 use crate::workers;
+use crate::gate;
+use crate::integrations;
+use crate::sso;
 
 #[derive(OpenApi)]
 #[openapi(
@@ -34,6 +37,28 @@ use crate::workers;
         auth::logout_handler,
         auth::pin_login_handler,
         auth::register_user_handler,
+        auth::get_me,
+        auth::get_roles,
+        auth::put_user_role,
+        auth::get_api_keys,
+        auth::post_api_key,
+        auth::delete_api_key,
+        sso::get_sso_config,
+        sso::get_sso_login,
+        sso::get_sso_callback,
+        integrations::get_events,
+        integrations::get_webhooks,
+        integrations::post_webhook,
+        integrations::delete_webhook,
+        integrations::get_deliveries,
+        integrations::post_test_webhook,
+        integrations::post_asn,
+        integrations::get_carriers,
+        integrations::put_load_carrier,
+        gate::get_visits,
+        gate::post_check_in,
+        gate::put_check_out,
+        mobile::work::get_next_task,
 
         companies::get_all_companies,
 
@@ -150,6 +175,27 @@ use crate::workers;
             warehouses::CreateWarehouseDto,
             loads::CreateLoadDto,
             companies::CompanyDto,
+            crate::auth::rbac::Permission,
+            crate::auth::rbac::RoleInfo,
+            MeDto,
+            RoleChangeDto,
+            crate::auth::api_keys::ApiKey,
+            crate::auth::api_keys::ApiKeyDto,
+            crate::auth::api_keys::CreatedApiKey,
+            sso::SsoConfig,
+            integrations::Webhook,
+            integrations::WebhookDto,
+            integrations::CreatedWebhook,
+            integrations::Delivery,
+            integrations::AsnDto,
+            integrations::AsnPalletDto,
+            integrations::AsnLineDto,
+            integrations::Carrier,
+            integrations::LoadCarrierDto,
+            gate::GateVisit,
+            gate::CheckInDto,
+            gate::CheckInResponse,
+            mobile::work::WorkTask,
         ),
     ),
     security(

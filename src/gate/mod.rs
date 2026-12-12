@@ -1,0 +1,303 @@
+//! Gate check-in (agent_docs/design.md §15.7): trucks, trailers and drivers arriving at a
+//! warehouse. A visit is a `container_details` row linked to its loads by `container_loads`.
+//! Floor work (FLOOR_WORK or an active worker record).
+
+use actix_web::{get, post, put, web, Error, HttpResponse};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{query, query_as, query_scalar, FromRow, SqlitePool};
+use std::collections::HashMap;
+use utoipa::ToSchema;
+
+use crate::auth::jwt_auth::AuthenticatedUser;
+use crate::auth::rbac;
+use crate::common::{query_i64, AppState, FlowError, FlowResult, ServiceError};
+use crate::integrations::{self, event};
+use crate::sql;
+
+pub const CHECKED_IN: &str = "CHECKED_IN";
+pub const CHECKED_OUT: &str = "CHECKED_OUT";
+
+#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct GateVisit {
+    pub id: i64,
+    pub warehouse_id: Option<i64>,
+    pub status: String,
+    pub container_type: String,
+    pub trailer_number: Option<String>,
+    pub plate_number: Option<String>,
+    pub seal_number: Option<String>,
+    pub carrier_company_id: Option<i64>,
+    pub carrier_name: Option<String>,
+    pub driver_name: Option<String>,
+    pub driver_phone: Option<String>,
+    pub driver_license: Option<String>,
+    pub driver_license_state: Option<String>,
+    pub notes: Option<String>,
+    pub checked_in_at: Option<DateTime<Utc>>,
+    pub checked_out_at: Option<DateTime<Utc>>,
+    /// The loads the truck brings or collects, comma-separated ids
+    #[sqlx(default)]
+    #[serde(skip)]
+    pub load_list: Option<String>,
+    #[sqlx(skip)]
+    pub load_ids: Vec<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckInDto {
+    pub warehouse_id: i64,
+    /// TRAILER or CONTAINER (default TRAILER)
+    #[serde(default)]
+    pub container_type: Option<String>,
+    #[serde(default)]
+    pub trailer_number: Option<String>,
+    pub plate_number: String,
+    #[serde(default)]
+    pub seal_number: Option<String>,
+    #[serde(default)]
+    pub carrier_company_id: Option<i64>,
+    /// A carrier not in the companies list
+    #[serde(default)]
+    pub carrier_name: Option<String>,
+    pub driver_name: String,
+    #[serde(default)]
+    pub driver_phone: Option<String>,
+    #[serde(default)]
+    pub driver_license: Option<String>,
+    #[serde(default)]
+    pub driver_license_state: Option<String>,
+    /// Loads by id
+    #[serde(default)]
+    pub load_ids: Vec<i64>,
+    /// Loads by reference (PO/BOL/ASN) number, as the driver's paperwork shows it
+    #[serde(default)]
+    pub reference_numbers: Vec<String>,
+    #[serde(default)]
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckInResponse {
+    pub id: i64,
+    pub load_ids: Vec<i64>,
+    /// Each load's dock, where it has one, to send the driver to
+    pub docks: Vec<String>,
+    pub message: String,
+}
+
+fn visit_select() -> String {
+    format!("SELECT c.id, c.warehouse_id, c.status, c.container_type, c.trailer_number, c.plate_number, c.seal_number,
+    c.carrier_company_id, COALESCE(co.name, c.carrier_name) AS carrier_name, c.driver_name, c.driver_phone, c.driver_license,
+    c.driver_license_state, c.notes, c.checked_in_at, c.checked_out_at,
+    (SELECT {} FROM container_loads cl WHERE cl.container_id = c.id) AS load_list
+    FROM container_details c LEFT JOIN companies co ON co.id = c.carrier_company_id", sql::list_agg("cl.load_id"))
+}
+
+fn with_loads(mut v: GateVisit) -> GateVisit {
+    v.load_ids = v.load_list.take().unwrap_or_default().split(',').filter_map(|s| s.trim().parse().ok()).collect();
+    v
+}
+
+fn required(value: &str, what: &str) -> FlowResult<String> {
+    let v = value.trim();
+    if v.is_empty() || v.len() > 64 {
+        return Err(FlowError::Invalid(format!("{what} is needed (up to 64 characters)")));
+    }
+    Ok(v.to_string())
+}
+
+fn optional(value: &Option<String>) -> Option<String> {
+    value.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(|v| v.chars().take(256).collect())
+}
+
+pub async fn check_in(dto: &CheckInDto, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<CheckInResponse> {
+    let plate = required(&dto.plate_number, "The plate number")?;
+    let driver = required(&dto.driver_name, "The driver's name")?;
+    let container_type = dto.container_type.as_deref().unwrap_or("TRAILER").trim().to_uppercase();
+    if container_type != "TRAILER" && container_type != "CONTAINER" {
+        return Err(FlowError::Invalid("The type is TRAILER or CONTAINER".to_string()));
+    }
+    let state = optional(&dto.driver_license_state).map(|s| s.to_uppercase());
+    if state.as_ref().is_some_and(|s| s.len() > 2) {
+        return Err(FlowError::Invalid("The license state is a 2-letter code".to_string()));
+    }
+    let mut trans = pool.begin().await?;
+    let warehouse: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM warehouses WHERE id = ? AND active)").bind(dto.warehouse_id).fetch_one(&mut *trans).await?;
+    if !warehouse {
+        return Err(FlowError::Invalid(format!("Unknown warehouse {}", dto.warehouse_id)));
+    }
+    if let Some(carrier) = dto.carrier_company_id {
+        let ok: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM companies WHERE id = ? AND is_carrier AND active)").bind(carrier).fetch_one(&mut *trans).await?;
+        if !ok {
+            return Err(FlowError::Invalid(format!("Company {carrier} isn't a carrier")));
+        }
+    }
+    let on_site: Option<i64> = query_scalar("SELECT id FROM container_details WHERE warehouse_id = ? AND status = ? AND upper(plate_number) = upper(?)")
+        .bind(dto.warehouse_id)
+        .bind(CHECKED_IN)
+        .bind(&plate)
+        .fetch_optional(&mut *trans)
+        .await?;
+    if let Some(id) = on_site {
+        return Err(FlowError::Conflict(format!("Plate {plate} is already checked in (visit {id})")));
+    }
+
+    // The loads: by id, or by reference number among the warehouse's open loads.
+    let mut load_ids: Vec<i64> = Vec::new();
+    for id in &dto.load_ids {
+        let ok: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM loads WHERE id = ? AND warehouse_id = ? AND active AND status NOT IN ('COMPLETED', 'CANCELLED'))")
+            .bind(id)
+            .bind(dto.warehouse_id)
+            .fetch_one(&mut *trans)
+            .await?;
+        if !ok {
+            return Err(FlowError::Invalid(format!("Load {id} isn't an open load at this warehouse")));
+        }
+        load_ids.push(*id);
+    }
+    for reference in dto.reference_numbers.iter().map(|r| r.trim()).filter(|r| !r.is_empty()) {
+        let found: Option<i64> = query_scalar(
+            "SELECT id FROM loads WHERE warehouse_id = ? AND reference_number = ? AND active AND status NOT IN ('COMPLETED', 'CANCELLED') ORDER BY id DESC LIMIT 1",
+        )
+        .bind(dto.warehouse_id)
+        .bind(reference)
+        .fetch_optional(&mut *trans)
+        .await?;
+        let id = found.ok_or_else(|| FlowError::Invalid(format!("No open load has reference {reference}")))?;
+        load_ids.push(id);
+    }
+    load_ids.sort_unstable();
+    load_ids.dedup();
+
+    let id = query(
+        "INSERT INTO container_details (container_type, plate_number, trailer_number, seal_number, number_of_containers, carrier_company_id, carrier_name,
+            driver_name, driver_phone, driver_license, driver_license_state, warehouse_id, status, checked_in_at, notes, created_at, updated_at, created_by, updated_by)
+         VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?)",
+    )
+    .bind(&container_type)
+    .bind(&plate)
+    .bind(optional(&dto.trailer_number))
+    .bind(optional(&dto.seal_number))
+    .bind(dto.carrier_company_id)
+    .bind(optional(&dto.carrier_name))
+    .bind(&driver)
+    .bind(optional(&dto.driver_phone))
+    .bind(optional(&dto.driver_license))
+    .bind(state)
+    .bind(dto.warehouse_id)
+    .bind(CHECKED_IN)
+    .bind(optional(&dto.notes))
+    .bind(user.user_id)
+    .bind(user.user_id)
+    .execute(&mut *trans)
+    .await?
+    .last_insert_rowid();
+    let mut docks = Vec::new();
+    for load_id in &load_ids {
+        query("INSERT INTO container_loads (container_id, load_id) VALUES (?, ?)").bind(id).bind(load_id).execute(&mut *trans).await?;
+        // A carrier given at the gate fills in a load that has none.
+        if let Some(carrier) = dto.carrier_company_id {
+            query("UPDATE loads SET carrier_company_id = ? WHERE id = ? AND carrier_company_id IS NULL").bind(carrier).bind(load_id).execute(&mut *trans).await?;
+        }
+        let dock: Option<String> = query_scalar("SELECT d.name FROM loads l JOIN docks d ON d.id = l.dock_id WHERE l.id = ?").bind(load_id).fetch_optional(&mut *trans).await?;
+        if let Some(dock) = dock {
+            docks.push(format!("Load {load_id}: {dock}"));
+        }
+    }
+    trans.commit().await?;
+    let message = if docks.is_empty() { format!("Checked in {plate}") } else { format!("Checked in {plate}; go to {}", docks.join(", ")) };
+    Ok(CheckInResponse { id, load_ids, docks, message })
+}
+
+/// Visits at a warehouse: those on site (default), or all of the last 7 days
+#[utoipa::path(
+    get, tag = "Gate", path = "/api/gate/visits",
+    params(
+        ("warehouseId" = i64, Query, description = "The warehouse"),
+        ("all" = Option<bool>, Query, description = "Include checked-out visits of the last 7 days"),
+    ),
+    responses((status = 200, body = Vec<GateVisit>)),
+)]
+#[get("/gate/visits")]
+async fn get_visits(
+    web::Query(q): web::Query<HashMap<String, String>>,
+    user: AuthenticatedUser,
+    app: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    rbac::require_floor(&user, &app.pool).await?;
+    let warehouse_id = query_i64(&q, "warehouseId", 1)?;
+    let all = q.get("all").is_some_and(|v| v == "true");
+    let filter = if all { format!("c.status = 'CHECKED_IN' OR c.checked_in_at >= {}", sql::ago(7, "days")) } else { "c.status = 'CHECKED_IN'".to_string() };
+    let visits: Vec<GateVisit> = query_as(sqlx::AssertSqlSafe(format!("{} WHERE c.warehouse_id = ? AND ({filter}) ORDER BY c.checked_in_at DESC, c.id DESC", visit_select())))
+        .bind(warehouse_id)
+        .fetch_all(&app.pool)
+        .await
+        .map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
+    Ok(HttpResponse::Ok().json(visits.into_iter().map(with_loads).collect::<Vec<_>>()))
+}
+
+/// Check a truck in at the gate
+#[utoipa::path(
+    post, tag = "Gate", path = "/api/gate/check-in", request_body = CheckInDto,
+    responses(
+        (status = 200, body = CheckInResponse),
+        (status = 400, description = "Missing plate or driver, unknown warehouse, carrier or load"),
+        (status = 409, description = "That plate is already checked in"),
+    ),
+)]
+#[post("/gate/check-in")]
+async fn post_check_in(web::Json(body): web::Json<CheckInDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    rbac::require_floor(&user, &app.pool).await?;
+    let result = check_in(&body, &user, &app.pool).await?;
+    integrations::emit(&app, event::GATE_CHECKED_IN, serde_json::json!({
+        "visitId": result.id, "warehouseId": body.warehouse_id, "plateNumber": body.plate_number.trim(),
+        "trailerNumber": body.trailer_number, "carrierCompanyId": body.carrier_company_id, "loadIds": result.load_ids,
+    }));
+    Ok(HttpResponse::Ok().json(result))
+}
+
+/// Check a truck out
+#[utoipa::path(
+    put, tag = "Gate", path = "/api/gate/visits/{id}/check-out", params(("id" = i64, Path)),
+    responses((status = 200, body = GateVisit), (status = 404), (status = 409, description = "Already checked out")),
+)]
+#[put("/gate/visits/{id}/check-out")]
+async fn put_check_out(path: web::Path<i64>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    rbac::require_floor(&user, &app.pool).await?;
+    let id = path.into_inner();
+    let status: Option<String> = query_scalar("SELECT status FROM container_details WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&app.pool)
+        .await
+        .map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
+    match status.as_deref() {
+        None => return Err(ServiceError::NotFound(format!("Visit {id}")).into()),
+        Some(CHECKED_OUT) => return Err(ServiceError::Conflict(format!("Visit {id} is already checked out")).into()),
+        _ => {}
+    }
+    query("UPDATE container_details SET status = ?, checked_out_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, updated_by = ? WHERE id = ?")
+        .bind(CHECKED_OUT)
+        .bind(user.user_id)
+        .bind(id)
+        .execute(&app.pool)
+        .await
+        .map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
+    let visit: GateVisit = query_as(sqlx::AssertSqlSafe(format!("{} WHERE c.id = ?", visit_select())))
+        .bind(id)
+        .fetch_one(&app.pool)
+        .await
+        .map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
+    let visit = with_loads(visit);
+    integrations::emit(&app, event::GATE_CHECKED_OUT, serde_json::json!({
+        "visitId": id, "warehouseId": visit.warehouse_id, "plateNumber": visit.plate_number, "loadIds": visit.load_ids,
+    }));
+    Ok(HttpResponse::Ok().json(visit))
+}
+
+pub fn configure(conf: &mut web::ServiceConfig) {
+    conf.service(get_visits).service(post_check_in).service(put_check_out);
+}

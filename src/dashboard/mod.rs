@@ -128,17 +128,21 @@ async fn count(sql: &str, warehouse_id: i64, pool: &SqlitePool) -> Result<i64, s
     query_scalar(sqlx::AssertSqlSafe(sql.to_string())).bind(warehouse_id).bind(warehouse_id).fetch_one(pool).await
 }
 
-async fn load_kpis(load_type: &str, warehouse_id: i64, pool: &SqlitePool) -> Result<LoadKpis, sqlx::Error> {
+/// Loads expected during `[day_start, day_end)`, the warehouse's local day.
+async fn load_kpis(load_type: &str, warehouse_id: i64, day: &(String, String), pool: &SqlitePool) -> Result<LoadKpis, sqlx::Error> {
     query_as("SELECT COUNT(*) AS total,
             COALESCE(SUM(status = 'COMPLETED'), 0) AS completed,
             COALESCE(SUM(status = 'CANCELLED'), 0) AS cancelled,
             COALESCE(SUM(status NOT IN ('COMPLETED', 'CANCELLED')), 0) AS open,
             COALESCE(SUM(status NOT IN ('COMPLETED', 'CANCELLED') AND datetime(expected_delivery) < datetime('now')), 0) AS late
         FROM loads
-        WHERE active AND load_type = ? AND (? = 0 OR warehouse_id = ?) AND date(expected_delivery) = date('now')")
+        WHERE active AND load_type = ? AND (? = 0 OR warehouse_id = ?)
+          AND datetime(expected_delivery) >= datetime(?) AND datetime(expected_delivery) < datetime(?)")
         .bind(load_type)
         .bind(warehouse_id)
         .bind(warehouse_id)
+        .bind(&day.0)
+        .bind(&day.1)
         .fetch_one(pool)
         .await
 }
@@ -146,6 +150,9 @@ async fn load_kpis(load_type: &str, warehouse_id: i64, pool: &SqlitePool) -> Res
 pub async fn build_dashboard(warehouse_id: i64, app_state: &AppState) -> Result<Dashboard, sqlx::Error> {
     let pool = &app_state.pool;
     let w = warehouse_id;
+    // "Today" is the warehouse's local day (all warehouses: the global time_zone).
+    let (today, day_start, day_end) = crate::common::local_today(app_state, w, chrono::Utc::now());
+    let day = (day_start, day_end);
 
     let by_code: Vec<(i32, i64)> = query_as("SELECT code, COUNT(*) FROM exceptions
         WHERE status = 'NEW' AND active AND (? = 0 OR warehouse_id = ?) GROUP BY code ORDER BY COUNT(*) DESC")
@@ -232,11 +239,13 @@ pub async fn build_dashboard(warehouse_id: i64, app_state: &AppState) -> Result<
 
     let cycle_counts = CycleCountKpis {
         pending: count("SELECT COUNT(*) FROM cycle_counts WHERE active AND status = 'PENDING' AND (? = 0 OR warehouse_id = ?)", w, pool).await?,
-        due: count(
-            "SELECT COUNT(*) FROM cycle_counts WHERE active AND status = 'PENDING' AND date(scheduled_for) <= date('now') AND (? = 0 OR warehouse_id = ?)",
-            w,
-            pool,
+        due: query_scalar(
+            "SELECT COUNT(*) FROM cycle_counts WHERE active AND status = 'PENDING' AND date(scheduled_for) <= ? AND (? = 0 OR warehouse_id = ?)",
         )
+        .bind(today.to_string())
+        .bind(w)
+        .bind(w)
+        .fetch_one(pool)
         .await?,
     };
 
@@ -259,8 +268,8 @@ pub async fn build_dashboard(warehouse_id: i64, app_state: &AppState) -> Result<
     Ok(Dashboard {
         warehouse_id,
         exceptions,
-        inbound: load_kpis("RECEIVING", w, pool).await?,
-        outbound: load_kpis("SHIPPING", w, pool).await?,
+        inbound: load_kpis("RECEIVING", w, &day, pool).await?,
+        outbound: load_kpis("SHIPPING", w, &day, pool).await?,
         docks: DockKpis {
             total: total_docks,
             occupied,
