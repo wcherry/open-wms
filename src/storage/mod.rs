@@ -10,7 +10,6 @@ use log::info;
 
 use service::*;
 pub use domain::*;
-pub use dto::*;
 
 ///
 /// Get all storage for a warehouse by warehouse id
@@ -64,6 +63,7 @@ pub async fn post_storage(
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     has_admin_role(&auth)?;
+    validate_storage(&body).map_err(ServiceError::BadRequest)?;
     let warehouse_id = path.into_inner();
 
     let id = save_storage(&auth, warehouse_id, &body, &app_state.pool)
@@ -100,6 +100,7 @@ pub async fn put_storage(
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     has_admin_role(&auth)?;
+    validate_storage(&body).map_err(ServiceError::BadRequest)?;
     let (warehouse_id, id) = path.into_inner();
     let id = update_storage(&auth, warehouse_id, id, &body, &app_state.pool)
         .await

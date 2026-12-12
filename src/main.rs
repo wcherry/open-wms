@@ -19,11 +19,15 @@ mod loads;
 mod maintenance;
 mod mobile;
 mod model;
+mod picking;
+mod receiving;
 mod rules;
+mod schedules;
 mod settings;
 mod storage;
 mod swagger;
 mod warehouses;
+mod docks;
 mod workers;
 
 #[cfg(test)]
@@ -156,6 +160,10 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(maintenance::configure)
             .configure(mobile::configure)
             .configure(loads::configure)
+            .configure(picking::configure)
+            .configure(receiving::configure)
+            .configure(schedules::configure)
+            .configure(docks::configure)
             .configure(settings::configure)
             .configure(storage::configure)
             .configure(warehouses::configure)

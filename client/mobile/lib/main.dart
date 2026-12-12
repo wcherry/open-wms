@@ -5,6 +5,8 @@ import 'package:mobile/model.dart';
 import 'package:mobile/screens/landing_screen.dart';
 import 'package:mobile/screens/login_screen.dart';
 import 'package:mobile/screens/quick_scan.dart';
+import 'package:mobile/screens/receive_screen.dart';
+import 'package:mobile/screens/report_issue_screen.dart';
 import 'package:mobile/screens/settings_screen.dart';
 import 'package:mobile/service.dart';
 import 'package:mobile/settings_notification.dart';
@@ -60,6 +62,8 @@ class _OpenWmsState extends State<OpenWmsApp> {
           "/settings": (context) => SettingsPanel(settings: service.settings),
           "/start": (context) => LandingScreen(service: service),
           "/barCodeScanner": (context) => const QuickScanPanel(),
+          "/receive": (context) => ReceiveScreen(service: service),
+          "/reportIssue": (context) => ReportIssueScreen(service: service),
         },
       ),
     );

@@ -128,7 +128,8 @@ pub async fn save_worker(user: &AuthenticatedUser, worker: &Worker, pool: &Sqlit
     Ok(result.last_insert_rowid())
 }
 
-/// A schedule row is one worker's assignment to one shift (`shift_workers` joined to `shifts`).
+/// A schedule row is one worker's active assignment to one shift (`shift_workers` joined to
+/// `shifts`). Removed assignments are kept with `active = false` (timeclock rows refer to them).
 const SCHEDULE_COLUMNS: &str = "sw.id, s.warehouse_id, s.shift_id, sw.worker_id,
         s.start_time AS start_date, s.end_time AS end_date,
         sw.created_at, sw.updated_at, sw.created_by, sw.updated_by, sw.active
@@ -139,7 +140,7 @@ pub async fn find_schedules_for_shift_id(
     shift_id: &String,
     pool: &SqlitePool,
 ) -> Result<Vec<Schedule>, DbError> {
-    let sql = format!("SELECT {SCHEDULE_COLUMNS} WHERE s.shift_id = ? ORDER BY sw.worker_id");
+    let sql = format!("SELECT {SCHEDULE_COLUMNS} WHERE sw.active AND s.active AND s.shift_id = ? ORDER BY sw.worker_id");
     let schedules: Vec<Schedule> = query_as(sqlx::AssertSqlSafe(sql))
         .bind(&shift_id)
         .fetch_all(pool).await?;
@@ -154,7 +155,7 @@ pub async fn find_schedules_for_timeframe(
     pool: &SqlitePool,
 ) -> Result<Vec<Schedule>, DbError> {
     let sql = format!("SELECT {SCHEDULE_COLUMNS}
-        WHERE datetime(s.start_time) >= datetime(?) AND datetime(s.start_time) < datetime(?, '+1 day')
+        WHERE sw.active AND s.active AND datetime(s.start_time) >= datetime(?) AND datetime(s.start_time) < datetime(?, '+1 day')
           AND (s.warehouse_id = ? OR ? = 0)
         ORDER BY datetime(s.start_time), sw.worker_id");
     let schedules: Vec<Schedule> = query_as(sqlx::AssertSqlSafe(sql))

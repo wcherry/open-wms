@@ -151,6 +151,15 @@ pub struct Dock {
     pub id: i64,
     pub name: String,
     pub warehouse_id: i64,
+    /// Where the dock is drawn on the warehouse map, in inches from the top-left corner
+    #[sqlx(default)]
+    pub map_x: Option<i64>,
+    #[sqlx(default)]
+    pub map_y: Option<i64>,
+    #[sqlx(default)]
+    pub map_width: Option<i64>,
+    #[sqlx(default)]
+    pub map_height: Option<i64>,
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
     pub created_by: Option<i64>,

@@ -108,9 +108,7 @@ Resolution: `GET /exceptions/{id}/actions` returns the possible actions. Today t
 2. In the same transaction, `compute_dock_for_load` picks the first dock (by id) with no overlapping load. A load occupies its dock for `[expected_delivery, expected_delivery + dock time)`, where dock time is `pallets × pallet_unload_time_min`, capped at `max_load_unload_time_min` (also used when there are no pallets). Two loads overlap when each starts before the other ends, so a load may arrive exactly when the previous one is done.
 3. If no dock is free, the load is saved without one and, after the commit, a "no dock available" exception (code 3) is raised.
 
-Designed but unfinished (code with `TODO`s):
-- `build_schedule_for_loads(warehouse_id, shift_code)` reads the shift from `shifts`, its loads, and its workers from `shift_workers`; each load's dock time is split across the crew. It returns the `ScheduleLoad`s (by `shift_worker_id`) but doesn't save them. A shift with no workers is an error.
-- `compute_storage_location_for_scaned_item` picks a putaway region from the item's preferred region, then the previous lot's region, then the `default_storage_region` setting. Choosing a location in the region isn't implemented and returns an error.
+Dock time uses `pallet_load_time_min`/`max_load_load_time_min` for shipping loads and the unload settings for receiving loads. Only active docks are considered, and a completed or cancelled load no longer holds its dock. Scheduling the work and putaway are in §13.
 
 ## 8. API conventions
 
@@ -221,3 +219,57 @@ This is a new migration file. `0001` and `0002` are never edited.
 - **`GET /api/mobile/worker`:** keeps its JSON shape. The current or next shift comes from `shift_workers` + `shifts`, and `clockIn`/`clockOut` come from the worker's latest `timeclock` row for that assignment.
 - **Timesheets and the mobile timecard** keep reading `timeclock`.
 - **`ScheduleLoad.schedule_id`** and `build_schedule_for_loads` refer to a shift assignment (`shift_worker_id`); see T28.
+
+## 13. Core WMS workflows (Phase 1)
+
+Code: `src/loads/status.rs`, `src/receiving/`, `src/picking/`, `src/docks/`, `src/schedules/`, `src/settings.rs`. Schema: `migrations/0006_core_workflows.sql`. Tests: `src/tests/workflows.rs`.
+
+### 13.1 Load lifecycle
+- Statuses: `SCHEDULED`, `IN_TRANSIT`, `PICKING`, `AT_DOCK`, `UNLOADING`, `LOADING`, `COMPLETED`, `CANCELLED`.
+- Receiving path: SCHEDULED → IN_TRANSIT → AT_DOCK → UNLOADING → COMPLETED. Shipping path: SCHEDULED → PICKING → AT_DOCK → LOADING → COMPLETED.
+- A load moves forward only, and may skip steps. Any open load can be cancelled; COMPLETED and CANCELLED are final. `GET /loads/{id}` returns `nextStatuses`, the moves the UI offers.
+- `PUT /loads/{id}/status` (admin or worker) sets `actual_delivery` the first time a load reaches AT_DOCK, UNLOADING or LOADING, and `completed_at` on COMPLETED.
+- Completion guards: a receiving load needs every lot received (none `INCOMING`); a shipping load needs no pending picks, and completing it marks its lots `SHIPPED` with no storage location, which takes them out of inventory. Cancelling cancels pending picks.
+- New loads always start SCHEDULED. A receiving load lists pallets and lots (lots start `INCOMING`); a shipping load lists lines (`load_lines`: SKU and quantity) and gets its pallets from picking. Unknown SKUs, duplicate or in-use pallet codes, and quantities below 1 are refused.
+- Overdue rule (exception code 2): a receiving load that hasn't arrived (SCHEDULED or IN_TRANSIT, no `actual_delivery`) past its expected time, or a shipping load not completed or cancelled past its departure time.
+- Migration 0006 maps the old free-text statuses (TRANSIT, DOCK); seed 9002 does the same for the demo loads, which 9000 inserts after the migrations run.
+
+### 13.2 Receiving and putaway
+- Lot statuses: `INCOMING` → `RECEIVED` → `STORED` → `PICKED` → `SHIPPED` (`loads::lot_status`).
+- `GET /pallets/scan/{code}` finds an active pallet and returns `nextStep`: RECEIVE (lots incoming on a receiving load), PUTAWAY (received, not stored) or NONE.
+- Receiving a pallet sets only its `INCOMING` lots to `RECEIVED`, sets `actual_delivery` if unset, and moves a SCHEDULED, IN_TRANSIT or AT_DOCK load to UNLOADING. Receiving twice changes nothing.
+- A location fits a pallet when it has room (`occupied < capacity`, where occupied counts distinct pallets with lots stored there), its temperature is inside every item's range (only when the item has one; a location without a temperature can't hold temperature-controlled items), and each item's size fits the shelf when both are known.
+- Suggestion order: locations in the preferred region first (the item's preferred region, else the region the SKU was last stored in, else the `default_storage_region` setting), then by id.
+- If nothing fits, a "no storage available" exception (code 4, `ref_id` = the pallet) is raised and the API returns 404 listing why each location was refused.
+- `PUT /pallets/{id}/putaway {storageScanCode}` re-checks the fit for the scanned location (400 with the reason) and sets the lots `STORED` with `storage_id`. The worker may choose a location other than the suggestion.
+
+### 13.3 Shipping and FEFO picking
+- `POST /loads/{id}/picks` allocates each line's unallocated quantity from `STORED` or `RECEIVED` lots in the load's warehouse that haven't expired, earliest best-by date first (lots without a date last; stored before received). Available quantity is the lot quantity minus its pending picks, so two loads can't allocate the same stock. It returns the new picks and any shortages, and moves a SCHEDULED load to PICKING.
+- `PUT /loads/{id}/picks/{pickId} {palletScanCode}` confirms a pick onto an outbound pallet, created on the load if the code is new (409 if the code belongs to another load). A pick for the whole lot moves the lot onto the pallet; otherwise the lot is split and the picked part becomes a new `PICKED` lot.
+- `DELETE /loads/{id}/picks/{pickId}` (admin) cancels a pending pick and releases its stock.
+
+### 13.4 Docks and the floor map
+- Docks: names of 1–12 characters, unique among a warehouse's active docks. Removing a dock is a soft delete (`active = false`) and is refused (409) while it has open loads, so history keeps its dock.
+- `storage_space.capacity` (pallets, at least 1) and map positions on storage spaces and docks (`map_x`, `map_y`, `map_width`, `map_height`: all four or none). Storage spaces now need a shelf width, height and depth above 0.
+- `warehouse_layouts` holds one floor size per warehouse (`PUT /warehouses/{id}/layout`, admin). `GET /warehouses/{id}/layout` returns the size, the storage spaces with occupancy, and the docks with open-load counts; the web page draws it as SVG.
+
+### 13.5 Load schedule and shift editing
+- `build_schedule_for_loads(warehouse, shift code)` takes the shift's open loads, splits each into units (one per pallet; a shipping load without pallets uses one unit per line; at least one), and gives each unit to the worker who is free first, never before the load's expected time. A unit takes `pallet_minutes` (load or unload time by load type). The result replaces the shift's rows in `schedule_pallets`.
+- `PUT /schedules/assignments {warehouseId, workerId, date, shiftNumber}` (admin) puts a worker on shift 1–3 that day, creating the shift from the `shift_N_start_time`/`shift_N_end_time` settings if needed (a shift ending at or before its start ends the next day); `shiftNumber: null` is a day off. A worker has at most one shift a day: other assignments that day are deactivated, never deleted, because `timeclock` points at them.
+- `POST /schedules/copy {warehouseId, fromDate, toDate}` copies the 7 days from `fromDate` to the 7 days from `toDate`, skipping worker-days that already have a shift.
+
+### 13.6 Settings editor
+- `PUT /settings {warehouseId, name, value}` (admin) inserts or updates one row (unique on `(warehouse_id, name)`) and reloads the settings cache at once. `warehouseId` 0 is global; another id overrides the global value for that warehouse.
+- Validation: names are lower_snake_case; `*_min`, `*_days` and the listed count settings are whole numbers ≥ 0; `shift_*_time` is HH:MM (24:00 allowed). Values are trimmed.
+- `DELETE /settings/{warehouseId}/{name}` removes a warehouse override (global settings can't be deleted).
+
+### 13.7 Maintenance photos
+- `PUT /maintenance/{id}/photo` takes the raw image (JPEG, PNG or WebP, up to 5 MB) and replaces any earlier photo; `GET` returns it with its content type. The issue list reports `hasPhoto`.
+
+### 13.8 Exception codes
+| Code | Meaning | `ref_id` |
+|---|---|---|
+| 1 | Lot near or past its best-by date | lot |
+| 2 | Load overdue | load |
+| 3 | No dock available | load |
+| 4 | No storage location fits a pallet | pallet |

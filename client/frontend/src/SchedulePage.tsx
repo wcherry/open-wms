@@ -1,12 +1,23 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { FormControl, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@mui/material';
+import { Button, Chip, FormControl, InputLabel, Menu, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow} from '@mui/material';
 import { BaseProps, WorkerSummary, Warehouse, Schedule } from './schema';
 import {useLocation} from 'react-router';
-import { fetchAll } from './service';
-import { calcThisWeekEndDate, calcThisWeekStartDate, dateIterator, getShiftForWorker } from './helper';
+import { api, errorMessage, fetchAll } from './service';
+import { calcThisWeekEndDate, calcThisWeekStartDate } from './helper';
 import { DatePicker } from '@mui/x-date-pickers';
 import dayjs from 'dayjs';
 
+const SHIFT_COLORS = ['default', 'primary', 'secondary', 'warning'] as const;
+
+/** A local date as YYYY-MM-DD (toISOString would shift it to UTC). */
+const isoDate = (d: Date) => dayjs(d).format('YYYY-MM-DD');
+
+type Cell = { worker: WorkerSummary, date: string };
+
+/**
+ * The weekly worker grid. Click a cell to choose a shift or a day off; drag a shift onto another
+ * day (or another worker) to move it; "Copy previous week" repeats last week's shifts.
+ */
 export default function SchedulePage(props : BaseProps) {
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedWarehouse, setSelectedWarehouse] = useState<number>(0);
@@ -17,12 +28,14 @@ export default function SchedulePage(props : BaseProps) {
   const [endDate, setEndDate] = useState<Date>(calcThisWeekEndDate());
   const [date, setDate] = useState<number>(1);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [menu, setMenu] = useState<{ anchor: HTMLElement, cell: Cell } | null>(null);
+  const [dragged, setDragged] = useState<Cell | null>(null);
 
   const location = useLocation();
 
   const getSchedules = async () => {
     console.log("Getting schedules, ", startDate, endDate, selectedWarehouse);
-    const schedules = await fetchAll(`/api/schedules`,{warehouseId: selectedWarehouse, startDate: startDate.toISOString().slice(0, 10), endDate: endDate.toISOString().slice(0, 10)});
+    const schedules = await fetchAll(`/api/schedules`,{warehouseId: selectedWarehouse, startDate: isoDate(startDate), endDate: isoDate(endDate)});
     setSchedules(schedules);
   }
 
@@ -68,13 +81,61 @@ export default function SchedulePage(props : BaseProps) {
     setSelectedWorker(() => event.target.value);
   }
 
-  const handleHelp = () => {
-    console.log("Help clicked")
-  }
+  /** The worker's shift that day, if any. */
+  const shiftOn = (workerId: number, date: string) =>
+    schedules.find((s) => s.workerId === workerId && s.shiftId.substring(0, 10) === date);
+  const shiftNumber = (schedule?: Schedule) => (schedule ? Number(schedule.shiftId.substring(11)) : null);
 
-  const handleWorkerDetails = (worker : WorkerSummary) => {
-    console.log("Worker details clicked", worker);
-  }
+  /** The warehouse a change is made in: the selected one, else the worker's own. */
+  const warehouseFor = (worker: WorkerSummary) => selectedWarehouse || worker.defaultWarehouseId;
+
+  const assign = async (cell: Cell, shift: number | null) => {
+    await api('PUT', '/api/schedules/assignments', {
+      warehouseId: warehouseFor(cell.worker), workerId: cell.worker.id, date: cell.date, shiftNumber: shift,
+    });
+  };
+
+  const change = async (work: () => Promise<unknown>, message: string) => {
+    try {
+      await work();
+      props.setNotification(message);
+    } catch (e) {
+      props.setNotification(errorMessage(e));
+    }
+    await getSchedules();
+  };
+
+  const handlePick = (shift: number | null) => {
+    if (!menu) return;
+    const cell = menu.cell;
+    setMenu(null);
+    change(() => assign(cell, shift), shift ? `${cell.worker.firstName} works shift ${shift} on ${cell.date}` : `${cell.worker.firstName} is off on ${cell.date}`);
+  };
+
+  const handleDrop = (target: Cell) => {
+    const source = dragged;
+    setDragged(null);
+    if (!source || (source.worker.id === target.worker.id && source.date === target.date)) return;
+    const shift = shiftNumber(shiftOn(source.worker.id || 0, source.date));
+    if (!shift) return;
+    change(async () => {
+      await assign(target, shift);
+      await assign(source, null);
+    }, `Moved shift ${shift} to ${target.worker.firstName} on ${target.date}`);
+  };
+
+  const handleCopyPreviousWeek = () => {
+    const from = isoDate(dayjs(startDate).subtract(7, 'day').toDate());
+    const to = isoDate(startDate);
+    const targets = selectedWarehouse ? [selectedWarehouse] : warehouses.map((w) => w.id);
+    change(async () => {
+      let copied = 0;
+      for (const warehouseId of targets) {
+        copied += (await api<{ copied: number }>('POST', '/api/schedules/copy', { warehouseId, fromDate: from, toDate: to })).copied;
+      }
+      return copied;
+    }, `Copied the week of ${from} to ${to}`);
+  };
 
   function handleDateChange(value: number): void {
     setDate(value);
@@ -100,7 +161,7 @@ export default function SchedulePage(props : BaseProps) {
   let currentDate = new Date(startDate);
   let dateHeaders : string[] = []
   while(currentDate <= endDate) {
-    dateHeaders.push(currentDate.toISOString().slice(0, 10));
+    dateHeaders.push(isoDate(currentDate));
     currentDate.setDate(currentDate.getDate() + 1);
   }
 
@@ -168,7 +229,12 @@ export default function SchedulePage(props : BaseProps) {
             <MenuItem key={3} value={3}>Maintaince</MenuItem>
           </Select>
         </FormControl>
+        <Button variant="outlined" style={{marginLeft: "24px"}} onClick={handleCopyPreviousWeek}>Copy previous week</Button>
         </div>
+      <Menu open={menu != null} anchorEl={menu?.anchor} onClose={() => setMenu(null)}>
+        {[1, 2, 3].map((n) => <MenuItem key={n} onClick={() => handlePick(n)}>Shift {n}</MenuItem>)}
+        <MenuItem onClick={() => handlePick(null)}>Off</MenuItem>
+      </Menu>
       <TableContainer component={Paper} style={{height: "82%", maxHeight: "100vh" }}>
         <Table style={{ minWidth: "80%" }} stickyHeader>
           <TableHead>
@@ -176,23 +242,35 @@ export default function SchedulePage(props : BaseProps) {
               <TableCell style={{minWidth: "160px"}}>Name</TableCell>
               <TableCell style={{minWidth: "110px"}}>Warehouse</TableCell>
               {dateHeaders.map((it) => (
-                <TableCell style={{minWidth: "80px"}}>{it}</TableCell>
+                <TableCell key={it} style={{minWidth: "80px"}}>{dayjs(it).format('ddd M/D')}</TableCell>
               ))}
             </TableRow>
           </TableHead>
           <TableBody>
           {workers.length === 0 && loading === false ?
           (<TableRow key={-1} onClick={handleRefreshData} style={{ cursor: 'pointer' }}>
-                <TableCell colSpan={5} component="th" scope="row" align='center'>No Data Found, Click to Refresh</TableCell>
+                <TableCell colSpan={dateHeaders.length + 2} component="th" scope="row" align='center'>No Data Found, Click to Refresh</TableCell>
                 </TableRow>) :
 
             workers.map((w) => (
-              <TableRow role="checkbox" tabIndex={-1} key={w.id} onClick={() => handleWorkerDetails(w)} style={{ cursor: 'pointer' }}>
+              <TableRow tabIndex={-1} key={w.id}>
                 <TableCell component="th" scope="row">{w.lastName}, {w.firstName}</TableCell>
                 <TableCell>{w.warehouse}</TableCell>
-                {dateHeaders.map((it)  => (
-                  <TableCell width={"120px"}>{getShiftForWorker(w.id||0, it, schedules)}</TableCell>
-              ))}
+                {dateHeaders.map((it)  => {
+                  const cell = { worker: w, date: it };
+                  const shift = shiftNumber(shiftOn(w.id || 0, it));
+                  return (
+                    <TableCell key={it} width={"120px"} style={{ cursor: 'pointer' }}
+                      onClick={(e) => setMenu({ anchor: e.currentTarget, cell })}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => { e.preventDefault(); handleDrop(cell); }}>
+                      {shift ? (
+                        <Chip size="small" label={`Shift ${shift}`} color={SHIFT_COLORS[shift] ?? 'default'} draggable
+                          onDragStart={() => setDragged(cell)} />
+                      ) : <span style={{ color: '#bbb' }}>–</span>}
+                    </TableCell>
+                  );
+                })}
               </TableRow>
             ))}
           </TableBody>

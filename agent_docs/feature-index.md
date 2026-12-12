@@ -42,17 +42,53 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 |---|---|---|---|---|---|
 | GET | `/warehouses/{id}/storage` | `get_all_storages` | any | ✅ | Casts DECIMAL to FLOAT |
 | GET | `/warehouses/{wid}/storage/{sid}` | `get_storage` | any | ✅ | |
-| POST | `/warehouses/{id}/storage` | `post_storage` | admin | ✅ | Saves `storageRegion` |
-| PUT | `/warehouses/{wid}/storage/{sid}` | `put_storage` | admin | ✅ | Returns the id; 404 if the space isn't in the warehouse. Saves `storageRegion`. |
+| POST | `/warehouses/{id}/storage` | `post_storage` | admin | ✅ | Saves `storageRegion`, `capacity` (≥ 1) and the map position (all four or none). Shelf sizes are required. |
+| PUT | `/warehouses/{wid}/storage/{sid}` | `put_storage` | admin | ✅ | Returns the id; 404 if the space isn't in the warehouse. Same fields and checks as POST. |
 
 ### Loads (`src/loads/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| GET | `/loads` | `get_all_loads` | any | ✅ | `numberOfPallets` is counted from `pallets.load_id` |
-| POST | `/loads` | `create_load` | admin | ✅ | Creates the load, pallets and lots in a transaction, then assigns a dock. Returns `{id, dockId, message}`. Sample: `samples/CreateLoad.json` |
+| GET | `/loads` | `get_all_loads` | any | ✅ | Active loads by expected time, with `dockName`; `numberOfPallets` is counted from `pallets.load_id` |
+| GET | `/loads/{id}` | `get_load` | any | ✅ | One load with `nextStatuses` |
+| POST | `/loads` | `create_load` | admin | ✅ | Receiving: pallets and lots (lots `INCOMING`). Shipping: `lines` of `{sku, qty}`. Always starts `SCHEDULED`. 400 for unknown SKUs or bad quantities, 409 for a pallet code in use. Returns `{id, dockId, message}`. Sample: `samples/CreateLoad.json` |
+| PUT | `/loads/{id}/status` | `put_load_status` | admin or worker | ✅ | Body `{status}`. Moves along the lifecycle (design.md §13.1); 400 for a move that isn't allowed or a failed completion guard |
 | PUT | `/loads/{id}/scan/{scanCode}` | `scan_pallet_for_load` | admin or worker | ✅ | Returns the pallet with its lots |
 | GET | `/loads/{id}/pallets` | `get_all_pallets_for_load` | any | ✅ | |
-| PUT | `/loads/{id}/receive/{palletId}` | `put_load_receive_pallet` | admin or worker | ✅ | Marks the pallet's lots `RECEIVED`. 404 if the pallet isn't on the load. Returns `{id, message}`. |
+| PUT | `/loads/{id}/receive/{palletId}` | `put_load_receive_pallet` | admin or worker | ✅ | Marks the pallet's `INCOMING` lots `RECEIVED`, sets `actual_delivery`, moves the load to UNLOADING. 400 for a shipping or finished load, 404 if the pallet isn't on the load. Returns `{id, message}`. |
+
+### Receiving and putaway (`src/receiving/`)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/pallets/scan/{scanCode}` | `get_pallet_by_scan_code` | any | ✅ | The pallet, its lots and load, `nextStep` (RECEIVE, PUTAWAY, NONE) and where it is stored |
+| GET | `/pallets/{id}/putaway` | `get_putaway_suggestion` | any | ✅ | The suggested location with `capacity`/`occupied`. 400 if not received; 404 with reasons (and exception code 4) when nothing fits. |
+| PUT | `/pallets/{id}/putaway` | `put_pallet_away` | admin or worker | ✅ | Body `{storageScanCode}`. Stores the lots there; 400 if the location doesn't fit, 404 for an unknown code |
+
+### Picking (`src/picking/`)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/loads/{id}/lines` | `get_load_lines` | any | ✅ | Lines with item name, `allocated` and `picked` totals |
+| GET | `/loads/{id}/picks` | `get_load_picks` | any | ✅ | Pick list: lot, best-by, source location and pallet, outbound pallet |
+| POST | `/loads/{id}/picks` | `post_allocate_picks` | admin or worker | ✅ | FEFO allocation (design.md §13.3). Returns `{picks, shortages}`; moves the load to PICKING |
+| PUT | `/loads/{id}/picks/{pickId}` | `put_confirm_pick` | admin or worker | ✅ | Body `{palletScanCode}`. Moves or splits the lot onto the outbound pallet; 409 if the pallet is on another load |
+| DELETE | `/loads/{id}/picks/{pickId}` | `delete_pick` | admin | ✅ | Cancels a pending pick |
+
+### Docks and floor map (`src/docks/`)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/warehouses/{id}/docks` | `get_docks` | any | ✅ | Active docks with `openLoads` |
+| POST | `/warehouses/{id}/docks` | `post_dock` | admin | ✅ | Name 1–12 characters, unique (409); map position all or none |
+| PUT | `/warehouses/{warehouseId}/docks/{dockId}` | `put_dock` | admin | ✅ | 404 if the dock isn't in the warehouse |
+| DELETE | `/warehouses/{warehouseId}/docks/{dockId}` | `delete_dock` | admin | ✅ | Soft delete; 409 while it has open loads |
+| GET | `/warehouses/{id}/layout` | `get_layout` | any | ✅ | Floor size, storage spaces with occupancy, docks |
+| PUT | `/warehouses/{id}/layout` | `put_layout` | admin | ✅ | Body `{layoutWidth, layoutHeight}` (both > 0) |
+
+### Schedules (`src/schedules/`)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/schedules/loads?warehouseId&date` | `get_load_schedule` | any | ✅ | Each shift of the day with its loads and the workers scheduled to each |
+| POST | `/schedules/loads` | `post_build_load_schedule` | admin | ✅ | Body `{warehouseId, shiftId}` (shift code). Builds and saves the schedule (design.md §13.5) |
+| PUT | `/schedules/assignments` | `put_assignment` | admin | ✅ | Body `{warehouseId, workerId, date, shiftNumber}`; `null` = day off. Creates the shift from the settings if needed |
+| POST | `/schedules/copy` | `post_copy_week` | admin | ✅ | Body `{warehouseId, fromDate, toDate}`. Returns `{copied}` |
 
 ### Inventory (`src/inventory/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -76,6 +112,8 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | POST | `/maintenance` | `post_create_maintenance_issue` | admin or worker | ✅ | Always starts `OPEN`. 400 for a missing issue type or unknown warehouse. |
 | PUT | `/maintenance/{id}/assign` | `put_assign_maintenance_issue` | admin | ✅ | Body `{assignee}` (a worker id). OPEN or ASSIGNED → ASSIGNED; `assignedBy` is the caller's worker record. 400 if resolved or not a worker, 404 if no issue. |
 | PUT | `/maintenance/{id}/resolve` | `put_resolve_maintenance_issue` | admin | ✅ | Body `{resolver, note}`. OPEN or ASSIGNED → RESOLVED. Same 400/404 rules. |
+| PUT | `/maintenance/{id}/photo` | `put_maintenance_photo` | admin or worker | ✅ | Raw JPEG, PNG or WebP body, up to 5 MB; replaces the earlier photo |
+| GET | `/maintenance/{id}/photo` | `get_maintenance_photo` | any | ✅ | The photo with its content type; 404 if none |
 | – | – | `update_mantainance_issue` (service) | – | 🔌 | Compile-checked `query!`, no route |
 
 ### Mobile (`src/mobile/`)
@@ -97,6 +135,8 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | GET | `/settings` | `get_all_settings` | ✅ |
 | GET | `/settings/warehouse` | `get_all_settings_group_by_warehouse` | ✅ |
 | POST | `/settings/reload` | `post_reload_settings` | ✅ Admin only. Reloads the settings cache from the database. |
+| PUT | `/settings` | `put_setting` | ✅ Admin only. Body `{warehouseId, name, value}`; validated, upserted, reloaded at once (design.md §13.6) |
+| DELETE | `/settings/{warehouseId}/{name}` | `delete_setting` | ✅ Admin only. Removes a warehouse override; 400 for a global setting |
 
 ### Non-API routes (`src/main.rs`)
 | Path | Status | Notes |
@@ -113,17 +153,19 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/login`, `/logout` | `LoginPage` | `POST /login`, `GET /logout` | ✅ |
 | `/exceptions` | `ExceptionsPage`, `ExceptionDetailsModal` | `GET /exceptions`, `GET /exceptions/{id}/actions`, `PUT /exceptions/{id}` | ✅ Filters: warehouse, timeframe, status. Paging. |
 | `/inventory` | `InventoryPage`, `InventoryDetailsModal` | `GET /inventory`, `GET /inventory/{sku}/lots` | ✅ |
-| `/ship-receive` | `ShipRecvPage`, `ReceiveDetailsModal` | `GET /loads`, `GET /loads/{id}/pallets` | ⚠️ Read-only. Auto-refreshes every 30 seconds. The modal can't receive pallets yet. |
-| `/schedule` | `SchedulePage` | `GET /schedules`, `GET /warehouses/{id}/workers`, `GET /warehouses` | ⚠️ Weekly worker × day grid. The NavBar's "Loads" schedule link points to the same page (issue #2). |
+| `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving and picking endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. Auto-refreshes every 30 seconds. |
+| `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. |
+| `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
 | `/warehouses` | `WarehousesPage`, `WarehouseCreateModel` | `GET /warehouses/summary`, `POST /warehouses` | ✅ |
-| `/warehouse` | `WarehousePage` | `GET /warehouses/{id}?embed=address` | ✅ The id comes from router `location.state` |
+| `/warehouse/:id` | `WarehousePage`, `FloorMap` | `GET /warehouses/{id}?embed=address`, docks and layout endpoints | ✅ Address, the SVG floor map (size editor, regions coloured, occupancy shown) and dock management |
 | `/warehouse/storage` | `WarehouseStoragePage`, `StorageDetailsModal` | `GET /warehouses/{id}/storage`, `GET /settings/warehouse`, `GET /warehouses` | ✅ Create New POSTs to `/warehouses/{id}/storage`; clicking a row edits it with PUT |
 | `/workers` | `WorkersPage`, `WorkerDetailsModal`, `UserDeviceRegisterModal` | `GET /warehouses/{id}/workers`, `GET /users?filter=workers`, `POST /workers`, `PATCH /workers/{id}/pin` | ⚠️ Setting the PIN fails (see the API table) |
 | `/users` | `UsersPage` | – | 🚧 One button. The register modal was removed. |
 | `/timesheets` | `TimesheetPage` | `GET /workers/timeclocks` | ⚠️ Works. The page fills the weekday columns from `days[0..6]` by position, so a worker who skips a day has the following days shifted left. |
 | `/companies` | `CompaniesPage` | `GET /companies?type=` | ✅ |
-| `/settings` | `SettingsPage` | `GET /settings` | ⚠️ Read-only list plus a hard-coded demo QR code |
-| `/reports`, `/maintenance` | `BlankPage` | – | 🚧 Placeholders |
+| `/settings` | `SettingsPage` | `GET /settings`, `PUT /settings`, `DELETE /settings/…` | ✅ Global values or one warehouse's overrides; Save, Reset to global, Add |
+| `/maintenance` | `MaintenancePage` | maintenance endpoints | ✅ Filters, Report issue (with photo), and a detail dialog to assign, resolve and view or replace the photo |
+| `/reports` | `BlankPage` | – | 🚧 Placeholder |
 
 Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchBar`, `WarehouseDropdown`, `TimeFrameDropdown`, `CollapsableListItem`, `NavItem`, `BarCode`, `QRCode`.
 
@@ -135,6 +177,8 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 | `/start` | `LandingScreen` (welcome, shift list, clock in/out) | `GET /mobile/worker`, `GET /mobile/worker/shifts`, `PUT /mobile/worker/timecard/{dir}` | ✅ Backend fixed (T7–T10); not re-tested on a device |
 | `/settings` | `SettingsPanel` (hostname, theme) | – | ✅ Local only, not persisted |
 | `/barCodeScanner` | `QuickScanPanel` | – | 🚧 Shows the scanned value only |
+| `/receive` | `ReceiveScreen` | `GET /pallets/scan/{code}`, `PUT /loads/{id}/receive/{pallet}`, `GET`/`PUT /pallets/{id}/putaway` | ✅ Scan (or type) a pallet, receive it, see the suggested location, scan the location to store it. Opened from the landing screen. |
+| `/reportIssue` | `ReportIssueScreen` | `GET /mobile/worker`, `POST /maintenance`, `PUT /maintenance/{id}/photo` | ✅ Type, priority, description and a photo (camera or gallery, `image_picker`), filed in the worker's default warehouse |
 
 ## 4. Background rules (`src/rules/`)
 
@@ -152,11 +196,11 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 | `pallet_unload_time_min` | 10 | ✅ dock assignment, scheduling |
 | `max_load_unload_time_min` | 240 | ✅ dock assignment, scheduling |
 | `max_early_clock_in_min` | 10 | ✅ mobile clock-in |
-| `default_storage_region` | (not seeded) | ✅ putaway (unfinished) |
-| `shift_{1,2,3}_{start,end}_time` | 08:00 / 16:00 / 24:00 | ❌ Shift times are hard-coded in `loads/service.rs` and the SQL `CASE` |
+| `default_storage_region` | '' (migration 0006) | ✅ putaway region when the item has no preference |
+| `shift_{1,2,3}_{start,end}_time` | 08:00 / 16:00 / 24:00 | ✅ when a shift is created by schedule editing |
 | `max_early_clock_out_min` | 10 | ✅ mobile clock-out |
 | `max_late_clock_in_min`, `max_late_clock_out_min` | 10 | ❌ Reserved for a lateness rule |
-| `pallet_load_time_min`, `max_load_load_time_min` | 10 / 240 | ❌ |
+| `pallet_load_time_min`, `max_load_load_time_min` | 10 / 240 | ✅ dock time and scheduling for shipping loads |
 | `time_zone`, `country_code` | PST / en-US | ❌ |
 
 ## 6. Database tables (see `ERD.md` for the columns)
@@ -167,11 +211,13 @@ Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchB
 | `users`, `user_devices`, `workers` | auth, warehouses, mobile | |
 | `auth_events` | – | Planned for an audit trail of logins |
 | `timeclock` | workers (timesheets), mobile | The only punch store. Mobile clock in/out writes it; `shift_worker_id` links a punch to its shift. |
-| `warehouses`, `warehouse_layouts`, `docks`, `storage_space` | warehouses, storage, loads | `warehouse_layouts` isn't used |
-| `loads`, `pallets`, `lots`, `items` | loads, inventory, rules | |
+| `warehouses`, `warehouse_layouts`, `docks`, `storage_space` | warehouses, storage, loads, docks, receiving | One layout per warehouse; docks are soft-deleted; storage has `capacity` and map positions |
+| `loads`, `pallets`, `lots`, `items` | loads, inventory, rules, receiving, picking | Load and lot statuses: design.md §13 |
+| `load_lines`, `picks` | picking | What a shipping load needs, and the FEFO picks that fill it |
+| `maintenance_photos` | maintenance | One active photo per issue |
 | `pallets_history` | – | MySQL-only DDL. Its audit triggers are commented out. |
-| `schedule_pallets` | – | Not used yet. Points at `shift_workers` (T28). `schedules` was dropped in migration 0003. |
-| `shifts`, `shift_workers` | mobile, warehouses (`/schedules`) | The only schedule model. No API creates shifts yet; the demo data seeds a week of them. |
+| `schedule_pallets` | schedules | The saved load schedule: one row per unit of work (shift, worker assignment, load, pallet, dock, times). Rebuilt by migration 0006. |
+| `shifts`, `shift_workers` | mobile, warehouses, schedules | The only schedule model. Schedule editing creates shifts; assignments are deactivated, never deleted. |
 | `exceptions`, `exception_resolve_actions` | exceptions, rules | |
 | `settings` | common, settings | |
 | `companies` (+ a legacy `company` in `temp.db`) | companies | |

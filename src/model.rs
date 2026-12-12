@@ -72,50 +72,6 @@ pub struct LotItem {
 }
 
 
-/// The schedule for each load
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, FromRow)]
-#[serde(rename_all = "camelCase")]
-pub struct ScheduleLoad {
-    pub id: Option<i64>,
-    /// The worker's shift assignment (`shift_workers.id`)
-    pub shift_worker_id: i64,
-    /// The load od
-    pub load_id: i64,
-    /// The scheduled start date and time when the load will start being unloaded
-    pub start_date: chrono::DateTime<chrono::Utc>,
-    /// The expected end date and time when the unloading will be completed
-    pub end_date: chrono::DateTime<chrono::Utc>,
-}
-
-impl ScheduleLoad {
-    pub fn new(shift_worker_id: i64, load_id: i64, start_date: chrono::DateTime<chrono::Utc>, end_date: chrono::DateTime<chrono::Utc>) -> Self {
-        Self {
-            id: None,
-            shift_worker_id,
-            load_id,
-            start_date,
-            end_date,
-        }
-    }
-}
-
-/// The schedule for each pallet
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, FromRow)]
-#[serde(rename_all = "camelCase")]
-pub struct SchedulePallet {
-    pub id: Option<i64>,
-    /// The worker's shift assignment (`shift_workers.id`)
-    pub shift_worker_id: i64,
-    /// The load od
-    pub load_id: i64,
-    /// The pallet id
-    pub pallet_id: i64,
-    /// The starting location for loading/ending location for unloading of the pallet
-    pub storage_id: i64,
-    /// The ending location for loading/starting location for unloading of the pallet
-    pub dock_id: i64,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Setting {

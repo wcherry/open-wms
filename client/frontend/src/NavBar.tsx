@@ -44,8 +44,8 @@ function NavBar() {
           <ListItem to="/inventory" component={NavItem}>Inventory</ListItem>
           <ListItem to="/ship-receive" component={NavItem}>Shipping & Receiving</ListItem>
           <CollapsableListItem title="Schedules">
-              <ListItem to="/schedule" component={NavItem}>Workers</ListItem>
-              <ListItem to="/schedule" component={NavItem}>Loads</ListItem>
+              <ListItem to="/schedule" end component={NavItem}>Workers</ListItem>
+              <ListItem to="/schedule/loads" component={NavItem}>Loads</ListItem>
           </CollapsableListItem>
           <ListItem to="/reports" component={NavItem}>Reports & Printables</ListItem>
           <ListItem to="/maintenance" component={NavItem}>Maintenance Issues</ListItem>

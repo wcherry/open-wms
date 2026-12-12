@@ -137,6 +137,55 @@ impl ResponseError for ServiceError {
     }
 }
 
+/// Why a workflow request failed: something the client can fix, or a database error. Handlers
+/// turn it into a [`ServiceError`] with `?`.
+#[derive(Debug)]
+pub enum FlowError {
+    /// 404: the thing the request names doesn't exist.
+    NotFound(String),
+    /// 400: the request doesn't fit the current state, or its input is invalid.
+    Invalid(String),
+    /// 409: the request clashes with other data (a duplicate scan code, a dock in use).
+    Conflict(String),
+    Db(DbError),
+}
+
+pub type FlowResult<T> = Result<T, FlowError>;
+
+impl From<sqlx::Error> for FlowError {
+    fn from(err: sqlx::Error) -> Self {
+        FlowError::Db(Box::new(err))
+    }
+}
+
+impl From<DbError> for FlowError {
+    fn from(err: DbError) -> Self {
+        FlowError::Db(err)
+    }
+}
+
+impl From<FlowError> for ServiceError {
+    fn from(err: FlowError) -> Self {
+        match err {
+            FlowError::NotFound(what) => ServiceError::NotFound(what),
+            FlowError::Invalid(message) => ServiceError::BadRequest(message),
+            FlowError::Conflict(message) => ServiceError::Conflict(message),
+            FlowError::Db(err) => ServiceError::InternalServerError(err.to_string()),
+        }
+    }
+}
+
+impl From<FlowError> for actix_web::Error {
+    fn from(err: FlowError) -> Self {
+        ServiceError::from(err).into()
+    }
+}
+
+/// `datetime` in the `YYYY-MM-DD HH:MM:SS` form SQLite's date functions compare correctly.
+pub fn db_time(time: chrono::DateTime<chrono::Utc>) -> String {
+    time.format("%Y-%m-%d %H:%M:%S").to_string()
+}
+
 pub async fn load_settings(pool: &DbPool) -> Result<HashMap<i64, HashMap<String, String>>, DbError> {
     let settings = sqlx::query_as::<_, Setting>("SELECT * FROM settings")
         .fetch_all(pool)
@@ -255,7 +304,7 @@ pub fn bucket_map<T : Sized,U: Hash + Eq>(items: Vec<T> , c: impl Fn(&T) -> U ) 
 }
 
 /// Parses a shift setting such as `08:00` or `24:00` into minutes after midnight.
-fn shift_time_min(value: &str) -> Option<i64> {
+pub(crate) fn shift_time_min(value: &str) -> Option<i64> {
     let (h, m) = value.trim().split_once(':')?;
     let (h, m): (i64, i64) = (h.parse().ok()?, m.parse().ok()?);
     ((0..=24).contains(&h) && (0..60).contains(&m)).then_some(h * 60 + m)

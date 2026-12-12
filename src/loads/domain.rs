@@ -34,6 +34,16 @@ pub struct Load {
     pub expected_delivery: chrono::DateTime<chrono::Utc>,
     pub actual_delivery: Option<chrono::DateTime<chrono::Utc>>,
     pub number_of_pallets: Option<i64>,
+    /// When the load finished (status `COMPLETED`)
+    #[sqlx(default)]
+    pub completed_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The dock's name, for display
+    #[sqlx(default)]
+    pub dock_name: Option<String>,
+    /// The statuses the load can move to next (see `status.rs`); filled in by the service
+    #[sqlx(skip)]
+    #[serde(default)]
+    pub next_statuses: Vec<String>,
     /// METADATA: Created at timestamp
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Updated at timestamp
@@ -44,6 +54,27 @@ pub struct Load {
     pub updated_by: Option<i64>,
     /// METADATA: Active flag
     pub active: Option<bool>,
+}
+
+impl Load {
+    /// Fills in `next_statuses` from the current status.
+    pub fn with_next_statuses(mut self) -> Self {
+        self.next_statuses = match self.status.parse::<super::status::LoadStatus>() {
+            Ok(status) => status.next(&self.load_type).into_iter().map(|s| s.as_str().to_string()).collect(),
+            Err(_) => vec![],
+        };
+        self
+    }
+}
+
+/// `lots.status` values. A lot is `INCOMING` on an inbound load, `RECEIVED` once its pallet is
+/// unloaded, `STORED` once put away, `PICKED` onto an outbound pallet, then `SHIPPED`.
+pub mod lot_status {
+    pub const INCOMING: &str = "INCOMING";
+    pub const RECEIVED: &str = "RECEIVED";
+    pub const STORED: &str = "STORED";
+    pub const PICKED: &str = "PICKED";
+    pub const SHIPPED: &str = "SHIPPED";
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, FromRow)]

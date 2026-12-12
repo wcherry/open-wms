@@ -68,4 +68,12 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 38 | P3 | The frontend mixes `@material-ui/core` v4 and `@mui/material` v5, and `NavItem` relies on v4 `activeClassName` **Fixed (T37; the MUI move itself landed in #11).** |
 | 39 | P3 | The mobile app hard-codes `hostName` and `deviceId` (`1111-2222-3333-4444`), so every device presents the same id **Fixed (T38).** |
 | 40 | P3 | Large artifacts are committed: `client.tar` (12 MB) and `temp.db`. `.DS_Store` and the Flutter `build/` folder are untracked but not git-ignored. **Fixed (T39).** |
-| 41 | P3 | There are no automated tests: backend, frontend and mobile have only the default scaffold tests **Backend fixed (T3, T4: `src/tests/`, run by `cargo test`); mobile has `device_settings_test.dart` (T38). The frontend still has no tests beyond the Vitest setup.** |
+| 41 | P3 | There are no automated tests: backend, frontend and mobile have only the default scaffold tests |
+
+## Found while building Phase 1
+
+| # | Sev | Problem |
+|---|---|---|
+| 42 | P2 | `items` DECIMAL columns hold whole numbers as INTEGER (SQLite NUMERIC affinity), so `GET /inventory` failed with a decode error once an item had a whole-number size or temperature. **Fixed** (the inventory queries cast to REAL). |
+| 43 | P3 | Times are stored without a zone and sent as UTC, so the web shows them shifted into the browser's zone (a 08:00 shift shows as 0:00 in PST), and the demo seed's "today" is the UTC date. The `time_zone` setting isn't used yet. |
+| 44 | P3 | The iOS app had no camera usage description, so scanning would crash on a device. **Fixed** (`NSCameraUsageDescription` and `NSPhotoLibraryUsageDescription` added for the scanner and issue photos). |

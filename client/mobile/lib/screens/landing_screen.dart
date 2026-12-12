@@ -71,6 +71,19 @@ class _LandingScreenState extends State<LandingScreen> {
               child: Text(clockIn ? "Clock In" : "Clock Out"),
             ),
             const SizedBox(height: 20,),
+            Wrap(spacing: 12, children: [
+              FilledButton.icon(
+                onPressed: () => Navigator.of(context).pushNamed('/receive'),
+                icon: const Icon(Icons.move_to_inbox),
+                label: const Text('Receive'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).pushNamed('/reportIssue'),
+                icon: const Icon(Icons.build),
+                label: const Text('Report issue'),
+              ),
+            ]),
+            const SizedBox(height: 20,),
             Table(
           defaultColumnWidth: const FlexColumnWidth(1.0),
           children: shifts

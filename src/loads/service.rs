@@ -1,66 +1,83 @@
-use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{AppState, DbError, IdResult};
-use crate::exceptions::{add_unique_exception, ExceptionCode, ExceptionDto, ExceptionLevel};
-use crate::model::ScheduleLoad;
-use crate::storage::Storage;
-use crate::warehouses::Dock;
-use sqlx::{query, query_as, query_scalar, SqlitePool};
+use std::collections::HashSet;
 
+use crate::auth::jwt_auth::AuthenticatedUser;
+use crate::common::{db_time, AppState, DbError, FlowError, FlowResult, IdResult};
+use crate::exceptions::{add_unique_exception, ExceptionCode, ExceptionDto, ExceptionLevel};
+use crate::warehouses::Dock;
+use sqlx::{query, query_as, query_scalar, SqliteConnection, SqlitePool};
+
+use super::domain::{lot_status, Load, Lot, Pallet};
+use super::status::{LoadStatus, RECEIVING, SHIPPING};
 use super::{CreateLoadDto, LoadDto};
-use super::domain::{Load, Lot, Pallet};
 
 /// Each load's pallet count comes from `pallets.load_id`.
-const LOAD_COLUMNS: &str = "loads.*, (SELECT COUNT(*) FROM pallets p WHERE p.load_id = loads.id) AS number_of_pallets";
+const LOAD_COLUMNS: &str = "loads.*,
+    (SELECT COUNT(*) FROM pallets p WHERE p.load_id = loads.id) AS number_of_pallets,
+    (SELECT d.name FROM docks d WHERE d.id = loads.dock_id) AS dock_name";
 
 pub async fn find_all_loads(pool: &SqlitePool) -> Result<Vec<Load>, DbError> {
-    let loads = query_as(sqlx::AssertSqlSafe(format!("SELECT {LOAD_COLUMNS} FROM loads"))).fetch_all(pool).await?;
-    Ok(loads)
+    let loads: Vec<Load> = query_as(sqlx::AssertSqlSafe(format!("SELECT {LOAD_COLUMNS} FROM loads WHERE loads.active ORDER BY datetime(loads.expected_delivery), loads.id")))
+        .fetch_all(pool)
+        .await?;
+    Ok(loads.into_iter().map(Load::with_next_statuses).collect())
 }
 
-pub async fn find_pallet_by_load_id_and_scan_code(load_id: i64, scan_code: String, pool: &SqlitePool) -> Result<Pallet, DbError> {
-    let pallet = query_as("SELECT id, scan_code, warehouse_id, load_id, created_at, updated_at, created_by, updated_by, active FROM pallets WHERE scan_code = ? AND load_id = ?")
-    .bind(&scan_code).bind(&load_id)
-        .fetch_one(pool).await?;
-    Ok(pallet)
+pub async fn find_load(load_id: i64, conn: &mut SqliteConnection) -> FlowResult<Load> {
+    let load: Option<Load> = query_as(sqlx::AssertSqlSafe(format!("SELECT {LOAD_COLUMNS} FROM loads WHERE loads.id = ? AND loads.active")))
+        .bind(load_id)
+        .fetch_optional(conn)
+        .await?;
+    load.map(Load::with_next_statuses).ok_or_else(|| FlowError::NotFound(format!("Load {load_id}")))
+}
+
+pub async fn find_pallet_by_load_id_and_scan_code(load_id: i64, scan_code: String, pool: &SqlitePool) -> FlowResult<Pallet> {
+    let pallet: Option<Pallet> = query_as("SELECT id, scan_code, warehouse_id, load_id, created_at, updated_at, created_by, updated_by, active FROM pallets WHERE scan_code = ? AND load_id = ?")
+        .bind(&scan_code)
+        .bind(load_id)
+        .fetch_optional(pool)
+        .await?;
+    pallet.ok_or_else(|| FlowError::NotFound(format!("Pallet {scan_code} on load {load_id}")))
 }
 
 pub async fn find_all_pallets_for_load(load_id: i64, pool: &SqlitePool) -> Result<Vec<Pallet>, DbError> {
-    let pallets = query_as("SELECT * FROM pallets WHERE load_id = ?")
-        .bind(&load_id)
-        .fetch_all(pool).await?;
+    let pallets = query_as("SELECT * FROM pallets WHERE load_id = ? ORDER BY id")
+        .bind(load_id)
+        .fetch_all(pool)
+        .await?;
     Ok(pallets)
 }
 
 pub async fn find_lots_for_pallet(pallet_id: i64, pool: &SqlitePool) -> Result<Vec<Lot>, DbError> {
-    let lots = query_as("SELECT * FROM lots WHERE pallet_id = ?")
-        .bind(&pallet_id)
-        .fetch_all(pool).await?;
+    let lots = query_as("SELECT * FROM lots WHERE pallet_id = ? ORDER BY id")
+        .bind(pallet_id)
+        .fetch_all(pool)
+        .await?;
     Ok(lots)
 }
 
 pub async fn find_lots_for_pallets(pallet_ids: Vec<i64>, pool: &SqlitePool) -> Result<Vec<Lot>, DbError> {
+    if pallet_ids.is_empty() {
+        return Ok(vec![]);
+    }
+    // The ids are numbers, so building the list into the SQL is safe.
     let id_in = pallet_ids.iter().map(|id| id.to_string()).collect::<Vec<String>>().join(",");
-    let lots = query_as(sqlx::AssertSqlSafe(format!("SELECT * FROM lots WHERE pallet_id IN ({})", id_in)))
-        .fetch_all(pool).await?;
-
-    //FORNOW: In the future SQLx will support binding arrays as a comma-separated list for every database
-    // ref: https://github.com/launchbadge/sqlx/blob/main/FAQ.md#how-can-i-do-a-select--where-foo-in--query
-    // let lots = query_as("SELECT * FROM lots WHERE pallet_id IN (?)")
-    //     .bind(pallet_ids)
-    //     .fetch_all(pool).await?;
+    let lots = query_as(sqlx::AssertSqlSafe(format!("SELECT * FROM lots WHERE pallet_id IN ({id_in}) ORDER BY id")))
+        .fetch_all(pool)
+        .await?;
     Ok(lots)
 }
 
 /// Loads in the warehouse expected between `start` and `end` (inclusive), read on `conn` so a
-/// load inserted earlier in the same transaction is included.
+/// load inserted earlier in the same transaction is included. Finished loads don't hold a dock.
 async fn find_loads_expected_between(
     warehouse_id: i64,
     start: chrono::DateTime<chrono::Utc>,
     end: chrono::DateTime<chrono::Utc>,
-    conn: &mut sqlx::SqliteConnection,
+    conn: &mut SqliteConnection,
 ) -> Result<Vec<Load>, DbError> {
     let loads = query_as(sqlx::AssertSqlSafe(format!("SELECT {LOAD_COLUMNS} FROM loads
-        WHERE loads.warehouse_id = ? AND datetime(loads.expected_delivery) BETWEEN datetime(?) AND datetime(?)")))
+        WHERE loads.warehouse_id = ? AND loads.active AND loads.status NOT IN ('COMPLETED', 'CANCELLED')
+          AND datetime(loads.expected_delivery) BETWEEN datetime(?) AND datetime(?)")))
         .bind(warehouse_id)
         .bind(db_time(start))
         .bind(db_time(end))
@@ -69,81 +86,153 @@ async fn find_loads_expected_between(
     Ok(loads)
 }
 
-fn db_time(time: chrono::DateTime<chrono::Utc>) -> String {
-    time.format("%Y-%m-%d %H:%M:%S").to_string()
-}
-
-pub async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut sqlx::SqliteConnection) -> Result<i64, DbError> {
+pub async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut SqliteConnection) -> Result<i64, DbError> {
     let result = query("INSERT INTO loads (load_type, status, warehouse_id, customer_address_id, dock_id, reference_number, expected_delivery, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?)")
         .bind(&load.load_type)
         .bind(&load.status)
         .bind(load.warehouse_id)
         .bind(load.customer_address_id)
-        .bind(&load.dock_id)
+        .bind(load.dock_id)
         .bind(&load.reference_number)
         .bind(load.expected_delivery)
         .bind(user.user_id)
         .bind(user.user_id)
-        .execute(conn).await?;
-
-    Ok(result.last_insert_rowid())
-}
-
-// pub async fn get_item_by_sku(sku: &str, conn: &SqlitePool) -> Result<Option<Item>, DbError> {
-//     let item: Option<Item> = query_as("SELECT * FROM items WHERE sku = ?")
-//         .bind(sku)
-//         .fetch_optional(conn)
-//         .await?;
-
-//     Ok(item)
-// }
-
-pub async fn find_pallet_by_scan_code(scan_code: &String, conn: &SqlitePool) -> Result<Pallet, DbError> {
-    let pallet: Pallet = query_as("SELECT * FROM pallets WHERE scan_code = ?")
-        .bind(scan_code)
-        .fetch_one(conn)
-        .await?;
-
-    Ok(pallet)
-}
-
-pub async fn insert_pallet(user: &AuthenticatedUser, pallet: &Pallet, conn: &mut sqlx::SqliteConnection) -> IdResult {
-    let result = query("INSERT INTO pallets (scan_code, load_id, warehouse_id, created_by, updated_by) VALUES (?,?,?,?,?)")
-        .bind(&pallet.scan_code)
-        .bind(&pallet.load_id)
-        .bind(&pallet.warehouse_id)
-        .bind(&user.user_id)
-        .bind(&user.user_id)
         .execute(conn)
         .await?;
 
     Ok(result.last_insert_rowid())
 }
 
-/// Saves the load with its pallets and lots and assigns a free dock, all in one transaction.
-/// If no dock is free, the load is saved without one and a "no dock available" exception is
-/// raised after the transaction commits.
-pub async fn save_load(user: &AuthenticatedUser, create: CreateLoadDto, app_state: &AppState) -> Result<(i64, Option<i64>), DbError> {
-    let mut load: Load = LoadDto::into(create.load);
-    load.number_of_pallets = Some(create.pallets.len() as i64);
-    let mut trans: sqlx::Transaction<'_, sqlx::Sqlite> = app_state.pool.begin().await?;
+pub async fn insert_pallet(user: &AuthenticatedUser, pallet: &Pallet, conn: &mut SqliteConnection) -> IdResult {
+    let result = query("INSERT INTO pallets (scan_code, load_id, warehouse_id, created_by, updated_by) VALUES (?,?,?,?,?)")
+        .bind(&pallet.scan_code)
+        .bind(pallet.load_id)
+        .bind(pallet.warehouse_id)
+        .bind(user.user_id)
+        .bind(user.user_id)
+        .execute(conn)
+        .await?;
 
-    let load_id = insert_load(&user, &load, &mut trans).await?;
+    Ok(result.last_insert_rowid())
+}
+
+/// The SKUs in `skus` that aren't in `items`, each once, in the order given.
+pub async fn unknown_skus<'a>(skus: impl IntoIterator<Item = &'a str>, conn: &mut SqliteConnection) -> Result<Vec<String>, DbError> {
+    let mut unknown: Vec<String> = Vec::new();
+    for sku in skus {
+        let sku = sku.trim();
+        let known: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM items WHERE sku = ? AND active)")
+            .bind(sku)
+            .fetch_one(&mut *conn)
+            .await?;
+        if !known && !unknown.iter().any(|it| it == sku) {
+            unknown.push(sku.to_string());
+        }
+    }
+    Ok(unknown)
+}
+
+/// Whether an active pallet already has this scan code.
+pub async fn pallet_scan_code_in_use(scan_code: &str, conn: &mut SqliteConnection) -> Result<bool, DbError> {
+    Ok(query_scalar("SELECT EXISTS(SELECT 1 FROM pallets WHERE scan_code = ? AND active)")
+        .bind(scan_code)
+        .fetch_one(conn)
+        .await?)
+}
+
+/// Checks a new load before anything is saved.
+async fn validate_new_load(create: &CreateLoadDto, conn: &mut SqliteConnection) -> FlowResult<()> {
+    let load = &create.load;
+    if load.load_type != RECEIVING && load.load_type != SHIPPING {
+        return Err(FlowError::Invalid(format!("Load type must be {RECEIVING} or {SHIPPING}, not {:?}", load.load_type)));
+    }
+    let warehouse: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM warehouses WHERE id = ? AND active)")
+        .bind(load.warehouse_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    if !warehouse {
+        return Err(FlowError::Invalid(format!("Unknown warehouse {}", load.warehouse_id)));
+    }
+
+    let skus: Vec<&str> = if load.load_type == RECEIVING {
+        if !create.lines.is_empty() {
+            return Err(FlowError::Invalid("A receiving load lists its pallets, not lines".to_string()));
+        }
+        let mut seen = HashSet::new();
+        for pallet in &create.pallets {
+            let code = pallet.scan_code.trim();
+            if code.is_empty() {
+                return Err(FlowError::Invalid("Every pallet needs a scan code".to_string()));
+            }
+            if !seen.insert(code) {
+                return Err(FlowError::Invalid(format!("Pallet {code} is listed twice")));
+            }
+            if pallet_scan_code_in_use(code, conn).await? {
+                return Err(FlowError::Conflict(format!("Pallet {code} already exists")));
+            }
+            if let Some(lot) = pallet.lots.iter().find(|lot| lot.item_qty <= 0) {
+                return Err(FlowError::Invalid(format!("Lot of {} on pallet {code} needs a quantity above 0", lot.sku)));
+            }
+        }
+        create.pallets.iter().flat_map(|p| p.lots.iter().map(|lot| lot.sku.as_str())).collect()
+    } else {
+        if !create.pallets.is_empty() {
+            return Err(FlowError::Invalid("A shipping load lists lines; its pallets are built by picking".to_string()));
+        }
+        if create.lines.is_empty() {
+            return Err(FlowError::Invalid("A shipping load needs at least one line".to_string()));
+        }
+        if let Some(line) = create.lines.iter().find(|line| line.qty <= 0) {
+            return Err(FlowError::Invalid(format!("Line for {} needs a quantity above 0", line.sku)));
+        }
+        create.lines.iter().map(|line| line.sku.as_str()).collect()
+    };
+
+    let unknown = unknown_skus(skus, conn).await?;
+    if !unknown.is_empty() {
+        return Err(FlowError::Invalid(format!("Unknown SKUs: {}", unknown.join(", "))));
+    }
+    Ok(())
+}
+
+/// Saves the load with its pallets and lots (receiving) or lines (shipping) and assigns a free
+/// dock, all in one transaction. New loads are `SCHEDULED`. If no dock is free, the load is
+/// saved without one and a "no dock available" exception is raised after the commit.
+pub async fn save_load(user: &AuthenticatedUser, mut create: CreateLoadDto, app_state: &AppState) -> FlowResult<(i64, Option<i64>)> {
+    create.load.load_type = create.load.load_type.trim().to_ascii_uppercase();
+    let mut trans = app_state.pool.begin().await?;
+    validate_new_load(&create, &mut trans).await?;
+
+    let mut load: Load = LoadDto::into(create.load);
+    load.status = LoadStatus::Scheduled.to_string();
+    load.dock_id = None;
+    load.number_of_pallets = Some(create.pallets.len() as i64);
+
+    let load_id = insert_load(user, &load, &mut trans).await?;
     load.id = Some(load_id);
 
-    // create pallets
     for mut pallet in create.pallets {
+        pallet.scan_code = pallet.scan_code.trim().to_string();
         pallet.warehouse_id = Some(load.warehouse_id);
         pallet.load_id = Some(load_id);
-        let pallet_id = insert_pallet(&user, &pallet.clone().into(), &mut trans).await?;
-        // add items to inventory checking that they exist
-        let lots = &pallet.lots;
-        for lot in lots.into_iter() {
+        let pallet_id = insert_pallet(user, &pallet.clone().into(), &mut trans).await?;
+        for lot in &pallet.lots {
             let mut lot = lot.clone();
             lot.pallet_id = Some(pallet_id);
             lot.warehouse_id = Some(load.warehouse_id);
-            save_lot(&user, &lot, &mut trans).await?;
+            save_lot(user, &lot, &mut trans).await?;
         }
+    }
+
+    for line in &create.lines {
+        query("INSERT INTO load_lines (load_id, sku, qty, created_by, updated_by) VALUES (?, ?, ?, ?, ?)")
+            .bind(load_id)
+            .bind(line.sku.trim())
+            .bind(line.qty)
+            .bind(user.user_id)
+            .bind(user.user_id)
+            .execute(&mut *trans)
+            .await?;
     }
 
     let dock_id = compute_dock_for_load(&load, app_state, &mut trans).await?;
@@ -168,37 +257,55 @@ pub async fn save_load(user: &AuthenticatedUser, create: CreateLoadDto, app_stat
             load_id,
         )
         .created_by(user.user_id);
-        add_unique_exception(ex, &app_state).await?;
+        add_unique_exception(ex, app_state).await?;
     }
 
     Ok((load_id, dock_id))
 }
 
-async fn save_lot(user: &AuthenticatedUser, lot: &super::LotDto, conn: &mut sqlx::SqliteConnection) -> IdResult {
+async fn save_lot(user: &AuthenticatedUser, lot: &super::LotDto, conn: &mut SqliteConnection) -> IdResult {
     let result = query("INSERT INTO lots
-    (warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by)
-    VALUES(?,?,?,?,?,?,?,?);")
-        .bind(&lot.warehouse_id)
-        .bind(&lot.sku)
-        .bind(&lot.item_best_by_date)
-        .bind(&lot.item_qty)
+    (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by)
+    VALUES(?,?,?,?,?,?,?,?,?);")
+        .bind(lot_status::INCOMING)
+        .bind(lot.warehouse_id)
+        .bind(lot.sku.trim())
+        .bind(lot.item_best_by_date)
+        .bind(lot.item_qty)
         .bind(&lot.scan_code)
-        .bind(&lot.pallet_id)
-        .bind(&user.user_id)
-        .bind(&user.user_id)
+        .bind(lot.pallet_id)
+        .bind(user.user_id)
+        .bind(user.user_id)
         .execute(conn)
         .await?;
 
     Ok(result.last_insert_rowid())
 }
 
-/// How long a load occupies a dock: `pallet_unload_time_min` per pallet, capped at
-/// `max_load_unload_time_min`, which is also used when the pallet count is unknown or zero.
-fn dock_minutes(load: &Load, app_state: &AppState) -> i64 {
-    let per_pallet = app_state.get_setting_as_i64_or_default(load.warehouse_id, "pallet_unload_time_min", 10);
-    let max = app_state.get_setting_as_i64_or_default(load.warehouse_id, "max_load_unload_time_min", 240);
+/// Minutes to unload (receiving) or load (shipping) one pallet.
+pub fn pallet_minutes(load: &Load, app_state: &AppState) -> i64 {
+    if load.load_type == SHIPPING {
+        app_state.get_setting_as_i64_or_default(load.warehouse_id, "pallet_load_time_min", 10)
+    } else {
+        app_state.get_setting_as_i64_or_default(load.warehouse_id, "pallet_unload_time_min", 10)
+    }
+}
+
+/// The most time a load may hold a dock.
+fn max_dock_minutes(load: &Load, app_state: &AppState) -> i64 {
+    if load.load_type == SHIPPING {
+        app_state.get_setting_as_i64_or_default(load.warehouse_id, "max_load_load_time_min", 240)
+    } else {
+        app_state.get_setting_as_i64_or_default(load.warehouse_id, "max_load_unload_time_min", 240)
+    }
+}
+
+/// How long a load occupies a dock: `pallet_minutes` per pallet, capped at the maximum, which
+/// is also used when the pallet count is unknown or zero.
+pub fn dock_minutes(load: &Load, app_state: &AppState) -> i64 {
+    let max = max_dock_minutes(load, app_state);
     match load.number_of_pallets {
-        Some(pallets) if pallets > 0 => (pallets * per_pallet).min(max),
+        Some(pallets) if pallets > 0 => (pallets * pallet_minutes(load, app_state)).min(max),
         _ => max,
     }
 }
@@ -219,22 +326,24 @@ fn compute_overlapping_delivery_windows(load1: &Load, load2: &Load, app_state: &
     start1 < end2 && start2 < end1
 }
 
-/// The first dock in the load's warehouse with no other load overlapping this one, read on the
-/// load's transaction.
+/// The first active dock in the load's warehouse with no other open load overlapping this
+/// one, read on the load's transaction.
 pub async fn compute_dock_for_load(
     load: &Load,
     app_state: &AppState,
-    conn: &mut sqlx::SqliteConnection,
+    conn: &mut SqliteConnection,
 ) -> Result<Option<i64>, DbError> {
-    let docks: Vec<Dock> = query_as("SELECT * FROM docks WHERE warehouse_id = ? ORDER BY id")
+    let docks: Vec<Dock> = query_as("SELECT * FROM docks WHERE warehouse_id = ? AND active ORDER BY id")
         .bind(load.warehouse_id)
         .fetch_all(&mut *conn)
         .await?;
 
     // Any load that could overlap starts no more than the longest dock time before this one.
-    let max = chrono::Duration::minutes(app_state.get_setting_as_i64_or_default(load.warehouse_id, "max_load_unload_time_min", 240));
+    let longest = app_state
+        .get_setting_as_i64_or_default(load.warehouse_id, "max_load_unload_time_min", 240)
+        .max(app_state.get_setting_as_i64_or_default(load.warehouse_id, "max_load_load_time_min", 240));
     let (start, end) = dock_window(load, app_state);
-    let nearby = find_loads_expected_between(load.warehouse_id, start - max, end, conn).await?;
+    let nearby = find_loads_expected_between(load.warehouse_id, start - chrono::Duration::minutes(longest), end, conn).await?;
 
     for dock in docks {
         let taken = nearby
@@ -247,174 +356,120 @@ pub async fn compute_dock_for_load(
     Ok(None)
 }
 
-#[derive(Debug, sqlx::FromRow)]
-struct ShiftWindow {
-    id: i64,
-    start_time: chrono::DateTime<chrono::Utc>,
-    end_time: chrono::DateTime<chrono::Utc>,
-}
-
-/// Loads in the warehouse expected during `[start, end)`, earliest first.
-pub async fn find_loads_for_warehouse_during_shift(
-    warehouse_id: i64,
-    start: chrono::DateTime<chrono::Utc>,
-    end: chrono::DateTime<chrono::Utc>,
-    pool: &SqlitePool,
-) -> Result<Vec<Load>, DbError> {
-    let loads = query_as(sqlx::AssertSqlSafe(format!("SELECT {LOAD_COLUMNS} FROM loads
-        WHERE loads.warehouse_id = ? AND datetime(loads.expected_delivery) >= datetime(?) AND datetime(loads.expected_delivery) < datetime(?)
-        ORDER BY datetime(loads.expected_delivery) ASC")))
-        .bind(warehouse_id)
-        .bind(db_time(start))
-        .bind(db_time(end))
-        .fetch_all(pool)
-        .await?;
-    Ok(loads)
-}
-
-/// The `shift_workers` ids of the workers assigned to a shift.
-pub async fn find_workers_for_warehouse_during_shift(shift: i64, pool: &SqlitePool) -> Result<Vec<i64>, DbError> {
-    Ok(query_scalar("SELECT id FROM shift_workers WHERE shift_id = ? AND active ORDER BY worker_id")
-        .bind(shift)
-        .fetch_all(pool)
-        .await?)
-}
-
-/// Given all loads due during a shift, compute the schedule for the loads.
-/// Loads may span multiple shifts.
-/// 1. get all loads due during the shift
-/// 2. compute the number of workers needed for each load
-/// 3. compute the number of workers available for each shift
-/// 4. once a worker starts loading/unloading a load, they are not available for another load
+/// Moves a load to `to` if its lifecycle allows it, and returns the updated load.
 ///
-/// `shift_id` is the shift's code, `YYYY-MM-DD-N`, in `shifts` (design.md §12). Unfinished:
-/// the schedule is computed but not saved yet. Returns the computed schedule.
-pub async fn build_schedule_for_loads(warehouse_id: i64, shift_id: &str, app_state: &AppState) -> Result<Vec<ScheduleLoad>, DbError> {
-    // TODO: start by deleting the previous schedule for the shift
-    // make sure that if a load spans multiple shifts, that the schedule is deleted for subsequent shift
-
-    // TODO: Compute the number of workers needed for each shift
-    // workers needed = number of pallets / 10
-
-    let shift: ShiftWindow = query_as("SELECT id, start_time, end_time FROM shifts WHERE warehouse_id = ? AND shift_id = ?")
-        .bind(warehouse_id)
-        .bind(shift_id)
-        .fetch_optional(&app_state.pool)
-        .await?
-        .ok_or_else(|| DbError::from(format!("No shift {shift_id} in warehouse {warehouse_id}")))?;
-
-    let loads = find_loads_for_warehouse_during_shift(warehouse_id, shift.start_time, shift.end_time, &app_state.pool).await?;
-
-    //TODO: Assumes all workers can load or unload any load
-    let workers = find_workers_for_warehouse_during_shift(shift.id, &app_state.pool).await?;
-    if workers.is_empty() {
-        return Err(DbError::from(format!("No workers are assigned to shift {shift_id}")));
+/// - Arriving (`AT_DOCK` or later) sets `actual_delivery`, once; `COMPLETED` sets `completed_at`.
+/// - A receiving load completes only when every lot on it has been received.
+/// - A shipping load completes only when no picks are pending; its lots become `SHIPPED`.
+/// - Cancelling a load cancels its pending picks.
+pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<Load> {
+    let to: LoadStatus = to.parse().map_err(FlowError::Invalid)?;
+    let mut trans = pool.begin().await?;
+    let load = find_load(load_id, &mut trans).await?;
+    let from: LoadStatus = load.status.parse().unwrap_or(LoadStatus::Scheduled);
+    if !from.can_move_to(to, &load.load_type) {
+        let next = from.next(&load.load_type);
+        let next = if next.is_empty() {
+            "nothing; it is finished".to_string()
+        } else {
+            next.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
+        };
+        return Err(FlowError::Invalid(format!("Load {load_id} is {from}; it can move to {next}")));
     }
-    let num_workers = workers.len() as i64;
 
-    let mut schedule = Vec::new();
-    let mut start_time = shift.start_time;
-    for load in loads {
-        // The crew splits the load's dock time.
-        let unload_time = (dock_minutes(&load, app_state) + num_workers - 1) / num_workers;
-        //TODO: round the unload time to a 10 minute interval
-
-        let unload_start_date = std::cmp::max(start_time, load.expected_delivery);
-        let unload_end_date = unload_start_date + chrono::Duration::minutes(unload_time);
-        for shift_worker_id in workers.iter() {
-            // TODO: save schedule
-            schedule.push(ScheduleLoad::new(*shift_worker_id, load.id.unwrap(), unload_start_date, unload_end_date));
+    if to == LoadStatus::Completed && load.load_type == SHIPPING {
+        let pending: i64 = query_scalar("SELECT COUNT(*) FROM picks WHERE load_id = ? AND status = 'PENDING' AND active")
+            .bind(load_id)
+            .fetch_one(&mut *trans)
+            .await?;
+        if pending > 0 {
+            return Err(FlowError::Invalid(format!("Load {load_id} still has {pending} picks to make")));
         }
-        start_time = unload_end_date;
-    }
-    //TODO: need to handle loads that span multiple shifts
-
-    Ok(schedule)
-}
-
-/// Given a load, compute the storage location for each pallet
-pub async fn compute_storage_location_for_scaned_item(scan_code : &String, app_state: &AppState) -> Result<Option<Storage>, DbError>{
-    let pallet = find_pallet_by_scan_code(scan_code, &app_state.pool).await?;
-    let lots = find_lots_for_pallet(pallet.id.unwrap(),&app_state.pool).await?;
-    
-    let mut storage_location = None;
-    for lot in lots {
-        storage_location = Some(compute_storage_location_for_lot(&lot, &app_state).await?);
-    }
-    Ok(storage_location)
-}
-
-async fn compute_storage_location_for_lot(lot: &Lot, app_state: &AppState) -> Result<Storage, DbError> {
-    // find the preferred storage region from the item, if not available, then find the storage region from the previous lot
-    // default to the default storage region for the company
-    let storage_region = find_preferred_storage_region_for_item_by_sku(&lot.sku, &app_state.pool).await?;
-    let storage_region = match storage_region {
-        Some(storage_region) => storage_region,
-        None => match find_storage_region_from_previous_lot(&lot.sku, &app_state.pool).await? {
-            Some(storage_region) => storage_region,
-            None => app_state.get_setting_as_string_or_default(lot.warehouse_id.unwrap_or(0), "default_storage_region", "A1")
+        query("UPDATE lots SET status = ?, storage_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE pallet_id IN (SELECT id FROM pallets WHERE load_id = ?)")
+            .bind(lot_status::SHIPPED)
+            .bind(user.user_id)
+            .bind(load_id)
+            .execute(&mut *trans)
+            .await?;
+    } else if to == LoadStatus::Completed {
+        let incoming: i64 = query_scalar("SELECT COUNT(*) FROM lots WHERE status = ? AND pallet_id IN (SELECT id FROM pallets WHERE load_id = ?)")
+            .bind(lot_status::INCOMING)
+            .bind(load_id)
+            .fetch_one(&mut *trans)
+            .await?;
+        if incoming > 0 {
+            return Err(FlowError::Invalid(format!("Load {load_id} has {incoming} lots that aren't received yet")));
         }
-    };
+    } else if to == LoadStatus::Cancelled {
+        query("UPDATE picks SET status = 'CANCELLED', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE load_id = ? AND status = 'PENDING'")
+            .bind(user.user_id)
+            .bind(load_id)
+            .execute(&mut *trans)
+            .await?;
+    }
 
-    // get the next available storage location in the preferred storage region
-    // if no storage location is available, then find the next available location
-    let storage_location = find_next_available_storage_location_in_region(&storage_region, &app_state.pool).await?;
-
-    Ok(storage_location)
-}
-
-/// Putaway isn't implemented yet: this always fails instead of panicking.
-async fn find_next_available_storage_location_in_region(preferred_storage_region: &str, _pool: &SqlitePool) -> Result<Storage, DbError> {
-    Err(DbError::from(format!(
-        "Putaway is not implemented yet: can't pick a storage location in region {preferred_storage_region}"
-    )))
-}
-
-async fn find_preferred_storage_region_for_item_by_sku(sku: &str, pool: &SqlitePool) -> Result<Option<String>, DbError> {
-    let region: Option<Option<String>> = query_scalar("SELECT prefered_storage_region FROM items WHERE sku = ?")
-        .bind(sku)
-        .fetch_optional(pool)
+    let arrived = matches!(to, LoadStatus::AtDock | LoadStatus::Unloading | LoadStatus::Loading | LoadStatus::Completed);
+    query("UPDATE loads SET status = ?,
+            actual_delivery = CASE WHEN ? AND actual_delivery IS NULL THEN CURRENT_TIMESTAMP ELSE actual_delivery END,
+            completed_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE completed_at END,
+            updated_by = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?")
+        .bind(to.as_str())
+        .bind(arrived)
+        .bind(to == LoadStatus::Completed)
+        .bind(user.user_id)
+        .bind(load_id)
+        .execute(&mut *trans)
         .await?;
-    Ok(region.flatten())
+
+    let load = find_load(load_id, &mut trans).await?;
+    trans.commit().await?;
+    Ok(load)
 }
 
-/// The region where the most recent stored lot of this SKU went.
-async fn find_storage_region_from_previous_lot(sku: &str, pool: &SqlitePool) -> Result<Option<String>, DbError> {
-    let region: Option<Option<String>> = query_scalar("SELECT ss.storage_region FROM lots
-        JOIN storage_space ss ON lots.storage_id = ss.id
-        WHERE lots.sku = ?
-        ORDER BY lots.id DESC LIMIT 1")
-        .bind(sku)
-        .fetch_optional(pool)
-        .await?;
-    Ok(region.flatten())
-}
-
-/// Marks every lot on the pallet `RECEIVED`. Returns how many lots changed, or `None` if the
-/// pallet isn't on that load.
-pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64, pool: &SqlitePool) -> Result<Option<u64>, DbError> {
-    let on_load: i64 = query_scalar("SELECT COUNT(*) FROM pallets WHERE id = ? AND load_id = ?")
+/// Receives a pallet: marks its `INCOMING` lots `RECEIVED`. The load must be an open
+/// receiving load; the first pallet received marks the load arrived and `UNLOADING`. Returns
+/// how many lots changed (0 if the pallet was already received).
+pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64, pool: &SqlitePool) -> FlowResult<u64> {
+    let mut trans = pool.begin().await?;
+    let on_load: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM pallets WHERE id = ? AND load_id = ?)")
         .bind(pallet_id)
         .bind(load_id)
-        .fetch_one(pool)
+        .fetch_one(&mut *trans)
         .await?;
-    if on_load == 0 {
-        return Ok(None);
+    if !on_load {
+        return Err(FlowError::NotFound(format!("Pallet {pallet_id} on load {load_id}")));
     }
-    // SQLite doesn't allow a table-qualified column in SET.
+    let load = find_load(load_id, &mut trans).await?;
+    if load.load_type != RECEIVING {
+        return Err(FlowError::Invalid(format!("Load {load_id} is a {} load; only receiving loads are received", load.load_type)));
+    }
+    let status: LoadStatus = load.status.parse().unwrap_or(LoadStatus::Scheduled);
+    if status.is_final() {
+        return Err(FlowError::Invalid(format!("Load {load_id} is {status}")));
+    }
+
     let result = query("UPDATE lots
-    SET status = 'RECEIVED',
-        updated_by = ?,
-        updated_at = CURRENT_TIMESTAMP
-    WHERE pallet_id IN (
-        SELECT pallets.id
-        FROM pallets
-        WHERE pallets.id = ? AND pallets.load_id = ?
-    )")
+        SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE pallet_id = ? AND status = ?")
+        .bind(lot_status::RECEIVED)
         .bind(user_id)
         .bind(pallet_id)
-        .bind(load_id)
-        .execute(pool)
+        .bind(lot_status::INCOMING)
+        .execute(&mut *trans)
         .await?;
-    Ok(Some(result.rows_affected()))
+
+    query("UPDATE loads SET
+            status = CASE WHEN status IN ('SCHEDULED', 'IN_TRANSIT', 'AT_DOCK') THEN 'UNLOADING' ELSE status END,
+            actual_delivery = COALESCE(actual_delivery, CURRENT_TIMESTAMP),
+            updated_by = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?")
+        .bind(user_id)
+        .bind(load_id)
+        .execute(&mut *trans)
+        .await?;
+
+    trans.commit().await?;
+    Ok(result.rows_affected())
 }

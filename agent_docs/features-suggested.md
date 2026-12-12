@@ -13,20 +13,22 @@ The best return comes from finishing the half-built flows, before adding new sur
 5. **Remove the duplicate storage code** from `warehouses` and finish the Swagger coverage (KI-32, KI-33). *Done: T33, T34.*
 6. **Use one error envelope** (`{status, message, code}`) everywhere, and replace `expect()` on input with 400 responses (KI-28, KI-34). *Done: T29, T35.*
 
-## Phase 1: Complete the core WMS workflows
+## Phase 1: Complete the core WMS workflows (done)
+
+All ten are implemented (design.md §13; tests in `src/tests/workflows.rs`). The status after each feature names what was built.
 
 | Feature | Why | Builds on |
 |---|---|---|
-| **Receiving workflow** (mobile + web) | Scan the pallet, then receive it (lots go to RECEIVED and `actual_delivery` is set), then get a putaway suggestion and scan the storage location to confirm. This is the core WMS loop. | `scan_pallet_for_load`, `receive_pallet_for_load` (KI-8), `compute_storage_location_for_lot` (finish `find_next_available_storage_location_in_region`) |
-| **Putaway & location assignment** | Fill `lots.storage_id`. Respect item temperature range vs. location temperature, and the dimensions. | `items.temperture_*`, `storage_space.*` |
-| **Load lifecycle & status transitions** | Define a status enum (`SCHEDULED` → `IN_TRANSIT` → `AT_DOCK` → `UNLOADING` → `COMPLETED`). Add endpoints to advance a load. Set `actual_delivery`/`completed_at`. The overdue rule then works correctly. | `loads.status`, `completed_at` index |
-| **Load creation UI** | Today a load can only be created through the API with JSON. A web form (with a CSV/ASN import) is needed. | `POST /load`, `ReceiveDetailsModal` |
-| **Shipping / picking** | Pick lists by FEFO (first-expired-first-out) from `lots.item_best_by_date`, pallet build, load out. | lots, `SHIPPING` loads |
-| **Maintenance issues UI** | The `/maintenance` page is a placeholder. Fix the SQL (KI-7) and add list, create, assign and resolve, plus a mobile "report issue" with photo. | `maintenance_issues` |
-| **Dock & layout management** | CRUD for docks. Use `warehouse_layouts` for a visual floor map of storage regions. | `docks`, `warehouse_layouts` |
-| **Schedule by load page** (#2) | Show the load schedule with the workers assigned to unload/load each one. Finish `build_schedule_for_loads` and persist to `schedule_pallets`. | `build_schedule_for_loads`, `ScheduleLoad`, `schedule_pallets` |
-| **Worker schedule editing** | Create, copy-week and drag-assign shifts on the weekly grid. | `SchedulePage`, `shifts`, `shift_workers` |
-| **Settings editor** | Edit global and per-warehouse settings in the UI, with a hot reload of `AppState.settings` (use `RwLock` or re-read on change). | `settings` |
+| **Receiving workflow** (mobile + web) | ✅ Web: Receive and Put away on the load dialog. Mobile: the Receive screen (scan pallet → receive → suggestion → scan location). `GET /pallets/scan/{code}` says what to do next.<br> Scan the pallet, then receive it (lots go to RECEIVED and `actual_delivery` is set), then get a putaway suggestion and scan the storage location to confirm. This is the core WMS loop. | `scan_pallet_for_load`, `receive_pallet_for_load` (KI-8), `compute_storage_location_for_lot` (finish `find_next_available_storage_location_in_region`) |
+| **Putaway & location assignment** | ✅ `receiving::suggest_putaway`: capacity, temperature and size checks, region preference, exception code 4 when nothing fits.<br> Fill `lots.storage_id`. Respect item temperature range vs. location temperature, and the dimensions. | `items.temperture_*`, `storage_space.*` |
+| **Load lifecycle & status transitions** | ✅ `loads::status::LoadStatus`, `PUT /loads/{id}/status`, receiving and shipping paths, migration 0006 maps the old statuses.<br> Define a status enum (`SCHEDULED` → `IN_TRANSIT` → `AT_DOCK` → `UNLOADING` → `COMPLETED`). Add endpoints to advance a load. Set `actual_delivery`/`completed_at`. The overdue rule then works correctly. | `loads.status`, `completed_at` index |
+| **Load creation UI** | ✅ `CreateLoadModal` with CSV/ASN import (`loadCsv.ts`).<br> Today a load can only be created through the API with JSON. A web form (with a CSV/ASN import) is needed. | `POST /load`, `ReceiveDetailsModal` |
+| **Shipping / picking** | ✅ `picking`: FEFO allocation with shortages, confirm onto an outbound pallet (splitting lots), cancel; completing the load ships the lots.<br> Pick lists by FEFO (first-expired-first-out) from `lots.item_best_by_date`, pallet build, load out. | lots, `SHIPPING` loads |
+| **Maintenance issues UI** | ✅ `MaintenancePage` (list, report with photo, assign, resolve) and the mobile Report Issue screen; photos in `maintenance_photos`.<br> The `/maintenance` page is a placeholder. Fix the SQL (KI-7) and add list, create, assign and resolve, plus a mobile "report issue" with photo. | `maintenance_issues` |
+| **Dock & layout management** | ✅ `docks` module (CRUD, soft delete) and the SVG floor map on the warehouse page.<br> CRUD for docks. Use `warehouse_layouts` for a visual floor map of storage regions. | `docks`, `warehouse_layouts` |
+| **Schedule by load page** (#2) | ✅ `schedules::build_schedule_for_loads` saves to `schedule_pallets`; `LoadSchedulePage` at `/schedule/loads`.<br> Show the load schedule with the workers assigned to unload/load each one. Finish `build_schedule_for_loads` and persist to `schedule_pallets`. | `build_schedule_for_loads`, `ScheduleLoad`, `schedule_pallets` |
+| **Worker schedule editing** | ✅ Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week.<br> Create, copy-week and drag-assign shifts on the weekly grid. | `SchedulePage`, `shifts`, `shift_workers` |
+| **Settings editor** | ✅ `PUT`/`DELETE /settings` with validation and an immediate reload; `SettingsPage` edits global values and per-warehouse overrides.<br> Edit global and per-warehouse settings in the UI, with a hot reload of `AppState.settings` (use `RwLock` or re-read on change). | `settings` |
 
 ## Phase 2: Operational intelligence
 

@@ -133,6 +133,83 @@ async fn post_create_maintenance_issue(
     Ok(HttpResponse::Ok().json(CreateResponseDto { id: result, message: "Created".to_string() }))
 }
 
+/// The largest photo accepted, in bytes.
+pub const MAX_PHOTO_BYTES: usize = 5 * 1024 * 1024;
+
+/// Attach a photo to a maintenance issue
+///
+/// The body is the image itself, with Content-Type image/jpeg, image/png or image/webp, up to
+/// 5 MB. Replaces any earlier photo. Admins and workers.
+#[utoipa::path(
+    put,
+    tag = "Maintenance",
+    path = "/api/maintenance/{id}/photo",
+    params(("id" = i64, Path, description = "Id of the maintenance issue")),
+    request_body(content = Vec<u8>, content_type = "image/jpeg", description = "The photo (JPEG, PNG or WebP)"),
+    responses(
+        (status = 200, body = crate::dto::CreateResponseDto, description = "The photo was saved; returns its id"),
+        (status = 400, description = "Not a JPEG, PNG or WebP image, or empty"),
+        (status = 403, description = "The caller is neither an admin nor a worker"),
+        (status = 404, description = "No such issue"),
+        (status = 413, description = "Larger than 5 MB"),
+    ),
+)]
+async fn put_maintenance_photo(
+    path: web::Path<i64>,
+    request: actix_web::HttpRequest,
+    body: web::Bytes,
+    user: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    has_admin_or_worker_role(&user, &app_state.pool).await?;
+    let issue_id = path.into_inner();
+    let content_type = request
+        .headers()
+        .get(actix_web::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.split(';').next().unwrap_or_default().trim().to_ascii_lowercase())
+        .unwrap_or_default();
+    if !PHOTO_TYPES.contains(&content_type.as_str()) {
+        return Err(ServiceError::BadRequest(format!("Photos must be {}", PHOTO_TYPES.join(", "))).into());
+    }
+    if body.is_empty() {
+        return Err(ServiceError::BadRequest("The photo is empty".to_string()).into());
+    }
+    let id = save_issue_photo(issue_id, &content_type, &body, &user, &app_state.pool)
+        .await
+        .map_err(|err| issue_error(err, issue_id))?;
+    info!("User {} attached a {} byte photo to maintenance issue {}", user.user_id, body.len(), issue_id);
+    Ok(HttpResponse::Ok().json(CreateResponseDto { id, message: "Saved photo".to_string() }))
+}
+
+/// A maintenance issue's photo
+#[utoipa::path(
+    get,
+    tag = "Maintenance",
+    path = "/api/maintenance/{id}/photo",
+    params(("id" = i64, Path, description = "Id of the maintenance issue")),
+    responses(
+        (status = 200, content_type = "image/jpeg", description = "The photo, with its own content type"),
+        (status = 404, description = "The issue has no photo"),
+    ),
+)]
+#[get("/maintenance/{id}/photo")]
+async fn get_maintenance_photo(
+    path: web::Path<i64>,
+    _user: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    let issue_id = path.into_inner();
+    let (content_type, data) = find_issue_photo(issue_id, &app_state.pool)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?
+        .ok_or_else(|| ServiceError::NotFound(format!("Photo for maintenance issue {issue_id}")))?;
+    Ok(HttpResponse::Ok()
+        .content_type(content_type)
+        .insert_header((actix_web::http::header::CACHE_CONTROL, "private, max-age=300"))
+        .body(data))
+}
+
 fn issue_error(err: IssueError, issue_id: i64) -> ServiceError {
     match err {
         IssueError::NotFound => ServiceError::NotFound(format!("Maintenance issue {issue_id}")),
@@ -145,5 +222,11 @@ pub fn configure(conf: &mut web::ServiceConfig) {
     conf.service(get_all_maintenance_issues)
         .service(put_assign_maintenance_issue)
         .service(put_resolve_maintenance_issue)
-        .service(post_create_maintenance_issue);
+        .service(post_create_maintenance_issue)
+        .service(get_maintenance_photo)
+        .service(
+            web::resource("/maintenance/{id}/photo")
+                .app_data(web::PayloadConfig::new(MAX_PHOTO_BYTES))
+                .route(web::put().to(put_maintenance_photo)),
+        );
 }

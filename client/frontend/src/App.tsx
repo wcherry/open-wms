@@ -21,15 +21,17 @@ import UsersPage from './UsersPage';
 import CompaniesPage from './CompaniesPage';
 import TimesheetPage from './TimesheetPage';
 import WarehouseStoragePage from './WarehouseStoragePage';
+import MaintenancePage from './MaintenancePage';
+import LoadSchedulePage from './LoadSchedulePage';
 
 function App() {
   const [user, setUser] = useState<AuthUser|null>(null)
   const [notification, setNotification] = useState('');
-  const [popNotification, setPopNotification] = useState(false);
+  const [popNotification, setPopNotification] = useState(0);
 
   const applyNotification = (s : string) =>{
     setNotification(s);
-    setPopNotification(true);
+    setPopNotification((n) => n + 1);
   }
 
   const setAuthUser = (authUser : AuthUser|null) => {
@@ -73,7 +75,7 @@ function App() {
           <Route path="/login" element={<LoginPage setUser={setAuthUser} setNotification={applyNotification} />} />
           <Route path="/logout" element={<LoginPage setUser={setAuthUser} logout={true} setNotification={applyNotification}/>} />
           <Route path="/reports" element={<BlankPage setNotification={applyNotification} />} />
-          <Route path="/maintenance" element={<BlankPage setNotification={applyNotification} />} />
+          <Route path="/maintenance" element={<MaintenancePage setNotification={applyNotification} />} />
           <Route path="/settings" element={<SettingsPage setNotification={applyNotification} />} />
           <Route path="/warehouses" element={<WarehousesPage setNotification={applyNotification} />} />          
           <Route path="/warehouse/:warehouseId/storage" element={<WarehouseStoragePage setNotification={applyNotification} />} />          
@@ -81,6 +83,7 @@ function App() {
           <Route path="/exceptions" element={<ExceptionsPage setNotification={applyNotification} />} />
           <Route path="/inventory" element={<InventoryPage setNotification={applyNotification} />} />
           <Route path="/schedule" element={<SchedulePage setNotification={applyNotification} />} />
+          <Route path="/schedule/loads" element={<LoadSchedulePage setNotification={applyNotification} />} />
           <Route path="/ship-receive" element={<ShipRecvPage setNotification={applyNotification} />} />
           <Route path="/workers" element={<WorkersPage setNotification={applyNotification} />} />
           <Route path="/users" element={<UsersPage setNotification={applyNotification} />} />

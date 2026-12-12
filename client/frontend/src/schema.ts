@@ -77,16 +77,22 @@ export type Role = {
     active: boolean;
   };
 
+export type LoadStatus = 'SCHEDULED' | 'IN_TRANSIT' | 'PICKING' | 'AT_DOCK' | 'UNLOADING' | 'LOADING' | 'COMPLETED' | 'CANCELLED';
+
 export type Load = {
     id: number,    
-    type: string,
-    status: string,
+    type: 'RECEIVING' | 'SHIPPING' | string,
+    status: LoadStatus | string,
+    /** The statuses the load can move to next */
+    nextStatuses: string[],
     warehouseId?: number,
     customerAddressId?: number,
-    dock: string,
+    dockId?: number,
+    dockName?: string,
     referenceNumber: string,
     expectedDelivery: Date,
-    actualDelivery: Date,
+    actualDelivery?: Date,
+    completedAt?: Date,
     numberOfPallets: number,
     //METADATA
     createdAt: Date,
@@ -169,11 +175,24 @@ export type Lot = {
   imageId?: string,
 }
 
+export type PalletLot = {
+  id: number,
+  status: string,
+  warehouseId?: number,
+  sku: string,
+  itemBestByDate?: Date,
+  itemQty: number,
+  scanCode?: string,
+  palletId: number,
+  storageId?: number,
+}
+
 export type Pallet = {
   id: number,
   scanCode: string,
   loadId: number,
   warehouseId: number,
+  lots?: PalletLot[],
   //METADATA: Created at timestamp
   createdAt: Date,
   //METADATA: Updated at timestamp
@@ -209,6 +228,11 @@ export type ResolveAction = {
 
 export type Storage = {
   id?: number,
+  capacity?: number,
+  mapX?: number | null,
+  mapY?: number | null,
+  mapWidth?: number | null,
+  mapHeight?: number | null,
   name?: string,
   storageRegion?: string,
   spaceType?: string,
@@ -305,4 +329,136 @@ export type PunchTime = {
   clockTnTime: Date,
   clockOutTime?: Date,
   timeWorked: number,
+}
+
+export type LoadLine = {
+  id: number,
+  loadId: number,
+  sku: string,
+  name?: string,
+  qty: number,
+  allocated: number,
+  picked: number,
+}
+
+export type Pick = {
+  id: number,
+  loadId: number,
+  loadLineId: number,
+  lotId: number,
+  sku: string,
+  qty: number,
+  status: 'PENDING' | 'PICKED' | 'CANCELLED',
+  itemBestByDate?: Date,
+  storageName?: string,
+  storageScanCode?: string,
+  fromPalletScanCode?: string,
+  palletScanCode?: string,
+  pickedAt?: Date,
+}
+
+export type Allocation = {
+  picks: Pick[],
+  shortages: {sku: string, qty: number}[],
+}
+
+export type StorageLocation = {
+  id: number,
+  name: string,
+  storageRegion?: string,
+  scanCode: string,
+  warehouseId: number,
+  capacity: number,
+  occupied: number,
+  temperature?: number,
+}
+
+export type Dock = {
+  id: number,
+  name: string,
+  warehouseId: number,
+  mapX?: number | null,
+  mapY?: number | null,
+  mapWidth?: number | null,
+  mapHeight?: number | null,
+  openLoads: number,
+}
+
+export type MapStorage = {
+  id: number,
+  name: string,
+  storageRegion?: string,
+  spaceType?: string,
+  scanCode: string,
+  temperature?: number,
+  capacity: number,
+  occupied: number,
+  mapX?: number | null,
+  mapY?: number | null,
+  mapWidth?: number | null,
+  mapHeight?: number | null,
+}
+
+export type WarehouseLayout = {
+  warehouseId: number,
+  layoutWidth?: number | null,
+  layoutHeight?: number | null,
+  storage: MapStorage[],
+  docks: Dock[],
+}
+
+export type AssignedWorker = {
+  workerId: number,
+  name: string,
+  units: number,
+  startTime: Date,
+  endTime: Date,
+}
+
+export type LoadSchedule = {
+  loadId: number,
+  loadType: string,
+  status: string,
+  referenceNumber: string,
+  dockName?: string,
+  expectedDelivery: Date,
+  numberOfPallets: number,
+  startTime?: Date,
+  endTime?: Date,
+  workers: AssignedWorker[],
+}
+
+export type ShiftLoadSchedule = {
+  shiftId: number,
+  shiftCode: string,
+  warehouseId: number,
+  startTime: Date,
+  endTime: Date,
+  workers: number,
+  loads: LoadSchedule[],
+}
+
+export type MaintenanceIssue = {
+  id: number,
+  warehouseId: number,
+  issueType: string,
+  description: string,
+  status: 'OPEN' | 'ASSIGNED' | 'RESOLVED' | string,
+  priority: string,
+  assignedTo?: number,
+  assignedBy?: number,
+  assignedAt?: Date,
+  resolvedBy?: number,
+  resolvedAt?: Date,
+  resolvedNotes?: string,
+  hasPhoto: boolean,
+  createdAt?: Date,
+  createdBy?: number,
+}
+
+export type Setting = {
+  id?: number,
+  warehouseId: number,
+  name: string,
+  value: string,
 }

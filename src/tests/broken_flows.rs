@@ -14,6 +14,11 @@ use crate::common::AppState;
 const WORKER_USER_ID: i64 = 2;
 const WORKER_ID: i64 = 2;
 
+/// The seed's load 1 is a shipping load; only receiving loads are received (Phase 1).
+async fn make_load_1_receiving(state: &AppState) {
+    sqlx::query("UPDATE loads SET load_type = 'RECEIVING' WHERE id = 1").execute(&state.pool).await.unwrap();
+}
+
 /// Inserts a maintenance issue directly (creating one through the API is itself broken).
 async fn insert_issue(pool: &SqlitePool, status: &str) -> i64 {
     sqlx::query(
@@ -71,6 +76,7 @@ async fn setting_a_worker_badge_pin_saves_it_on_the_workers_device() {
 #[actix_web::test]
 async fn receiving_a_pallet_marks_its_lots_received() {
     let state = test_state().await;
+    make_load_1_receiving(&state).await;
     let app = test_app(&state).await;
     let user = login_user(&app).await;
 
@@ -178,6 +184,7 @@ async fn health_check_returns_ok() {
 #[actix_web::test]
 async fn receiving_a_pallet_that_is_not_on_the_load_is_not_found() {
     let state = test_state().await;
+    make_load_1_receiving(&state).await;
     let app = test_app(&state).await;
     let user = login_user(&app).await;
 
@@ -195,6 +202,7 @@ async fn receiving_a_pallet_that_is_not_on_the_load_is_not_found() {
 #[actix_web::test]
 async fn receiving_a_pallet_records_who_and_reports_the_lot_count() {
     let state = test_state().await;
+    make_load_1_receiving(&state).await;
     let app = test_app(&state).await;
     let user = login_user(&app).await;
     let lots: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lots WHERE pallet_id = 1").fetch_one(&state.pool).await.unwrap();

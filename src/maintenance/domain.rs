@@ -17,6 +17,9 @@ pub struct Mantainance {
     pub resolved_by: Option<i64>,
     pub resolved_at: Option<chrono::DateTime<chrono::Utc>>,
     pub resolved_notes: Option<String>,
+    /// Whether a photo was attached (`GET /api/maintenance/{id}/photo`)
+    #[sqlx(default)]
+    pub has_photo: bool,
     /// METADATA: Created at timestamp
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Updated at timestamp

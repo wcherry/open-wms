@@ -12,6 +12,8 @@ pub enum ExceptionCode {
     LoadOverdue = 2,
     /// No dock was free for a new load (`ref_id` = load id).
     NoDockAvailable = 3,
+    /// No storage location can take a received pallet (`ref_id` = pallet id).
+    NoStorageAvailable = 4,
 }
 
 /// How serious an exception is. Stored as `exceptions.level`.
