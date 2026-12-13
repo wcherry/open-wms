@@ -136,6 +136,80 @@ export interface Carrier {
   name: string;
 }
 
+export interface Carton {
+  cartonTypeId?: number | null;
+  cartonTypeName?: string | null;
+  closedAt?: string | null;
+  contents: CartonContent[];
+  expectedWeight?: number | null;
+  height?: number | null;
+  id: number;
+  length?: number | null;
+  loadId?: number | null;
+  orderId: number;
+  orderNumber: string;
+  packedByName?: string | null;
+  // SSCC-18
+  scanCode?: string | null;
+  // OPEN, CLOSED, LOADED or CANCELLED
+  status: string;
+  trackingNumber?: string | null;
+  warehouseId: number;
+  weight?: number | null;
+  weightOverrideNote?: string | null;
+  width?: number | null;
+}
+
+export interface CartonContent {
+  id: number;
+  lotId: number;
+  lotScanCode?: string | null;
+  orderLineId: number;
+  pickId: number;
+  qty: number;
+  sku: string;
+}
+
+// The label printed on a carton.
+export interface CartonLabel {
+  carrierName?: string | null;
+  cartonCount: number;
+  // "2 of 3" among the order's cartons on the load
+  cartonNumber: number;
+  contents: SuggestedItem[];
+  customerPo?: string | null;
+  loadReference?: string | null;
+  orderNumber: string;
+  shipFrom: string[];
+  shipTo: string[];
+  // SSCC-18; the bar code is `(00)` and these digits
+  sscc: string;
+  weight?: number | null;
+}
+
+export interface CartonType {
+  height: number;
+  id: number;
+  // Inner size, in the items' units
+  length: number;
+  maxWeight: number;
+  name: string;
+  tareWeight: number;
+  // 0: every warehouse
+  warehouseId: number;
+  width: number;
+}
+
+export interface CartonTypeDto {
+  height: number;
+  length: number;
+  maxWeight: number;
+  name: string;
+  tareWeight?: number;
+  warehouseId?: number;
+  width: number;
+}
+
 export interface CheckInDto {
   carrierCompanyId?: number | null;
   // A carrier not in the companies list
@@ -163,6 +237,17 @@ export interface CheckInResponse {
   id: number;
   loadIds: number[];
   message: string;
+}
+
+export interface CloseCartonDto {
+  height?: number | null;
+  // Outer size; default: the carton type's
+  length?: number | null;
+  // Accept a weight outside the tolerance (MANAGE_OPERATIONS), saying why
+  overrideNote?: string | null;
+  // Measured weight, in the items' units
+  weight: number;
+  width?: number | null;
 }
 
 export interface CodeCount {
@@ -910,6 +995,12 @@ export interface NotificationFeed {
   unread: number;
 }
 
+export interface OpenCartonDto {
+  // Absent: a carton of no standard type (enter its size when closing)
+  cartonTypeId?: number | null;
+  orderId: number;
+}
+
 export interface Order {
   carrierCompanyId?: number | null;
   // The carrier's name, for display
@@ -928,6 +1019,8 @@ export interface Order {
   qtyAllocated: number;
   // Sum over the lines, in base units
   qtyOrdered: number;
+  // In closed or loaded cartons
+  qtyPacked: number;
   qtyPicked: number;
   qtyPlanned: number;
   qtyShipped: number;
@@ -1011,6 +1104,8 @@ export interface OrderLine {
   qtyDisplay?: string | null;
   // In the item's base unit
   qtyOrdered: number;
+  // In closed or loaded cartons (design.md §17.4)
+  qtyPacked: number;
   qtyPicked: number;
   // On open or completed shipping loads (a completed load counts what it shipped)
   qtyPlanned: number;
@@ -1040,6 +1135,63 @@ export interface OrderLoad {
   qty: number;
   referenceNumber: string;
   status: string;
+}
+
+// A queued webhook delivery.
+export interface OutboxEntry {
+  attempts: number;
+  createdAt?: string | null;
+  event: string;
+  id: number;
+  lastError?: string | null;
+  nextAttemptAt?: string | null;
+  // PENDING, SENT or DEAD
+  status: string;
+  webhookId: number;
+  webhookName: string;
+}
+
+export interface PackItemDto {
+  // How many of what was scanned; default 1
+  qty?: number | null;
+  // The SKU, a GTIN of the item (its units count) or a lot code
+  scan: string;
+}
+
+// An order line's picked stock and how much of it is packed.
+export interface PackLine {
+  lineNumber: number;
+  name?: string | null;
+  orderLineId: number;
+  qtyOrdered: number;
+  // In cartons (open or closed)
+  qtyPacked: number;
+  // Picked, on loads not shipped or cancelled
+  qtyPicked: number;
+  qtyToPack: number;
+  sku: string;
+}
+
+// An order found at the packing station.
+export interface PackableOrder {
+  orderId: number;
+  orderNumber: string;
+  status: string;
+  warehouseId: number;
+}
+
+export interface PackingView {
+  cartons: Carton[];
+  lines: PackLine[];
+  orderId: number;
+  orderNumber: string;
+  shipToName?: string | null;
+  status: string;
+  // Cartons suggested for what is still to pack; the packer may choose others
+  suggested: SuggestedCarton[];
+  // SKUs with no size or weight, so the suggestion and weight check can't count them
+  unmeasuredSkus: string[];
+  warehouseId: number;
 }
 
 export interface PalletDto {
@@ -1326,6 +1478,68 @@ export interface ShiftLoadSchedule {
   workers: number;
 }
 
+export interface ShipmentNotice {
+  carrierCompanyId?: number | null;
+  carrierName?: string | null;
+  loadId: number;
+  orders: ShippedOrder[];
+  // What shipped on load lines without an order
+  otherLines: ShippedLine[];
+  referenceNumber?: string | null;
+  schemaVersion: number;
+  sealNumber?: string | null;
+  shippedAt?: string | null;
+  // From the truck's gate visit, if it was checked in
+  trailerNumber?: string | null;
+  warehouseId: number;
+}
+
+export interface ShippedCarton {
+  contents: ShippedCartonItem[];
+  height?: number | null;
+  length?: number | null;
+  sscc?: string | null;
+  trackingNumber?: string | null;
+  weight?: number | null;
+  width?: number | null;
+}
+
+export interface ShippedCartonItem {
+  lotId: number;
+  qty: number;
+  sku: string;
+}
+
+export interface ShippedLine {
+  lineNumber?: number | null;
+  lots: ShippedLot[];
+  // Null for a load line without an order
+  orderLineId?: number | null;
+  qtyOrdered?: number | null;
+  // Base units on this load
+  qtyShipped: number;
+  // Shipped on this and earlier loads
+  qtyShippedTotal?: number | null;
+  sku: string;
+}
+
+export interface ShippedLot {
+  bestBy?: string | null;
+  lotId: number;
+  lotScanCode?: string | null;
+  qty: number;
+}
+
+export interface ShippedOrder {
+  cartons: ShippedCarton[];
+  customerPo?: string | null;
+  lines: ShippedLine[];
+  orderId: number;
+  orderNumber: string;
+  // The order's status after this shipment: SHIPPED, or PARTIALLY_SHIPPED
+  status: string;
+}
+
 export interface ShortPickResult {
   // How much was found and picked
   foundQty: number;
@@ -1448,6 +1662,20 @@ export interface SubscriptionDto {
   maxLevel?: number;
   target?: string | null;
   warehouseId?: number;
+}
+
+export interface SuggestedCarton {
+  // None when one unit is too big for every carton type
+  cartonTypeId?: number | null;
+  cartonTypeName?: string | null;
+  items: SuggestedItem[];
+  // Items plus the box, when every item has a weight
+  weight?: number | null;
+}
+
+export interface SuggestedItem {
+  qty: number;
+  sku: string;
 }
 
 export interface TaskPriorityDto {

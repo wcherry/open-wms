@@ -418,6 +418,7 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
         if pending > 0 {
             return Err(FlowError::Invalid(format!("Load {load_id} still has {pending} picks to make")));
         }
+        crate::packing::service::load_cartons(&mut trans, load_id, user.user_id).await?;
         let before = ledger::snapshot_load(&mut trans, load_id).await?;
         query("UPDATE lots SET status = ?, storage_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP
             WHERE pallet_id IN (SELECT id FROM pallets WHERE load_id = ?)")
@@ -465,6 +466,9 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
     let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
     trans.commit().await?;
     crate::orders::service::emit_changes(app_state, &changes);
+    if to == LoadStatus::Completed && load.load_type == SHIPPING {
+        crate::shipping::confirm_shipment(app_state, load_id).await;
+    }
     Ok(load)
 }
 

@@ -19,6 +19,7 @@ use crate::mobile;
 use crate::picking;
 use crate::orders;
 use crate::tasks;
+use crate::packing;
 use crate::receiving;
 use crate::schedules;
 use crate::settings;
@@ -131,6 +132,23 @@ use crate::sso;
         tasks::put_short_task,
         tasks::put_assign_task,
         tasks::put_task_priority,
+        packing::get_carton_types,
+        packing::post_carton_type,
+        packing::put_carton_type,
+        packing::delete_carton_type_handler,
+        packing::get_find_packable,
+        packing::get_packing,
+        packing::get_cartons,
+        packing::post_carton,
+        packing::get_carton_label,
+        packing::put_carton_item,
+        packing::delete_carton_item,
+        packing::put_close_carton,
+        packing::get_carton,
+        packing::delete_carton,
+        crate::shipping::get_shipment_notice,
+        crate::integrations::get_outbox,
+        crate::integrations::put_retry_outbox,
 
         receiving::get_pallet_by_scan_code,
         receiving::get_putaway_suggestion,
@@ -186,6 +204,26 @@ use crate::sso;
         schemas(
             crate::inventory::ledger::InventoryTransaction,
             crate::tasks::PickTask,
+            crate::packing::CartonType,
+            crate::shipping::ShipmentNotice,
+            crate::integrations::OutboxEntry,
+            crate::shipping::ShippedOrder,
+            crate::shipping::ShippedLine,
+            crate::shipping::ShippedLot,
+            crate::shipping::ShippedCarton,
+            crate::shipping::ShippedCartonItem,
+            crate::packing::CartonTypeDto,
+            crate::packing::Carton,
+            crate::packing::service::CartonContent,
+            crate::packing::CartonLabel,
+            crate::packing::OpenCartonDto,
+            crate::packing::PackItemDto,
+            crate::packing::CloseCartonDto,
+            crate::packing::PackingView,
+            crate::packing::PackableOrder,
+            crate::packing::service::PackLine,
+            crate::packing::service::SuggestedCarton,
+            crate::packing::service::SuggestedItem,
             crate::tasks::service::Picker,
             crate::tasks::ConfirmTaskDto,
             crate::tasks::ShortTaskDto,

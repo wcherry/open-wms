@@ -3,7 +3,7 @@ import { Badge, Box, Collapse, Divider, IconButton, List, ListItemButton, ListIt
 import { NavLink } from 'react-router';
 import {
   Assessment, Build, ChevronLeft, ChevronRight, Dashboard, ExpandLess, ExpandMore, Error as ErrorIcon, Event, Inventory2,
-  Logout, Notifications, People, Settings, Factory, LocalShipping, FactCheck, Warehouse, ReceiptLong,
+  Logout, Notifications, People, Settings, Factory, LocalShipping, FactCheck, Warehouse, ReceiptLong, Inventory,
 } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './service';
@@ -98,6 +98,7 @@ function NavBar() {
     { label: 'Notifications', icon: <Notifications />, to: '/notifications', badge: unread },
     { label: 'Exceptions', icon: <ErrorIcon />, to: '/exceptions' },
     { label: 'Orders', icon: <ReceiptLong />, to: '/orders' },
+    { label: 'Packing', icon: <Inventory />, to: '/packing', needs: 'FLOOR_WORK' },
     { label: 'Inventory', icon: <Inventory2 />, to: '/inventory' },
     { label: 'Cycle Counts', icon: <FactCheck />, to: '/cycle-counts' },
     { label: 'Shipping & Receiving', icon: <LocalShipping />, to: '/ship-receive' },

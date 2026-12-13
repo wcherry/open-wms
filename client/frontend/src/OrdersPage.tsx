@@ -197,7 +197,7 @@ export default function OrdersPage(props: BaseProps) {
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => { fetchAll('/api/warehouses').then(setWarehouses); }, []);
 
-  const statuses = status === 'OPEN' ? 'NEW,ALLOCATED,PICKING,PICKED,PARTIALLY_SHIPPED,ON_HOLD' : status === 'ALL' ? '' : status;
+  const statuses = status === 'OPEN' ? 'NEW,ALLOCATED,PICKING,PICKED,PACKED,PARTIALLY_SHIPPED,ON_HOLD' : status === 'ALL' ? '' : status;
   const params = new URLSearchParams({ warehouseId: String(warehouseId), pageSize: '200' });
   if (statuses) params.set('status', statuses);
   if (search.trim()) params.set('q', search.trim());

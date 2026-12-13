@@ -41,6 +41,8 @@ mod reports;
 mod history;
 mod orders;
 mod tasks;
+mod packing;
+mod shipping;
 mod workers;
 
 #[cfg(test)]
@@ -181,6 +183,8 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(picking::configure)
             .configure(orders::configure)
             .configure(tasks::configure)
+            .configure(packing::configure)
+            .configure(shipping::configure)
             .configure(receiving::configure)
             .configure(schedules::configure)
             .configure(docks::configure)
@@ -246,6 +250,14 @@ async fn main() -> io::Result<()> {
     let registry = tenancy::TenantRegistry::new(states.clone());
 
     for state in states {
+        // Webhook deliveries that failed are retried when due (design.md §17.5).
+        let outbox = state.clone();
+        tokio::spawn(async move {
+            loop {
+                sleep(Duration::from_secs(30)).await;
+                integrations::deliver_due(&outbox).await;
+            }
+        });
         let rules_engine = RulesEngine { app_state: state };
         tokio::spawn(async move {
             loop {

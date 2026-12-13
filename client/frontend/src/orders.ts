@@ -1,7 +1,7 @@
-/** Helpers for the orders pages (design.md §17.1, §17.2). */
+/** Helpers for the orders pages (design.md §17.1–§17.4). */
 import type { Order, OrderDto } from './api-types';
 
-export const ORDER_STATUSES = ['NEW', 'ALLOCATED', 'PICKING', 'PICKED', 'PARTIALLY_SHIPPED', 'SHIPPED', 'ON_HOLD', 'CANCELLED'] as const;
+export const ORDER_STATUSES = ['NEW', 'ALLOCATED', 'PICKING', 'PICKED', 'PACKED', 'PARTIALLY_SHIPPED', 'SHIPPED', 'ON_HOLD', 'CANCELLED'] as const;
 export const SHIP_METHODS = ['LTL', 'FTL', 'PARCEL', 'PICKUP'] as const;
 
 export type ChipColor = 'default' | 'info' | 'primary' | 'secondary' | 'success' | 'warning' | 'error';
@@ -10,7 +10,8 @@ export function statusColor(status: string): ChipColor {
   switch (status) {
     case 'ALLOCATED': return 'info';
     case 'PICKING':
-    case 'PICKED': return 'primary';
+    case 'PICKED':
+    case 'PACKED': return 'primary';
     case 'PARTIALLY_SHIPPED': return 'secondary';
     case 'SHIPPED': return 'success';
     case 'ON_HOLD': return 'warning';
