@@ -11,7 +11,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BaseProps } from './schema';
 import { api, errorMessage } from './service';
 import { formatDateTime } from './locale';
-import type { ApiKey, CreatedApiKey, CreatedWebhook, RoleInfo, Webhook } from './api-types';
+import type { ApiKey, CreatedApiKey, CreatedWebhook, OutboxEntry, RoleInfo, Webhook } from './api-types';
 
 function Secret({ label, value }: { label: string; value: string }) {
   return (
@@ -136,12 +136,48 @@ function Webhooks({ setNotification }: BaseProps) {
   );
 }
 
+/** Deliveries that failed every attempt (design.md §17.5), with a way to send them again. */
+function DeadLetters({ setNotification }: BaseProps) {
+  const queryClient = useQueryClient();
+  const dead = useQuery({ queryKey: ['outbox', 'DEAD'], queryFn: () => api<OutboxEntry[]>('GET', '/api/integrations/outbox?status=DEAD') });
+  const waiting = useQuery({ queryKey: ['outbox', 'PENDING'], queryFn: () => api<OutboxEntry[]>('GET', '/api/integrations/outbox?status=PENDING') });
+  const retry = useMutation({
+    mutationFn: (id: number) => api<OutboxEntry>('PUT', `/api/integrations/outbox/${id}/retry`),
+    onSuccess: (e) => setNotification(e.status === 'SENT' ? `Delivery ${e.id} sent` : `Delivery ${e.id} failed again; it will be retried`),
+    onError: (e) => setNotification(errorMessage(e)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['outbox'] }),
+  });
+  return (
+    <Paper sx={{ p: 2 }}>
+      <Typography variant="h6">Failed deliveries</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        A failed delivery is retried after 30 s, 2 min, 8 min and so on, up to <code>webhook_max_attempts</code> tries. {waiting.data?.length ?? 0} waiting to retry.
+      </Typography>
+      {dead.error && <Alert severity="error">{errorMessage(dead.error)}</Alert>}
+      <Table size="small">
+        <TableHead><TableRow><TableCell>Webhook</TableCell><TableCell>Event</TableCell><TableCell>Tries</TableCell><TableCell>Last error</TableCell><TableCell /></TableRow></TableHead>
+        <TableBody>
+          {dead.data?.length === 0 && <TableRow><TableCell colSpan={5}>No failed deliveries.</TableCell></TableRow>}
+          {(dead.data ?? []).map((e) => (
+            <TableRow key={e.id}>
+              <TableCell>{e.webhookName}</TableCell><TableCell>{e.event}</TableCell><TableCell>{e.attempts}</TableCell>
+              <TableCell sx={{ wordBreak: 'break-all' }}>{e.lastError}</TableCell>
+              <TableCell><Button size="small" disabled={retry.isPending} onClick={() => retry.mutate(e.id)}>Send again</Button></TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Paper>
+  );
+}
+
 export default function IntegrationsPage(props: BaseProps) {
   return (
     <Stack spacing={2} sx={{ m: 3, width: '100%', maxWidth: 1100 }}>
       <Typography variant="h4">Integrations</Typography>
       <ApiKeys {...props} />
       <Webhooks {...props} />
+      <DeadLetters {...props} />
     </Stack>
   );
 }

@@ -3,8 +3,11 @@
 //!
 //! Events are POSTed as `{"event", "tenant", "occurredAt", "data"}` with headers
 //! `X-OpenWMS-Event` and `X-OpenWMS-Signature: sha256=<hex HMAC-SHA256 of the body, keyed by the
-//! webhook's secret>`. Delivery runs in the background (5 s timeout, no redirects, no retries) and
-//! is recorded in `integration_deliveries`.
+//! webhook's secret>`. Delivery runs in the background (5 s timeout, no redirects). Each event
+//! for each webhook is a row in `integration_outbox`: a failed delivery is retried with growing
+//! delays (`retry_delay_secs`) up to `webhook_max_attempts`, then it is DEAD until someone
+//! retries it from the Integrations page. Every attempt is recorded in `integration_deliveries`.
+//! (design.md §15.6, §17.5)
 
 use std::time::Duration;
 
@@ -34,8 +37,10 @@ pub mod event {
     pub const ORDER_CREATED: &str = "order.created";
     pub const ORDER_STATUS_CHANGED: &str = "order.status_changed";
     pub const ORDER_CANCELLED: &str = "order.cancelled";
+    /// A shipping load left: what shipped, per order, line, lot and carton (design.md §17.5)
+    pub const SHIPMENT_CONFIRMED: &str = "shipment.confirmed";
     pub const TEST: &str = "test";
-    pub const ALL: [&str; 9] = [
+    pub const ALL: [&str; 10] = [
         LOAD_CREATED,
         LOAD_STATUS_CHANGED,
         LOAD_COMPLETED,
@@ -45,6 +50,7 @@ pub mod event {
         ORDER_CREATED,
         ORDER_STATUS_CHANGED,
         ORDER_CANCELLED,
+        SHIPMENT_CONFIRMED,
     ];
 }
 
@@ -149,23 +155,99 @@ fn envelope(event: &str, tenant: &str, data: &serde_json::Value) -> Vec<u8> {
         .expect("JSON values serialize")
 }
 
-/// Sends an event to every webhook subscribed to it, in the background. Never fails.
+/// Seconds to wait after the `attempts`th failed attempt: 30 s, 2 min, 8 min, 32 min, then
+/// about 2 h, capped at 6 h.
+pub fn retry_delay_secs(attempts: i64) -> i64 {
+    let exp = (attempts.max(1) - 1).min(10) as u32;
+    (30 * 4_i64.pow(exp)).min(6 * 3600)
+}
+
+/// One attempt at an outbox row; marks it SENT, schedules the next try, or makes it DEAD.
+async fn attempt(pool: &SqlitePool, outbox_id: i64, max_attempts: i64) -> Result<(), String> {
+    let row: Option<(i64, String, String, String, String, i64)> = query_as(
+        "SELECT o.webhook_id, w.url, w.secret, o.event, o.body, o.attempts FROM integration_outbox o
+         JOIN integration_webhooks w ON w.id = o.webhook_id WHERE o.id = ? AND o.status = 'PENDING' AND w.active",
+    )
+    .bind(outbox_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some((webhook_id, url, secret, event, body, attempts)) = row else { return Ok(()) };
+    let result = deliver(pool, webhook_id, &url, &secret, &event, body.as_bytes()).await;
+    let attempts = attempts + 1;
+    let update = match &result {
+        Ok(()) => query("UPDATE integration_outbox SET status = 'SENT', attempts = ?, last_error = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+            .bind(attempts)
+            .bind(outbox_id),
+        Err(e) => query(
+            "UPDATE integration_outbox SET status = CASE WHEN ? >= ? THEN 'DEAD' ELSE 'PENDING' END, attempts = ?, last_error = ?,
+                next_attempt_at = datetime('now', '+' || ? || ' seconds'), updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+        )
+        .bind(attempts)
+        .bind(max_attempts)
+        .bind(attempts)
+        .bind(e.chars().take(500).collect::<String>())
+        .bind(retry_delay_secs(attempts))
+        .bind(outbox_id),
+    };
+    if let Err(e) = update.execute(pool).await {
+        warn!("Couldn't update webhook outbox row {outbox_id}: {e}");
+    }
+    result
+}
+
+fn max_attempts(app_state: &AppState) -> i64 {
+    app_state.get_setting_as_i64_or_default(0, "webhook_max_attempts", 6).max(1)
+}
+
+/// Queues an event for every webhook subscribed to it and tries each delivery at once, in the
+/// background; failures are retried by [`deliver_due`]. Never fails.
 pub fn emit(app_state: &AppState, event: &'static str, data: serde_json::Value) {
     let pool = app_state.pool.clone();
     let tenant = app_state.tenant.clone();
+    let max = max_attempts(app_state);
     tokio::spawn(async move {
-        let hooks: Vec<(i64, String, String, String)> =
-            match query_as("SELECT id, url, secret, events FROM integration_webhooks WHERE active").fetch_all(&pool).await {
-                Ok(h) => h,
-                Err(e) => return warn!("Couldn't read integration webhooks: {e}"),
-            };
-        let body = envelope(event, &tenant, &data);
-        for (id, url, secret, _) in hooks.into_iter().filter(|h| subscribed(&h.3, event)) {
-            if let Err(e) = deliver(&pool, id, &url, &secret, event, &body).await {
-                warn!("Integration webhook {id} failed for {event}: {e}");
+        let hooks: Vec<(i64, String)> = match query_as("SELECT id, events FROM integration_webhooks WHERE active").fetch_all(&pool).await {
+            Ok(h) => h,
+            Err(e) => return warn!("Couldn't read integration webhooks: {e}"),
+        };
+        let body = String::from_utf8(envelope(event, &tenant, &data)).expect("JSON is UTF-8");
+        for (id, _) in hooks.into_iter().filter(|h| subscribed(&h.1, event)) {
+            let queued = query("INSERT INTO integration_outbox (webhook_id, event, body) VALUES (?, ?, ?)").bind(id).bind(event).bind(&body).execute(&pool).await;
+            match queued {
+                Ok(done) => {
+                    if let Err(e) = attempt(&pool, done.last_insert_rowid(), max).await {
+                        warn!("Integration webhook {id} failed for {event}; it will be retried: {e}");
+                    }
+                }
+                Err(e) => warn!("Couldn't queue {event} for webhook {id}: {e}"),
             }
         }
     });
+}
+
+/// Retries the deliveries that are due. Returns how many were tried. A loop in main runs it
+/// every 30 seconds.
+pub async fn deliver_due(app_state: &AppState) -> usize {
+    let due: Vec<i64> = match query_scalar(
+        "SELECT id FROM integration_outbox WHERE status = 'PENDING' AND datetime(next_attempt_at) <= datetime('now') ORDER BY id LIMIT 200",
+    )
+    .fetch_all(&app_state.pool)
+    .await
+    {
+        Ok(d) => d,
+        Err(e) => {
+            warn!("Couldn't read the webhook outbox: {e}");
+            return 0;
+        }
+    };
+    let max = max_attempts(app_state);
+    for id in &due {
+        if let Err(e) = attempt(&app_state.pool, *id, max).await {
+            warn!("Webhook delivery {id} failed again: {e}");
+        }
+    }
+    due.len()
 }
 
 /// A load's events after a status change.
@@ -284,6 +366,81 @@ async fn get_deliveries(path: web::Path<i64>, user: AuthenticatedUser, app: web:
             .await
             .map_err(internal)?;
     Ok(HttpResponse::Ok().json(rows))
+}
+
+/// A queued webhook delivery.
+#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OutboxEntry {
+    pub id: i64,
+    pub webhook_id: i64,
+    pub webhook_name: String,
+    pub event: String,
+    /// PENDING, SENT or DEAD
+    pub status: String,
+    pub attempts: i64,
+    pub next_attempt_at: Option<String>,
+    pub last_error: Option<String>,
+    pub created_at: Option<DateTime<Utc>>,
+}
+
+/// Webhook deliveries by status: DEAD (gave up; the default) or PENDING (waiting to retry).
+/// Needs MANAGE_INTEGRATIONS.
+#[utoipa::path(
+    get, tag = "Integrations", path = "/api/integrations/outbox", params(("status" = Option<String>, Query, description = "DEAD (default), PENDING or SENT")),
+    responses((status = 200, body = Vec<OutboxEntry>, description = "Newest first, at most 200"), (status = 400)),
+)]
+#[get("/integrations/outbox")]
+async fn get_outbox(web::Query(q): web::Query<std::collections::HashMap<String, String>>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    rbac::require(&user, Permission::ManageIntegrations)?;
+    let status = q.get("status").map(|s| s.trim().to_uppercase()).unwrap_or_else(|| "DEAD".to_string());
+    if !["DEAD", "PENDING", "SENT"].contains(&status.as_str()) {
+        return Err(ServiceError::BadRequest(format!("status must be DEAD, PENDING or SENT: {status}")).into());
+    }
+    let rows: Vec<OutboxEntry> = query_as(
+        "SELECT o.id, o.webhook_id, w.name AS webhook_name, o.event, o.status, o.attempts, o.next_attempt_at, o.last_error, o.created_at
+         FROM integration_outbox o JOIN integration_webhooks w ON w.id = o.webhook_id WHERE o.status = ? ORDER BY o.id DESC LIMIT 200",
+    )
+    .bind(&status)
+    .fetch_all(&app.pool)
+    .await
+    .map_err(internal)?;
+    Ok(HttpResponse::Ok().json(rows))
+}
+
+/// Send a dead (or waiting) delivery again now; it gets a fresh set of attempts. Needs
+/// MANAGE_INTEGRATIONS.
+#[utoipa::path(
+    put, tag = "Integrations", path = "/api/integrations/outbox/{id}/retry", params(("id" = i64, Path)),
+    responses((status = 200, body = OutboxEntry), (status = 404), (status = 409, description = "Already sent")),
+)]
+#[put("/integrations/outbox/{id}/retry")]
+async fn put_retry_outbox(path: web::Path<i64>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    rbac::require(&user, Permission::ManageIntegrations)?;
+    let id = path.into_inner();
+    let status: Option<String> = query_scalar("SELECT status FROM integration_outbox WHERE id = ?").bind(id).fetch_optional(&app.pool).await.map_err(internal)?;
+    match status.as_deref() {
+        None => return Err(ServiceError::NotFound(format!("Delivery {id}")).into()),
+        Some("SENT") => return Err(ServiceError::Conflict(format!("Delivery {id} was sent already")).into()),
+        _ => {}
+    }
+    query("UPDATE integration_outbox SET status = 'PENDING', attempts = 0, next_attempt_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind(id)
+        .execute(&app.pool)
+        .await
+        .map_err(internal)?;
+    if let Err(e) = attempt(&app.pool, id, max_attempts(&app)).await {
+        info!("Retried delivery {id} failed: {e}");
+    }
+    let row: OutboxEntry = query_as(
+        "SELECT o.id, o.webhook_id, w.name AS webhook_name, o.event, o.status, o.attempts, o.next_attempt_at, o.last_error, o.created_at
+         FROM integration_outbox o JOIN integration_webhooks w ON w.id = o.webhook_id WHERE o.id = ?",
+    )
+    .bind(id)
+    .fetch_one(&app.pool)
+    .await
+    .map_err(internal)?;
+    Ok(HttpResponse::Ok().json(row))
 }
 
 /// Send a `test` event now and report the result
@@ -524,6 +681,8 @@ pub fn configure(conf: &mut web::ServiceConfig) {
         .service(post_webhook)
         .service(delete_webhook)
         .service(get_deliveries)
+        .service(get_outbox)
+        .service(put_retry_outbox)
         .service(post_test_webhook)
         .service(post_asn)
         .service(get_carriers)

@@ -387,7 +387,7 @@ Phase 3 of `features-suggested.md`. Migration `0008_platform_integration.sql`; d
 - A request sends `X-Api-Key` (and `X-Tenant` for another tenant); it acts with the key's role, recorded as the admin who created it. `last_used_at` is updated. `DELETE /api-keys/{id}` revokes.
 
 ### 15.6 Integrations: webhooks, ASN import, item sync, carriers
-- `src/integrations/mod.rs`. Webhooks (`integration_webhooks`, MANAGE_INTEGRATIONS) subscribe to `load.created`, `load.status_changed`, `load.completed`, `pallet.received`, `gate.checked_in`, `gate.checked_out` (or all). Each event is POSTed as `{event, tenant, occurredAt, data}` with `X-OpenWMS-Event` and `X-OpenWMS-Signature: sha256=<hex HMAC-SHA256 of the body keyed by the webhook's secret>`. The secret (`whsec_…`) is shown once. Delivery is in the background, 5 s timeout, no redirects, no retries; each attempt is in `integration_deliveries`, and `POST …/{id}/test` sends a `test` event and reports the result.
+- `src/integrations/mod.rs`. Webhooks (`integration_webhooks`, MANAGE_INTEGRATIONS) subscribe to `load.created`, `load.status_changed`, `load.completed`, `pallet.received`, `gate.checked_in`, `gate.checked_out` (or all). Each event is POSTed as `{event, tenant, occurredAt, data}` with `X-OpenWMS-Event` and `X-OpenWMS-Signature: sha256=<hex HMAC-SHA256 of the body keyed by the webhook's secret>`. The secret (`whsec_…`) is shown once. Delivery is in the background, 5 s timeout, no redirects. Failed deliveries are retried (§17.5); each attempt is in `integration_deliveries`, and `POST …/{id}/test` sends a `test` event and reports the result.
 - `POST /loads/asn` imports an advance ship notice `{asnNumber, warehouseId, expectedDelivery, carrierCompanyId?, pallets: [{sscc, lines: [{sku, qty, bestBy?, lot?}]}]}` as a receiving load (SSCCs become pallet scan codes, lots their lot codes) through the same validation as `POST /loads`. The same ASN number for the warehouse again is a 409, so an ERP can resend safely.
 - `PATCH /items` (bulk sync by SKU) now updates only the fields sent: a missing or null field keeps its stored value (`COALESCE`), so an ERP sending names and costs doesn't wipe dimensions.
 - Carriers are `companies.is_carrier`. `loads.carrier_company_id` is set on create, by ASN, by `PUT /loads/{id}/carrier`, or at the gate; `GET /carriers` lists them; loads and the manifest/BOL show the carrier's name.
@@ -571,3 +571,66 @@ The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay th
 - **Web:**
   - The orders page has a Pick tasks tab: filter by status and picker, reassign, and change priority.
   - The load dialog's pick list shows each task's status and picker.
+
+### 17.4 Packing (A5)
+- **Carton types** (`carton_types`): inner length, width and height, maximum weight and the box's own (tare) weight, in the same units as the items' sizes and weights (centimetres and kilograms in the demo data). `warehouse_id` 0 means every warehouse. `GET /carton-types?warehouseId`; adding, changing and retiring them needs MANAGE_OPERATIONS. Seed 9006 adds Small, Medium and Large.
+- **Cartons** (`cartons`, `carton_contents`): a carton holds picked stock of one order and one load:
+  - statuses: OPEN → CLOSED → LOADED (when the load ships), or CANCELLED;
+  - each content row is one pick's stock (so one order line and one picked lot) and a quantity;
+  - the carton's `load_id` is set by the first item packed. Stock of the order on another load needs its own carton.
+- **SSCC-18:** every carton gets `scan_code` = extension digit 0, the `gs1_company_prefix` setting (7–10 digits; default `0000000`, so set your own), the carton id as the serial, and a GS1 mod-10 check digit. The label's bar code is `(00)` plus these 18 digits.
+- **Unit size:** a base unit's volume and weight come from its base unit of measure (§16.2), else from a larger unit divided by its quantity. Items without them are listed as unmeasured: the suggestion treats them as taking no room, and the weight check is skipped for a carton holding one.
+- **Cartonization** (a suggestion only): the smallest carton type that holds everything still to pack. "Holds" means the volume is within `carton_fill_pct` (default 80) percent of the box, and the weight plus tare is within its maximum. When no type holds everything, the largest type is filled greedily (biggest units first), then each carton is shrunk to the smallest type that holds it. A unit too big for every type gets a carton with no type.
+- **API:**
+  - `GET /packing/find?scan=` finds orders by order number, or by the outbound pallet or tote their stock was picked onto.
+  - `GET /packing/{orderId}` returns per line the ordered, picked, packed and to-pack quantities, plus the order's cartons and the suggestion. Packed counts open and closed cartons on loads not yet shipped.
+  - `POST /cartons {orderId, cartonTypeId?}` opens a carton (floor work). It is refused for an order on hold or cancelled, or with nothing left to pack.
+  - `PUT /cartons/{id}/items {scan, qty}` is pack verification. The scan can be a lot code of the order, a GTIN (which counts its units: a pallet GTIN of 48 adds 48) or a SKU. It must match picked, unpacked stock of the carton's order on the carton's load. Otherwise a 400 says "X is not on order N", "packed already", "ships on another load" or "only N left".
+  - `DELETE /cartons/{id}/items/{contentId}` takes a row out; `DELETE /cartons/{id}` empties and cancels an open carton.
+  - `PUT /cartons/{id}/close {weight, length?, width?, height?, overrideNote?}`:
+    - the size defaults to the carton type's, and is required for a carton with no type;
+    - the weight must be within `pack_weight_tolerance_pct` (default 10) of the expected weight (the items plus the tare). Outside it is a 409, unless a MANAGE_OPERATIONS user gives `overrideNote`, which is kept on the carton.
+  - `GET /cartons/{id}/label` returns the SSCC, ship-from and ship-to, order and PO, carrier and load, "carton n of m" (among the order's cartons on that load), weight and contents. `GET /cartons?orderId|loadId` lists cartons.
+- **PACKED:** a new order status between PICKED and shipped. An order is PACKED when everything ordered is picked and in closed (or loaded) cartons; `qty_packed` is on orders and order lines. Packing is optional: a PICKED order ships as before.
+- **Web:** the Packing page (floor work), built for a scanner:
+  - Station tab: scan an order, pallet or tote; see the lines and the suggestion; open a carton; scan items in (large type, a tone for good and bad scans); weigh and close; print the label;
+  - Carton types tab.
+
+### 17.5 Ship confirmation (A6)
+- **When a shipping load moves to COMPLETED:**
+  - it is refused (409) while one of its cartons is OPEN;
+  - its CLOSED cartons become LOADED;
+  - the stock leaves inventory and the orders follow (as before: SHIPPED, or PARTIALLY_SHIPPED for a short or backordered line);
+  - after the commit, the `shipment.confirmed` event is sent.
+- **The shipment notice** (`shipping.rs`) is the event's `data`, also served at `GET /loads/{id}/shipment-notice` (409 unless the load is a completed shipping load), format version 1:
+
+  ```json
+  {
+    "schemaVersion": 1, "loadId": 10, "referenceNumber": "DEMO-SHIP-1", "warehouseId": 1,
+    "carrierCompanyId": 4, "carrierName": "Demo Freight Lines",
+    "trailerNumber": "TR-1", "sealNumber": "S-77", "shippedAt": "2026-12-12T15:04:05Z",
+    "orders": [{
+      "orderId": 7, "orderNumber": "SO-1001", "customerPo": "PO-9", "status": "PARTIALLY_SHIPPED",
+      "lines": [{ "orderLineId": 12, "lineNumber": 1, "sku": "1000-1000-01", "qtyOrdered": 30,
+                  "qtyShipped": 20, "qtyShippedTotal": 20,
+                  "lots": [{ "lotId": 31, "lotScanCode": "LOT-A", "bestBy": "2026-12-20T00:00:00Z", "qty": 20 }] }],
+      "cartons": [{ "sscc": "000000000000000094", "weight": 10.5, "length": 40, "width": 30, "height": 30,
+                    "trackingNumber": null, "contents": [{ "sku": "1000-1000-01", "lotId": 31, "qty": 20 }] }]
+    }],
+    "otherLines": []
+  }
+  ```
+
+  - Quantities are in base units. `qtyShipped` is on this load; `qtyShippedTotal` covers this and earlier loads.
+  - Trailer and seal come from the truck's gate visit (§15.7), if it checked in.
+  - `otherLines` is what shipped on load lines without an order.
+  - `trackingNumber` is filled by parcel shipping (A9).
+  - Fields may be added within version 1; any other change raises `schemaVersion`.
+- **Webhook retries** (closes KI-56):
+  - every event for every subscribed webhook is a row in `integration_outbox` (PENDING → SENT, or DEAD);
+  - the first attempt is made at once;
+  - a failure is retried after 30 s, 2 min, 8 min, 32 min, then about 2 h (capped at 6 h), by a loop that runs every 30 s per tenant;
+  - after `webhook_max_attempts` (default 6) tries the row is DEAD;
+  - the same signed body is sent every time;
+  - every attempt is logged in `integration_deliveries` as before.
+- **Dead deliveries:** `GET /integrations/outbox?status=DEAD|PENDING|SENT` and `PUT /integrations/outbox/{id}/retry` (a fresh set of attempts; 409 once sent), both MANAGE_INTEGRATIONS. The Integrations page lists failed deliveries with "Send again".

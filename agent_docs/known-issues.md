@@ -99,7 +99,7 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 53 | P3 | Single sign-on checks the ID token's issuer, audience, expiry and nonce but not its signature (it comes straight from the token endpoint over TLS, which OpenID Connect allows). There is no JWKS check, no single logout, and the provider's discovery document is fetched on every sign-in. |
 | 54 | P3 | Tenants are fixed at startup (`TENANTS`); adding one needs a restart and there is no tenant admin API. Each tenant has its own pool of up to `MAX_DB_CONNECTIONS`. |
 | 55 | P3 | A role change applies at the user's next login: the role is in the token, which lasts up to `JWT_EXPIRED_IN` (12 h). Revoking access now means deactivating the user. |
-| 56 | P3 | Integration webhooks are sent once, with no retry or backoff, and `integration_deliveries` has no retention. |
+| 56 | P3 | Integration webhooks are sent once, with no retry or backoff, and `integration_deliveries` has no retention. **Fixed for retries** (A6: `integration_outbox`, backoff, dead deliveries; design.md §17.5). Neither table has a retention period yet. |
 | 57 | P3 | The mobile offline queue covers receive and putaway only; clock in/out, maintenance reports and scans still need the network. A replayed answer is keyed by device and request id, not by user. |
 | 58 | P3 | "Get next task" hands out picks and counts, but the mobile app has no pick or count screen yet: they are done on the web. **Fixed for picks** (A3: the Pick screen, design.md §17.3). Counts are still entered on the web. |
 | 59 | P3 | The hand-written `schema.ts` and `model.dart` types remain for the older pages and screens; only new code uses the generated `api-types.ts` / `api_models.dart`. |
@@ -120,3 +120,5 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 69 | P3 | The mobile app has no order screens yet (orders are office work; pick tasks came with A3). The dashboard has no order KPIs yet. |
 | 70 | P3 | A short pick's missing quantity stays on the lot, held off allocation until its location is counted (design.md §17.3). Until then the lot's on-hand figures still include it, and the hold covers every short on that lot. |
 | 71 | P3 | Pick tasks are one per pick; there is no batching of several picks at one location into one task yet (A4). An offline confirm is checked only for the location and SKU or lot on the device; a GTIN is checked when it reaches the server, and a refusal there shows in the queue's failures. |
+| 72 | P3 | Packing has no batch-to-order sorting yet: it needs batch picking (A4). Cartons aren't stacked onto outbound pallets in the data. A cancelled load's cartons stay as they were, like its picked stock (KI-67). |
+| 73 | P3 | Weights are entered by hand at the packing station; there is no scale integration yet (Group I). Sizes and weights have no unit of their own: carton types must use the same units as the items. |

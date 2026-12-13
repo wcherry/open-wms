@@ -22,11 +22,13 @@ pub mod order_status {
     pub const ALLOCATED: &str = "ALLOCATED";
     pub const PICKING: &str = "PICKING";
     pub const PICKED: &str = "PICKED";
+    /// Everything ordered is picked and in closed cartons (design.md §17.4)
+    pub const PACKED: &str = "PACKED";
     pub const PARTIALLY_SHIPPED: &str = "PARTIALLY_SHIPPED";
     pub const SHIPPED: &str = "SHIPPED";
     pub const ON_HOLD: &str = "ON_HOLD";
     pub const CANCELLED: &str = "CANCELLED";
-    pub const ALL: [&str; 8] = [NEW, ALLOCATED, PICKING, PICKED, PARTIALLY_SHIPPED, SHIPPED, ON_HOLD, CANCELLED];
+    pub const ALL: [&str; 9] = [NEW, ALLOCATED, PICKING, PICKED, PACKED, PARTIALLY_SHIPPED, SHIPPED, ON_HOLD, CANCELLED];
     /// Statuses whose orders can't be planned, allocated or changed further by planning.
     pub const CLOSED: [&str; 3] = [SHIPPED, ON_HOLD, CANCELLED];
 }
@@ -73,6 +75,8 @@ pub struct Order {
     pub qty_planned: i64,
     pub qty_allocated: i64,
     pub qty_picked: i64,
+    /// In closed or loaded cartons
+    pub qty_packed: i64,
     pub qty_shipped: i64,
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
@@ -94,6 +98,8 @@ pub struct OrderLine {
     /// In pending or picked picks
     pub qty_allocated: i64,
     pub qty_picked: i64,
+    /// In closed or loaded cartons (design.md §17.4)
+    pub qty_packed: i64,
     /// Picked onto loads that have completed
     pub qty_shipped: i64,
     /// Only this lot (scan code) may be picked
@@ -243,6 +249,8 @@ pub const LINE_SELECT: &str = "SELECT ol.id, ol.order_id, ol.line_number, ol.sku
         WHERE p.order_line_id = ol.id AND p.status IN ('PENDING', 'PICKED') AND p.active AND ld.status <> 'CANCELLED'), 0) AS qty_allocated,
     COALESCE((SELECT SUM(p.qty) FROM picks p JOIN loads ld ON ld.id = p.load_id
         WHERE p.order_line_id = ol.id AND p.status = 'PICKED' AND p.active AND ld.status <> 'CANCELLED'), 0) AS qty_picked,
+    COALESCE((SELECT SUM(cc.qty) FROM carton_contents cc JOIN cartons c ON c.id = cc.carton_id
+        WHERE cc.order_line_id = ol.id AND c.active AND c.status IN ('CLOSED', 'LOADED')), 0) AS qty_packed,
     COALESCE((SELECT SUM(p.qty) FROM picks p JOIN loads ld ON ld.id = p.load_id
         WHERE p.order_line_id = ol.id AND p.status = 'PICKED' AND p.active AND ld.status = 'COMPLETED'), 0) AS qty_shipped,
     ol.lot_scan_code, ol.min_days_to_expiry
@@ -254,12 +262,12 @@ const ORDER_SELECT: &str = "SELECT o.id, o.warehouse_id, o.order_number, o.custo
     o.ship_to_country, o.ship_to_phone, o.ship_to_email, o.requested_ship_date, o.requested_delivery_date, o.priority,
     o.ship_method, o.carrier_company_id, ca.name AS carrier_name, o.service_level, o.status, o.hold_reason, o.notes,
     COALESCE(q.qty_ordered, 0) AS qty_ordered, COALESCE(q.qty_planned, 0) AS qty_planned, COALESCE(q.qty_allocated, 0) AS qty_allocated,
-    COALESCE(q.qty_picked, 0) AS qty_picked, COALESCE(q.qty_shipped, 0) AS qty_shipped, o.created_at, o.updated_at
+    COALESCE(q.qty_picked, 0) AS qty_picked, COALESCE(q.qty_packed, 0) AS qty_packed, COALESCE(q.qty_shipped, 0) AS qty_shipped, o.created_at, o.updated_at
   FROM orders o
   LEFT JOIN companies cu ON cu.id = o.customer_company_id
   LEFT JOIN companies ca ON ca.id = o.carrier_company_id
   LEFT JOIN (SELECT order_id, SUM(qty_ordered) AS qty_ordered, SUM(qty_planned) AS qty_planned, SUM(qty_allocated) AS qty_allocated,
-        SUM(qty_picked) AS qty_picked, SUM(qty_shipped) AS qty_shipped FROM (LINES) GROUP BY order_id) q ON q.order_id = o.id";
+        SUM(qty_picked) AS qty_picked, SUM(qty_packed) AS qty_packed, SUM(qty_shipped) AS qty_shipped FROM (LINES) GROUP BY order_id) q ON q.order_id = o.id";
 
 fn order_select() -> String {
     ORDER_SELECT.replace("LINES", LINE_SELECT)
@@ -367,10 +375,13 @@ pub fn status_from_lines(lines: &[OrderLine]) -> &'static str {
     let total = |f: fn(&OrderLine) -> i64| lines.iter().map(|l| f(l).min(l.qty_ordered)).sum::<i64>();
     let ordered: i64 = lines.iter().map(|l| l.qty_ordered).sum();
     let (allocated, picked, shipped) = (total(|l| l.qty_allocated), total(|l| l.qty_picked), total(|l| l.qty_shipped));
+    let packed = total(|l| l.qty_packed);
     if ordered > 0 && shipped >= ordered {
         order_status::SHIPPED
     } else if shipped > 0 {
         order_status::PARTIALLY_SHIPPED
+    } else if ordered > 0 && picked >= ordered && packed >= ordered {
+        order_status::PACKED
     } else if ordered > 0 && picked >= ordered {
         order_status::PICKED
     } else if picked > 0 {
@@ -1277,6 +1288,7 @@ mod tests {
             qty_planned: 0,
             qty_allocated: allocated,
             qty_picked: picked,
+            qty_packed: 0,
             qty_shipped: shipped,
             lot_scan_code: None,
             min_days_to_expiry: None,
@@ -1295,6 +1307,9 @@ mod tests {
         assert_eq!(status_from_lines(&[line(10, 10, 10, 0)]), "PICKED");
         assert_eq!(status_from_lines(&[line(10, 10, 10, 4)]), "PARTIALLY_SHIPPED");
         assert_eq!(status_from_lines(&[line(10, 10, 10, 10)]), "SHIPPED");
+        let packed = |n| OrderLine { qty_packed: n, ..line(10, 10, 10, 0) };
+        assert_eq!(status_from_lines(&[packed(9)]), "PICKED");
+        assert_eq!(status_from_lines(&[packed(10)]), "PACKED");
     }
 
     #[test]

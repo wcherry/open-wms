@@ -59,7 +59,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | GET | `/loads` | `get_all_loads` | any | ✅ | Active loads by expected time, with `dockName`; `numberOfPallets` is counted from `pallets.load_id` |
 | GET | `/loads/{id}` | `get_load` | any | ✅ | One load with `nextStatuses` |
 | POST | `/loads` | `create_load` | admin | ✅ | Receiving: pallets and lots (lots `INCOMING`). Shipping: `lines` of `{sku, qty}`. Always starts `SCHEDULED`. 400 for unknown SKUs or bad quantities, 409 for a pallet code in use. Returns `{id, dockId, message}`. Sample: `samples/CreateLoad.json` Lots and lines take `uom` (a unit of the item) and `gtin`; quantities are stored in the base unit (design.md §16.2). |
-| PUT | `/loads/{id}/status` | `put_load_status` | admin or worker | ✅ | Body `{status}`. Moves along the lifecycle (design.md §13.1); 400 for a move that isn't allowed or a failed completion guard |
+| PUT | `/loads/{id}/status` | `put_load_status` | admin or worker | ✅ | Body `{status}`. Moves along the lifecycle (design.md §13.1); 400 for a move that isn't allowed or a failed completion guard. A shipping load with an open carton can't complete (409); completing loads its cartons and sends `shipment.confirmed` (§17.5) |
 | PUT | `/loads/{id}/scan/{scanCode}` | `scan_pallet_for_load` | admin or worker | ✅ | Returns the pallet with its lots |
 | GET | `/loads/{id}/pallets` | `get_all_pallets_for_load` | any | ✅ | |
 | PUT | `/loads/{id}/receive/{palletId}` | `put_load_receive_pallet` | admin or worker | ✅ | Marks the pallet's `INCOMING` lots `RECEIVED`, sets `actual_delivery`, moves the load to UNLOADING. 400 for a shipping or finished load, 404 if the pallet isn't on the load. Returns `{id, message}`. |
@@ -164,6 +164,21 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | PUT | `/pick-tasks/{id}/assign` | `put_assign_task` | MANAGE_OPERATIONS | ✅ | `{userId}`; null puts it back in the queue |
 | PUT | `/pick-tasks/{id}/priority` | `put_task_priority` | MANAGE_OPERATIONS | ✅ | `{priority}` 1–5 |
 
+### Packing and ship confirmation (`src/packing/`, `src/shipping.rs`, design.md §17.4–17.5)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/carton-types?warehouseId` | `get_carton_types` | any | ✅ | Smallest first; warehouse 0 types apply everywhere |
+| POST/PUT/DELETE | `/carton-types`, `/carton-types/{id}` | `post_carton_type`, `put_carton_type`, `delete_carton_type_handler` | MANAGE_OPERATIONS | ✅ | Inner size, max weight, tare; a repeated name is a 409; DELETE retires |
+| GET | `/packing/find?scan` | `get_find_packable` | any | ✅ | Orders by number, or by the pallet or tote they were picked onto |
+| GET | `/packing/{order_id}` | `get_packing` | any | ✅ | Lines (picked, packed, to pack), cartons, suggested cartons, unmeasured SKUs |
+| GET | `/cartons?orderId\|loadId`, `/cartons/{id}` | `get_cartons`, `get_carton` | any | ✅ | With contents |
+| POST | `/cartons` | `post_carton` | floor work | ✅ | `{orderId, cartonTypeId?}`; gets an SSCC-18 |
+| PUT | `/cartons/{id}/items` | `put_carton_item` | floor work | ✅ | `{scan (SKU, GTIN or lot), qty}`; pack verification: 400 says why a scan is refused |
+| DELETE | `/cartons/{id}/items/{content_id}`, `/cartons/{id}` | `delete_carton_item`, `delete_carton` | floor work | ✅ | Open cartons only; the second cancels the carton |
+| PUT | `/cartons/{id}/close` | `put_close_carton` | floor work | ✅ | `{weight, length?, width?, height?, overrideNote?}`; 409 outside the weight tolerance unless a MANAGE_OPERATIONS note; may make the order PACKED |
+| GET | `/cartons/{id}/label` | `get_carton_label` | any | ✅ | SSCC, ship-to, order, carton n of m, contents |
+| GET | `/loads/{id}/shipment-notice` | `get_shipment_notice` | any | ✅ | The `shipment.confirmed` payload; 409 unless a completed shipping load |
+
 ### Dashboard, reports and history (`src/dashboard/`, `src/reports/`, `src/history/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
@@ -199,6 +214,8 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | GET/POST | `/integrations/webhooks` | `get_webhooks`, `post_webhook` | MANAGE_INTEGRATIONS | ✅ | `{name, url, events}`; the signing secret is returned once; the list shows each one's last delivery (design.md §15.6) |
 | DELETE | `/integrations/webhooks/{id}` | `delete_webhook` | MANAGE_INTEGRATIONS | ✅ | |
 | GET | `/integrations/webhooks/{id}/deliveries` | `get_deliveries` | MANAGE_INTEGRATIONS | ✅ | Last 50 attempts |
+| GET | `/integrations/outbox?status` | `get_outbox` | MANAGE_INTEGRATIONS | ✅ | Queued deliveries: DEAD (default), PENDING or SENT (design.md §17.5) |
+| PUT | `/integrations/outbox/{id}/retry` | `put_retry_outbox` | MANAGE_INTEGRATIONS | ✅ | Sends again now with fresh attempts; 409 once sent |
 | POST | `/integrations/webhooks/{id}/test` | `post_test_webhook` | MANAGE_INTEGRATIONS | ✅ | Sends a `test` event now; 400 with the reason if it fails |
 | POST | `/loads/asn` | `post_asn` | MANAGE_OPERATIONS | ✅ | ASN → receiving load; 409 for an ASN number already imported. Lines take `gtin` and `uom` (design.md §16.2) |
 | GET | `/carriers` | `get_carriers` | any | ✅ | Companies with `is_carrier` |
@@ -244,6 +261,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 |---|---|---|---|
 | `/` | `LandingPage` | `GET /dashboard` | ✅ Dashboard: KPI tiles (click through to the pages), next loads, open exceptions; warehouse filter; refreshes every minute. Redirects to `/login` when logged out. |
 | `/notifications` | `NotificationsPage` | notification endpoints | ✅ Feed (mark read, mark all read) and subscriptions (add, test, remove). The nav bar shows the unread count, polled every minute. |
+| `/packing` | `PackingPage` | packing and carton type endpoints | ✅ Station (scan order or tote, open carton, scan items, weigh, close, print label) and Carton types tabs; floor work |
 | `/orders` | `OrdersPage`, `OrderDetailsModal`, `PickTasks` | order, planning and pick task endpoints | ✅ List, New order, Import CSV, Load planning tab, Pick tasks tab (reassign, reprioritise); the dialog holds, releases, cancels and plans onto loads |
 | `/cycle-counts` | `CycleCountsPage` | cycle count endpoints | ✅ List by warehouse and status, Schedule counts (pick locations and a day), and a count dialog (blind entry, submit, cancel) |
 | `/login`, `/logout` | `LoginPage` | `POST /login`, `GET /logout`, `GET /sso/config`, `GET /me` | ✅ Optional Organization (tenant) field; SSO button when configured; returns to `?next=` |
@@ -337,6 +355,8 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `pallets_history`, `lots_history`, `loads_history` | history | Every version, written by triggers (migration 0007, design.md §14.7) |
 | `notification_subscriptions`, `notifications`, `notification_deliveries` | notifications | Subscriptions, the in-app feed, and email/webhook attempts |
 | `orders`, `order_lines`, `orders_history` | orders, picking, loads | Customer orders; quantities computed from `load_lines`/`picks` via `order_line_id` (design.md §17) |
+| `carton_types`, `cartons`, `carton_contents` | packing, shipping, loads | Packing (design.md §17.4): carton sizes; cartons with SSCC, weight and size, OPEN → CLOSED → LOADED; contents by pick |
+| `integration_outbox` | integrations | Webhook deliveries to send or retry; DEAD after `webhook_max_attempts` (design.md §17.5) |
 | `work_tasks` | tasks, picking, mobile | Floor work as tasks (`kind` PICK so far), one per pick; SHORT tasks hold their quantity off allocation until a count (design.md §17.3). `storage_space.pick_sequence` sets the walk |
 | `cycle_counts`, `cycle_count_lines` | cycle_counts | One count per location and day; lines are written on submit |
 | `schedule_pallets` | schedules | The saved load schedule: one row per unit of work (shift, worker assignment, load, pallet, dock, times). Rebuilt by migration 0006. |

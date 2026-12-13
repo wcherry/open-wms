@@ -10,7 +10,10 @@ use sqlx::{query, query_as, query_scalar};
 use utoipa::ToSchema;
 
 /// Settings whose value is a whole number of minutes, days or attempts.
-const NUMBER_SETTINGS: [&str; 7] = [
+const NUMBER_SETTINGS: [&str; 10] = [
+    "carton_fill_pct",
+    "pack_weight_tolerance_pct",
+    "webhook_max_attempts",
     "empty_load_warning_hours",
     "best_by_date_warning_days",
     "max_failed_login_attempts",
@@ -57,6 +60,9 @@ pub fn validate_setting(name: &str, value: &str) -> Result<(), String> {
     let is_number = NUMBER_SETTINGS.contains(&name) || name.ends_with("_min") || name.ends_with("_days");
     if is_number && value.parse::<u32>().is_err() {
         return Err(format!("{name} must be a whole number of 0 or more"));
+    }
+    if name == "gs1_company_prefix" && !((7..=10).contains(&value.len()) && value.chars().all(|c| c.is_ascii_digit())) {
+        return Err("gs1_company_prefix must be your GS1 company prefix: 7 to 10 digits".to_string());
     }
     if name.starts_with("shift_") && name.ends_with("_time") && shift_time_min(value).is_none() {
         return Err(format!("{name} must be a time of day, HH:MM (24:00 is the end of the day)"));

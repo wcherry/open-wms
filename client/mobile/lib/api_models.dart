@@ -475,6 +475,281 @@ class Carrier {
       };
 }
 
+class Carton {
+  final int? cartonTypeId;
+  final String? cartonTypeName;
+  final DateTime? closedAt;
+  final List<CartonContent> contents;
+  final double? expectedWeight;
+  final double? height;
+  final int id;
+  final double? length;
+  final int? loadId;
+  final int orderId;
+  final String orderNumber;
+  final String? packedByName;
+  /// SSCC-18
+  final String? scanCode;
+  /// OPEN, CLOSED, LOADED or CANCELLED
+  final String status;
+  final String? trackingNumber;
+  final int warehouseId;
+  final double? weight;
+  final String? weightOverrideNote;
+  final double? width;
+
+  const Carton({
+    this.cartonTypeId,
+    this.cartonTypeName,
+    this.closedAt,
+    required this.contents,
+    this.expectedWeight,
+    this.height,
+    required this.id,
+    this.length,
+    this.loadId,
+    required this.orderId,
+    required this.orderNumber,
+    this.packedByName,
+    this.scanCode,
+    required this.status,
+    this.trackingNumber,
+    required this.warehouseId,
+    this.weight,
+    this.weightOverrideNote,
+    this.width,
+  });
+
+  factory Carton.fromJson(Map<String, dynamic> json) => Carton(
+        cartonTypeId: json['cartonTypeId'] == null ? null : (json['cartonTypeId'] as num).toInt(),
+        cartonTypeName: json['cartonTypeName'] == null ? null : json['cartonTypeName'] as String,
+        closedAt: json['closedAt'] == null ? null : DateTime.parse(json['closedAt'] as String),
+        contents: (json['contents'] as List<dynamic>).map((e) => CartonContent.fromJson(e as Map<String, dynamic>)).toList(),
+        expectedWeight: json['expectedWeight'] == null ? null : (json['expectedWeight'] as num).toDouble(),
+        height: json['height'] == null ? null : (json['height'] as num).toDouble(),
+        id: (json['id'] as num).toInt(),
+        length: json['length'] == null ? null : (json['length'] as num).toDouble(),
+        loadId: json['loadId'] == null ? null : (json['loadId'] as num).toInt(),
+        orderId: (json['orderId'] as num).toInt(),
+        orderNumber: json['orderNumber'] as String,
+        packedByName: json['packedByName'] == null ? null : json['packedByName'] as String,
+        scanCode: json['scanCode'] == null ? null : json['scanCode'] as String,
+        status: json['status'] as String,
+        trackingNumber: json['trackingNumber'] == null ? null : json['trackingNumber'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        weight: json['weight'] == null ? null : (json['weight'] as num).toDouble(),
+        weightOverrideNote: json['weightOverrideNote'] == null ? null : json['weightOverrideNote'] as String,
+        width: json['width'] == null ? null : (json['width'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cartonTypeId': cartonTypeId,
+        'cartonTypeName': cartonTypeName,
+        'closedAt': closedAt?.toUtc().toIso8601String(),
+        'contents': contents.map((e) => e.toJson()).toList(),
+        'expectedWeight': expectedWeight,
+        'height': height,
+        'id': id,
+        'length': length,
+        'loadId': loadId,
+        'orderId': orderId,
+        'orderNumber': orderNumber,
+        'packedByName': packedByName,
+        'scanCode': scanCode,
+        'status': status,
+        'trackingNumber': trackingNumber,
+        'warehouseId': warehouseId,
+        'weight': weight,
+        'weightOverrideNote': weightOverrideNote,
+        'width': width,
+      };
+}
+
+class CartonContent {
+  final int id;
+  final int lotId;
+  final String? lotScanCode;
+  final int orderLineId;
+  final int pickId;
+  final int qty;
+  final String sku;
+
+  const CartonContent({
+    required this.id,
+    required this.lotId,
+    this.lotScanCode,
+    required this.orderLineId,
+    required this.pickId,
+    required this.qty,
+    required this.sku,
+  });
+
+  factory CartonContent.fromJson(Map<String, dynamic> json) => CartonContent(
+        id: (json['id'] as num).toInt(),
+        lotId: (json['lotId'] as num).toInt(),
+        lotScanCode: json['lotScanCode'] == null ? null : json['lotScanCode'] as String,
+        orderLineId: (json['orderLineId'] as num).toInt(),
+        pickId: (json['pickId'] as num).toInt(),
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'lotId': lotId,
+        'lotScanCode': lotScanCode,
+        'orderLineId': orderLineId,
+        'pickId': pickId,
+        'qty': qty,
+        'sku': sku,
+      };
+}
+
+/// The label printed on a carton.
+class CartonLabel {
+  final String? carrierName;
+  final int cartonCount;
+  /// "2 of 3" among the order's cartons on the load
+  final int cartonNumber;
+  final List<SuggestedItem> contents;
+  final String? customerPo;
+  final String? loadReference;
+  final String orderNumber;
+  final List<String> shipFrom;
+  final List<String> shipTo;
+  /// SSCC-18; the bar code is `(00)` and these digits
+  final String sscc;
+  final double? weight;
+
+  const CartonLabel({
+    this.carrierName,
+    required this.cartonCount,
+    required this.cartonNumber,
+    required this.contents,
+    this.customerPo,
+    this.loadReference,
+    required this.orderNumber,
+    required this.shipFrom,
+    required this.shipTo,
+    required this.sscc,
+    this.weight,
+  });
+
+  factory CartonLabel.fromJson(Map<String, dynamic> json) => CartonLabel(
+        carrierName: json['carrierName'] == null ? null : json['carrierName'] as String,
+        cartonCount: (json['cartonCount'] as num).toInt(),
+        cartonNumber: (json['cartonNumber'] as num).toInt(),
+        contents: (json['contents'] as List<dynamic>).map((e) => SuggestedItem.fromJson(e as Map<String, dynamic>)).toList(),
+        customerPo: json['customerPo'] == null ? null : json['customerPo'] as String,
+        loadReference: json['loadReference'] == null ? null : json['loadReference'] as String,
+        orderNumber: json['orderNumber'] as String,
+        shipFrom: (json['shipFrom'] as List<dynamic>).map((e) => e as String).toList(),
+        shipTo: (json['shipTo'] as List<dynamic>).map((e) => e as String).toList(),
+        sscc: json['sscc'] as String,
+        weight: json['weight'] == null ? null : (json['weight'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrierName': carrierName,
+        'cartonCount': cartonCount,
+        'cartonNumber': cartonNumber,
+        'contents': contents.map((e) => e.toJson()).toList(),
+        'customerPo': customerPo,
+        'loadReference': loadReference,
+        'orderNumber': orderNumber,
+        'shipFrom': shipFrom,
+        'shipTo': shipTo,
+        'sscc': sscc,
+        'weight': weight,
+      };
+}
+
+class CartonType {
+  final double height;
+  final int id;
+  /// Inner size, in the items' units
+  final double length;
+  final double maxWeight;
+  final String name;
+  final double tareWeight;
+  /// 0: every warehouse
+  final int warehouseId;
+  final double width;
+
+  const CartonType({
+    required this.height,
+    required this.id,
+    required this.length,
+    required this.maxWeight,
+    required this.name,
+    required this.tareWeight,
+    required this.warehouseId,
+    required this.width,
+  });
+
+  factory CartonType.fromJson(Map<String, dynamic> json) => CartonType(
+        height: (json['height'] as num).toDouble(),
+        id: (json['id'] as num).toInt(),
+        length: (json['length'] as num).toDouble(),
+        maxWeight: (json['maxWeight'] as num).toDouble(),
+        name: json['name'] as String,
+        tareWeight: (json['tareWeight'] as num).toDouble(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        width: (json['width'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'height': height,
+        'id': id,
+        'length': length,
+        'maxWeight': maxWeight,
+        'name': name,
+        'tareWeight': tareWeight,
+        'warehouseId': warehouseId,
+        'width': width,
+      };
+}
+
+class CartonTypeDto {
+  final double height;
+  final double length;
+  final double maxWeight;
+  final String name;
+  final double? tareWeight;
+  final int? warehouseId;
+  final double width;
+
+  const CartonTypeDto({
+    required this.height,
+    required this.length,
+    required this.maxWeight,
+    required this.name,
+    this.tareWeight,
+    this.warehouseId,
+    required this.width,
+  });
+
+  factory CartonTypeDto.fromJson(Map<String, dynamic> json) => CartonTypeDto(
+        height: (json['height'] as num).toDouble(),
+        length: (json['length'] as num).toDouble(),
+        maxWeight: (json['maxWeight'] as num).toDouble(),
+        name: json['name'] as String,
+        tareWeight: json['tareWeight'] == null ? null : (json['tareWeight'] as num).toDouble(),
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+        width: (json['width'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'height': height,
+        'length': length,
+        'maxWeight': maxWeight,
+        'name': name,
+        'tareWeight': tareWeight,
+        'warehouseId': warehouseId,
+        'width': width,
+      };
+}
+
 class CheckInDto {
   final int? carrierCompanyId;
   /// A carrier not in the companies list
@@ -573,6 +848,41 @@ class CheckInResponse {
         'id': id,
         'loadIds': loadIds,
         'message': message,
+      };
+}
+
+class CloseCartonDto {
+  final double? height;
+  /// Outer size; default: the carton type's
+  final double? length;
+  /// Accept a weight outside the tolerance (MANAGE_OPERATIONS), saying why
+  final String? overrideNote;
+  /// Measured weight, in the items' units
+  final double weight;
+  final double? width;
+
+  const CloseCartonDto({
+    this.height,
+    this.length,
+    this.overrideNote,
+    required this.weight,
+    this.width,
+  });
+
+  factory CloseCartonDto.fromJson(Map<String, dynamic> json) => CloseCartonDto(
+        height: json['height'] == null ? null : (json['height'] as num).toDouble(),
+        length: json['length'] == null ? null : (json['length'] as num).toDouble(),
+        overrideNote: json['overrideNote'] == null ? null : json['overrideNote'] as String,
+        weight: (json['weight'] as num).toDouble(),
+        width: json['width'] == null ? null : (json['width'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'height': height,
+        'length': length,
+        'overrideNote': overrideNote,
+        'weight': weight,
+        'width': width,
       };
 }
 
@@ -3078,6 +3388,27 @@ class NotificationFeed {
       };
 }
 
+class OpenCartonDto {
+  /// Absent: a carton of no standard type (enter its size when closing)
+  final int? cartonTypeId;
+  final int orderId;
+
+  const OpenCartonDto({
+    this.cartonTypeId,
+    required this.orderId,
+  });
+
+  factory OpenCartonDto.fromJson(Map<String, dynamic> json) => OpenCartonDto(
+        cartonTypeId: json['cartonTypeId'] == null ? null : (json['cartonTypeId'] as num).toInt(),
+        orderId: (json['orderId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cartonTypeId': cartonTypeId,
+        'orderId': orderId,
+      };
+}
+
 class Order {
   final int? carrierCompanyId;
   /// The carrier's name, for display
@@ -3096,6 +3427,8 @@ class Order {
   final int qtyAllocated;
   /// Sum over the lines, in base units
   final int qtyOrdered;
+  /// In closed or loaded cartons
+  final int qtyPacked;
   final int qtyPicked;
   final int qtyPlanned;
   final int qtyShipped;
@@ -3132,6 +3465,7 @@ class Order {
     required this.priority,
     required this.qtyAllocated,
     required this.qtyOrdered,
+    required this.qtyPacked,
     required this.qtyPicked,
     required this.qtyPlanned,
     required this.qtyShipped,
@@ -3167,6 +3501,7 @@ class Order {
         priority: (json['priority'] as num).toInt(),
         qtyAllocated: (json['qtyAllocated'] as num).toInt(),
         qtyOrdered: (json['qtyOrdered'] as num).toInt(),
+        qtyPacked: (json['qtyPacked'] as num).toInt(),
         qtyPicked: (json['qtyPicked'] as num).toInt(),
         qtyPlanned: (json['qtyPlanned'] as num).toInt(),
         qtyShipped: (json['qtyShipped'] as num).toInt(),
@@ -3202,6 +3537,7 @@ class Order {
         'priority': priority,
         'qtyAllocated': qtyAllocated,
         'qtyOrdered': qtyOrdered,
+        'qtyPacked': qtyPacked,
         'qtyPicked': qtyPicked,
         'qtyPlanned': qtyPlanned,
         'qtyShipped': qtyShipped,
@@ -3389,6 +3725,8 @@ class OrderLine {
   final String? qtyDisplay;
   /// In the item's base unit
   final int qtyOrdered;
+  /// In closed or loaded cartons (design.md §17.4)
+  final int qtyPacked;
   final int qtyPicked;
   /// On open or completed shipping loads (a completed load counts what it shipped)
   final int qtyPlanned;
@@ -3406,6 +3744,7 @@ class OrderLine {
     required this.qtyAllocated,
     this.qtyDisplay,
     required this.qtyOrdered,
+    required this.qtyPacked,
     required this.qtyPicked,
     required this.qtyPlanned,
     required this.qtyShipped,
@@ -3422,6 +3761,7 @@ class OrderLine {
         qtyAllocated: (json['qtyAllocated'] as num).toInt(),
         qtyDisplay: json['qtyDisplay'] == null ? null : json['qtyDisplay'] as String,
         qtyOrdered: (json['qtyOrdered'] as num).toInt(),
+        qtyPacked: (json['qtyPacked'] as num).toInt(),
         qtyPicked: (json['qtyPicked'] as num).toInt(),
         qtyPlanned: (json['qtyPlanned'] as num).toInt(),
         qtyShipped: (json['qtyShipped'] as num).toInt(),
@@ -3438,6 +3778,7 @@ class OrderLine {
         'qtyAllocated': qtyAllocated,
         'qtyDisplay': qtyDisplay,
         'qtyOrdered': qtyOrdered,
+        'qtyPacked': qtyPacked,
         'qtyPicked': qtyPicked,
         'qtyPlanned': qtyPlanned,
         'qtyShipped': qtyShipped,
@@ -3516,6 +3857,204 @@ class OrderLoad {
         'qty': qty,
         'referenceNumber': referenceNumber,
         'status': status,
+      };
+}
+
+/// A queued webhook delivery.
+class OutboxEntry {
+  final int attempts;
+  final DateTime? createdAt;
+  final String event;
+  final int id;
+  final String? lastError;
+  final String? nextAttemptAt;
+  /// PENDING, SENT or DEAD
+  final String status;
+  final int webhookId;
+  final String webhookName;
+
+  const OutboxEntry({
+    required this.attempts,
+    this.createdAt,
+    required this.event,
+    required this.id,
+    this.lastError,
+    this.nextAttemptAt,
+    required this.status,
+    required this.webhookId,
+    required this.webhookName,
+  });
+
+  factory OutboxEntry.fromJson(Map<String, dynamic> json) => OutboxEntry(
+        attempts: (json['attempts'] as num).toInt(),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        event: json['event'] as String,
+        id: (json['id'] as num).toInt(),
+        lastError: json['lastError'] == null ? null : json['lastError'] as String,
+        nextAttemptAt: json['nextAttemptAt'] == null ? null : json['nextAttemptAt'] as String,
+        status: json['status'] as String,
+        webhookId: (json['webhookId'] as num).toInt(),
+        webhookName: json['webhookName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'attempts': attempts,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'event': event,
+        'id': id,
+        'lastError': lastError,
+        'nextAttemptAt': nextAttemptAt,
+        'status': status,
+        'webhookId': webhookId,
+        'webhookName': webhookName,
+      };
+}
+
+class PackItemDto {
+  /// How many of what was scanned; default 1
+  final int? qty;
+  /// The SKU, a GTIN of the item (its units count) or a lot code
+  final String scan;
+
+  const PackItemDto({
+    this.qty,
+    required this.scan,
+  });
+
+  factory PackItemDto.fromJson(Map<String, dynamic> json) => PackItemDto(
+        qty: json['qty'] == null ? null : (json['qty'] as num).toInt(),
+        scan: json['scan'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'qty': qty,
+        'scan': scan,
+      };
+}
+
+/// An order line's picked stock and how much of it is packed.
+class PackLine {
+  final int lineNumber;
+  final String? name;
+  final int orderLineId;
+  final int qtyOrdered;
+  /// In cartons (open or closed)
+  final int qtyPacked;
+  /// Picked, on loads not shipped or cancelled
+  final int qtyPicked;
+  final int qtyToPack;
+  final String sku;
+
+  const PackLine({
+    required this.lineNumber,
+    this.name,
+    required this.orderLineId,
+    required this.qtyOrdered,
+    required this.qtyPacked,
+    required this.qtyPicked,
+    required this.qtyToPack,
+    required this.sku,
+  });
+
+  factory PackLine.fromJson(Map<String, dynamic> json) => PackLine(
+        lineNumber: (json['lineNumber'] as num).toInt(),
+        name: json['name'] == null ? null : json['name'] as String,
+        orderLineId: (json['orderLineId'] as num).toInt(),
+        qtyOrdered: (json['qtyOrdered'] as num).toInt(),
+        qtyPacked: (json['qtyPacked'] as num).toInt(),
+        qtyPicked: (json['qtyPicked'] as num).toInt(),
+        qtyToPack: (json['qtyToPack'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lineNumber': lineNumber,
+        'name': name,
+        'orderLineId': orderLineId,
+        'qtyOrdered': qtyOrdered,
+        'qtyPacked': qtyPacked,
+        'qtyPicked': qtyPicked,
+        'qtyToPack': qtyToPack,
+        'sku': sku,
+      };
+}
+
+/// An order found at the packing station.
+class PackableOrder {
+  final int orderId;
+  final String orderNumber;
+  final String status;
+  final int warehouseId;
+
+  const PackableOrder({
+    required this.orderId,
+    required this.orderNumber,
+    required this.status,
+    required this.warehouseId,
+  });
+
+  factory PackableOrder.fromJson(Map<String, dynamic> json) => PackableOrder(
+        orderId: (json['orderId'] as num).toInt(),
+        orderNumber: json['orderNumber'] as String,
+        status: json['status'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'orderId': orderId,
+        'orderNumber': orderNumber,
+        'status': status,
+        'warehouseId': warehouseId,
+      };
+}
+
+class PackingView {
+  final List<Carton> cartons;
+  final List<PackLine> lines;
+  final int orderId;
+  final String orderNumber;
+  final String? shipToName;
+  final String status;
+  /// Cartons suggested for what is still to pack; the packer may choose others
+  final List<SuggestedCarton> suggested;
+  /// SKUs with no size or weight, so the suggestion and weight check can't count them
+  final List<String> unmeasuredSkus;
+  final int warehouseId;
+
+  const PackingView({
+    required this.cartons,
+    required this.lines,
+    required this.orderId,
+    required this.orderNumber,
+    this.shipToName,
+    required this.status,
+    required this.suggested,
+    required this.unmeasuredSkus,
+    required this.warehouseId,
+  });
+
+  factory PackingView.fromJson(Map<String, dynamic> json) => PackingView(
+        cartons: (json['cartons'] as List<dynamic>).map((e) => Carton.fromJson(e as Map<String, dynamic>)).toList(),
+        lines: (json['lines'] as List<dynamic>).map((e) => PackLine.fromJson(e as Map<String, dynamic>)).toList(),
+        orderId: (json['orderId'] as num).toInt(),
+        orderNumber: json['orderNumber'] as String,
+        shipToName: json['shipToName'] == null ? null : json['shipToName'] as String,
+        status: json['status'] as String,
+        suggested: (json['suggested'] as List<dynamic>).map((e) => SuggestedCarton.fromJson(e as Map<String, dynamic>)).toList(),
+        unmeasuredSkus: (json['unmeasuredSkus'] as List<dynamic>).map((e) => e as String).toList(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cartons': cartons.map((e) => e.toJson()).toList(),
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'orderId': orderId,
+        'orderNumber': orderNumber,
+        'shipToName': shipToName,
+        'status': status,
+        'suggested': suggested.map((e) => e.toJson()).toList(),
+        'unmeasuredSkus': unmeasuredSkus,
+        'warehouseId': warehouseId,
       };
 }
 
@@ -4447,6 +4986,236 @@ class ShiftLoadSchedule {
       };
 }
 
+class ShipmentNotice {
+  final int? carrierCompanyId;
+  final String? carrierName;
+  final int loadId;
+  final List<ShippedOrder> orders;
+  /// What shipped on load lines without an order
+  final List<ShippedLine> otherLines;
+  final String? referenceNumber;
+  final int schemaVersion;
+  final String? sealNumber;
+  final DateTime? shippedAt;
+  /// From the truck's gate visit, if it was checked in
+  final String? trailerNumber;
+  final int warehouseId;
+
+  const ShipmentNotice({
+    this.carrierCompanyId,
+    this.carrierName,
+    required this.loadId,
+    required this.orders,
+    required this.otherLines,
+    this.referenceNumber,
+    required this.schemaVersion,
+    this.sealNumber,
+    this.shippedAt,
+    this.trailerNumber,
+    required this.warehouseId,
+  });
+
+  factory ShipmentNotice.fromJson(Map<String, dynamic> json) => ShipmentNotice(
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        carrierName: json['carrierName'] == null ? null : json['carrierName'] as String,
+        loadId: (json['loadId'] as num).toInt(),
+        orders: (json['orders'] as List<dynamic>).map((e) => ShippedOrder.fromJson(e as Map<String, dynamic>)).toList(),
+        otherLines: (json['otherLines'] as List<dynamic>).map((e) => ShippedLine.fromJson(e as Map<String, dynamic>)).toList(),
+        referenceNumber: json['referenceNumber'] == null ? null : json['referenceNumber'] as String,
+        schemaVersion: (json['schemaVersion'] as num).toInt(),
+        sealNumber: json['sealNumber'] == null ? null : json['sealNumber'] as String,
+        shippedAt: json['shippedAt'] == null ? null : DateTime.parse(json['shippedAt'] as String),
+        trailerNumber: json['trailerNumber'] == null ? null : json['trailerNumber'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrierCompanyId': carrierCompanyId,
+        'carrierName': carrierName,
+        'loadId': loadId,
+        'orders': orders.map((e) => e.toJson()).toList(),
+        'otherLines': otherLines.map((e) => e.toJson()).toList(),
+        'referenceNumber': referenceNumber,
+        'schemaVersion': schemaVersion,
+        'sealNumber': sealNumber,
+        'shippedAt': shippedAt?.toUtc().toIso8601String(),
+        'trailerNumber': trailerNumber,
+        'warehouseId': warehouseId,
+      };
+}
+
+class ShippedCarton {
+  final List<ShippedCartonItem> contents;
+  final double? height;
+  final double? length;
+  final String? sscc;
+  final String? trackingNumber;
+  final double? weight;
+  final double? width;
+
+  const ShippedCarton({
+    required this.contents,
+    this.height,
+    this.length,
+    this.sscc,
+    this.trackingNumber,
+    this.weight,
+    this.width,
+  });
+
+  factory ShippedCarton.fromJson(Map<String, dynamic> json) => ShippedCarton(
+        contents: (json['contents'] as List<dynamic>).map((e) => ShippedCartonItem.fromJson(e as Map<String, dynamic>)).toList(),
+        height: json['height'] == null ? null : (json['height'] as num).toDouble(),
+        length: json['length'] == null ? null : (json['length'] as num).toDouble(),
+        sscc: json['sscc'] == null ? null : json['sscc'] as String,
+        trackingNumber: json['trackingNumber'] == null ? null : json['trackingNumber'] as String,
+        weight: json['weight'] == null ? null : (json['weight'] as num).toDouble(),
+        width: json['width'] == null ? null : (json['width'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'contents': contents.map((e) => e.toJson()).toList(),
+        'height': height,
+        'length': length,
+        'sscc': sscc,
+        'trackingNumber': trackingNumber,
+        'weight': weight,
+        'width': width,
+      };
+}
+
+class ShippedCartonItem {
+  final int lotId;
+  final int qty;
+  final String sku;
+
+  const ShippedCartonItem({
+    required this.lotId,
+    required this.qty,
+    required this.sku,
+  });
+
+  factory ShippedCartonItem.fromJson(Map<String, dynamic> json) => ShippedCartonItem(
+        lotId: (json['lotId'] as num).toInt(),
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lotId': lotId,
+        'qty': qty,
+        'sku': sku,
+      };
+}
+
+class ShippedLine {
+  final int? lineNumber;
+  final List<ShippedLot> lots;
+  /// Null for a load line without an order
+  final int? orderLineId;
+  final int? qtyOrdered;
+  /// Base units on this load
+  final int qtyShipped;
+  /// Shipped on this and earlier loads
+  final int? qtyShippedTotal;
+  final String sku;
+
+  const ShippedLine({
+    this.lineNumber,
+    required this.lots,
+    this.orderLineId,
+    this.qtyOrdered,
+    required this.qtyShipped,
+    this.qtyShippedTotal,
+    required this.sku,
+  });
+
+  factory ShippedLine.fromJson(Map<String, dynamic> json) => ShippedLine(
+        lineNumber: json['lineNumber'] == null ? null : (json['lineNumber'] as num).toInt(),
+        lots: (json['lots'] as List<dynamic>).map((e) => ShippedLot.fromJson(e as Map<String, dynamic>)).toList(),
+        orderLineId: json['orderLineId'] == null ? null : (json['orderLineId'] as num).toInt(),
+        qtyOrdered: json['qtyOrdered'] == null ? null : (json['qtyOrdered'] as num).toInt(),
+        qtyShipped: (json['qtyShipped'] as num).toInt(),
+        qtyShippedTotal: json['qtyShippedTotal'] == null ? null : (json['qtyShippedTotal'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lineNumber': lineNumber,
+        'lots': lots.map((e) => e.toJson()).toList(),
+        'orderLineId': orderLineId,
+        'qtyOrdered': qtyOrdered,
+        'qtyShipped': qtyShipped,
+        'qtyShippedTotal': qtyShippedTotal,
+        'sku': sku,
+      };
+}
+
+class ShippedLot {
+  final DateTime? bestBy;
+  final int lotId;
+  final String? lotScanCode;
+  final int qty;
+
+  const ShippedLot({
+    this.bestBy,
+    required this.lotId,
+    this.lotScanCode,
+    required this.qty,
+  });
+
+  factory ShippedLot.fromJson(Map<String, dynamic> json) => ShippedLot(
+        bestBy: json['bestBy'] == null ? null : DateTime.parse(json['bestBy'] as String),
+        lotId: (json['lotId'] as num).toInt(),
+        lotScanCode: json['lotScanCode'] == null ? null : json['lotScanCode'] as String,
+        qty: (json['qty'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bestBy': bestBy?.toUtc().toIso8601String(),
+        'lotId': lotId,
+        'lotScanCode': lotScanCode,
+        'qty': qty,
+      };
+}
+
+class ShippedOrder {
+  final List<ShippedCarton> cartons;
+  final String? customerPo;
+  final List<ShippedLine> lines;
+  final int orderId;
+  final String orderNumber;
+  /// The order's status after this shipment: SHIPPED, or PARTIALLY_SHIPPED
+  final String status;
+
+  const ShippedOrder({
+    required this.cartons,
+    this.customerPo,
+    required this.lines,
+    required this.orderId,
+    required this.orderNumber,
+    required this.status,
+  });
+
+  factory ShippedOrder.fromJson(Map<String, dynamic> json) => ShippedOrder(
+        cartons: (json['cartons'] as List<dynamic>).map((e) => ShippedCarton.fromJson(e as Map<String, dynamic>)).toList(),
+        customerPo: json['customerPo'] == null ? null : json['customerPo'] as String,
+        lines: (json['lines'] as List<dynamic>).map((e) => ShippedLine.fromJson(e as Map<String, dynamic>)).toList(),
+        orderId: (json['orderId'] as num).toInt(),
+        orderNumber: json['orderNumber'] as String,
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cartons': cartons.map((e) => e.toJson()).toList(),
+        'customerPo': customerPo,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'orderId': orderId,
+        'orderNumber': orderNumber,
+        'status': status,
+      };
+}
+
 class ShortPickResult {
   /// How much was found and picked
   final int foundQty;
@@ -4847,6 +5616,56 @@ class SubscriptionDto {
         'maxLevel': maxLevel,
         'target': target,
         'warehouseId': warehouseId,
+      };
+}
+
+class SuggestedCarton {
+  /// None when one unit is too big for every carton type
+  final int? cartonTypeId;
+  final String? cartonTypeName;
+  final List<SuggestedItem> items;
+  /// Items plus the box, when every item has a weight
+  final double? weight;
+
+  const SuggestedCarton({
+    this.cartonTypeId,
+    this.cartonTypeName,
+    required this.items,
+    this.weight,
+  });
+
+  factory SuggestedCarton.fromJson(Map<String, dynamic> json) => SuggestedCarton(
+        cartonTypeId: json['cartonTypeId'] == null ? null : (json['cartonTypeId'] as num).toInt(),
+        cartonTypeName: json['cartonTypeName'] == null ? null : json['cartonTypeName'] as String,
+        items: (json['items'] as List<dynamic>).map((e) => SuggestedItem.fromJson(e as Map<String, dynamic>)).toList(),
+        weight: json['weight'] == null ? null : (json['weight'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cartonTypeId': cartonTypeId,
+        'cartonTypeName': cartonTypeName,
+        'items': items.map((e) => e.toJson()).toList(),
+        'weight': weight,
+      };
+}
+
+class SuggestedItem {
+  final int qty;
+  final String sku;
+
+  const SuggestedItem({
+    required this.qty,
+    required this.sku,
+  });
+
+  factory SuggestedItem.fromJson(Map<String, dynamic> json) => SuggestedItem(
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'qty': qty,
+        'sku': sku,
       };
 }
 

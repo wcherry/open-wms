@@ -13,7 +13,9 @@ This roadmap covers the eight Group A features of [features-proposed.md](../feat
 It sets the order they are built in, what each step adds to the schema, API, web and mobile apps, how each is tested, and what "done" means.
 
 **Status:**
-- **A1 (customer orders), A2 (planning and allocation) and A3 (pick tasks and mobile picking) are done** (design.md §17.1–17.3). A5 and A6 (packing and ship confirmation) are next.
+- **A1 (customer orders), A2 (planning and allocation), A3 (pick tasks and mobile picking), A5 (packing) and A6 (ship confirmation) are done** (design.md §17.1–17.5). A4 (waves; batch, cluster and zone picking) is next.
+  - *As built (A5):* a carton holds one order's stock on one load. Packed quantities are computed from `carton_contents` (by pick) rather than stored. The fill factor, weight tolerance and GS1 prefix are settings (`carton_fill_pct`, `pack_weight_tolerance_pct`, `gs1_company_prefix`). Batch-to-order sorting waits for A4 (KI-72).
+  - *As built (A6):* every webhook event, not only `shipment.confirmed`, goes through the retry outbox. A load with an open carton can't complete.
   - *As built (A3):* the table is `work_tasks` with `kind` (D1). The walk order is computed when asked for (priority, due time, region, `pick_sequence`, name) rather than stored as `sequence`.
   - *As built (A3):* a short pick doesn't lower the lot (the ledger changes only through a count). It holds the short quantity off allocation until the location is counted. The exception's "cancel line" action ships without the missing quantity.
   - *As built (A3):* `/assign` takes `{userId}` (users, not worker records). `GET /pick-tasks/pickers` lists who can pick.
