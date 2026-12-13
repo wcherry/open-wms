@@ -54,6 +54,9 @@ pub struct ShippedCarton {
     pub width: Option<f64>,
     pub height: Option<f64>,
     pub tracking_number: Option<String>,
+    /// The parcel carrier and service, when the carton has a parcel label (design.md §17.9)
+    pub parcel_carrier: Option<String>,
+    pub parcel_service: Option<String>,
     pub contents: Vec<ShippedCartonItem>,
 }
 
@@ -196,8 +199,11 @@ pub async fn shipment_notice(conn: &mut SqliteConnection, load_id: i64) -> FlowR
         }
     }
     for carton in crate::packing::service::find_cartons(conn, None, Some(load_id)).await? {
+        let (parcel_carrier, parcel_service) = crate::parcel::service::carton_service(conn, carton.id).await?.unwrap_or_default();
         if let Some(o) = orders.iter_mut().find(|o| o.order_id == carton.order_id) {
             o.cartons.push(ShippedCarton {
+                parcel_carrier,
+                parcel_service,
                 sscc: carton.scan_code,
                 weight: carton.weight,
                 length: carton.length,

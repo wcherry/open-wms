@@ -78,6 +78,7 @@ pub fn test_config() -> Config {
         smtp_from: "OpenWMS <wms@localhost>".to_string(),
         tenants: vec![],
         oidc: None,
+        parcel: None,
     }
 }
 

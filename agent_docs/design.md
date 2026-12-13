@@ -530,6 +530,7 @@ The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay th
   - which orders: those due by `date` with something left to plan, or only `orderIds` when given (whatever their date);
   - with `preview`, it only returns the groups;
   - otherwise it creates one SCHEDULED shipping load per group through the normal load creation, so docks, exceptions and `load.created` apply. The load is named "PLAN date group", gets the group's earliest ship date, and gets the carrier when every order shares one.
+  - PARCEL orders always form their own group and go on the day's parcel load (§17.9).
 - **Allocation** (`POST /loads/{id}/picks`, unchanged for loads without orders):
   - follows the line's lot requirement: a specific lot scan code, or `min_days_to_expiry` (only lots with at least that many days left);
   - skips lines whose order is on hold or cancelled, reporting them as shortages with a `reason`;
@@ -691,3 +692,21 @@ The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay th
   - each move is kept in `cross_docks`.
 - **Exception 16, CROSS_DOCK_STALE** (a warning, `ref_id` = the lot): stock in a cross-dock lane for longer than `cross_dock_stale_hours` (default 4) since it was cross-docked. Manual resolution.
 - **Mobile:** the receive screen shows the summary and asks to scan the lane; with a remainder it then shows the putaway suggestion for the rest.
+
+### 17.9 Parcel shipping (A9)
+- **Provider:** EasyPost, behind a `ParcelProvider` trait (`src/parcel/provider.rs`: `validate_address`, `rate`, `buy_label`, `void_label`, `end_of_day_manifest`), so several carriers come from one integration and another aggregator can be added later.
+  - On when `PARCEL_API_KEY` is set; without it the parcel endpoints answer 400 "Parcel shipping isn't set up". `PARCEL_API_URL`, `PARCEL_WEBHOOK_SECRET` and `PARCEL_TIMEOUT_SECS` (default 20) are optional. The key and secret go in `.env` only.
+  - A provider that fails, can't be reached or doesn't answer in time is a **502** (`code` BAD_GATEWAY). A request it refuses (a 4xx: bad address, weight) is a 400 with its message.
+- **Units:** carton weights and sizes are in the items' units; the settings `parcel_weight_unit` (LB, OZ, KG or G; default LB) and `parcel_length_unit` (IN or CM; default IN) convert them to the ounces and inches EasyPost takes.
+- **Rating** (`POST /cartons/{id}/rates`, floor work), for a CLOSED carton with a weight and size and no live label:
+  1. the order's ship-to address is validated. A correction is returned (`address.suggested`) and the corrected address is rated; an address that can't be verified is reported (`verified` false, with the reason) and rated as it is, for the packer to decide;
+  2. the provider's rates come back cheapest first, each marked `meetsDate` (arrives by the end of the order's requested delivery date) and `matchesService`;
+  3. the **recommended** rate: when the order names a service level (e.g. `Priority` or `USPS Priority`), only that service; then the cheapest that meets the requested delivery date; when none does, the soonest, with a `note`; with no date, the cheapest.
+  The quote is kept as a RATED `parcel_shipments` row (a new quote replaces it).
+- **Label** (`POST /cartons/{id}/shipping-label {rateId}`): only at a rate of the latest quote. The label (PDF) is downloaded and stored in the row, like maintenance photos, and served at `GET /cartons/{id}/shipping-label`. The carton gets the tracking number, so the ship confirmation (§17.5) carries it, with the new `parcelCarrier` and `parcelService` per carton.
+- **Void** (`DELETE /cartons/{id}/shipping-label`): asks the provider to refund the postage, marks the row VOIDED and clears the carton's tracking number. Refused (409) once the label is manifested or delivered.
+- **End of day** (`POST /parcel/manifest {warehouseId, carrier}`): every LABELED parcel of that carrier in the warehouse goes on one manifest (an EasyPost scan form, returned as `manifestUrl` for the driver) and becomes MANIFESTED.
+- **Tracking** (`POST /parcel/tracking-webhook`, no login): EasyPost's tracker updates, signed with `PARCEL_WEBHOOK_SECRET` (`X-Hmac-Signature: hmac-sha256-hex=<HMAC-SHA256 of the body>`, checked in constant time; anything else is a 401). The latest status is kept; `delivered` makes the parcel DELIVERED and sends the **`parcel.delivered`** event (carton, SSCC, order, carrier, tracking number, time). Unknown tracking numbers are accepted and ignored.
+- **Statuses:** RATED → LABELED → MANIFESTED → DELIVERED, or LABELED → VOIDED. One live label per carton (a unique index).
+- **Parcel loads (D4):** planning (`POST /orders/plan`) puts every PARCEL order, whatever the grouping, on the warehouse's parcel load for the day, `PARCEL <date>`: the open one (scheduled or picking) if there is one, else a new one due at 23:00. Picking, docks, the gate and load completion work as for any load; the carrier is chosen per carton when it is labeled.
+- **Web:** at the packing station a closed carton shows "Rate & label": the address check, the rates (best and late marked), "Buy label" (the label opens to print), then "Print shipping label" and "Void label". The Packing page's **Parcels** tab lists the labels with their tracking status and closes out each carrier's labeled parcels.

@@ -1,6 +1,15 @@
 // Generated from the OpenAPI document by `cargo run -- --generate-clients` (src/codegen.rs). Do not edit.
 /* eslint-disable */
 
+// What address validation found.
+export interface AddressCheck {
+  // Why not, or what was corrected
+  messages: string[];
+  suggested?: ParcelAddress | null;
+  // The carrier can deliver to it
+  verified: boolean;
+}
+
 // Address and contact information for a customer/vendor and/or warehouse
 export interface AddressDto {
   active?: boolean | null;
@@ -191,6 +200,11 @@ export interface BuildScheduleDto {
 export interface BuildScheduleResponse {
   message: string;
   work: ScheduledWork[];
+}
+
+export interface BuyLabelDto {
+  // One of the rates of the carton's latest quote
+  rateId: string;
 }
 
 export interface Carrier {
@@ -561,6 +575,17 @@ export interface Dashboard {
   upcomingLoads: UpcomingLoad[];
   warehouseId: number;
   workers: WorkerKpis;
+}
+
+// A parcel the carrier delivered, for the `parcel.delivered` event.
+export interface DeliveredParcel {
+  carrier?: string | null;
+  cartonId: number;
+  deliveredAt?: string | null;
+  orderId: number;
+  orderNumber: string;
+  sscc?: string | null;
+  trackingNumber?: string | null;
 }
 
 export interface Delivery {
@@ -1006,6 +1031,12 @@ export interface ManifestAddress {
   street2?: string | null;
 }
 
+export interface ManifestDto {
+  // As on the labels, e.g. USPS or UPS
+  carrier: string;
+  warehouseId: number;
+}
+
 export interface ManifestLine {
   bestBy?: string | null;
   lotId: number;
@@ -1385,6 +1416,54 @@ export interface PalletDto {
   warehouseId?: number | null;
 }
 
+// A ship-from or ship-to address, as the provider takes it.
+export interface ParcelAddress {
+  city?: string | null;
+  country?: string | null;
+  email?: string | null;
+  name?: string | null;
+  phone?: string | null;
+  state?: string | null;
+  street1?: string | null;
+  street2?: string | null;
+  zip?: string | null;
+}
+
+export interface ParcelManifest {
+  carrier: string;
+  count: number;
+  manifestId: string;
+  // The form the driver scans, from the provider
+  manifestUrl?: string | null;
+  trackingNumbers: string[];
+}
+
+// A carton's parcel shipment (without the label file).
+export interface ParcelShipment {
+  carrier?: string | null;
+  cartonId: number;
+  createdAt?: string | null;
+  currency?: string | null;
+  deliveredAt?: string | null;
+  deliveryDate?: string | null;
+  hasLabel: boolean;
+  id: number;
+  loadId?: number | null;
+  manifestUrl?: string | null;
+  manifestedAt?: string | null;
+  orderId: number;
+  orderNumber: string;
+  provider: string;
+  rate?: number | null;
+  service?: string | null;
+  sscc?: string | null;
+  // RATED, LABELED, VOIDED, MANIFESTED or DELIVERED
+  status: string;
+  trackingNumber?: string | null;
+  trackingStatus?: string | null;
+  warehouseId: number;
+}
+
 export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIONS' | 'MANAGE_OPERATIONS' | 'RESOLVE_EXCEPTIONS' | 'MANAGE_COUNTS' | 'MANAGE_MAINTENANCE' | 'MANAGE_WORKFORCE' | 'VIEW_FINANCIALS' | 'FLOOR_WORK';
 
 export interface Pick {
@@ -1526,6 +1605,49 @@ export interface PutawayResult {
   lots: number;
   palletId: number;
   storage: StorageLocation;
+}
+
+// A carrier service's price for the parcel.
+export interface Rate {
+  carrier: string;
+  currency: string;
+  deliveryDate?: string | null;
+  deliveryDays?: number | null;
+  // The provider's rate id; buy a label with it
+  id: string;
+  rate: number;
+  service: string;
+}
+
+// A quoted rate and how it fits the order.
+export interface RateOption {
+  carrier: string;
+  currency: string;
+  deliveryDate?: string | null;
+  deliveryDays?: number | null;
+  // The provider's rate id; buy a label with it
+  id: string;
+  // The order's service level, if it names one, is this service
+  matchesService: boolean;
+  // Null when the order has no requested delivery date, or the carrier gives no date
+  meetsDate?: boolean | null;
+  rate: number;
+  service: string;
+}
+
+// Rates for a closed carton.
+export interface RateQuote {
+  address: AddressCheck;
+  cartonId: number;
+  // Why the recommendation can't do what the order asks
+  note?: string | null;
+  // The quote; buy a label with one of its rates
+  parcelShipmentId: number;
+  // Cheapest first
+  rates: RateOption[];
+  recommendedRateId?: string | null;
+  requestedDeliveryDate?: string | null;
+  serviceLevel?: string | null;
 }
 
 export interface RecentException {
@@ -1702,6 +1824,9 @@ export interface ShippedCarton {
   contents: ShippedCartonItem[];
   height?: number | null;
   length?: number | null;
+  // The parcel carrier and service, when the carton has a parcel label (design.md §17.9)
+  parcelCarrier?: string | null;
+  parcelService?: string | null;
   sscc?: string | null;
   trackingNumber?: string | null;
   weight?: number | null;

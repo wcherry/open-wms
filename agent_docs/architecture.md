@@ -73,6 +73,7 @@ src/
 ├── tasks/           # work_tasks: pick tasks follow their picks (sync_pick_tasks), claiming, scan checks, short picks (§17.3)
 ├── waves/           # waves and templates: choosing orders, release, batch groups, cluster totes, progress (§17.6)
 ├── freight/         # item freight descriptions, the VICS bill of lading, packing lists (§17.7)
+├── parcel/          # parcel shipping: the provider trait and EasyPost client, rates, labels, manifests, tracking (§17.9)
 ├── model.rs         # shared domain structs: Address, Carrier, LotItem, Setting
 ├── dto.rs           # shared DTOs: CreateResponseDto, BadgeSignInDto, AddressDto
 ├── settings.rs      # /settings endpoints (single-file module)
@@ -246,6 +247,10 @@ The full column list is in `ERD.md`.
 | `OIDC_ISSUER` | no | – | Turns single sign-on on (design.md §15.3). Then `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (keep it in `.env` only) and `OIDC_REDIRECT_URL` (this server's `/api/sso/callback`) are required. |
 | `OIDC_LABEL` | no | `Sign in with SSO` | The login page's SSO button |
 | `OIDC_AUTO_CREATE` | no | `false` | Create a `user`-role account for a verified email with none |
+| `PARCEL_API_KEY` | no | – | Turns parcel shipping on with this EasyPost key (design.md §17.9). Use a test key until going live. Keep it in `.env` only, never in git. |
+| `PARCEL_API_URL` | no | `https://api.easypost.com/v2` | The provider's API |
+| `PARCEL_WEBHOOK_SECRET` | no | – | The secret EasyPost signs tracking webhooks with; without it `/api/parcel/tracking-webhook` refuses every call. `.env` only. |
+| `PARCEL_TIMEOUT_SECS` | no | `20` | How long to wait for the provider before answering 502 |
 
 Runtime business settings live in the `settings` table (see `feature-index.md`). They resolve by warehouse first, then global (`warehouse_id = 0`), then a hard-coded default.
 

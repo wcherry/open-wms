@@ -1,6 +1,33 @@
 // Generated from the OpenAPI document by `cargo run -- --generate-clients` (src/codegen.rs). Do not edit.
 // ignore_for_file: constant_identifier_names, non_constant_identifier_names
 
+/// What address validation found.
+class AddressCheck {
+  /// Why not, or what was corrected
+  final List<String> messages;
+  final ParcelAddress? suggested;
+  /// The carrier can deliver to it
+  final bool verified;
+
+  const AddressCheck({
+    required this.messages,
+    this.suggested,
+    required this.verified,
+  });
+
+  factory AddressCheck.fromJson(Map<String, dynamic> json) => AddressCheck(
+        messages: (json['messages'] as List<dynamic>).map((e) => e as String).toList(),
+        suggested: json['suggested'] == null ? null : ParcelAddress.fromJson(json['suggested'] as Map<String, dynamic>),
+        verified: json['verified'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'messages': messages,
+        'suggested': suggested?.toJson(),
+        'verified': verified,
+      };
+}
+
 /// Address and contact information for a customer/vendor and/or warehouse
 class AddressDto {
   final bool? active;
@@ -658,6 +685,23 @@ class BuildScheduleResponse {
   Map<String, dynamic> toJson() => {
         'message': message,
         'work': work.map((e) => e.toJson()).toList(),
+      };
+}
+
+class BuyLabelDto {
+  /// One of the rates of the carton's latest quote
+  final String rateId;
+
+  const BuyLabelDto({
+    required this.rateId,
+  });
+
+  factory BuyLabelDto.fromJson(Map<String, dynamic> json) => BuyLabelDto(
+        rateId: json['rateId'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'rateId': rateId,
       };
 }
 
@@ -1906,6 +1950,47 @@ class Dashboard {
         'upcomingLoads': upcomingLoads.map((e) => e.toJson()).toList(),
         'warehouseId': warehouseId,
         'workers': workers.toJson(),
+      };
+}
+
+/// A parcel the carrier delivered, for the `parcel.delivered` event.
+class DeliveredParcel {
+  final String? carrier;
+  final int cartonId;
+  final DateTime? deliveredAt;
+  final int orderId;
+  final String orderNumber;
+  final String? sscc;
+  final String? trackingNumber;
+
+  const DeliveredParcel({
+    this.carrier,
+    required this.cartonId,
+    this.deliveredAt,
+    required this.orderId,
+    required this.orderNumber,
+    this.sscc,
+    this.trackingNumber,
+  });
+
+  factory DeliveredParcel.fromJson(Map<String, dynamic> json) => DeliveredParcel(
+        carrier: json['carrier'] == null ? null : json['carrier'] as String,
+        cartonId: (json['cartonId'] as num).toInt(),
+        deliveredAt: json['deliveredAt'] == null ? null : DateTime.parse(json['deliveredAt'] as String),
+        orderId: (json['orderId'] as num).toInt(),
+        orderNumber: json['orderNumber'] as String,
+        sscc: json['sscc'] == null ? null : json['sscc'] as String,
+        trackingNumber: json['trackingNumber'] == null ? null : json['trackingNumber'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrier': carrier,
+        'cartonId': cartonId,
+        'deliveredAt': deliveredAt?.toUtc().toIso8601String(),
+        'orderId': orderId,
+        'orderNumber': orderNumber,
+        'sscc': sscc,
+        'trackingNumber': trackingNumber,
       };
 }
 
@@ -3399,6 +3484,27 @@ class ManifestAddress {
       };
 }
 
+class ManifestDto {
+  /// As on the labels, e.g. USPS or UPS
+  final String carrier;
+  final int warehouseId;
+
+  const ManifestDto({
+    required this.carrier,
+    required this.warehouseId,
+  });
+
+  factory ManifestDto.fromJson(Map<String, dynamic> json) => ManifestDto(
+        carrier: json['carrier'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrier': carrier,
+        'warehouseId': warehouseId,
+      };
+}
+
 class ManifestLine {
   final DateTime? bestBy;
   final int lotId;
@@ -4720,6 +4826,186 @@ class PalletDto {
       };
 }
 
+/// A ship-from or ship-to address, as the provider takes it.
+class ParcelAddress {
+  final String? city;
+  final String? country;
+  final String? email;
+  final String? name;
+  final String? phone;
+  final String? state;
+  final String? street1;
+  final String? street2;
+  final String? zip;
+
+  const ParcelAddress({
+    this.city,
+    this.country,
+    this.email,
+    this.name,
+    this.phone,
+    this.state,
+    this.street1,
+    this.street2,
+    this.zip,
+  });
+
+  factory ParcelAddress.fromJson(Map<String, dynamic> json) => ParcelAddress(
+        city: json['city'] == null ? null : json['city'] as String,
+        country: json['country'] == null ? null : json['country'] as String,
+        email: json['email'] == null ? null : json['email'] as String,
+        name: json['name'] == null ? null : json['name'] as String,
+        phone: json['phone'] == null ? null : json['phone'] as String,
+        state: json['state'] == null ? null : json['state'] as String,
+        street1: json['street1'] == null ? null : json['street1'] as String,
+        street2: json['street2'] == null ? null : json['street2'] as String,
+        zip: json['zip'] == null ? null : json['zip'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'city': city,
+        'country': country,
+        'email': email,
+        'name': name,
+        'phone': phone,
+        'state': state,
+        'street1': street1,
+        'street2': street2,
+        'zip': zip,
+      };
+}
+
+class ParcelManifest {
+  final String carrier;
+  final int count;
+  final String manifestId;
+  /// The form the driver scans, from the provider
+  final String? manifestUrl;
+  final List<String> trackingNumbers;
+
+  const ParcelManifest({
+    required this.carrier,
+    required this.count,
+    required this.manifestId,
+    this.manifestUrl,
+    required this.trackingNumbers,
+  });
+
+  factory ParcelManifest.fromJson(Map<String, dynamic> json) => ParcelManifest(
+        carrier: json['carrier'] as String,
+        count: (json['count'] as num).toInt(),
+        manifestId: json['manifestId'] as String,
+        manifestUrl: json['manifestUrl'] == null ? null : json['manifestUrl'] as String,
+        trackingNumbers: (json['trackingNumbers'] as List<dynamic>).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrier': carrier,
+        'count': count,
+        'manifestId': manifestId,
+        'manifestUrl': manifestUrl,
+        'trackingNumbers': trackingNumbers,
+      };
+}
+
+/// A carton's parcel shipment (without the label file).
+class ParcelShipment {
+  final String? carrier;
+  final int cartonId;
+  final DateTime? createdAt;
+  final String? currency;
+  final DateTime? deliveredAt;
+  final DateTime? deliveryDate;
+  final bool hasLabel;
+  final int id;
+  final int? loadId;
+  final String? manifestUrl;
+  final DateTime? manifestedAt;
+  final int orderId;
+  final String orderNumber;
+  final String provider;
+  final double? rate;
+  final String? service;
+  final String? sscc;
+  /// RATED, LABELED, VOIDED, MANIFESTED or DELIVERED
+  final String status;
+  final String? trackingNumber;
+  final String? trackingStatus;
+  final int warehouseId;
+
+  const ParcelShipment({
+    this.carrier,
+    required this.cartonId,
+    this.createdAt,
+    this.currency,
+    this.deliveredAt,
+    this.deliveryDate,
+    required this.hasLabel,
+    required this.id,
+    this.loadId,
+    this.manifestUrl,
+    this.manifestedAt,
+    required this.orderId,
+    required this.orderNumber,
+    required this.provider,
+    this.rate,
+    this.service,
+    this.sscc,
+    required this.status,
+    this.trackingNumber,
+    this.trackingStatus,
+    required this.warehouseId,
+  });
+
+  factory ParcelShipment.fromJson(Map<String, dynamic> json) => ParcelShipment(
+        carrier: json['carrier'] == null ? null : json['carrier'] as String,
+        cartonId: (json['cartonId'] as num).toInt(),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        currency: json['currency'] == null ? null : json['currency'] as String,
+        deliveredAt: json['deliveredAt'] == null ? null : DateTime.parse(json['deliveredAt'] as String),
+        deliveryDate: json['deliveryDate'] == null ? null : DateTime.parse(json['deliveryDate'] as String),
+        hasLabel: json['hasLabel'] as bool,
+        id: (json['id'] as num).toInt(),
+        loadId: json['loadId'] == null ? null : (json['loadId'] as num).toInt(),
+        manifestUrl: json['manifestUrl'] == null ? null : json['manifestUrl'] as String,
+        manifestedAt: json['manifestedAt'] == null ? null : DateTime.parse(json['manifestedAt'] as String),
+        orderId: (json['orderId'] as num).toInt(),
+        orderNumber: json['orderNumber'] as String,
+        provider: json['provider'] as String,
+        rate: json['rate'] == null ? null : (json['rate'] as num).toDouble(),
+        service: json['service'] == null ? null : json['service'] as String,
+        sscc: json['sscc'] == null ? null : json['sscc'] as String,
+        status: json['status'] as String,
+        trackingNumber: json['trackingNumber'] == null ? null : json['trackingNumber'] as String,
+        trackingStatus: json['trackingStatus'] == null ? null : json['trackingStatus'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrier': carrier,
+        'cartonId': cartonId,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'currency': currency,
+        'deliveredAt': deliveredAt?.toUtc().toIso8601String(),
+        'deliveryDate': deliveryDate?.toUtc().toIso8601String(),
+        'hasLabel': hasLabel,
+        'id': id,
+        'loadId': loadId,
+        'manifestUrl': manifestUrl,
+        'manifestedAt': manifestedAt?.toUtc().toIso8601String(),
+        'orderId': orderId,
+        'orderNumber': orderNumber,
+        'provider': provider,
+        'rate': rate,
+        'service': service,
+        'sscc': sscc,
+        'status': status,
+        'trackingNumber': trackingNumber,
+        'trackingStatus': trackingStatus,
+        'warehouseId': warehouseId,
+      };
+}
+
 abstract final class Permission {
   static const manageUsers = 'MANAGE_USERS';
   static const manageSettings = 'MANAGE_SETTINGS';
@@ -5172,6 +5458,148 @@ class PutawayResult {
         'lots': lots,
         'palletId': palletId,
         'storage': storage.toJson(),
+      };
+}
+
+/// A carrier service's price for the parcel.
+class Rate {
+  final String carrier;
+  final String currency;
+  final DateTime? deliveryDate;
+  final int? deliveryDays;
+  /// The provider's rate id; buy a label with it
+  final String id;
+  final double rate;
+  final String service;
+
+  const Rate({
+    required this.carrier,
+    required this.currency,
+    this.deliveryDate,
+    this.deliveryDays,
+    required this.id,
+    required this.rate,
+    required this.service,
+  });
+
+  factory Rate.fromJson(Map<String, dynamic> json) => Rate(
+        carrier: json['carrier'] as String,
+        currency: json['currency'] as String,
+        deliveryDate: json['deliveryDate'] == null ? null : DateTime.parse(json['deliveryDate'] as String),
+        deliveryDays: json['deliveryDays'] == null ? null : (json['deliveryDays'] as num).toInt(),
+        id: json['id'] as String,
+        rate: (json['rate'] as num).toDouble(),
+        service: json['service'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrier': carrier,
+        'currency': currency,
+        'deliveryDate': deliveryDate?.toUtc().toIso8601String(),
+        'deliveryDays': deliveryDays,
+        'id': id,
+        'rate': rate,
+        'service': service,
+      };
+}
+
+/// A quoted rate and how it fits the order.
+class RateOption {
+  final String carrier;
+  final String currency;
+  final DateTime? deliveryDate;
+  final int? deliveryDays;
+  /// The provider's rate id; buy a label with it
+  final String id;
+  /// The order's service level, if it names one, is this service
+  final bool matchesService;
+  /// Null when the order has no requested delivery date, or the carrier gives no date
+  final bool? meetsDate;
+  final double rate;
+  final String service;
+
+  const RateOption({
+    required this.carrier,
+    required this.currency,
+    this.deliveryDate,
+    this.deliveryDays,
+    required this.id,
+    required this.matchesService,
+    this.meetsDate,
+    required this.rate,
+    required this.service,
+  });
+
+  factory RateOption.fromJson(Map<String, dynamic> json) => RateOption(
+        carrier: json['carrier'] as String,
+        currency: json['currency'] as String,
+        deliveryDate: json['deliveryDate'] == null ? null : DateTime.parse(json['deliveryDate'] as String),
+        deliveryDays: json['deliveryDays'] == null ? null : (json['deliveryDays'] as num).toInt(),
+        id: json['id'] as String,
+        matchesService: json['matchesService'] as bool,
+        meetsDate: json['meetsDate'] == null ? null : json['meetsDate'] as bool,
+        rate: (json['rate'] as num).toDouble(),
+        service: json['service'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrier': carrier,
+        'currency': currency,
+        'deliveryDate': deliveryDate?.toUtc().toIso8601String(),
+        'deliveryDays': deliveryDays,
+        'id': id,
+        'matchesService': matchesService,
+        'meetsDate': meetsDate,
+        'rate': rate,
+        'service': service,
+      };
+}
+
+/// Rates for a closed carton.
+class RateQuote {
+  final AddressCheck address;
+  final int cartonId;
+  /// Why the recommendation can't do what the order asks
+  final String? note;
+  /// The quote; buy a label with one of its rates
+  final int parcelShipmentId;
+  /// Cheapest first
+  final List<RateOption> rates;
+  final String? recommendedRateId;
+  final DateTime? requestedDeliveryDate;
+  final String? serviceLevel;
+
+  const RateQuote({
+    required this.address,
+    required this.cartonId,
+    this.note,
+    required this.parcelShipmentId,
+    required this.rates,
+    this.recommendedRateId,
+    this.requestedDeliveryDate,
+    this.serviceLevel,
+  });
+
+  factory RateQuote.fromJson(Map<String, dynamic> json) => RateQuote(
+        address: AddressCheck.fromJson(json['address'] as Map<String, dynamic>),
+        cartonId: (json['cartonId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        parcelShipmentId: (json['parcelShipmentId'] as num).toInt(),
+        rates: (json['rates'] as List<dynamic>).map((e) => RateOption.fromJson(e as Map<String, dynamic>)).toList(),
+        recommendedRateId: json['recommendedRateId'] == null ? null : json['recommendedRateId'] as String,
+        requestedDeliveryDate: json['requestedDeliveryDate'] == null ? null : DateTime.parse(json['requestedDeliveryDate'] as String),
+        serviceLevel: json['serviceLevel'] == null ? null : json['serviceLevel'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'address': address.toJson(),
+        'cartonId': cartonId,
+        'note': note,
+        'parcelShipmentId': parcelShipmentId,
+        'rates': rates.map((e) => e.toJson()).toList(),
+        'recommendedRateId': recommendedRateId,
+        'requestedDeliveryDate': requestedDeliveryDate?.toUtc().toIso8601String(),
+        'serviceLevel': serviceLevel,
       };
 }
 
@@ -5741,6 +6169,9 @@ class ShippedCarton {
   final List<ShippedCartonItem> contents;
   final double? height;
   final double? length;
+  /// The parcel carrier and service, when the carton has a parcel label (design.md §17.9)
+  final String? parcelCarrier;
+  final String? parcelService;
   final String? sscc;
   final String? trackingNumber;
   final double? weight;
@@ -5750,6 +6181,8 @@ class ShippedCarton {
     required this.contents,
     this.height,
     this.length,
+    this.parcelCarrier,
+    this.parcelService,
     this.sscc,
     this.trackingNumber,
     this.weight,
@@ -5760,6 +6193,8 @@ class ShippedCarton {
         contents: (json['contents'] as List<dynamic>).map((e) => ShippedCartonItem.fromJson(e as Map<String, dynamic>)).toList(),
         height: json['height'] == null ? null : (json['height'] as num).toDouble(),
         length: json['length'] == null ? null : (json['length'] as num).toDouble(),
+        parcelCarrier: json['parcelCarrier'] == null ? null : json['parcelCarrier'] as String,
+        parcelService: json['parcelService'] == null ? null : json['parcelService'] as String,
         sscc: json['sscc'] == null ? null : json['sscc'] as String,
         trackingNumber: json['trackingNumber'] == null ? null : json['trackingNumber'] as String,
         weight: json['weight'] == null ? null : (json['weight'] as num).toDouble(),
@@ -5770,6 +6205,8 @@ class ShippedCarton {
         'contents': contents.map((e) => e.toJson()).toList(),
         'height': height,
         'length': length,
+        'parcelCarrier': parcelCarrier,
+        'parcelService': parcelService,
         'sscc': sscc,
         'trackingNumber': trackingNumber,
         'weight': weight,

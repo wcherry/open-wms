@@ -190,7 +190,18 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | DELETE | `/cartons/{id}/items/{content_id}`, `/cartons/{id}` | `delete_carton_item`, `delete_carton` | floor work | ✅ | Open cartons only; the second cancels the carton |
 | PUT | `/cartons/{id}/close` | `put_close_carton` | floor work | ✅ | `{weight, length?, width?, height?, overrideNote?}`; 409 outside the weight tolerance unless a MANAGE_OPERATIONS note; may make the order PACKED |
 | GET | `/cartons/{id}/label` | `get_carton_label` | any | ✅ | SSCC, ship-to, order, carton n of m, contents |
-| GET | `/loads/{id}/shipment-notice` | `get_shipment_notice` | any | ✅ | The `shipment.confirmed` payload; 409 unless a completed shipping load |
+| GET | `/loads/{id}/shipment-notice` | `get_shipment_notice` | any | ✅ | The `shipment.confirmed` payload; 409 unless a completed shipping load. Cartons carry `trackingNumber`, `parcelCarrier` and `parcelService` |
+
+### Parcel shipping (`src/parcel/`, design.md §17.9)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| POST | `/cartons/{id}/rates` | `post_carton_rates` | floor work | ✅ | Address check, rates cheapest first, the recommended rate (service level, then cheapest on time); 400 when not set up (`PARCEL_API_KEY`) or no weight/size; 409 not closed or already labeled; 502 provider failure or timeout |
+| POST | `/cartons/{id}/shipping-label` | `post_shipping_label` | floor work | ✅ | `{rateId}` from the latest quote; stores the PDF, sets the carton's tracking number |
+| GET | `/cartons/{id}/shipping-label` | `get_shipping_label` | any | ✅ | The label file (PDF) |
+| DELETE | `/cartons/{id}/shipping-label` | `delete_shipping_label` | floor work | ✅ | Voids it with the provider; 409 once manifested or delivered |
+| GET | `/parcel/shipments?warehouseId&cartonId&orderId&status&carrier` | `get_parcel_shipments` | any | ✅ | Labels, newest first |
+| POST | `/parcel/manifest` | `post_parcel_manifest` | floor work | ✅ | `{warehouseId, carrier}`: the carrier's labeled parcels onto one manifest (scan form); 400 when none |
+| POST | `/parcel/tracking-webhook` | `post_tracking_webhook` | signature (`PARCEL_WEBHOOK_SECRET`) | ✅ | EasyPost tracker updates; `delivered` → DELIVERED and the `parcel.delivered` event; 401 for a bad signature |
 
 ### Dashboard, reports and history (`src/dashboard/`, `src/reports/`, `src/history/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -277,7 +288,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 |---|---|---|---|
 | `/` | `LandingPage` | `GET /dashboard` | ✅ Dashboard: KPI tiles (click through to the pages), next loads, open exceptions; warehouse filter; refreshes every minute. Redirects to `/login` when logged out. |
 | `/notifications` | `NotificationsPage` | notification endpoints | ✅ Feed (mark read, mark all read) and subscriptions (add, test, remove). The nav bar shows the unread count, polled every minute. |
-| `/packing` | `PackingPage` | packing and carton type endpoints | ✅ Station (scan order or tote, open carton, scan items, weigh, close, print label) and Carton types tabs; floor work |
+| `/packing` | `PackingPage` | packing, carton type and parcel endpoints | ✅ Station (scan order or tote, open carton, scan items, weigh, close, print label; then "Rate & label", print or void the parcel label), Carton types and Parcels (labels and tracking, close out a carrier for the day) tabs; floor work |
 | `/orders` | `OrdersPage`, `OrderDetailsModal`, `PickTasks` | order, planning and pick task endpoints | ✅ List, New order, Import CSV, Load planning tab, Pick tasks tab (reassign, reprioritise), Waves tab (`Waves`: plan from a template or rules with preview, Release, Cancel, progress by zone and picker, template editor); the dialog holds, releases, cancels and plans onto loads |
 | `/cycle-counts` | `CycleCountsPage` | cycle count endpoints | ✅ List by warehouse and status, Schedule counts (pick locations and a day), and a count dialog (blind entry, submit, cancel) |
 | `/login`, `/logout` | `LoginPage` | `POST /login`, `GET /logout`, `GET /sso/config`, `GET /me` | ✅ Optional Organization (tenant) field; SSO button when configured; returns to `?next=` |

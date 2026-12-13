@@ -16,10 +16,10 @@ use super::harness::*;
 use super::platform::serve;
 use crate::common::AppState;
 
-const STRAWBERRIES: &str = "1000-1000-01";
+pub(super) const STRAWBERRIES: &str = "1000-1000-01";
 const PALLET_GTIN: &str = "10036000291459";
 
-async fn call<S, B>(app: &S, req: test::TestRequest, token: &str, expected: StatusCode) -> Value
+pub(super) async fn call<S, B>(app: &S, req: test::TestRequest, token: &str, expected: StatusCode) -> Value
 where
     S: Service<actix_http::Request, Response = ServiceResponse<B>, Error = actix_web::Error>,
     B: MessageBody,
@@ -27,14 +27,14 @@ where
     expect_status(test::call_service(app, req.insert_header(bearer(token)).to_request()).await, expected).await
 }
 
-async fn scalar(state: &AppState, sql: &str) -> i64 {
+pub(super) async fn scalar(state: &AppState, sql: &str) -> i64 {
     sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string())).fetch_one(&state.pool).await.unwrap()
 }
 
 /// Orders (number, qty of strawberries, qty to plan) planned onto DEMO-SHIP-1, allocated and
 /// picked onto OUT-1. Strawberries weigh 1 and measure 10 × 10 × 10 a case; a pallet GTIN holds 48.
 /// Returns the load and the order ids.
-async fn picked<S, B>(state: &AppState, app: &S, admin: &str, orders: &[(&str, i64, i64)]) -> (i64, Vec<i64>)
+pub(super) async fn picked<S, B>(state: &AppState, app: &S, admin: &str, orders: &[(&str, i64, i64)]) -> (i64, Vec<i64>)
 where
     S: Service<actix_http::Request, Response = ServiceResponse<B>, Error = actix_web::Error>,
     B: MessageBody,
@@ -69,7 +69,7 @@ async fn clear_carton_types(state: &AppState) {
 }
 
 /// A Small and a Large carton type, the only ones.
-async fn carton_types<S, B>(state: &AppState, app: &S, admin: &str) -> (i64, i64)
+pub(super) async fn carton_types<S, B>(state: &AppState, app: &S, admin: &str) -> (i64, i64)
 where
     S: Service<actix_http::Request, Response = ServiceResponse<B>, Error = actix_web::Error>,
     B: MessageBody,
@@ -186,7 +186,7 @@ async fn a_carton_can_be_emptied_and_cancelled() {
 }
 
 /// A receiver that answers 500 to its first `failures` deliveries, recording every body.
-fn flaky_receiver(failures: usize) -> (String, Arc<Mutex<Vec<String>>>) {
+pub(super) fn flaky_receiver(failures: usize) -> (String, Arc<Mutex<Vec<String>>>) {
     let bodies = Arc::new(Mutex::new(vec![]));
     let seen = Arc::new(AtomicUsize::new(0));
     let (b, s) = (bodies.clone(), seen.clone());
