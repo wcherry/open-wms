@@ -10,6 +10,7 @@ import 'package:mobile/api_models.dart';
 import 'package:mobile/device_settings.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/screens/next_task_screen.dart';
+import 'package:mobile/screens/receive_screen.dart';
 import 'package:mobile/screens/pick_screen.dart';
 import 'package:mobile/service.dart';
 import 'package:mobile/token_store.dart';
@@ -208,5 +209,37 @@ void main() {
     final cluster = await service.startCluster(1, ['T-1', 'T-2']);
     expect((cluster.waveName, cluster.totes.single.orderNumber), ('PM', 'SO-9'));
     expect(requests.first, endsWith('/api/mobile/tasks/next?warehouseId=1&zone=CHILL'));
+  });
+
+  testWidgets('A pallet needed for an order is cross-docked to its lane', (tester) async {
+    var crossDocked = false;
+    Object? body;
+    final lane = {'id': 9, 'name': 'XD lane 1', 'scanCode': 'XD-1', 'warehouseId': 1, 'capacity': 2, 'occupied': 0};
+    final client = MockClient((request) async {
+      if (request.method == 'PUT') {
+        body = jsonDecode(request.body);
+        crossDocked = true;
+        return json({'lanePalletId': 5, 'lanePalletScanCode': 'XD-P-1', 'pickIds': [1], 'plan': {}});
+      }
+      if (request.url.path.endsWith('/putaway')) return json({'id': 3, 'name': 'Fresh Veggies', 'scanCode': 'LOC-1'});
+      return json({
+        'id': 4, 'scanCode': 'P-1', 'loadId': 2, 'loadType': 'RECEIVING', 'loadStatus': 'UNLOADING',
+        'lots': [{'id': 1, 'sku': 'S', 'itemQty': crossDocked ? 30 : 40, 'status': 'RECEIVED'}],
+        'nextStep': crossDocked ? 'PUTAWAY' : 'CROSS_DOCK',
+        'crossDock': crossDocked ? null : {'summary': 'Cross-dock 10 to XD lane 1 for order SO-1 (load OUT-5)', 'lane': lane, 'remainder': 30, 'qty': 10, 'moves': []},
+      });
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: ReceiveScreen(service: service)));
+    await tester.enterText(find.byType(TextField).first, 'P-1');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.text('Cross-dock 10 to XD lane 1 for order SO-1 (load OUT-5)'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'XD-1');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(body, {'storageScanCode': 'XD-1'});
+    expect(find.textContaining('Now put the other 30 away'), findsOneWidget);
+    expect(find.textContaining('Put away in Fresh Veggies'), findsOneWidget);
   });
 }

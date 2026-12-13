@@ -13,8 +13,10 @@ import BarCode from './components/BarCode';
 import QRCode from './components/QRCode';
 import PanelBar from './components/PanelBar';
 import Page from './components/Page';
+import { BolView, LoadPackingLists } from './FreightDocs';
+import type { BillOfLading } from './api-types';
 
-const TABS = ['labels', 'valuation', 'timesheets', 'manifest'] as const;
+const TABS = ['labels', 'valuation', 'timesheets', 'manifest', 'packing'] as const;
 type TabId = typeof TABS[number];
 const money = (n?: number | null) => n == null ? '–' : n.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
 
@@ -269,29 +271,61 @@ export function ManifestView({ manifest }: { manifest: Manifest }) {
   );
 }
 
-function ManifestReport({ loads, initialLoadId }: { loads: Load[], initialLoadId: number }) {
+/** A load's manifest, or for a shipping load its VICS bill of lading (design.md §17.7). */
+function ManifestReport({ loads, initialLoadId, initialFormat }: { loads: Load[], initialLoadId: number, initialFormat: string }) {
   const [loadId, setLoadId] = useState(initialLoadId);
+  const [format, setFormat] = useState(initialFormat === 'vics' ? 'vics' : 'simple');
   const [manifest, setManifest] = useState<Manifest | null>(null);
+  const [bol, setBol] = useState<BillOfLading | null>(null);
   const [error, setError] = useState('');
+  const shipping = loads.find((l) => l.id === loadId)?.type !== 'RECEIVING';
+  const vics = format === 'vics' && shipping;
 
   useEffect(() => {
     setManifest(null);
-    if (loadId) api<Manifest>('GET', `/api/loads/${loadId}/manifest`).then((m) => { setManifest(m); setError(''); }).catch((e) => setError(errorMessage(e)));
-  }, [loadId]);
+    setBol(null);
+    setError('');
+    if (!loadId) return;
+    if (vics) api<BillOfLading>('GET', `/api/loads/${loadId}/bol`).then(setBol).catch((e) => setError(errorMessage(e)));
+    else api<Manifest>('GET', `/api/loads/${loadId}/manifest`).then(setManifest).catch((e) => setError(errorMessage(e)));
+  }, [loadId, vics]);
 
   return (
     <>
       <Stack direction="row" spacing={2} className="no-print" sx={{ mb: 2 }}>
         <LoadSelect loads={loads} value={loadId} onChange={setLoadId} />
-        <Button variant="contained" startIcon={<PrintIcon />} disabled={!manifest} onClick={() => window.print()}>Print</Button>
+        <FormControl size="small" sx={{ minWidth: 200 }}>
+          <InputLabel id="report-format">Format</InputLabel>
+          <Select labelId="report-format" label="Format" value={format} onChange={(e) => setFormat(e.target.value)}>
+            <MenuItem value="simple">Simple manifest</MenuItem>
+            <MenuItem value="vics" disabled={!shipping}>VICS bill of lading</MenuItem>
+          </Select>
+        </FormControl>
+        <Button variant="contained" startIcon={<PrintIcon />} disabled={!manifest && !bol} onClick={() => window.print()}>Print</Button>
       </Stack>
       {error && <Alert severity="error">{error}</Alert>}
       {manifest && <ManifestView manifest={manifest} />}
+      {bol && <BolView bol={bol} />}
     </>
   );
 }
 
-/** Reports and printables (design.md §14.5). `?tab=manifest&loadId=N` opens a load's manifest. */
+/** Every order's packing list on a shipping load (design.md §17.7). */
+function PackingListsReport({ loads, initialLoadId }: { loads: Load[], initialLoadId: number }) {
+  const [loadId, setLoadId] = useState(initialLoadId);
+  return (
+    <>
+      <Stack direction="row" spacing={2} className="no-print" sx={{ mb: 2 }}>
+        <LoadSelect loads={loads.filter((l) => l.type === 'SHIPPING')} value={loadId} onChange={setLoadId} />
+        <Button variant="contained" startIcon={<PrintIcon />} disabled={!loadId} onClick={() => window.print()}>Print</Button>
+      </Stack>
+      <LoadPackingLists loadId={loadId} />
+    </>
+  );
+}
+
+/** Reports and printables (design.md §14.5). `?tab=manifest&loadId=N` opens a load's manifest (`&format=vics` its
+ * bill of lading); `?tab=packing&loadId=N` its packing lists. */
 export default function ReportsPage(_props: BaseProps) {
   const [params, setParams] = useSearchParams();
   const tab: TabId = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? params.get('tab') as TabId : 'labels';
@@ -312,6 +346,7 @@ export default function ReportsPage(_props: BaseProps) {
             <Tab value="valuation" label="Inventory valuation" />
             <Tab value="timesheets" label="Timesheets" />
             <Tab value="manifest" label="Manifest / BOL" />
+            <Tab value="packing" label="Packing lists" />
           </Tabs>
         </PanelBar>
       </Box>
@@ -319,7 +354,8 @@ export default function ReportsPage(_props: BaseProps) {
         {tab === 'labels' && <Labels warehouses={warehouses} loads={loads} />}
         {tab === 'valuation' && <ValuationReport warehouses={warehouses} />}
         {tab === 'timesheets' && <TimesheetExport />}
-        {tab === 'manifest' && <ManifestReport loads={loads} initialLoadId={Number(params.get('loadId') ?? 0)} />}
+        {tab === 'manifest' && <ManifestReport loads={loads} initialLoadId={Number(params.get('loadId') ?? 0)} initialFormat={params.get('format') ?? ''} />}
+        {tab === 'packing' && <PackingListsReport loads={loads} initialLoadId={Number(params.get('loadId') ?? 0)} />}
       </Paper>
     </Page>
   );

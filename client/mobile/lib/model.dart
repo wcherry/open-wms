@@ -219,7 +219,7 @@ class Shift {
 
 
 /// What the floor does next with a scanned pallet.
-enum PalletStep { receive, putaway, none }
+enum PalletStep { receive, putaway, crossDock, none }
 
 class PalletLot {
   final int id;
@@ -271,6 +271,11 @@ class ScannedPallet {
   final List<PalletLot> lots;
   final StorageLocation? storage;
 
+  /// For [PalletStep.crossDock] (design.md §17.8): what to do, the lane, and how much stays for putaway.
+  final String? crossDockSummary;
+  final StorageLocation? crossDockLane;
+  final int crossDockRemainder;
+
   const ScannedPallet({
     required this.id,
     required this.scanCode,
@@ -280,6 +285,9 @@ class ScannedPallet {
     required this.nextStep,
     required this.lots,
     this.storage,
+    this.crossDockSummary,
+    this.crossDockLane,
+    this.crossDockRemainder = 0,
   });
 
   factory ScannedPallet.fromJson(Map<String, dynamic> json) => ScannedPallet(
@@ -291,10 +299,14 @@ class ScannedPallet {
         nextStep: switch (json['nextStep']) {
           'RECEIVE' => PalletStep.receive,
           'PUTAWAY' => PalletStep.putaway,
+          'CROSS_DOCK' => PalletStep.crossDock,
           _ => PalletStep.none,
         },
         lots: ((json['lots'] ?? []) as List<dynamic>).map((l) => PalletLot.fromJson(l as Map<String, dynamic>)).toList(),
         storage: json['storage'] == null ? null : StorageLocation.fromJson(json['storage'] as Map<String, dynamic>),
+        crossDockSummary: (json['crossDock'] as Map<String, dynamic>?)?['summary'] as String?,
+        crossDockLane: json['crossDock'] == null ? null : StorageLocation.fromJson((json['crossDock'] as Map<String, dynamic>)['lane'] as Map<String, dynamic>),
+        crossDockRemainder: (((json['crossDock'] as Map<String, dynamic>?)?['remainder'] ?? 0) as num).toInt(),
       );
 }
 

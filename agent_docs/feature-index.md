@@ -67,7 +67,8 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 ### Receiving and putaway (`src/receiving/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| GET | `/pallets/scan/{scanCode}` | `get_pallet_by_scan_code` | any | ✅ | The pallet, its lots and load, `nextStep` (RECEIVE, PUTAWAY, NONE) and where it is stored |
+| GET | `/pallets/scan/{scanCode}` | `get_pallet_by_scan_code` | any | ✅ | The pallet, its lots and load, `nextStep` (RECEIVE, PUTAWAY, CROSS_DOCK, NONE) and where it is stored; for CROSS_DOCK the plan (design.md §17.8) |
+| PUT | `/pallets/{id}/cross-dock` | `put_cross_dock` | floor work | ✅ | `{storageScanCode?}`: moves the needed stock to a cross-dock lane (splitting off the rest) and makes its picks; 400 when nothing is needed (§17.8) |
 | GET | `/pallets/{id}/putaway` | `get_putaway_suggestion` | any | ✅ | The suggested location with `capacity`/`occupied`. 400 if not received; 404 with reasons (and exception code 4) when nothing fits. |
 | PUT | `/pallets/{id}/putaway` | `put_pallet_away` | admin or worker | ✅ | Body `{storageScanCode}`. Stores the lots there; 400 if the location doesn't fit, 404 for an unknown code |
 
@@ -198,6 +199,9 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | GET | `/reports/inventory-valuation?warehouseId&format` | `get_inventory_valuation` | admin | ✅ | Quantity × unit cost per warehouse and SKU; `format=csv` downloads it |
 | GET | `/reports/timesheets?startDate&endDate&format` | `get_timesheet_export` | admin | ✅ | CSV of every punch (at most a year); `format=json` for the rows |
 | GET | `/loads/{id}/manifest` | `get_load_manifest` | any | ✅ | Addresses, every lot on the load's pallets with weights, and totals |
+| GET | `/loads/{id}/bol` | `get_bill_of_lading` | any | ✅ | VICS-style bill of lading: master and one underlying bill per consignee, handling units, pieces, weights, freight class, NMFC, hazmat, trailer and seal (design.md §17.7); 409 for a receiving load |
+| GET | `/orders/{id}/packing-list?loadId` | `get_packing_list` | any | ✅ | Cartons and their contents with lots and best-by dates, loose picked stock, lines (§17.7) |
+| GET/PUT | `/items/{sku}/freight` | `get_item_freight`, `put_item_freight` | any / MANAGE_OPERATIONS | ✅ | Freight class (NMFC 50–500), NMFC number, hazmat and its description (§17.7) |
 | GET | `/history/{pallets\|lots\|loads\|orders}/{id}` | `get_history` | any | ✅ | Every version, oldest first, with who changed it |
 
 ### Maintenance (`src/maintenance/`)
@@ -281,7 +285,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/integrations` | `IntegrationsPage` | API key and webhook endpoints, `GET /roles` | ✅ Create/revoke keys and add/test/remove webhooks; secrets shown once (MANAGE_INTEGRATIONS) |
 | `/exceptions` | `ExceptionsPage`, `ExceptionDetailsModal` | `GET /exceptions`, `GET /exceptions/codes`, `GET /exceptions/{id}/actions`, `PUT /exceptions/{id}` | ✅ Filters: warehouse, timeframe, status. Paging. Level and type columns; the dialog offers the code's actions with a note and shows the server's answer or error. |
 | `/inventory` | `InventoryPage`, `InventoryDetailsModal`, `InventoryMovements`, `ItemUnits` | `GET /inventory`, `GET /inventory/{sku}/lots`, `GET /inventory/{sku}/ledger`, `GET`/`PUT /items/{sku}/uoms` | ✅ Quantities in units ("3 PL + 6 CS"); the dialog's Movements tab shows the SKU's ledger and its Units tab edits the units |
-| `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest/BOL. Auto-refreshes every 30 seconds. |
+| `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest, VICS BOL and packing lists. Auto-refreshes every 30 seconds. |
 | `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. |
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
 | `/warehouses` | `WarehousesPage`, `WarehouseCreateModel` | `GET /warehouses/summary`, `POST /warehouses` | ✅ |
@@ -293,7 +297,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/companies` | `CompaniesPage` | `GET /companies?type=` | ✅ |
 | `/settings` | `SettingsPage` | `GET /settings`, `PUT /settings`, `DELETE /settings/…` | ✅ Global values or one warehouse's overrides; Save, Reset to global, Add |
 | `/maintenance` | `MaintenancePage` | maintenance endpoints | ✅ Filters, Report issue (with photo), and a detail dialog to assign, resolve and view or replace the photo |
-| `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, CSV, print), Timesheets (CSV download), Manifest / BOL (print; `?tab=manifest&loadId=N`) |
+| `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, CSV, print), Timesheets (CSV download), Manifest / BOL (simple or VICS format; print; `?tab=manifest&loadId=N&format=vics`), Packing lists (every order on a load; `?tab=packing&loadId=N`) |
 
 Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchBar`, `WarehouseDropdown`, `TimeFrameDropdown`, `BarCode`, `QRCode`.
 
@@ -309,7 +313,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `/nextTask` | `NextTaskScreen` | `GET /mobile/tasks/next`, `POST /pick-tasks/cluster` | ✅ Get next task: Start (picks open the Pick screen, receive/putaway the Receive screen), Skip, Done; a zone button and Start cluster (scan totes). The Pick screen shows batch totals and the tote |
 | (from Next task) | `PickScreen` | `/pick-tasks/{id}`, `start`, `confirm`, `short` | ✅ Scan location → item or lot → pallet or tote; Short; confirms queue offline (design.md §17.3) |
 | `/barCodeScanner` | `QuickScanPanel` | – | 🚧 Shows the scanned value only |
-| `/receive` | `ReceiveScreen` | `GET /pallets/scan/{code}`, `PUT /loads/{id}/receive/{pallet}`, `GET`/`PUT /pallets/{id}/putaway` | ✅ Scan (or type) a pallet, receive it, see the suggested location, scan the location to store it. Opened from the landing screen. Offline, receive and putaway are queued and sent later, once (design.md §15.8). |
+| `/receive` | `ReceiveScreen` | `GET /pallets/scan/{code}`, `PUT /loads/{id}/receive/{pallet}`, `GET`/`PUT /pallets/{id}/putaway` | ✅ Scan (or type) a pallet, receive it, see the suggested location, scan the location to store it; or, when an order needs it soon, the cross-dock plan and scan the lane (`PUT /pallets/{id}/cross-dock`, online only). Opened from the landing screen. Offline, receive and putaway are queued and sent later, once (design.md §15.8). |
 | `/reportIssue` | `ReportIssueScreen` | `GET /mobile/worker`, `POST /maintenance`, `PUT /maintenance/{id}/photo` | ✅ Type, priority, description and a photo (camera or gallery, `image_picker`), filed in the worker's default warehouse |
 
 ## 4. Background rules (`src/rules/`)

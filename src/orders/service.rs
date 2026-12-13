@@ -70,6 +70,7 @@ pub struct Order {
     pub status: String,
     pub hold_reason: Option<String>,
     pub notes: Option<String>,
+    pub delivery_instructions: Option<String>,
     /// Sum over the lines, in base units
     pub qty_ordered: i64,
     pub qty_planned: i64,
@@ -199,6 +200,9 @@ pub struct OrderDto {
     pub service_level: Option<String>,
     #[serde(default)]
     pub notes: Option<String>,
+    /// For the carrier, printed on the bill of lading (design.md §17.7)
+    #[serde(default)]
+    pub delivery_instructions: Option<String>,
     pub lines: Vec<OrderLineDto>,
 }
 
@@ -260,7 +264,7 @@ pub const LINE_SELECT: &str = "SELECT ol.id, ol.order_id, ol.line_number, ol.sku
 const ORDER_SELECT: &str = "SELECT o.id, o.warehouse_id, o.order_number, o.customer_company_id, cu.name AS customer_name, o.customer_po,
     o.ship_to_name, o.ship_to_address1, o.ship_to_address2, o.ship_to_city, o.ship_to_state, o.ship_to_postal_code,
     o.ship_to_country, o.ship_to_phone, o.ship_to_email, o.requested_ship_date, o.requested_delivery_date, o.priority,
-    o.ship_method, o.carrier_company_id, ca.name AS carrier_name, o.service_level, o.status, o.hold_reason, o.notes,
+    o.ship_method, o.carrier_company_id, ca.name AS carrier_name, o.service_level, o.status, o.hold_reason, o.notes, o.delivery_instructions,
     COALESCE(q.qty_ordered, 0) AS qty_ordered, COALESCE(q.qty_planned, 0) AS qty_planned, COALESCE(q.qty_allocated, 0) AS qty_allocated,
     COALESCE(q.qty_picked, 0) AS qty_picked, COALESCE(q.qty_packed, 0) AS qty_packed, COALESCE(q.qty_shipped, 0) AS qty_shipped, o.created_at, o.updated_at
   FROM orders o
@@ -466,7 +470,7 @@ struct CheckedOrder {
     lines: Vec<(String, i64, Option<String>, Option<i64>)>,
 }
 
-const TEXT_FIELDS: [(&str, usize); 12] = [
+const TEXT_FIELDS: [(&str, usize); 13] = [
     ("customer_po", 64),
     ("ship_to_name", 256),
     ("ship_to_address1", 256),
@@ -479,6 +483,7 @@ const TEXT_FIELDS: [(&str, usize); 12] = [
     ("ship_to_email", 256),
     ("service_level", 64),
     ("notes", 1024),
+    ("delivery_instructions", 512),
 ];
 
 async fn check(conn: &mut SqliteConnection, dto: &OrderDto) -> FlowResult<CheckedOrder> {
@@ -526,6 +531,7 @@ async fn check(conn: &mut SqliteConnection, dto: &OrderDto) -> FlowResult<Checke
         &dto.ship_to_email,
         &dto.service_level,
         &dto.notes,
+        &dto.delivery_instructions,
     ];
     let mut text = Vec::new();
     for ((field, max), value) in TEXT_FIELDS.iter().zip(values) {
@@ -604,8 +610,8 @@ pub async fn create_order(conn: &mut SqliteConnection, dto: &OrderDto, user_id: 
     let id = query(
         "INSERT INTO orders (warehouse_id, order_number, customer_company_id, customer_po, ship_to_name, ship_to_address1, ship_to_address2,
             ship_to_city, ship_to_state, ship_to_postal_code, ship_to_country, ship_to_phone, ship_to_email, service_level, notes,
-            requested_ship_date, requested_delivery_date, priority, ship_method, carrier_company_id, status, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, ?)",
+            delivery_instructions, requested_ship_date, requested_delivery_date, priority, ship_method, carrier_company_id, status, created_by, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, ?)",
     )
     .bind(dto.warehouse_id)
     .bind(&checked.order_number)
@@ -622,6 +628,7 @@ pub async fn create_order(conn: &mut SqliteConnection, dto: &OrderDto, user_id: 
     .bind(&t[9])
     .bind(&t[10])
     .bind(&t[11])
+    .bind(&t[12])
     .bind(dto.requested_ship_date)
     .bind(dto.requested_delivery_date)
     .bind(checked.priority)
@@ -655,7 +662,7 @@ pub async fn update_order(conn: &mut SqliteConnection, id: i64, dto: &OrderDto, 
     query(
         "UPDATE orders SET order_number = ?, customer_company_id = ?, customer_po = ?, ship_to_name = ?, ship_to_address1 = ?,
             ship_to_address2 = ?, ship_to_city = ?, ship_to_state = ?, ship_to_postal_code = ?, ship_to_country = ?, ship_to_phone = ?,
-            ship_to_email = ?, service_level = ?, notes = ?, requested_ship_date = ?, requested_delivery_date = ?, priority = ?,
+            ship_to_email = ?, service_level = ?, notes = ?, delivery_instructions = ?, requested_ship_date = ?, requested_delivery_date = ?, priority = ?,
             ship_method = ?, carrier_company_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
          WHERE id = ?",
     )
@@ -673,6 +680,7 @@ pub async fn update_order(conn: &mut SqliteConnection, id: i64, dto: &OrderDto, 
     .bind(&t[9])
     .bind(&t[10])
     .bind(&t[11])
+    .bind(&t[12])
     .bind(dto.requested_ship_date)
     .bind(dto.requested_delivery_date)
     .bind(checked.priority)
@@ -1261,6 +1269,7 @@ pub async fn import_orders(conn: &mut SqliteConnection, warehouse_id: i64, text:
             carrier_company_id: company_by_name_or_id(conn, &get(first, "carrier"), "is_carrier", line).await?,
             service_level: None,
             notes: None,
+            delivery_instructions: None,
             lines,
         };
         let id = create_order(conn, &dto, user_id).await.map_err(|e| match e {

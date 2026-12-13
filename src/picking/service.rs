@@ -61,6 +61,8 @@ pub struct Pick {
     pub task_status: Option<String>,
     /// Who has the task
     pub assigned_to_name: Option<String>,
+    /// Made from stock cross-docked from receiving (design.md §17.8)
+    pub cross_docked: bool,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -99,7 +101,8 @@ struct LineRules {
 const PICK_SELECT: &str = "SELECT p.id, p.load_id, p.load_line_id, p.lot_id, l.sku, p.qty, p.status, l.item_best_by_date,
         ss.name AS storage_name, ss.scan_code AS storage_scan_code,
         src.scan_code AS from_pallet_scan_code, dst.scan_code AS pallet_scan_code, p.picked_at,
-        t.id AS task_id, t.status AS task_status, CASE WHEN u.id IS NULL THEN NULL ELSE u.first_name || ' ' || u.last_name END AS assigned_to_name
+        t.id AS task_id, t.status AS task_status, CASE WHEN u.id IS NULL THEN NULL ELSE u.first_name || ' ' || u.last_name END AS assigned_to_name,
+        p.cross_docked
     FROM picks p
     JOIN lots l ON l.id = p.lot_id
     LEFT JOIN work_tasks t ON t.pick_id = p.id AND t.kind = 'PICK' AND t.active

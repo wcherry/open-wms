@@ -276,6 +276,14 @@ class Service {
     return StorageLocation.fromJson((answer as Map<String, dynamic>)['storage'] as Map<String, dynamic>);
   }
 
+  /// Cross-docks a received pallet into the lane with this scan code (design.md §17.8): online
+  /// only, since what is needed is worked out when it arrives. Returns the lane pallet's scan code.
+  Future<String> crossDock(int palletId, String laneScanCode) async {
+    final response = await _client.put(Uri.parse('$hostName/api/pallets/$palletId/cross-dock'),
+        headers: _headers, body: jsonEncode({'storageScanCode': laneScanCode}));
+    return (_decode(response) as Map<String, dynamic>)['lanePalletScanCode'] as String;
+  }
+
   /// Reports a maintenance issue; returns its id.
   Future<int> createMaintenanceIssue({required int warehouseId, required String issueType, required String priority, required String description}) async {
     final response = await _client.post(Uri.parse('$hostName/api/maintenance'),

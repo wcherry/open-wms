@@ -63,10 +63,12 @@ pub struct ScannedPallet {
     pub pallet: PalletDto,
     pub load_type: Option<String>,
     pub load_status: Option<String>,
-    /// RECEIVE, PUTAWAY or NONE: what the floor should do with the pallet next
+    /// RECEIVE, PUTAWAY, CROSS_DOCK or NONE: what the floor should do with the pallet next
     pub next_step: String,
     /// Where its lots are stored, if they are
     pub storage: Option<StorageLocation>,
+    /// For CROSS_DOCK: where the needed stock goes and for which orders (design.md §17.8)
+    pub cross_dock: Option<super::cross_dock::CrossDockPlan>,
 }
 
 /// The result of a putaway.
@@ -81,7 +83,7 @@ pub struct PutawayResult {
 
 /// Stored pallets in each storage space, not counting `except_pallet` (so a pallet being
 /// moved doesn't block itself).
-const LOCATION_SELECT: &str = "SELECT ss.id, ss.name, ss.storage_region, ss.scan_code, ss.warehouse_id, ss.capacity,
+pub(super) const LOCATION_SELECT: &str = "SELECT ss.id, ss.name, ss.storage_region, ss.scan_code, ss.warehouse_id, ss.capacity,
         (SELECT COUNT(DISTINCT l.pallet_id) FROM lots l
           WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active AND l.pallet_id IS NOT ?) AS occupied,
         CAST(ss.temperture AS FLOAT) AS temperature,
@@ -91,7 +93,8 @@ const LOCATION_SELECT: &str = "SELECT ss.id, ss.name, ss.storage_region, ss.scan
     FROM storage_space ss";
 
 async fn find_locations(warehouse_id: i64, except_pallet: Option<i64>, conn: &mut SqliteConnection) -> Result<Vec<StorageLocation>, sqlx::Error> {
-    query_as(sqlx::AssertSqlSafe(format!("{LOCATION_SELECT} WHERE ss.warehouse_id = ? AND ss.active ORDER BY ss.id")))
+    // Cross-dock lanes take only cross-docked stock (§17.8).
+    query_as(sqlx::AssertSqlSafe(format!("{LOCATION_SELECT} WHERE ss.warehouse_id = ? AND ss.active AND ss.space_type <> 'CROSS_DOCK' ORDER BY ss.id")))
         .bind(except_pallet)
         .bind(warehouse_id)
         .fetch_all(conn)
@@ -358,7 +361,8 @@ pub async fn move_lot(lot_id: i64, storage_id: i64, exception_id: i64, user: &Au
 }
 
 /// Finds an active pallet by its scan code, with what to do with it next.
-pub async fn scan_pallet(scan_code: &str, pool: &SqlitePool) -> FlowResult<ScannedPallet> {
+pub async fn scan_pallet(scan_code: &str, app: &AppState) -> FlowResult<ScannedPallet> {
+    let pool = &app.pool;
     let mut conn = pool.acquire().await?;
     let pallet: Option<Pallet> = query_as("SELECT * FROM pallets WHERE scan_code = ? AND active ORDER BY id DESC LIMIT 1")
         .bind(scan_code.trim())
@@ -383,8 +387,11 @@ pub async fn scan_pallet(scan_code: &str, pool: &SqlitePool) -> FlowResult<Scann
         Some(id) => find_location(id, &mut conn).await?,
         None => None,
     };
+    let cross_dock = if next_step == "PUTAWAY" { super::cross_dock::plan(&mut conn, app, pallet_id, None).await? } else { None };
+    let next_step = if cross_dock.is_some() { "CROSS_DOCK" } else { next_step };
     let (load_type, load_status) = load.unzip();
     Ok(ScannedPallet {
+        cross_dock,
         pallet: PalletDto::from(&pallet).add_lots(lots.iter().map(LotDto::from).collect()),
         load_type,
         load_status,
