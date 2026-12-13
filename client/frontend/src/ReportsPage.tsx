@@ -15,8 +15,9 @@ import PanelBar from './components/PanelBar';
 import Page from './components/Page';
 import { BolView, LoadPackingLists } from './FreightDocs';
 import type { BillOfLading } from './api-types';
+import { AdjustmentsReport } from './Adjustments';
 
-const TABS = ['labels', 'valuation', 'timesheets', 'manifest', 'packing'] as const;
+const TABS = ['labels', 'valuation', 'timesheets', 'manifest', 'packing', 'adjustments'] as const;
 type TabId = typeof TABS[number];
 const money = (n?: number | null) => n == null ? '–' : n.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
 
@@ -347,6 +348,7 @@ export default function ReportsPage(_props: BaseProps) {
             <Tab value="timesheets" label="Timesheets" />
             <Tab value="manifest" label="Manifest / BOL" />
             <Tab value="packing" label="Packing lists" />
+            <Tab value="adjustments" label="Adjustments" />
           </Tabs>
         </PanelBar>
       </Box>
@@ -355,6 +357,7 @@ export default function ReportsPage(_props: BaseProps) {
         {tab === 'valuation' && <ValuationReport warehouses={warehouses} />}
         {tab === 'timesheets' && <TimesheetExport />}
         {tab === 'manifest' && <ManifestReport loads={loads} initialLoadId={Number(params.get('loadId') ?? 0)} initialFormat={params.get('format') ?? ''} />}
+        {tab === 'adjustments' && <AdjustmentsReport warehouses={warehouses} />}
         {tab === 'packing' && <PackingListsReport loads={loads} initialLoadId={Number(params.get('loadId') ?? 0)} />}
       </Paper>
     </Page>

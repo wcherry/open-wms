@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile/api_models.dart';
 import 'package:mobile/device_settings.dart';
 import 'package:mobile/offline_queue.dart';
+import 'package:mobile/screens/adjust_screen.dart';
 import 'package:mobile/screens/next_task_screen.dart';
 import 'package:mobile/screens/receive_screen.dart';
 import 'package:mobile/screens/pick_screen.dart';
@@ -241,5 +242,46 @@ void main() {
     expect(body, {'storageScanCode': 'XD-1'});
     expect(find.textContaining('Now put the other 30 away'), findsOneWidget);
     expect(find.textContaining('Put away in Fresh Veggies'), findsOneWidget);
+  });
+
+  testWidgets('Stock is adjusted down with a reason that fits', (tester) async {
+    Object? body;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/adjustment-reasons')) {
+        return json([
+          {'code': 'DAMAGED', 'description': 'Damaged', 'direction': 'OUT', 'requiresApproval': false, 'active': true},
+          {'code': 'FOUND', 'description': 'Found stock', 'direction': 'IN', 'requiresApproval': false, 'active': true},
+        ]);
+      }
+      if (request.method == 'POST') {
+        body = jsonDecode(request.body);
+        return json({
+          'id': 7, 'warehouseId': 1, 'lotId': 1, 'sku': 'S', 'qtyBefore': 40, 'qtyDelta': -3, 'qtyAfter': 37, 'reasonCode': 'DAMAGED',
+          'status': 'POSTED', 'requestedBy': 2, 'hasPhoto': false,
+        });
+      }
+      return json({
+        'id': 4, 'scanCode': 'P-1', 'loadId': 2, 'loadType': 'RECEIVING', 'loadStatus': 'COMPLETED',
+        'lots': [{'id': 1, 'sku': 'S', 'itemQty': 40, 'status': 'STORED'}], 'nextStep': 'NONE',
+      });
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+        body: TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AdjustScreen(service: service))), child: const Text('go'))))));
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('palletScan')), 'P-1');
+    await tester.tap(find.text('Find'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('qty')), '3');
+    await tester.tap(find.text('Reason'));
+    await tester.pumpAndSettle();
+    expect(find.text('Found stock'), findsNothing, reason: 'removing offers only reasons that remove');
+    await tester.tap(find.text('Damaged').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Adjust'));
+    await tester.pumpAndSettle();
+    expect(body, {'lotId': 1, 'qtyDelta': -3, 'reasonCode': 'DAMAGED'});
+    expect(find.text('Adjusted S by -3: 37 now'), findsOneWidget);
   });
 }

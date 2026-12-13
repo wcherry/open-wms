@@ -121,6 +121,240 @@ class AddressDto {
       };
 }
 
+class Adjustment {
+  final DateTime? createdAt;
+  final DateTime? decidedAt;
+  final String? decidedByName;
+  final String? decisionNote;
+  final bool hasPhoto;
+  final int id;
+  final String? itemName;
+  final int lotId;
+  final String? lotScanCode;
+  final String? note;
+  final DateTime? postedAt;
+  /// Once posted
+  final int? qtyAfter;
+  /// Base units
+  final int qtyBefore;
+  final int qtyDelta;
+  final String reasonCode;
+  final int? refId;
+  /// CYCLE_COUNT or EXCEPTION, when it came from a count or a disposal
+  final String? refType;
+  final int requestedBy;
+  final String? requestedByName;
+  final String sku;
+  /// PENDING_APPROVAL, POSTED or REJECTED
+  final String status;
+  final int? storageId;
+  final String? storageName;
+  final double? unitCost;
+  /// |qtyDelta| × unit cost
+  final double? value;
+  final int warehouseId;
+
+  const Adjustment({
+    this.createdAt,
+    this.decidedAt,
+    this.decidedByName,
+    this.decisionNote,
+    required this.hasPhoto,
+    required this.id,
+    this.itemName,
+    required this.lotId,
+    this.lotScanCode,
+    this.note,
+    this.postedAt,
+    this.qtyAfter,
+    required this.qtyBefore,
+    required this.qtyDelta,
+    required this.reasonCode,
+    this.refId,
+    this.refType,
+    required this.requestedBy,
+    this.requestedByName,
+    required this.sku,
+    required this.status,
+    this.storageId,
+    this.storageName,
+    this.unitCost,
+    this.value,
+    required this.warehouseId,
+  });
+
+  factory Adjustment.fromJson(Map<String, dynamic> json) => Adjustment(
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        decidedAt: json['decidedAt'] == null ? null : DateTime.parse(json['decidedAt'] as String),
+        decidedByName: json['decidedByName'] == null ? null : json['decidedByName'] as String,
+        decisionNote: json['decisionNote'] == null ? null : json['decisionNote'] as String,
+        hasPhoto: json['hasPhoto'] as bool,
+        id: (json['id'] as num).toInt(),
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        lotScanCode: json['lotScanCode'] == null ? null : json['lotScanCode'] as String,
+        note: json['note'] == null ? null : json['note'] as String,
+        postedAt: json['postedAt'] == null ? null : DateTime.parse(json['postedAt'] as String),
+        qtyAfter: json['qtyAfter'] == null ? null : (json['qtyAfter'] as num).toInt(),
+        qtyBefore: (json['qtyBefore'] as num).toInt(),
+        qtyDelta: (json['qtyDelta'] as num).toInt(),
+        reasonCode: json['reasonCode'] as String,
+        refId: json['refId'] == null ? null : (json['refId'] as num).toInt(),
+        refType: json['refType'] == null ? null : json['refType'] as String,
+        requestedBy: (json['requestedBy'] as num).toInt(),
+        requestedByName: json['requestedByName'] == null ? null : json['requestedByName'] as String,
+        sku: json['sku'] as String,
+        status: json['status'] as String,
+        storageId: json['storageId'] == null ? null : (json['storageId'] as num).toInt(),
+        storageName: json['storageName'] == null ? null : json['storageName'] as String,
+        unitCost: json['unitCost'] == null ? null : (json['unitCost'] as num).toDouble(),
+        value: json['value'] == null ? null : (json['value'] as num).toDouble(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'decidedAt': decidedAt?.toUtc().toIso8601String(),
+        'decidedByName': decidedByName,
+        'decisionNote': decisionNote,
+        'hasPhoto': hasPhoto,
+        'id': id,
+        'itemName': itemName,
+        'lotId': lotId,
+        'lotScanCode': lotScanCode,
+        'note': note,
+        'postedAt': postedAt?.toUtc().toIso8601String(),
+        'qtyAfter': qtyAfter,
+        'qtyBefore': qtyBefore,
+        'qtyDelta': qtyDelta,
+        'reasonCode': reasonCode,
+        'refId': refId,
+        'refType': refType,
+        'requestedBy': requestedBy,
+        'requestedByName': requestedByName,
+        'sku': sku,
+        'status': status,
+        'storageId': storageId,
+        'storageName': storageName,
+        'unitCost': unitCost,
+        'value': value,
+        'warehouseId': warehouseId,
+      };
+}
+
+class AdjustmentDto {
+  final int lotId;
+  final String? note;
+  /// Base units: positive adds stock, negative removes it
+  final int qtyDelta;
+  final String reasonCode;
+
+  const AdjustmentDto({
+    required this.lotId,
+    this.note,
+    required this.qtyDelta,
+    required this.reasonCode,
+  });
+
+  factory AdjustmentDto.fromJson(Map<String, dynamic> json) => AdjustmentDto(
+        lotId: (json['lotId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        qtyDelta: (json['qtyDelta'] as num).toInt(),
+        reasonCode: json['reasonCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lotId': lotId,
+        'note': note,
+        'qtyDelta': qtyDelta,
+        'reasonCode': reasonCode,
+      };
+}
+
+class AdjustmentReason {
+  final bool? active;
+  final String code;
+  final String description;
+  /// IN (gains only), OUT (losses only) or BOTH
+  final String direction;
+  /// Every adjustment with this reason waits for approval
+  final bool? requiresApproval;
+
+  const AdjustmentReason({
+    this.active,
+    required this.code,
+    required this.description,
+    required this.direction,
+    this.requiresApproval,
+  });
+
+  factory AdjustmentReason.fromJson(Map<String, dynamic> json) => AdjustmentReason(
+        active: json['active'] == null ? null : json['active'] as bool,
+        code: json['code'] as String,
+        description: json['description'] as String,
+        direction: json['direction'] as String,
+        requiresApproval: json['requiresApproval'] == null ? null : json['requiresApproval'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'code': code,
+        'description': description,
+        'direction': direction,
+        'requiresApproval': requiresApproval,
+      };
+}
+
+/// Posted adjustments in a period, by reason, SKU and person.
+class AdjustmentReportRow {
+  final int adjustments;
+  final String? itemName;
+  final int netUnits;
+  /// Net units × unit cost; null when the item has no cost
+  final double? netValue;
+  final String reasonCode;
+  final String sku;
+  final int unitsIn;
+  final int unitsOut;
+  final String? userName;
+
+  const AdjustmentReportRow({
+    required this.adjustments,
+    this.itemName,
+    required this.netUnits,
+    this.netValue,
+    required this.reasonCode,
+    required this.sku,
+    required this.unitsIn,
+    required this.unitsOut,
+    this.userName,
+  });
+
+  factory AdjustmentReportRow.fromJson(Map<String, dynamic> json) => AdjustmentReportRow(
+        adjustments: (json['adjustments'] as num).toInt(),
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        netUnits: (json['netUnits'] as num).toInt(),
+        netValue: json['netValue'] == null ? null : (json['netValue'] as num).toDouble(),
+        reasonCode: json['reasonCode'] as String,
+        sku: json['sku'] as String,
+        unitsIn: (json['unitsIn'] as num).toInt(),
+        unitsOut: (json['unitsOut'] as num).toInt(),
+        userName: json['userName'] == null ? null : json['userName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'adjustments': adjustments,
+        'itemName': itemName,
+        'netUnits': netUnits,
+        'netValue': netValue,
+        'reasonCode': reasonCode,
+        'sku': sku,
+        'unitsIn': unitsIn,
+        'unitsOut': unitsOut,
+        'userName': userName,
+      };
+}
+
 class Allocation {
   /// Picks made by this allocation
   final List<Pick> picks;
@@ -1950,6 +2184,22 @@ class Dashboard {
         'upcomingLoads': upcomingLoads.map((e) => e.toJson()).toList(),
         'warehouseId': warehouseId,
         'workers': workers.toJson(),
+      };
+}
+
+class DecisionDto {
+  final String? note;
+
+  const DecisionDto({
+    this.note,
+  });
+
+  factory DecisionDto.fromJson(Map<String, dynamic> json) => DecisionDto(
+        note: json['note'] == null ? null : json['note'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'note': note,
       };
 }
 
@@ -5017,7 +5267,8 @@ abstract final class Permission {
   static const manageWorkforce = 'MANAGE_WORKFORCE';
   static const viewFinancials = 'VIEW_FINANCIALS';
   static const floorWork = 'FLOOR_WORK';
-  static const values = <String>[manageUsers, manageSettings, manageIntegrations, manageOperations, resolveExceptions, manageCounts, manageMaintenance, manageWorkforce, viewFinancials, floorWork];
+  static const approveAdjustments = 'APPROVE_ADJUSTMENTS';
+  static const values = <String>[manageUsers, manageSettings, manageIntegrations, manageOperations, resolveExceptions, manageCounts, manageMaintenance, manageWorkforce, viewFinancials, floorWork, approveAdjustments];
 }
 
 class Pick {

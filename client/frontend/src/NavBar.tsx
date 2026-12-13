@@ -99,7 +99,7 @@ function NavBar() {
     { label: 'Exceptions', icon: <ErrorIcon />, to: '/exceptions' },
     { label: 'Orders', icon: <ReceiptLong />, to: '/orders' },
     { label: 'Packing', icon: <Inventory />, to: '/packing', needs: 'FLOOR_WORK' },
-    { label: 'Inventory', icon: <Inventory2 />, to: '/inventory' },
+    { label: 'Inventory', icon: <Inventory2 />, children: [{ to: '/inventory', end: true, label: 'Stock' }, { to: '/adjustments', label: 'Adjustments' }] },
     { label: 'Cycle Counts', icon: <FactCheck />, to: '/cycle-counts' },
     { label: 'Shipping & Receiving', icon: <LocalShipping />, to: '/ship-receive' },
     { label: 'Gate', icon: <Factory />, to: '/gate', needs: 'FLOOR_WORK' },

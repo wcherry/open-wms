@@ -337,10 +337,25 @@ pub async fn accept_count(id: i64, user: &AuthenticatedUser, pool: &SqlitePool) 
             .bind(line.expected_qty)
             .execute(&mut *trans)
             .await?;
+        if result.rows_affected() == 1 {
+            // Every accepted variance is also an adjustment, so all variances are in one report.
+            crate::adjustments::service::record_posted(
+                &mut trans,
+                line.lot_id,
+                Some(count.storage_id),
+                line.expected_qty,
+                counted - line.expected_qty,
+                crate::adjustments::service::COUNT_VARIANCE,
+                ledger::ref_type::CYCLE_COUNT,
+                id,
+                user.user_id,
+            )
+            .await?;
+        }
         corrected += result.rows_affected();
     }
     let after = ledger::snapshot(&mut trans, &lot_ids).await?;
-    let cause = ledger::Cause::new(ledger::txn_type::COUNT, ledger::ref_type::CYCLE_COUNT, id, user.user_id);
+    let cause = ledger::Cause::new(ledger::txn_type::COUNT, ledger::ref_type::CYCLE_COUNT, id, user.user_id).reason(crate::adjustments::service::COUNT_VARIANCE);
     ledger::record(&mut trans, &cause, &before, &after).await?;
     trans.commit().await?;
     Ok(corrected)

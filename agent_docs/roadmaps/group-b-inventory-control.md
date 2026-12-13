@@ -19,6 +19,13 @@ It sets the build order, what each step adds to the schema, API, web and mobile 
 - **B5 (units of measure) is done** (design.md §16.2). Group A's {A1, A2} bundle is next.
   - *As built:* the base-unit backfill runs at startup rather than in the migration (demo data loads after the migrations).
   - *As built:* `storage_uom` per location is left to B6, since nothing uses it before then.
+- Group A is done.
+- **B3 (adjustments with reason codes) is done** (design.md §16.3, 2026-12-13).
+  - *As built:* the exception code is **18**, not 19, since codes run without gaps. Later Group B codes move down by one.
+  - *As built:* the approver must be a different person from the requester. Exception actions 180/181 refuse (400) a role without APPROVE_ADJUSTMENTS.
+  - *As built:* reasons are edited with `PUT /adjustment-reasons/{code}` (an upsert). COUNT_VARIANCE and EXPIRED can't be retired.
+  - *As built:* counts and disposals keep their COUNT and DISPOSE ledger types, now with reason codes, and also record a POSTED adjustment.
+  - *As built:* the mobile screen has no photo yet (KI-79).
 - Design sections: Group B is design.md **§16** (built first), Group A is **§17**.
 
 ## 1. Where we start
@@ -159,7 +166,7 @@ B1 + B5 ────────────────────────
   - `adjustment_reasons`: code, description, direction (+, − or both), `requires_approval`, `active`. Seeded with DAMAGED, LOST, FOUND, EXPIRED, QUALITY_REJECT, SAMPLE, CORRECTION and COUNT_VARIANCE.
   - `adjustments`: lot, SKU, location, quantity delta, reason, note, status (PENDING_APPROVAL → POSTED / REJECTED), requested_by, approved_by, and an optional photo (reusing the maintenance photo storage).
 - **Rules:**
-  - An adjustment over `adjustment_approval_units` or `adjustment_approval_value` (quantity × unit cost) waits for approval. Exception code 19, ADJUSTMENT_APPROVAL, has actions to approve or reject.
+  - An adjustment over `adjustment_approval_units` or `adjustment_approval_value` (quantity × unit cost) waits for approval. Exception code 18 (as built), ADJUSTMENT_APPROVAL, has actions to approve or reject.
   - Others post at once as ADJUST rows.
   - A negative adjustment can't take a lot below its allocated (pending-pick) quantity.
   - Accepting a cycle-count variance (action 120) becomes an adjustment with reason COUNT_VARIANCE, so all variances show in one report.

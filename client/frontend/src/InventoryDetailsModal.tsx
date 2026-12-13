@@ -6,6 +6,7 @@ import { formatShortDate } from './helper';
 import InventoryMovements from './InventoryMovements';
 import ItemUnits from './ItemUnits';
 import ItemFreightForm from './ItemFreightForm';
+import { AdjustableLot, AdjustLotDialog } from './Adjustments';
 
 
 interface InventoryDetailsModalProps extends BaseProps {
@@ -18,10 +19,12 @@ export default function InventoryDetailsModal({
   value,
   onCancel,
   show,
+  setNotification,
 }: InventoryDetailsModalProps) {
   const [visible, setVisible] = useState(show);
   const [lots, setLots] = useState<Lot[]>([]);
   const [tab, setTab] = useState(0);
+  const [adjusting, setAdjusting] = useState<AdjustableLot | null>(null);
 
   const getInventoryLots = async () => {
     if(value){
@@ -61,6 +64,7 @@ export default function InventoryDetailsModal({
               <TableCell>Quantity</TableCell>
               <TableCell>Pallet-Id</TableCell>
               <TableCell>Best By</TableCell>
+              <TableCell />
             </TableRow>
           </TableHead>
           <TableBody>
@@ -70,12 +74,17 @@ export default function InventoryDetailsModal({
                 <TableCell>{(it as any).qtyDisplay ?? it.itemQty}</TableCell>
                 <TableCell>{it.palletId}</TableCell>
                 <TableCell>{formatShortDate(it.itemBestByDate)}</TableCell>
+                <TableCell>
+                  <Button size="small" onClick={() => setAdjusting({ id: it.id, sku: value?.sku ?? '', qty: it.itemQty, scanCode: it.scanCode })}>Adjust</Button>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
       </DialogContent>
+      <AdjustLotDialog lot={adjusting} onClose={() => setAdjusting(null)}
+        onDone={(a) => { setNotification?.(a.status === 'POSTED' ? `Adjusted ${a.sku} by ${a.qtyDelta}` : `The ${a.sku} adjustment waits for approval`); getInventoryLots(); }} />
       <DialogActions>
         <Button variant="contained" color="primary" onClick={handleClose}>Close</Button>
       </DialogActions>

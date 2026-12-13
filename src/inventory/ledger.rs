@@ -38,8 +38,10 @@ pub mod txn_type {
     pub const COUNT: &str = "COUNT";
     /// Stock was disposed of (an expired lot).
     pub const DISPOSE: &str = "DISPOSE";
+    /// A stock adjustment with a reason code was posted (design.md §16.3).
+    pub const ADJUST: &str = "ADJUST";
 
-    pub const ALL: [&str; 7] = [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE];
+    pub const ALL: [&str; 8] = [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE, ADJUST];
 }
 
 /// What a transaction points at (`ref_type`).
@@ -49,6 +51,7 @@ pub mod ref_type {
     pub const PICK: &str = "PICK";
     pub const CYCLE_COUNT: &str = "CYCLE_COUNT";
     pub const EXCEPTION: &str = "EXCEPTION";
+    pub const ADJUSTMENT: &str = "ADJUSTMENT";
 }
 
 /// The reason given to opening balances.
@@ -120,6 +123,11 @@ impl<'a> Cause<'a> {
 
     pub fn note(mut self, note: impl Into<String>) -> Self {
         self.note = Some(note.into());
+        self
+    }
+
+    pub fn reason(mut self, reason_code: &'a str) -> Self {
+        self.reason_code = Some(reason_code);
         self
     }
 }

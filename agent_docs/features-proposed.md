@@ -155,7 +155,7 @@ If this list is accepted, it could become `features-suggested.md` Phases 4–6:
   - Packing station.
   - Moves and transfers.
   - Replenishment.
-  - Adjustments with reasons.
+  - Adjustments with reasons. ✅ (B3, design.md §16.3)
   - Holds/QC.
   - Units of measure.
   - RMA and returns.

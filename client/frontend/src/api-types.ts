@@ -34,6 +34,72 @@ export interface AddressDto {
   updatedBy?: number | null;
 }
 
+export interface Adjustment {
+  createdAt?: string | null;
+  decidedAt?: string | null;
+  decidedByName?: string | null;
+  decisionNote?: string | null;
+  hasPhoto: boolean;
+  id: number;
+  itemName?: string | null;
+  lotId: number;
+  lotScanCode?: string | null;
+  note?: string | null;
+  postedAt?: string | null;
+  // Once posted
+  qtyAfter?: number | null;
+  // Base units
+  qtyBefore: number;
+  qtyDelta: number;
+  reasonCode: string;
+  refId?: number | null;
+  // CYCLE_COUNT or EXCEPTION, when it came from a count or a disposal
+  refType?: string | null;
+  requestedBy: number;
+  requestedByName?: string | null;
+  sku: string;
+  // PENDING_APPROVAL, POSTED or REJECTED
+  status: string;
+  storageId?: number | null;
+  storageName?: string | null;
+  unitCost?: number | null;
+  // |qtyDelta| × unit cost
+  value?: number | null;
+  warehouseId: number;
+}
+
+export interface AdjustmentDto {
+  lotId: number;
+  note?: string | null;
+  // Base units: positive adds stock, negative removes it
+  qtyDelta: number;
+  reasonCode: string;
+}
+
+export interface AdjustmentReason {
+  active?: boolean;
+  code: string;
+  description: string;
+  // IN (gains only), OUT (losses only) or BOTH
+  direction: string;
+  // Every adjustment with this reason waits for approval
+  requiresApproval?: boolean;
+}
+
+// Posted adjustments in a period, by reason, SKU and person.
+export interface AdjustmentReportRow {
+  adjustments: number;
+  itemName?: string | null;
+  netUnits: number;
+  // Net units × unit cost; null when the item has no cost
+  netValue?: number | null;
+  reasonCode: string;
+  sku: string;
+  unitsIn: number;
+  unitsOut: number;
+  userName?: string | null;
+}
+
 export interface Allocation {
   // Picks made by this allocation
   picks: Pick[];
@@ -575,6 +641,10 @@ export interface Dashboard {
   upcomingLoads: UpcomingLoad[];
   warehouseId: number;
   workers: WorkerKpis;
+}
+
+export interface DecisionDto {
+  note?: string | null;
 }
 
 // A parcel the carrier delivered, for the `parcel.delivered` event.
@@ -1464,7 +1534,7 @@ export interface ParcelShipment {
   warehouseId: number;
 }
 
-export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIONS' | 'MANAGE_OPERATIONS' | 'RESOLVE_EXCEPTIONS' | 'MANAGE_COUNTS' | 'MANAGE_MAINTENANCE' | 'MANAGE_WORKFORCE' | 'VIEW_FINANCIALS' | 'FLOOR_WORK';
+export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIONS' | 'MANAGE_OPERATIONS' | 'RESOLVE_EXCEPTIONS' | 'MANAGE_COUNTS' | 'MANAGE_MAINTENANCE' | 'MANAGE_WORKFORCE' | 'VIEW_FINANCIALS' | 'FLOOR_WORK' | 'APPROVE_ADJUSTMENTS';
 
 export interface Pick {
   // Who has the task

@@ -34,14 +34,16 @@ pub enum Permission {
     ViewFinancials,
     /// Move loads, receive, put away, pick, count, gate check-in, report issues
     FloorWork,
+    /// Approve or reject stock adjustments that wait for approval (design.md §16.3)
+    ApproveAdjustments,
 }
 
 use Permission::*;
 
 impl Permission {
-    pub const ALL: [Permission; 10] = [
+    pub const ALL: [Permission; 11] = [
         ManageUsers, ManageSettings, ManageIntegrations, ManageOperations, ResolveExceptions, ManageCounts, ManageMaintenance,
-        ManageWorkforce, ViewFinancials, FloorWork,
+        ManageWorkforce, ViewFinancials, FloorWork, ApproveAdjustments,
     ];
 }
 
@@ -59,8 +61,8 @@ pub const ROLES: [(&str, &str, &[Permission]); 7] = [
     ("admin", "Everything", &Permission::ALL),
     (
         "supervisor",
-        "Runs the floor: loads, exceptions, counts, maintenance, people and reports; no users, settings or integrations",
-        &[ManageOperations, ResolveExceptions, ManageCounts, ManageMaintenance, ManageWorkforce, ViewFinancials, FloorWork],
+        "Runs the floor: loads, exceptions, counts, adjustments, maintenance, people and reports; no users, settings or integrations",
+        &[ManageOperations, ResolveExceptions, ManageCounts, ManageMaintenance, ManageWorkforce, ViewFinancials, FloorWork, ApproveAdjustments],
     ),
     ("receiver", "Receives, puts away, counts and checks trucks in", &[FloorWork]),
     ("picker", "Picks and loads outbound loads, counts", &[FloorWork]),
@@ -103,6 +105,7 @@ fn describe(permission: Permission) -> &'static str {
         ManageWorkforce => "manage workers and schedules",
         ViewFinancials => "see financial reports",
         FloorWork => "do floor work",
+        ApproveAdjustments => "approve stock adjustments",
     }
 }
 
