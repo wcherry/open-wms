@@ -11,7 +11,7 @@ use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, ServiceError};
 use crate::dto::CreateResponseDto;
 
-pub use service::{Allocation, LoadLine, Pick};
+pub use service::{find_lines, Allocation, LoadLine, Pick};
 use service::*;
 
 /// The outbound pallet a pick goes onto.
@@ -65,7 +65,10 @@ pub async fn get_load_picks(path: web::Path<i64>, _user: AuthenticatedUser, app_
     post,
     tag = "Shipping",
     path = "/api/loads/{id}/picks",
-    params(("id" = i64, Path, description = "Id of the load")),
+    params(
+        ("id" = i64, Path, description = "Id of the load"),
+        ("backorder" = Option<bool>, Query, description = "Cut short order lines to what was allocated, so the rest can go on another load"),
+    ),
     responses(
         (status = 200, body = Allocation, description = "The new picks, and any quantity that couldn't be allocated"),
         (status = 400, description = "The load isn't an open shipping load"),
@@ -74,10 +77,16 @@ pub async fn get_load_picks(path: web::Path<i64>, _user: AuthenticatedUser, app_
     ),
 )]
 #[post("/loads/{id}/picks")]
-pub async fn post_allocate_picks(path: web::Path<i64>, user: AuthenticatedUser, app_state: web::Data<AppState>) -> Result<HttpResponse, Error> {
+pub async fn post_allocate_picks(
+    path: web::Path<i64>,
+    web::Query(query): web::Query<std::collections::HashMap<String, String>>,
+    user: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
     crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     let load_id = path.into_inner();
-    let allocation = allocate_picks(load_id, &user, &app_state.pool).await?;
+    let backorder = query.get("backorder").is_some_and(|v| v == "true" || v == "1");
+    let allocation = allocate_picks(load_id, backorder, &user, &app_state).await?;
     info!("User {} allocated {} picks to load {}", user.user_id, allocation.picks.len(), load_id);
     Ok(HttpResponse::Ok().json(allocation))
 }
@@ -112,7 +121,7 @@ pub async fn put_confirm_pick(
 ) -> Result<HttpResponse, Error> {
     crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     let (load_id, pick_id) = path.into_inner();
-    let pick = confirm_pick(load_id, pick_id, &body.pallet_scan_code, &user, &app_state.pool).await?;
+    let pick = confirm_pick(load_id, pick_id, &body.pallet_scan_code, &user, &app_state).await?;
     info!("User {} picked {} of {} onto pallet {:?} for load {}", user.user_id, pick.qty, pick.sku, pick.pallet_scan_code, load_id);
     Ok(HttpResponse::Ok().json(pick))
 }
@@ -139,7 +148,7 @@ pub async fn put_confirm_pick(
 pub async fn delete_pick(path: web::Path<(i64, i64)>, user: AuthenticatedUser, app_state: web::Data<AppState>) -> Result<HttpResponse, Error> {
     crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageOperations)?;
     let (load_id, pick_id) = path.into_inner();
-    cancel_pick(load_id, pick_id, &user, &app_state.pool).await?;
+    cancel_pick(load_id, pick_id, &user, &app_state).await?;
     Ok(HttpResponse::Ok().json(CreateResponseDto { id: pick_id, message: "Cancelled".to_string() }))
 }
 

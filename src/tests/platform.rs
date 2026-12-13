@@ -39,7 +39,7 @@ async fn add_carrier(state: &AppState, name: &str) -> i64 {
 }
 
 /// A local HTTP server for the duration of a test; returns its base URL.
-fn serve<F>(routes: F) -> String
+pub(super) fn serve<F>(routes: F) -> String
 where
     F: Fn(&mut web::ServiceConfig) + Send + Clone + 'static,
 {
@@ -323,10 +323,10 @@ async fn single_sign_on_is_off_without_configuration() {
 
 // ------------------------------------------------------------------------------ integrations
 
-type Received = Arc<Mutex<Vec<(String, String, String)>>>;
+pub(super) type Received = Arc<Mutex<Vec<(String, String, String)>>>;
 
 /// A webhook receiver recording (event header, signature header, body).
-fn mock_receiver() -> (String, Received) {
+pub(super) fn mock_receiver() -> (String, Received) {
     let received: Received = Arc::new(Mutex::new(vec![]));
     let r = received.clone();
     let url = serve(move |cfg| {
@@ -346,7 +346,7 @@ fn mock_receiver() -> (String, Received) {
     (format!("{url}/hook"), received)
 }
 
-async fn wait_for(received: &Received, event: &str) -> (String, String) {
+pub(super) async fn wait_for(received: &Received, event: &str) -> (String, String) {
     for _ in 0..100 {
         if let Some((_, sig, body)) = received.lock().unwrap().iter().find(|(e, _, _)| e == event) {
             return (sig.clone(), body.clone());

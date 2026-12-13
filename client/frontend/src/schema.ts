@@ -340,6 +340,10 @@ export type LoadLine = {
   qty: number,
   allocated: number,
   picked: number,
+  /** The order this line ships, when planned from an order */
+  orderLineId?: number | null,
+  orderId?: number | null,
+  orderNumber?: string | null,
 }
 
 export type Pick = {

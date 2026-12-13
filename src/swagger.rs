@@ -17,6 +17,7 @@ use crate::loads;
 use crate::maintenance;
 use crate::mobile;
 use crate::picking;
+use crate::orders;
 use crate::receiving;
 use crate::schedules;
 use crate::settings;
@@ -112,6 +113,15 @@ use crate::sso;
         picking::post_allocate_picks,
         picking::put_confirm_pick,
         picking::delete_pick,
+        orders::get_orders,
+        orders::get_order,
+        orders::post_order,
+        orders::post_import_orders,
+        orders::put_order,
+        orders::put_order_status,
+        orders::post_plan_loads,
+        orders::post_load_orders,
+        orders::delete_load_order,
 
         receiving::get_pallet_by_scan_code,
         receiving::get_putaway_suggestion,
@@ -166,6 +176,19 @@ use crate::sso;
     components(
         schemas(
             crate::inventory::ledger::InventoryTransaction,
+            crate::orders::Order,
+            crate::orders::OrderLine,
+            crate::orders::OrderLoad,
+            crate::orders::OrderDetail,
+            crate::orders::OrderDto,
+            crate::orders::OrderLineDto,
+            crate::orders::OrderActionDto,
+            crate::orders::PlanOrdersDto,
+            crate::orders::PlanLineDto,
+            crate::orders::PlanLoadsDto,
+            crate::orders::PlannedLoad,
+            crate::orders::ImportResult,
+            crate::orders::ImportedOrder,
             crate::inventory::uom::ItemUom,
             crate::inventory::uom::ItemUomDto,
             crate::inventory::uom::GtinMatch,

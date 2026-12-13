@@ -76,7 +76,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 |---|---|---|---|---|---|
 | GET | `/loads/{id}/lines` | `get_load_lines` | any | ✅ | Lines with item name, `allocated` and `picked` totals |
 | GET | `/loads/{id}/picks` | `get_load_picks` | any | ✅ | Pick list: lot, best-by, source location and pallet, outbound pallet |
-| POST | `/loads/{id}/picks` | `post_allocate_picks` | admin or worker | ✅ | FEFO allocation (design.md §13.3). Returns `{picks, shortages}`; moves the load to PICKING |
+| POST | `/loads/{id}/picks` | `post_allocate_picks` | admin or worker | ✅ | FEFO allocation (design.md §13.3). Returns `{picks, shortages}`; moves the load to PICKING Order lines follow their lot requirement and holds; `?backorder=true` cuts short order lines (design.md §17.2). |
 | PUT | `/loads/{id}/picks/{pickId}` | `put_confirm_pick` | admin or worker | ✅ | Body `{palletScanCode}`. Moves or splits the lot onto the outbound pallet; 409 if the pallet is on another load |
 | DELETE | `/loads/{id}/picks/{pickId}` | `delete_pick` | admin | ✅ | Cancels a pending pick |
 
@@ -139,6 +139,19 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | PUT | `/cycle-counts/{id}` | `put_cycle_count` | admin or worker | ✅ | Body `{lines: [{lotId, countedQty, uom?}], notes}`. Every lot once, nothing else; variances raise code 12. `uom` counts in another unit (design.md §16.2) |
 | DELETE | `/cycle-counts/{id}` | `delete_cycle_count` | admin | ✅ | Cancels a pending count |
 
+### Orders and load planning (`src/orders/`, design.md §17.1–17.2)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/orders?warehouseId&status&customerId&q&from&to&page&pageSize` | `get_orders` | any | ✅ | Most urgent first; `status` may list several; total in `x-total_count` |
+| GET | `/orders/{id}` | `get_order` | any | ✅ | `{order, lines, loads}` with planned, allocated, picked and shipped quantities |
+| POST | `/orders` | `post_order` | MANAGE_OPERATIONS | ✅ | Lines take `uom`/`gtin` and a lot requirement; a repeated number in the warehouse is a 409. Emits `order.created` |
+| POST | `/orders/import?warehouseId` | `post_import_orders` | MANAGE_OPERATIONS | ✅ | CSV, one row per line; existing orders skipped; all-or-nothing |
+| PUT | `/orders/{id}` | `put_order` | MANAGE_OPERATIONS | ✅ | Only NEW or ON_HOLD orders not on a load |
+| PUT | `/orders/{id}/status` | `put_order_status` | MANAGE_OPERATIONS | ✅ | `{action: HOLD\|RELEASE\|CANCEL, reason}`; emits `order.status_changed` / `order.cancelled` |
+| POST | `/orders/plan` | `post_plan_loads` | MANAGE_OPERATIONS | ✅ | `{warehouseId, date, groupBy, preview, orderIds}`: groups due orders and creates a load per group |
+| POST | `/loads/{id}/orders` | `post_load_orders` | MANAGE_OPERATIONS | ✅ | `{orderIds, lines: [{orderLineId, qty}]}` onto a SCHEDULED/PICKING shipping load |
+| DELETE | `/loads/{id}/orders/{order_id}` | `delete_load_order` | MANAGE_OPERATIONS | ✅ | Refused once part of the order is picked on the load |
+
 ### Dashboard, reports and history (`src/dashboard/`, `src/reports/`, `src/history/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
@@ -146,7 +159,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | GET | `/reports/inventory-valuation?warehouseId&format` | `get_inventory_valuation` | admin | ✅ | Quantity × unit cost per warehouse and SKU; `format=csv` downloads it |
 | GET | `/reports/timesheets?startDate&endDate&format` | `get_timesheet_export` | admin | ✅ | CSV of every punch (at most a year); `format=json` for the rows |
 | GET | `/loads/{id}/manifest` | `get_load_manifest` | any | ✅ | Addresses, every lot on the load's pallets with weights, and totals |
-| GET | `/history/{pallets\|lots\|loads}/{id}` | `get_history` | any | ✅ | Every version, oldest first, with who changed it |
+| GET | `/history/{pallets\|lots\|loads\|orders}/{id}` | `get_history` | any | ✅ | Every version, oldest first, with who changed it |
 
 ### Maintenance (`src/maintenance/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -219,6 +232,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 |---|---|---|---|
 | `/` | `LandingPage` | `GET /dashboard` | ✅ Dashboard: KPI tiles (click through to the pages), next loads, open exceptions; warehouse filter; refreshes every minute. Redirects to `/login` when logged out. |
 | `/notifications` | `NotificationsPage` | notification endpoints | ✅ Feed (mark read, mark all read) and subscriptions (add, test, remove). The nav bar shows the unread count, polled every minute. |
+| `/orders` | `OrdersPage`, `OrderDetailsModal` | order and planning endpoints | ✅ List, New order, Import CSV, Load planning tab; the dialog holds, releases, cancels and plans onto loads |
 | `/cycle-counts` | `CycleCountsPage` | cycle count endpoints | ✅ List by warehouse and status, Schedule counts (pick locations and a day), and a count dialog (blind entry, submit, cancel) |
 | `/login`, `/logout` | `LoginPage` | `POST /login`, `GET /logout`, `GET /sso/config`, `GET /me` | ✅ Optional Organization (tenant) field; SSO button when configured; returns to `?next=` |
 | `/gate` | `GatePage` | gate endpoints, `GET /carriers`, `GET /warehouses` | ✅ Check-in kiosk form and the on-site list with Check out (FLOOR_WORK) |
@@ -309,6 +323,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `inventory_transactions` | inventory (ledger), receiving, picking, loads, cycle_counts, exceptions | Append-only ledger of every stock change (design.md §16.1) |
 | `pallets_history`, `lots_history`, `loads_history` | history | Every version, written by triggers (migration 0007, design.md §14.7) |
 | `notification_subscriptions`, `notifications`, `notification_deliveries` | notifications | Subscriptions, the in-app feed, and email/webhook attempts |
+| `orders`, `order_lines`, `orders_history` | orders, picking, loads | Customer orders; quantities computed from `load_lines`/`picks` via `order_line_id` (design.md §17) |
 | `cycle_counts`, `cycle_count_lines` | cycle_counts | One count per location and day; lines are written on submit |
 | `schedule_pallets` | schedules | The saved load schedule: one row per unit of work (shift, worker assignment, load, pallet, dock, times). Rebuilt by migration 0006. |
 | `shifts`, `shift_workers` | mobile, warehouses, schedules | The only schedule model. Schedule editing creates shifts; assignments are deactivated, never deleted. |

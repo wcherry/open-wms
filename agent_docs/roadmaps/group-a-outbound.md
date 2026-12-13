@@ -10,7 +10,15 @@ This roadmap covers the eight Group A features of [features-proposed.md](../feat
 - Cross-docking
 - Ship confirmation
 
-It sets the order they are built in, what each step adds to the schema, API, web and mobile apps, how each is tested, and what "done" means. Nothing here is built yet.
+It sets the order they are built in, what each step adds to the schema, API, web and mobile apps, how each is tested, and what "done" means.
+
+**Status:**
+- **A1 (customer orders) and A2 (planning and allocation) are done** (design.md §17.1–17.2). A3 (pick tasks and mobile picking) is next.
+  - *As built:* planned, allocated, picked and shipped quantities are computed from `load_lines` and `picks` rather than stored on `order_lines`, so they can't drift.
+  - *As built:* the lot requirement is two columns, `lot_scan_code` and `min_days_to_expiry`.
+  - *As built:* a PARTIALLY_SHIPPED status covers a partial shipment.
+  - *As built:* `POST /orders/plan` also takes `orderIds`; the order dialog's "New load" uses it.
+  - *As built:* plans may go on SCHEDULED or PICKING loads.
 
 **Decisions (2026-12-12):**
 - **Order of work:** Group B's inventory ledger (B1, done) and units of measure (B5) come first. A1 therefore gets units of measure on order lines from the start, and every Group A stock change writes ledger rows.

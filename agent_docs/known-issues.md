@@ -115,3 +115,6 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 64 | P3 | The mobile app has no unit picker: it has no quantity entry yet (receive and putaway take whole pallets). Putaway size checks use the item's base dimensions, not the unit a lot was received in. |
 | 65 | P3 | `items.default_uom` is still editable but only names the base unit when the item is created; afterwards the units come from `item_uoms`. |
 | 66 | P3 | A test assumed missed clock-ins exist whenever it runs, so it failed late in the day (UTC). **Fixed** (it now only looks for one when some are missed). |
+| 67 | P3 | Orders can't be cancelled while something is picked but not shipped, and there is no "unpick" yet to return picked stock to a location. Until one exists, ship the load or fix it through a cycle count. |
+| 68 | P3 | `POST /orders/plan` creates its loads one at a time, each in its own transaction. Two planners running it at once for the same orders could plan an order twice; planning onto one load (`POST /loads/{id}/orders`) is a single transaction. |
+| 69 | P3 | The mobile app has no order screens yet (orders are office work; pick tasks come with A3). The dashboard has no order KPIs yet. |
