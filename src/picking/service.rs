@@ -7,11 +7,11 @@
 //! taken. Completing the load (`PUT /api/loads/{id}/status`) ships the lots on its pallets.
 
 use serde::Serialize;
-use sqlx::{query, query_as, query_scalar, FromRow, SqliteConnection, SqlitePool};
+use sqlx::{query, query_as, query_scalar, FromRow, SqliteConnection};
 use utoipa::ToSchema;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
-use crate::common::{FlowError, FlowResult};
+use crate::common::{AppState, FlowError, FlowResult};
 use crate::inventory::ledger;
 use crate::loads::status::{LoadStatus, SHIPPING};
 use crate::loads::{find_load, insert_pallet, lot_status, Load, Pallet};
@@ -29,6 +29,10 @@ pub struct LoadLine {
     pub allocated: i64,
     /// Quantity picked onto pallets
     pub picked: i64,
+    /// The order line this load line ships, if it was planned from an order (design.md §17.2)
+    pub order_line_id: Option<i64>,
+    pub order_id: Option<i64>,
+    pub order_number: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
@@ -59,6 +63,14 @@ pub struct Shortage {
     pub sku: String,
     /// How much of the line couldn't be allocated
     pub qty: i64,
+    pub load_line_id: i64,
+    /// The order the line is for, if any
+    pub order_id: Option<i64>,
+    pub order_number: Option<String>,
+    /// Why nothing was allocated, when it isn't simply a lack of stock (e.g. the order is on hold)
+    pub reason: Option<String>,
+    /// The line was shortened to what was allocated; the rest of the order line can be planned again
+    pub backordered: bool,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -68,6 +80,14 @@ pub struct Allocation {
     pub picks: Vec<Pick>,
     /// Lines that couldn't be fully allocated
     pub shortages: Vec<Shortage>,
+}
+
+/// An order line's rules for which lots may be picked.
+#[derive(Debug, FromRow)]
+struct LineRules {
+    order_status: String,
+    lot_scan_code: Option<String>,
+    min_days_to_expiry: Option<i64>,
 }
 
 const PICK_SELECT: &str = "SELECT p.id, p.load_id, p.load_line_id, p.lot_id, l.sku, p.qty, p.status, l.item_best_by_date,
@@ -82,8 +102,10 @@ const PICK_SELECT: &str = "SELECT p.id, p.load_id, p.load_line_id, p.lot_id, l.s
 pub async fn find_lines(load_id: i64, conn: &mut SqliteConnection) -> Result<Vec<LoadLine>, sqlx::Error> {
     query_as("SELECT ll.id, ll.load_id, ll.sku, i.name, ll.qty,
             COALESCE((SELECT SUM(p.qty) FROM picks p WHERE p.load_line_id = ll.id AND p.status IN ('PENDING', 'PICKED')), 0) AS allocated,
-            COALESCE((SELECT SUM(p.qty) FROM picks p WHERE p.load_line_id = ll.id AND p.status = 'PICKED'), 0) AS picked
+            COALESCE((SELECT SUM(p.qty) FROM picks p WHERE p.load_line_id = ll.id AND p.status = 'PICKED'), 0) AS picked,
+            ll.order_line_id, ol.order_id, o.order_number
         FROM load_lines ll LEFT JOIN items i ON i.sku = ll.sku
+        LEFT JOIN order_lines ol ON ol.id = ll.order_line_id LEFT JOIN orders o ON o.id = ol.order_id
         WHERE ll.load_id = ? AND ll.active ORDER BY ll.id")
         .bind(load_id)
         .fetch_all(conn)
@@ -138,8 +160,13 @@ struct AvailableLot {
 /// Allocates every line's unallocated quantity to lots, first expiring first, and returns the
 /// new picks and any shortfall. Running it again only allocates what is still missing (for
 /// example after stock arrives or a pick is cancelled).
-pub async fn allocate_picks(load_id: i64, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<Allocation> {
-    let mut trans = pool.begin().await?;
+///
+/// Lines planned from an order follow its lot requirement (a specific lot, or a minimum shelf
+/// life left), and aren't allocated while the order is on hold or cancelled. With `backorder`,
+/// an order's line that is short is cut to what was allocated, so the rest can be planned onto
+/// another load (design.md §17.2).
+pub async fn allocate_picks(load_id: i64, backorder: bool, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Allocation> {
+    let mut trans = app_state.pool.begin().await?;
     let load = open_shipping_load(load_id, &mut trans).await?;
     let lines = find_lines(load_id, &mut trans).await?;
 
@@ -150,27 +177,59 @@ pub async fn allocate_picks(load_id: i64, user: &AuthenticatedUser, pool: &Sqlit
         if needed <= 0 {
             continue;
         }
+        let rules: Option<LineRules> = match line.order_line_id {
+            Some(id) => {
+                query_as("SELECT o.status AS order_status, ol.lot_scan_code, ol.min_days_to_expiry FROM order_lines ol JOIN orders o ON o.id = ol.order_id WHERE ol.id = ?")
+                    .bind(id)
+                    .fetch_optional(&mut *trans)
+                    .await?
+            }
+            None => None,
+        };
+        let shortage = |qty: i64, reason: Option<String>| Shortage {
+            sku: line.sku.clone(),
+            qty,
+            load_line_id: line.id,
+            order_id: line.order_id,
+            order_number: line.order_number.clone(),
+            reason,
+            backordered: false,
+        };
+        if let Some(r) = rules.as_ref().filter(|r| r.order_status == "ON_HOLD" || r.order_status == "CANCELLED") {
+            let status = if r.order_status == "ON_HOLD" { "on hold" } else { "cancelled" };
+            shortages.push(shortage(needed, Some(format!("Order {} is {status}", line.order_number.clone().unwrap_or_default()))));
+            continue;
+        }
+        let lot_code = rules.as_ref().and_then(|r| r.lot_scan_code.clone());
+        let min_days = rules.as_ref().and_then(|r| r.min_days_to_expiry);
         let lots: Vec<AvailableLot> = query_as("SELECT l.id,
                 l.item_qty - COALESCE((SELECT SUM(p.qty) FROM picks p WHERE p.lot_id = l.id AND p.status = 'PENDING'), 0) AS available
             FROM lots l
             WHERE l.warehouse_id = ? AND l.sku = ? AND l.status IN (?, ?) AND l.active
               AND (l.item_best_by_date IS NULL OR datetime(l.item_best_by_date) > datetime('now'))
+              AND (? IS NULL OR l.scan_code = ?)
+              AND (? IS NULL OR (l.item_best_by_date IS NOT NULL AND datetime(l.item_best_by_date) >= datetime('now', '+' || ? || ' days')))
             ORDER BY l.item_best_by_date IS NULL, datetime(l.item_best_by_date), l.status <> ?, l.id")
             .bind(load.warehouse_id)
             .bind(&line.sku)
             .bind(lot_status::STORED)
             .bind(lot_status::RECEIVED)
+            .bind(&lot_code)
+            .bind(&lot_code)
+            .bind(min_days)
+            .bind(min_days)
             .bind(lot_status::STORED)
             .fetch_all(&mut *trans)
             .await?;
 
         for lot in lots.into_iter().filter(|lot| lot.available > 0) {
             let qty = needed.min(lot.available);
-            let result = query("INSERT INTO picks (load_id, load_line_id, lot_id, qty, status, created_by, updated_by) VALUES (?, ?, ?, ?, 'PENDING', ?, ?)")
+            let result = query("INSERT INTO picks (load_id, load_line_id, lot_id, qty, status, order_line_id, created_by, updated_by) VALUES (?, ?, ?, ?, 'PENDING', ?, ?, ?)")
                 .bind(load_id)
                 .bind(line.id)
                 .bind(lot.id)
                 .bind(qty)
+                .bind(line.order_line_id)
                 .bind(user.user_id)
                 .bind(user.user_id)
                 .execute(&mut *trans)
@@ -182,7 +241,20 @@ pub async fn allocate_picks(load_id: i64, user: &AuthenticatedUser, pool: &Sqlit
             }
         }
         if needed > 0 {
-            shortages.push(Shortage { sku: line.sku.clone(), qty: needed });
+            let mut short = shortage(needed, None);
+            if backorder && line.order_line_id.is_some() {
+                let keep = line.qty - needed;
+                query("UPDATE load_lines SET qty = CASE WHEN ? > 0 THEN ? ELSE qty END, active = ? > 0, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+                    .bind(keep)
+                    .bind(keep)
+                    .bind(keep)
+                    .bind(user.user_id)
+                    .bind(line.id)
+                    .execute(&mut *trans)
+                    .await?;
+                short.backordered = true;
+            }
+            shortages.push(short);
         }
     }
 
@@ -193,7 +265,9 @@ pub async fn allocate_picks(load_id: i64, user: &AuthenticatedUser, pool: &Sqlit
     for id in new_picks {
         picks.extend(find_pick(id, &mut trans).await?);
     }
+    let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
     trans.commit().await?;
+    crate::orders::service::emit_changes(app_state, &changes);
     Ok(Allocation { picks, shortages })
 }
 
@@ -229,8 +303,8 @@ async fn outbound_pallet(load: &Load, scan_code: &str, user: &AuthenticatedUser,
 
 /// Confirms a pending pick onto the outbound pallet with `pallet_scan_code` (created on the
 /// load if new). A whole lot moves to the pallet; part of a lot is split off into a new lot.
-pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<Pick> {
-    let mut trans = pool.begin().await?;
+pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Pick> {
+    let mut trans = app_state.pool.begin().await?;
     let load = open_shipping_load(load_id, &mut trans).await?;
     let pick = find_pick(pick_id, &mut trans)
         .await?
@@ -301,22 +375,30 @@ pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, us
     start_picking(load_id, user, &mut trans).await?;
 
     let pick = find_pick(pick_id, &mut trans).await?.ok_or_else(|| FlowError::NotFound(format!("Pick {pick_id}")))?;
+    let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
     trans.commit().await?;
+    crate::orders::service::emit_changes(app_state, &changes);
     Ok(pick)
 }
 
 /// Cancels a pending pick, releasing its stock for other loads.
-pub async fn cancel_pick(load_id: i64, pick_id: i64, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<()> {
+pub async fn cancel_pick(load_id: i64, pick_id: i64, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<()> {
+    let pool = &app_state.pool;
+    let mut trans = pool.begin().await?;
     let result = query("UPDATE picks SET status = 'CANCELLED', updated_by = ?, updated_at = CURRENT_TIMESTAMP
         WHERE id = ? AND load_id = ? AND status = 'PENDING' AND active")
         .bind(user.user_id)
         .bind(pick_id)
         .bind(load_id)
-        .execute(pool)
+        .execute(&mut *trans)
         .await?;
     if result.rows_affected() == 1 {
+        let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
+        trans.commit().await?;
+        crate::orders::service::emit_changes(app_state, &changes);
         return Ok(());
     }
+    drop(trans);
     let status: Option<String> = query_scalar("SELECT status FROM picks WHERE id = ? AND load_id = ? AND active")
         .bind(pick_id)
         .bind(load_id)

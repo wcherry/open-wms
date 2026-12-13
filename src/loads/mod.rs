@@ -123,7 +123,7 @@ pub async fn put_load_status(
 ) -> Result<HttpResponse, Error> {
     crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     let load_id = path.into_inner();
-    let load = change_load_status(load_id, &body.status, &user, &app_state.pool).await?;
+    let load = change_load_status(load_id, &body.status, &user, &app_state).await?;
     info!("User {} moved load {} to {}", user.user_id, load_id, load.status);
     crate::integrations::load_status_changed(&app_state, &load);
     Ok(HttpResponse::Ok().json(load))

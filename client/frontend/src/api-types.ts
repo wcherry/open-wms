@@ -376,7 +376,7 @@ export interface ExceptionCodeInfo {
   code: number;
   description: string;
   name: string;
-  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK or CYCLE_COUNT
+  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT or ORDER
   refKind: string;
 }
 
@@ -450,6 +450,19 @@ export interface HistoryEntry {
   versionAt?: string | null;
   versionId: number;
   warehouseId?: number | null;
+}
+
+// The result of an order import.
+export interface ImportResult {
+  // Orders created, by number
+  created: ImportedOrder[];
+  // Order numbers that already exist in the warehouse (sent before), left as they are
+  skipped: string[];
+}
+
+export interface ImportedOrder {
+  id: number;
+  orderNumber: string;
 }
 
 export interface InventoryKpis {
@@ -649,6 +662,10 @@ export interface LoadLine {
   loadId: number;
   // The item's name
   name?: string | null;
+  orderId?: number | null;
+  // The order line this load line ships, if it was planned from an order (design.md §17.2)
+  orderLineId?: number | null;
+  orderNumber?: string | null;
   // Quantity picked onto pallets
   picked: number;
   qty: number;
@@ -870,6 +887,138 @@ export interface NotificationFeed {
   unread: number;
 }
 
+export interface Order {
+  carrierCompanyId?: number | null;
+  // The carrier's name, for display
+  carrierName?: string | null;
+  createdAt?: string | null;
+  customerCompanyId?: number | null;
+  // The customer's name, for display
+  customerName?: string | null;
+  customerPo?: string | null;
+  holdReason?: string | null;
+  id: number;
+  notes?: string | null;
+  orderNumber: string;
+  // 1 (most urgent) to 5
+  priority: number;
+  qtyAllocated: number;
+  // Sum over the lines, in base units
+  qtyOrdered: number;
+  qtyPicked: number;
+  qtyPlanned: number;
+  qtyShipped: number;
+  requestedDeliveryDate?: string | null;
+  requestedShipDate?: string | null;
+  serviceLevel?: string | null;
+  // LTL, FTL, PARCEL or PICKUP
+  shipMethod?: string | null;
+  shipToAddress1?: string | null;
+  shipToAddress2?: string | null;
+  shipToCity?: string | null;
+  shipToCountry?: string | null;
+  shipToEmail?: string | null;
+  shipToName?: string | null;
+  shipToPhone?: string | null;
+  shipToPostalCode?: string | null;
+  shipToState?: string | null;
+  // NEW, ALLOCATED, PICKING, PICKED, PARTIALLY_SHIPPED, SHIPPED, ON_HOLD or CANCELLED
+  status: string;
+  updatedAt?: string | null;
+  warehouseId: number;
+}
+
+// Hold, release or cancel an order.
+export interface OrderActionDto {
+  // HOLD, RELEASE or CANCEL
+  action: string;
+  // Why (kept with a hold)
+  reason?: string | null;
+}
+
+export interface OrderDetail {
+  lines: OrderLine[];
+  loads: OrderLoad[];
+  order: Order;
+}
+
+// A new order, or the full new state of one being edited.
+export interface OrderDto {
+  // A company that is a carrier
+  carrierCompanyId?: number | null;
+  // A company that is a customer
+  customerCompanyId?: number | null;
+  customerPo?: string | null;
+  lines: OrderLineDto[];
+  notes?: string | null;
+  // Unique per warehouse; sending the same number again is a 409, so an ERP can resend safely
+  orderNumber: string;
+  // 1 (most urgent) to 5; default 3
+  priority?: number | null;
+  requestedDeliveryDate?: string | null;
+  requestedShipDate?: string | null;
+  serviceLevel?: string | null;
+  // LTL, FTL, PARCEL or PICKUP
+  shipMethod?: string | null;
+  shipToAddress1?: string | null;
+  shipToAddress2?: string | null;
+  shipToCity?: string | null;
+  shipToCountry?: string | null;
+  shipToEmail?: string | null;
+  shipToName?: string | null;
+  shipToPhone?: string | null;
+  shipToPostalCode?: string | null;
+  shipToState?: string | null;
+  warehouseId: number;
+}
+
+export interface OrderLine {
+  id: number;
+  lineNumber: number;
+  // Only this lot (scan code) may be picked
+  lotScanCode?: string | null;
+  // Only lots with at least this many days before their best-by date may be picked
+  minDaysToExpiry?: number | null;
+  // The item's name
+  name?: string | null;
+  orderId: number;
+  // In pending or picked picks
+  qtyAllocated: number;
+  // The ordered quantity in the item's units, e.g. "2 PL + 6 CS"
+  qtyDisplay?: string | null;
+  // In the item's base unit
+  qtyOrdered: number;
+  qtyPicked: number;
+  // On open or completed shipping loads (a completed load counts what it shipped)
+  qtyPlanned: number;
+  // Picked onto loads that have completed
+  qtyShipped: number;
+  sku: string;
+}
+
+export interface OrderLineDto {
+  // A GTIN instead of the SKU (gives the item and the unit)
+  gtin?: string | null;
+  lotScanCode?: string | null;
+  minDaysToExpiry?: number | null;
+  // In `uom`, or the item's base unit
+  qty: number;
+  // May be left empty when `gtin` is given
+  sku?: string;
+  // A unit of the item (e.g. CS); absent means the base unit
+  uom?: string | null;
+}
+
+// A load an order is planned onto.
+export interface OrderLoad {
+  expectedDelivery: string;
+  loadId: number;
+  // How much of the order is planned onto this load
+  qty: number;
+  referenceNumber: string;
+  status: string;
+}
+
 export interface PalletDto {
   id?: number | null;
   loadId?: number | null;
@@ -898,6 +1047,45 @@ export interface Pick {
   // Where to pick from
   storageName?: string | null;
   storageScanCode?: string | null;
+}
+
+export interface PlanLineDto {
+  orderLineId: number;
+  // In base units; at most what isn't planned yet
+  qty: number;
+}
+
+// Suggest (and optionally create) loads for a day's open orders.
+export interface PlanLoadsDto {
+  // Orders due to ship on or before this day (YYYY-MM-DD) are planned
+  date: string;
+  // carrier, customer or ship_method
+  groupBy: string;
+  // Only these orders, whatever their ship date (e.g. "put this order on a new load")
+  orderIds?: number[];
+  // true: only show the groups; false: create a SCHEDULED load for each
+  preview?: boolean;
+  warehouseId: number;
+}
+
+// Plan whole orders, or chosen lines and quantities, onto a shipping load.
+export interface PlanOrdersDto {
+  // Lines to plan in part (a partial shipment)
+  lines?: PlanLineDto[];
+  // Orders to plan in full (whatever isn't planned yet)
+  orderIds?: number[];
+}
+
+// A group of orders that goes on one load.
+export interface PlannedLoad {
+  // The carrier, customer or ship method shared by the group ("–" when unset)
+  group: string;
+  // The new load, unless previewing
+  loadId?: number | null;
+  orderIds: number[];
+  orderNumbers: string[];
+  // Base units still to plan
+  qty: number;
 }
 
 // The storage location a pallet was put in.
@@ -1063,8 +1251,16 @@ export interface ShiftLoadSchedule {
 }
 
 export interface Shortage {
+  // The line was shortened to what was allocated; the rest of the order line can be planned again
+  backordered: boolean;
+  loadLineId: number;
+  // The order the line is for, if any
+  orderId?: number | null;
+  orderNumber?: string | null;
   // How much of the line couldn't be allocated
   qty: number;
+  // Why nothing was allocated, when it isn't simply a lack of stock (e.g. the order is on hold)
+  reason?: string | null;
   sku: string;
 }
 

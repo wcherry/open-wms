@@ -35,7 +35,7 @@ const CHANGED_BY: &str = "LEFT JOIN users u ON u.id = h.updated_by";
     tag = "History",
     path = "/api/history/{entity}/{id}",
     params(
-        ("entity" = String, Path, description = "pallets, lots or loads"),
+        ("entity" = String, Path, description = "pallets, lots, loads or orders"),
         ("id" = i64, Path, description = "Id of the record"),
     ),
     responses(
@@ -69,7 +69,15 @@ pub async fn get_history(path: web::Path<(String, i64)>, _user: AuthenticatedUse
                     || COALESCE(', arrived ' || h.actual_delivery, '') || COALESCE(', completed ' || h.completed_at, '') AS detail
              FROM loads_history h {CHANGED_BY} WHERE h.id = ? ORDER BY h.version_id"
         ),
-        other => return Err(FlowError::Invalid(format!("Unknown entity {other}; use pallets, lots or loads")).into()),
+        "orders" => format!(
+            "SELECT h.version_id, {OPERATION} AS operation, h.version_at, h.updated_by AS changed_by,
+                CASE WHEN u.id IS NULL THEN NULL ELSE u.first_name || ' ' || u.last_name END AS changed_by_name,
+                h.status, h.warehouse_id,
+                'order ' || h.order_number || ', priority ' || h.priority || COALESCE(', ship by ' || h.requested_ship_date, '')
+                    || COALESCE(', hold: ' || h.hold_reason, '') AS detail
+             FROM orders_history h {CHANGED_BY} WHERE h.id = ? ORDER BY h.version_id"
+        ),
+        other => return Err(FlowError::Invalid(format!("Unknown entity {other}; use pallets, lots, loads or orders")).into()),
     };
     let entries: Vec<HistoryEntry> = query_as(sqlx::AssertSqlSafe(select)).bind(id).fetch_all(&app_state.pool).await.map_err(FlowError::from)?;
     Ok(HttpResponse::Ok().json(entries))

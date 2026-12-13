@@ -473,3 +473,66 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
   - The mobile app has no quantity entry yet (receive and putaway take whole pallets), so it has no unit picker.
   - Putaway size checks still use the item's base dimensions.
   - A per-location storage unit (`storage_uom`) is left to replenishment (B6).
+
+## 17. Outbound (Group A)
+
+The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay the shipment:** an order is what a customer wants, a load is what leaves the dock, and orders are planned onto loads.
+
+### 17.1 Customer orders (A1)
+- Migration `0011_orders.sql`; code `src/orders/`; tests `src/tests/orders.rs`, `client/frontend/src/orders.test.tsx`.
+- **`orders`** holds:
+  - the order number (unique per warehouse among active orders), the customer (a company with `is_customer`) and the customer PO;
+  - the ship-to address, kept on the order;
+  - the requested ship and delivery dates, priority 1–5 (default 3), the ship method (LTL, FTL, PARCEL, PICKUP), the carrier (a company with `is_carrier`) and the service level;
+  - the status, a hold reason and notes.
+- **`order_lines`** holds the SKU and the ordered quantity (base units; lines may be sent with `uom` or `gtin`, §16.2). An optional lot requirement is either a lot scan code or `min_days_to_expiry`.
+- `orders_history` is written by triggers, as for loads, and is shown by `GET /history/orders/{id}`.
+- **Quantities are computed, not stored** (`orders::service::LINE_SELECT`), so they can't drift:
+  - *planned*: the line's load lines on loads that aren't cancelled. A completed load counts only what it picked, so the rest can be planned again.
+  - *allocated*: pending and picked picks.
+  - *picked*: picked picks.
+  - *shipped*: picked picks on completed loads.
+  - Picks and lines on cancelled loads don't count.
+- **Status follows the lines** (`refresh_orders`, after allocation, picking, unplanning and load status changes). Each line counts up to its own ordered quantity:
+  - NEW: not fully allocated.
+  - ALLOCATED: fully allocated.
+  - PICKING: some picked.
+  - PICKED: all picked.
+  - PARTIALLY_SHIPPED: some shipped.
+  - SHIPPED: all shipped.
+  - ON_HOLD and CANCELLED are set by people and aren't recomputed. PACKED comes with packing (A5).
+- **API:**
+  - `POST /orders` creates an order. A repeated order number in the warehouse is a 409 naming the existing id, so an ERP can resend safely. API keys work with their role.
+  - `PUT /orders/{id}` edits an order while it is NEW or ON_HOLD and not on any load.
+  - `PUT /orders/{id}/status {action, reason}`:
+    - HOLD: a NEW or ALLOCATED order. Its pending picks are released.
+    - RELEASE: back to the status its lines give it.
+    - CANCEL: releases pending picks and takes the order off loads that haven't left. Refused while something is picked but not shipped.
+  - `POST /orders/import?warehouseId` takes CSV, one row per line. The order details come from the first row; customers and carriers are matched by name or id. Orders already present are skipped, and the file is all-or-nothing.
+  - Lists and the detail view need any login; changes need MANAGE_OPERATIONS.
+- **Events:** `order.created`, `order.status_changed` and `order.cancelled`.
+- **Exception 13, ORDER_LATE** (a warning): not shipped or cancelled by `requested_ship_date`. The actions are 130 (move the ship date to tomorrow) and 131 (make it priority 1).
+- **Web:** `/orders` (`OrdersPage`) lists orders with warehouse, status and search filters, and has New order and Import CSV. The order dialog (`OrderDetailsModal`) shows the lines, loads and history, and offers hold, release and cancel.
+- **Demo:** seed `9005_demo_outbound.sql` adds customers Fresh Mart and Corner Grocer and orders SO-1001 to SO-1003.
+
+### 17.2 Planning orders onto loads, and allocation (A2)
+- `load_lines.order_line_id` and `picks.order_line_id` link shipments to orders. Load lines without an order (the old way) work as before.
+- **`POST /loads/{id}/orders {orderIds, lines}`** plans onto a SCHEDULED or PICKING shipping load in the order's warehouse:
+  - `orderIds` plans what isn't yet planned of each order;
+  - `lines: [{orderLineId, qty}]` plans part of a line (a partial shipment), refused above what's left;
+  - orders that are on hold, cancelled or shipped are refused.
+- **`DELETE /loads/{id}/orders/{orderId}`** takes the order off the load and releases its pending picks there. It is refused once anything of the order is picked on that load.
+- **`POST /orders/plan {warehouseId, date, groupBy, preview, orderIds}`** groups open orders by carrier, customer or ship method:
+  - which orders: those due by `date` with something left to plan, or only `orderIds` when given (whatever their date);
+  - with `preview`, it only returns the groups;
+  - otherwise it creates one SCHEDULED shipping load per group through the normal load creation, so docks, exceptions and `load.created` apply. The load is named "PLAN date group", gets the group's earliest ship date, and gets the carrier when every order shares one.
+- **Allocation** (`POST /loads/{id}/picks`, unchanged for loads without orders):
+  - follows the line's lot requirement: a specific lot scan code, or `min_days_to_expiry` (only lots with at least that many days left);
+  - skips lines whose order is on hold or cancelled, reporting them as shortages with a `reason`;
+  - writes `picks.order_line_id`;
+  - reports shortages with the order;
+  - with `?backorder=true`, cuts a short order line's load line to what was allocated (deactivated if none), so the rest of the order line can be planned onto another load.
+- **Web:**
+  - The orders page has a Load planning tab (preview the groups, then create the loads).
+  - The order dialog has "Add to load" (open shipping loads in the warehouse), "New load" and "Take off load".
+  - The load dialog's lines show their order.

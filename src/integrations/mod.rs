@@ -31,8 +31,21 @@ pub mod event {
     pub const PALLET_RECEIVED: &str = "pallet.received";
     pub const GATE_CHECKED_IN: &str = "gate.checked_in";
     pub const GATE_CHECKED_OUT: &str = "gate.checked_out";
+    pub const ORDER_CREATED: &str = "order.created";
+    pub const ORDER_STATUS_CHANGED: &str = "order.status_changed";
+    pub const ORDER_CANCELLED: &str = "order.cancelled";
     pub const TEST: &str = "test";
-    pub const ALL: [&str; 6] = [LOAD_CREATED, LOAD_STATUS_CHANGED, LOAD_COMPLETED, PALLET_RECEIVED, GATE_CHECKED_IN, GATE_CHECKED_OUT];
+    pub const ALL: [&str; 9] = [
+        LOAD_CREATED,
+        LOAD_STATUS_CHANGED,
+        LOAD_COMPLETED,
+        PALLET_RECEIVED,
+        GATE_CHECKED_IN,
+        GATE_CHECKED_OUT,
+        ORDER_CREATED,
+        ORDER_STATUS_CHANGED,
+        ORDER_CANCELLED,
+    ];
 }
 
 pub const SIGNATURE_HEADER: &str = "X-OpenWMS-Signature";

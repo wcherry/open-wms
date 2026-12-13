@@ -1260,7 +1260,7 @@ class ExceptionCodeInfo {
   final int code;
   final String description;
   final String name;
-  /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK or CYCLE_COUNT
+  /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT or ORDER
   final String refKind;
 
   const ExceptionCodeInfo({
@@ -1534,6 +1534,49 @@ class HistoryEntry {
         'versionAt': versionAt?.toUtc().toIso8601String(),
         'versionId': versionId,
         'warehouseId': warehouseId,
+      };
+}
+
+/// The result of an order import.
+class ImportResult {
+  /// Orders created, by number
+  final List<ImportedOrder> created;
+  /// Order numbers that already exist in the warehouse (sent before), left as they are
+  final List<String> skipped;
+
+  const ImportResult({
+    required this.created,
+    required this.skipped,
+  });
+
+  factory ImportResult.fromJson(Map<String, dynamic> json) => ImportResult(
+        created: (json['created'] as List<dynamic>).map((e) => ImportedOrder.fromJson(e as Map<String, dynamic>)).toList(),
+        skipped: (json['skipped'] as List<dynamic>).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'created': created.map((e) => e.toJson()).toList(),
+        'skipped': skipped,
+      };
+}
+
+class ImportedOrder {
+  final int id;
+  final String orderNumber;
+
+  const ImportedOrder({
+    required this.id,
+    required this.orderNumber,
+  });
+
+  factory ImportedOrder.fromJson(Map<String, dynamic> json) => ImportedOrder(
+        id: (json['id'] as num).toInt(),
+        orderNumber: json['orderNumber'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'orderNumber': orderNumber,
       };
 }
 
@@ -2166,6 +2209,10 @@ class LoadLine {
   final int loadId;
   /// The item's name
   final String? name;
+  final int? orderId;
+  /// The order line this load line ships, if it was planned from an order (design.md §17.2)
+  final int? orderLineId;
+  final String? orderNumber;
   /// Quantity picked onto pallets
   final int picked;
   final int qty;
@@ -2176,6 +2223,9 @@ class LoadLine {
     required this.id,
     required this.loadId,
     this.name,
+    this.orderId,
+    this.orderLineId,
+    this.orderNumber,
     required this.picked,
     required this.qty,
     required this.sku,
@@ -2186,6 +2236,9 @@ class LoadLine {
         id: (json['id'] as num).toInt(),
         loadId: (json['loadId'] as num).toInt(),
         name: json['name'] == null ? null : json['name'] as String,
+        orderId: json['orderId'] == null ? null : (json['orderId'] as num).toInt(),
+        orderLineId: json['orderLineId'] == null ? null : (json['orderLineId'] as num).toInt(),
+        orderNumber: json['orderNumber'] == null ? null : json['orderNumber'] as String,
         picked: (json['picked'] as num).toInt(),
         qty: (json['qty'] as num).toInt(),
         sku: json['sku'] as String,
@@ -2196,6 +2249,9 @@ class LoadLine {
         'id': id,
         'loadId': loadId,
         'name': name,
+        'orderId': orderId,
+        'orderLineId': orderLineId,
+        'orderNumber': orderNumber,
         'picked': picked,
         'qty': qty,
         'sku': sku,
@@ -2951,6 +3007,447 @@ class NotificationFeed {
       };
 }
 
+class Order {
+  final int? carrierCompanyId;
+  /// The carrier's name, for display
+  final String? carrierName;
+  final DateTime? createdAt;
+  final int? customerCompanyId;
+  /// The customer's name, for display
+  final String? customerName;
+  final String? customerPo;
+  final String? holdReason;
+  final int id;
+  final String? notes;
+  final String orderNumber;
+  /// 1 (most urgent) to 5
+  final int priority;
+  final int qtyAllocated;
+  /// Sum over the lines, in base units
+  final int qtyOrdered;
+  final int qtyPicked;
+  final int qtyPlanned;
+  final int qtyShipped;
+  final DateTime? requestedDeliveryDate;
+  final DateTime? requestedShipDate;
+  final String? serviceLevel;
+  /// LTL, FTL, PARCEL or PICKUP
+  final String? shipMethod;
+  final String? shipToAddress1;
+  final String? shipToAddress2;
+  final String? shipToCity;
+  final String? shipToCountry;
+  final String? shipToEmail;
+  final String? shipToName;
+  final String? shipToPhone;
+  final String? shipToPostalCode;
+  final String? shipToState;
+  /// NEW, ALLOCATED, PICKING, PICKED, PARTIALLY_SHIPPED, SHIPPED, ON_HOLD or CANCELLED
+  final String status;
+  final DateTime? updatedAt;
+  final int warehouseId;
+
+  const Order({
+    this.carrierCompanyId,
+    this.carrierName,
+    this.createdAt,
+    this.customerCompanyId,
+    this.customerName,
+    this.customerPo,
+    this.holdReason,
+    required this.id,
+    this.notes,
+    required this.orderNumber,
+    required this.priority,
+    required this.qtyAllocated,
+    required this.qtyOrdered,
+    required this.qtyPicked,
+    required this.qtyPlanned,
+    required this.qtyShipped,
+    this.requestedDeliveryDate,
+    this.requestedShipDate,
+    this.serviceLevel,
+    this.shipMethod,
+    this.shipToAddress1,
+    this.shipToAddress2,
+    this.shipToCity,
+    this.shipToCountry,
+    this.shipToEmail,
+    this.shipToName,
+    this.shipToPhone,
+    this.shipToPostalCode,
+    this.shipToState,
+    required this.status,
+    this.updatedAt,
+    required this.warehouseId,
+  });
+
+  factory Order.fromJson(Map<String, dynamic> json) => Order(
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        carrierName: json['carrierName'] == null ? null : json['carrierName'] as String,
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        customerCompanyId: json['customerCompanyId'] == null ? null : (json['customerCompanyId'] as num).toInt(),
+        customerName: json['customerName'] == null ? null : json['customerName'] as String,
+        customerPo: json['customerPo'] == null ? null : json['customerPo'] as String,
+        holdReason: json['holdReason'] == null ? null : json['holdReason'] as String,
+        id: (json['id'] as num).toInt(),
+        notes: json['notes'] == null ? null : json['notes'] as String,
+        orderNumber: json['orderNumber'] as String,
+        priority: (json['priority'] as num).toInt(),
+        qtyAllocated: (json['qtyAllocated'] as num).toInt(),
+        qtyOrdered: (json['qtyOrdered'] as num).toInt(),
+        qtyPicked: (json['qtyPicked'] as num).toInt(),
+        qtyPlanned: (json['qtyPlanned'] as num).toInt(),
+        qtyShipped: (json['qtyShipped'] as num).toInt(),
+        requestedDeliveryDate: json['requestedDeliveryDate'] == null ? null : DateTime.parse(json['requestedDeliveryDate'] as String),
+        requestedShipDate: json['requestedShipDate'] == null ? null : DateTime.parse(json['requestedShipDate'] as String),
+        serviceLevel: json['serviceLevel'] == null ? null : json['serviceLevel'] as String,
+        shipMethod: json['shipMethod'] == null ? null : json['shipMethod'] as String,
+        shipToAddress1: json['shipToAddress1'] == null ? null : json['shipToAddress1'] as String,
+        shipToAddress2: json['shipToAddress2'] == null ? null : json['shipToAddress2'] as String,
+        shipToCity: json['shipToCity'] == null ? null : json['shipToCity'] as String,
+        shipToCountry: json['shipToCountry'] == null ? null : json['shipToCountry'] as String,
+        shipToEmail: json['shipToEmail'] == null ? null : json['shipToEmail'] as String,
+        shipToName: json['shipToName'] == null ? null : json['shipToName'] as String,
+        shipToPhone: json['shipToPhone'] == null ? null : json['shipToPhone'] as String,
+        shipToPostalCode: json['shipToPostalCode'] == null ? null : json['shipToPostalCode'] as String,
+        shipToState: json['shipToState'] == null ? null : json['shipToState'] as String,
+        status: json['status'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrierCompanyId': carrierCompanyId,
+        'carrierName': carrierName,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'customerCompanyId': customerCompanyId,
+        'customerName': customerName,
+        'customerPo': customerPo,
+        'holdReason': holdReason,
+        'id': id,
+        'notes': notes,
+        'orderNumber': orderNumber,
+        'priority': priority,
+        'qtyAllocated': qtyAllocated,
+        'qtyOrdered': qtyOrdered,
+        'qtyPicked': qtyPicked,
+        'qtyPlanned': qtyPlanned,
+        'qtyShipped': qtyShipped,
+        'requestedDeliveryDate': requestedDeliveryDate?.toUtc().toIso8601String(),
+        'requestedShipDate': requestedShipDate?.toUtc().toIso8601String(),
+        'serviceLevel': serviceLevel,
+        'shipMethod': shipMethod,
+        'shipToAddress1': shipToAddress1,
+        'shipToAddress2': shipToAddress2,
+        'shipToCity': shipToCity,
+        'shipToCountry': shipToCountry,
+        'shipToEmail': shipToEmail,
+        'shipToName': shipToName,
+        'shipToPhone': shipToPhone,
+        'shipToPostalCode': shipToPostalCode,
+        'shipToState': shipToState,
+        'status': status,
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        'warehouseId': warehouseId,
+      };
+}
+
+/// Hold, release or cancel an order.
+class OrderActionDto {
+  /// HOLD, RELEASE or CANCEL
+  final String action;
+  /// Why (kept with a hold)
+  final String? reason;
+
+  const OrderActionDto({
+    required this.action,
+    this.reason,
+  });
+
+  factory OrderActionDto.fromJson(Map<String, dynamic> json) => OrderActionDto(
+        action: json['action'] as String,
+        reason: json['reason'] == null ? null : json['reason'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'action': action,
+        'reason': reason,
+      };
+}
+
+class OrderDetail {
+  final List<OrderLine> lines;
+  final List<OrderLoad> loads;
+  final Order order;
+
+  const OrderDetail({
+    required this.lines,
+    required this.loads,
+    required this.order,
+  });
+
+  factory OrderDetail.fromJson(Map<String, dynamic> json) => OrderDetail(
+        lines: (json['lines'] as List<dynamic>).map((e) => OrderLine.fromJson(e as Map<String, dynamic>)).toList(),
+        loads: (json['loads'] as List<dynamic>).map((e) => OrderLoad.fromJson(e as Map<String, dynamic>)).toList(),
+        order: Order.fromJson(json['order'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'loads': loads.map((e) => e.toJson()).toList(),
+        'order': order.toJson(),
+      };
+}
+
+/// A new order, or the full new state of one being edited.
+class OrderDto {
+  /// A company that is a carrier
+  final int? carrierCompanyId;
+  /// A company that is a customer
+  final int? customerCompanyId;
+  final String? customerPo;
+  final List<OrderLineDto> lines;
+  final String? notes;
+  /// Unique per warehouse; sending the same number again is a 409, so an ERP can resend safely
+  final String orderNumber;
+  /// 1 (most urgent) to 5; default 3
+  final int? priority;
+  final DateTime? requestedDeliveryDate;
+  final DateTime? requestedShipDate;
+  final String? serviceLevel;
+  /// LTL, FTL, PARCEL or PICKUP
+  final String? shipMethod;
+  final String? shipToAddress1;
+  final String? shipToAddress2;
+  final String? shipToCity;
+  final String? shipToCountry;
+  final String? shipToEmail;
+  final String? shipToName;
+  final String? shipToPhone;
+  final String? shipToPostalCode;
+  final String? shipToState;
+  final int warehouseId;
+
+  const OrderDto({
+    this.carrierCompanyId,
+    this.customerCompanyId,
+    this.customerPo,
+    required this.lines,
+    this.notes,
+    required this.orderNumber,
+    this.priority,
+    this.requestedDeliveryDate,
+    this.requestedShipDate,
+    this.serviceLevel,
+    this.shipMethod,
+    this.shipToAddress1,
+    this.shipToAddress2,
+    this.shipToCity,
+    this.shipToCountry,
+    this.shipToEmail,
+    this.shipToName,
+    this.shipToPhone,
+    this.shipToPostalCode,
+    this.shipToState,
+    required this.warehouseId,
+  });
+
+  factory OrderDto.fromJson(Map<String, dynamic> json) => OrderDto(
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        customerCompanyId: json['customerCompanyId'] == null ? null : (json['customerCompanyId'] as num).toInt(),
+        customerPo: json['customerPo'] == null ? null : json['customerPo'] as String,
+        lines: (json['lines'] as List<dynamic>).map((e) => OrderLineDto.fromJson(e as Map<String, dynamic>)).toList(),
+        notes: json['notes'] == null ? null : json['notes'] as String,
+        orderNumber: json['orderNumber'] as String,
+        priority: json['priority'] == null ? null : (json['priority'] as num).toInt(),
+        requestedDeliveryDate: json['requestedDeliveryDate'] == null ? null : DateTime.parse(json['requestedDeliveryDate'] as String),
+        requestedShipDate: json['requestedShipDate'] == null ? null : DateTime.parse(json['requestedShipDate'] as String),
+        serviceLevel: json['serviceLevel'] == null ? null : json['serviceLevel'] as String,
+        shipMethod: json['shipMethod'] == null ? null : json['shipMethod'] as String,
+        shipToAddress1: json['shipToAddress1'] == null ? null : json['shipToAddress1'] as String,
+        shipToAddress2: json['shipToAddress2'] == null ? null : json['shipToAddress2'] as String,
+        shipToCity: json['shipToCity'] == null ? null : json['shipToCity'] as String,
+        shipToCountry: json['shipToCountry'] == null ? null : json['shipToCountry'] as String,
+        shipToEmail: json['shipToEmail'] == null ? null : json['shipToEmail'] as String,
+        shipToName: json['shipToName'] == null ? null : json['shipToName'] as String,
+        shipToPhone: json['shipToPhone'] == null ? null : json['shipToPhone'] as String,
+        shipToPostalCode: json['shipToPostalCode'] == null ? null : json['shipToPostalCode'] as String,
+        shipToState: json['shipToState'] == null ? null : json['shipToState'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrierCompanyId': carrierCompanyId,
+        'customerCompanyId': customerCompanyId,
+        'customerPo': customerPo,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'notes': notes,
+        'orderNumber': orderNumber,
+        'priority': priority,
+        'requestedDeliveryDate': requestedDeliveryDate?.toUtc().toIso8601String(),
+        'requestedShipDate': requestedShipDate?.toUtc().toIso8601String(),
+        'serviceLevel': serviceLevel,
+        'shipMethod': shipMethod,
+        'shipToAddress1': shipToAddress1,
+        'shipToAddress2': shipToAddress2,
+        'shipToCity': shipToCity,
+        'shipToCountry': shipToCountry,
+        'shipToEmail': shipToEmail,
+        'shipToName': shipToName,
+        'shipToPhone': shipToPhone,
+        'shipToPostalCode': shipToPostalCode,
+        'shipToState': shipToState,
+        'warehouseId': warehouseId,
+      };
+}
+
+class OrderLine {
+  final int id;
+  final int lineNumber;
+  /// Only this lot (scan code) may be picked
+  final String? lotScanCode;
+  /// Only lots with at least this many days before their best-by date may be picked
+  final int? minDaysToExpiry;
+  /// The item's name
+  final String? name;
+  final int orderId;
+  /// In pending or picked picks
+  final int qtyAllocated;
+  /// The ordered quantity in the item's units, e.g. "2 PL + 6 CS"
+  final String? qtyDisplay;
+  /// In the item's base unit
+  final int qtyOrdered;
+  final int qtyPicked;
+  /// On open or completed shipping loads (a completed load counts what it shipped)
+  final int qtyPlanned;
+  /// Picked onto loads that have completed
+  final int qtyShipped;
+  final String sku;
+
+  const OrderLine({
+    required this.id,
+    required this.lineNumber,
+    this.lotScanCode,
+    this.minDaysToExpiry,
+    this.name,
+    required this.orderId,
+    required this.qtyAllocated,
+    this.qtyDisplay,
+    required this.qtyOrdered,
+    required this.qtyPicked,
+    required this.qtyPlanned,
+    required this.qtyShipped,
+    required this.sku,
+  });
+
+  factory OrderLine.fromJson(Map<String, dynamic> json) => OrderLine(
+        id: (json['id'] as num).toInt(),
+        lineNumber: (json['lineNumber'] as num).toInt(),
+        lotScanCode: json['lotScanCode'] == null ? null : json['lotScanCode'] as String,
+        minDaysToExpiry: json['minDaysToExpiry'] == null ? null : (json['minDaysToExpiry'] as num).toInt(),
+        name: json['name'] == null ? null : json['name'] as String,
+        orderId: (json['orderId'] as num).toInt(),
+        qtyAllocated: (json['qtyAllocated'] as num).toInt(),
+        qtyDisplay: json['qtyDisplay'] == null ? null : json['qtyDisplay'] as String,
+        qtyOrdered: (json['qtyOrdered'] as num).toInt(),
+        qtyPicked: (json['qtyPicked'] as num).toInt(),
+        qtyPlanned: (json['qtyPlanned'] as num).toInt(),
+        qtyShipped: (json['qtyShipped'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'lineNumber': lineNumber,
+        'lotScanCode': lotScanCode,
+        'minDaysToExpiry': minDaysToExpiry,
+        'name': name,
+        'orderId': orderId,
+        'qtyAllocated': qtyAllocated,
+        'qtyDisplay': qtyDisplay,
+        'qtyOrdered': qtyOrdered,
+        'qtyPicked': qtyPicked,
+        'qtyPlanned': qtyPlanned,
+        'qtyShipped': qtyShipped,
+        'sku': sku,
+      };
+}
+
+class OrderLineDto {
+  /// A GTIN instead of the SKU (gives the item and the unit)
+  final String? gtin;
+  final String? lotScanCode;
+  final int? minDaysToExpiry;
+  /// In `uom`, or the item's base unit
+  final int qty;
+  /// May be left empty when `gtin` is given
+  final String? sku;
+  /// A unit of the item (e.g. CS); absent means the base unit
+  final String? uom;
+
+  const OrderLineDto({
+    this.gtin,
+    this.lotScanCode,
+    this.minDaysToExpiry,
+    required this.qty,
+    this.sku,
+    this.uom,
+  });
+
+  factory OrderLineDto.fromJson(Map<String, dynamic> json) => OrderLineDto(
+        gtin: json['gtin'] == null ? null : json['gtin'] as String,
+        lotScanCode: json['lotScanCode'] == null ? null : json['lotScanCode'] as String,
+        minDaysToExpiry: json['minDaysToExpiry'] == null ? null : (json['minDaysToExpiry'] as num).toInt(),
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] == null ? null : json['sku'] as String,
+        uom: json['uom'] == null ? null : json['uom'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'gtin': gtin,
+        'lotScanCode': lotScanCode,
+        'minDaysToExpiry': minDaysToExpiry,
+        'qty': qty,
+        'sku': sku,
+        'uom': uom,
+      };
+}
+
+/// A load an order is planned onto.
+class OrderLoad {
+  final DateTime expectedDelivery;
+  final int loadId;
+  /// How much of the order is planned onto this load
+  final int qty;
+  final String referenceNumber;
+  final String status;
+
+  const OrderLoad({
+    required this.expectedDelivery,
+    required this.loadId,
+    required this.qty,
+    required this.referenceNumber,
+    required this.status,
+  });
+
+  factory OrderLoad.fromJson(Map<String, dynamic> json) => OrderLoad(
+        expectedDelivery: DateTime.parse(json['expectedDelivery'] as String),
+        loadId: (json['loadId'] as num).toInt(),
+        qty: (json['qty'] as num).toInt(),
+        referenceNumber: json['referenceNumber'] as String,
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
+        'loadId': loadId,
+        'qty': qty,
+        'referenceNumber': referenceNumber,
+        'status': status,
+      };
+}
+
 class PalletDto {
   final int? id;
   final int? loadId;
@@ -3062,6 +3559,123 @@ class Pick {
         'status': status,
         'storageName': storageName,
         'storageScanCode': storageScanCode,
+      };
+}
+
+class PlanLineDto {
+  final int orderLineId;
+  /// In base units; at most what isn't planned yet
+  final int qty;
+
+  const PlanLineDto({
+    required this.orderLineId,
+    required this.qty,
+  });
+
+  factory PlanLineDto.fromJson(Map<String, dynamic> json) => PlanLineDto(
+        orderLineId: (json['orderLineId'] as num).toInt(),
+        qty: (json['qty'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'orderLineId': orderLineId,
+        'qty': qty,
+      };
+}
+
+/// Suggest (and optionally create) loads for a day's open orders.
+class PlanLoadsDto {
+  /// Orders due to ship on or before this day (YYYY-MM-DD) are planned
+  final String date;
+  /// carrier, customer or ship_method
+  final String groupBy;
+  /// Only these orders, whatever their ship date (e.g. "put this order on a new load")
+  final List<int>? orderIds;
+  /// true: only show the groups; false: create a SCHEDULED load for each
+  final bool? preview;
+  final int warehouseId;
+
+  const PlanLoadsDto({
+    required this.date,
+    required this.groupBy,
+    this.orderIds,
+    this.preview,
+    required this.warehouseId,
+  });
+
+  factory PlanLoadsDto.fromJson(Map<String, dynamic> json) => PlanLoadsDto(
+        date: json['date'] as String,
+        groupBy: json['groupBy'] as String,
+        orderIds: json['orderIds'] == null ? null : (json['orderIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        preview: json['preview'] == null ? null : json['preview'] as bool,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'date': date,
+        'groupBy': groupBy,
+        'orderIds': orderIds,
+        'preview': preview,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// Plan whole orders, or chosen lines and quantities, onto a shipping load.
+class PlanOrdersDto {
+  /// Lines to plan in part (a partial shipment)
+  final List<PlanLineDto>? lines;
+  /// Orders to plan in full (whatever isn't planned yet)
+  final List<int>? orderIds;
+
+  const PlanOrdersDto({
+    this.lines,
+    this.orderIds,
+  });
+
+  factory PlanOrdersDto.fromJson(Map<String, dynamic> json) => PlanOrdersDto(
+        lines: json['lines'] == null ? null : (json['lines'] as List<dynamic>).map((e) => PlanLineDto.fromJson(e as Map<String, dynamic>)).toList(),
+        orderIds: json['orderIds'] == null ? null : (json['orderIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lines': lines?.map((e) => e.toJson()).toList(),
+        'orderIds': orderIds,
+      };
+}
+
+/// A group of orders that goes on one load.
+class PlannedLoad {
+  /// The carrier, customer or ship method shared by the group ("–" when unset)
+  final String group;
+  /// The new load, unless previewing
+  final int? loadId;
+  final List<int> orderIds;
+  final List<String> orderNumbers;
+  /// Base units still to plan
+  final int qty;
+
+  const PlannedLoad({
+    required this.group,
+    this.loadId,
+    required this.orderIds,
+    required this.orderNumbers,
+    required this.qty,
+  });
+
+  factory PlannedLoad.fromJson(Map<String, dynamic> json) => PlannedLoad(
+        group: json['group'] as String,
+        loadId: json['loadId'] == null ? null : (json['loadId'] as num).toInt(),
+        orderIds: (json['orderIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        orderNumbers: (json['orderNumbers'] as List<dynamic>).map((e) => e as String).toList(),
+        qty: (json['qty'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'group': group,
+        'loadId': loadId,
+        'orderIds': orderIds,
+        'orderNumbers': orderNumbers,
+        'qty': qty,
       };
 }
 
@@ -3593,22 +4207,45 @@ class ShiftLoadSchedule {
 }
 
 class Shortage {
+  /// The line was shortened to what was allocated; the rest of the order line can be planned again
+  final bool backordered;
+  final int loadLineId;
+  /// The order the line is for, if any
+  final int? orderId;
+  final String? orderNumber;
   /// How much of the line couldn't be allocated
   final int qty;
+  /// Why nothing was allocated, when it isn't simply a lack of stock (e.g. the order is on hold)
+  final String? reason;
   final String sku;
 
   const Shortage({
+    required this.backordered,
+    required this.loadLineId,
+    this.orderId,
+    this.orderNumber,
     required this.qty,
+    this.reason,
     required this.sku,
   });
 
   factory Shortage.fromJson(Map<String, dynamic> json) => Shortage(
+        backordered: json['backordered'] as bool,
+        loadLineId: (json['loadLineId'] as num).toInt(),
+        orderId: json['orderId'] == null ? null : (json['orderId'] as num).toInt(),
+        orderNumber: json['orderNumber'] == null ? null : json['orderNumber'] as String,
         qty: (json['qty'] as num).toInt(),
+        reason: json['reason'] == null ? null : json['reason'] as String,
         sku: json['sku'] as String,
       );
 
   Map<String, dynamic> toJson() => {
+        'backordered': backordered,
+        'loadLineId': loadLineId,
+        'orderId': orderId,
+        'orderNumber': orderNumber,
         'qty': qty,
+        'reason': reason,
         'sku': sku,
       };
 }

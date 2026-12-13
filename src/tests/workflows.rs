@@ -324,7 +324,9 @@ async fn picking_reports_shortages_skips_expired_stock_and_releases_cancelled_pi
     let allocation = call(&app, test::TestRequest::post().uri(&format!("/api/loads/{load}/picks")), &admin, StatusCode::OK).await;
     assert_eq!(allocation["picks"].as_array().unwrap().len(), 1);
     assert_eq!(allocation["picks"][0]["qty"], 50);
-    assert_eq!(allocation["shortages"], json!([{ "sku": STRAWBERRIES, "qty": 30 }]));
+    let shortages = allocation["shortages"].as_array().unwrap();
+    assert_eq!(shortages.len(), 1);
+    assert_eq!((shortages[0]["sku"].as_str(), shortages[0]["qty"].as_i64(), shortages[0]["orderId"].as_i64()), (Some(STRAWBERRIES), Some(30), None));
 
     // Another load can't take stock that is already allocated.
     let other = call(&app, test::TestRequest::post().uri("/api/loads").set_json(json!({

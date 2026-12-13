@@ -30,6 +30,8 @@ pub mod action {
     pub const START_WORK: i32 = 90;
     pub const ACCEPT_COUNT: i32 = 120;
     pub const RECOUNT: i32 = 121;
+    pub const DELAY_ORDER_DAY: i32 = 130;
+    pub const PRIORITIZE_ORDER: i32 = 131;
 }
 
 pub async fn find_exception(id: i64, pool: &SqlitePool) -> FlowResult<Exception> {
@@ -135,6 +137,18 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                 actions.push(ResolveAction::new(action::ACCEPT_COUNT, ref_id, "Accept the counted quantities (correct the stock)"));
                 actions.push(ResolveAction::new(action::RECOUNT, ref_id, "Schedule a recount of the location"));
             }
+            Some(ExceptionCode::OrderLate) => {
+                let open: Option<(String, i64)> = query_as("SELECT order_number, priority FROM orders WHERE id = ? AND active AND status NOT IN ('SHIPPED', 'CANCELLED')")
+                    .bind(ref_id)
+                    .fetch_optional(pool)
+                    .await?;
+                if let Some((number, priority)) = open {
+                    actions.push(ResolveAction::new(action::DELAY_ORDER_DAY, ref_id, format!("Move order {number}'s ship date to tomorrow")));
+                    if priority > 1 {
+                        actions.push(ResolveAction::new(action::PRIORITIZE_ORDER, ref_id, format!("Make order {number} top priority (1)")));
+                    }
+                }
+            }
             Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | Some(ExceptionCode::LedgerMismatch) | None => {}
         }
     }
@@ -176,7 +190,7 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
             format!("Rescheduled load {ref_id} by {}", if minutes == 60 { "one hour" } else { "one day" })
         }
         action::CANCEL_LOAD => {
-            crate::loads::change_load_status(ref_id, LoadStatus::Cancelled.as_str(), user, pool).await?;
+            crate::loads::change_load_status(ref_id, LoadStatus::Cancelled.as_str(), user, app_state).await?;
             format!("Cancelled load {ref_id}")
         }
         action::ASSIGN_DOCK => {
@@ -211,12 +225,28 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
         action::START_WORK => {
             let load = open_load(ref_id, pool).await?.ok_or_else(|| FlowError::Invalid(format!("Load {ref_id} is finished")))?;
             let next = if load.load_type == "SHIPPING" { LoadStatus::Loading } else { LoadStatus::Unloading };
-            crate::loads::change_load_status(ref_id, next.as_str(), user, pool).await?;
+            crate::loads::change_load_status(ref_id, next.as_str(), user, app_state).await?;
             format!("Load {ref_id} is now {next}")
         }
         action::ACCEPT_COUNT => {
             let corrected = accept_count(ref_id, user, pool).await?;
             format!("Corrected {corrected} lots from cycle count {ref_id}")
+        }
+        action::DELAY_ORDER_DAY => {
+            query("UPDATE orders SET requested_ship_date = datetime('now', '+1 day'), updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+                .bind(user.user_id)
+                .bind(ref_id)
+                .execute(pool)
+                .await?;
+            format!("Moved order {ref_id}'s ship date to tomorrow")
+        }
+        action::PRIORITIZE_ORDER => {
+            query("UPDATE orders SET priority = 1, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+                .bind(user.user_id)
+                .bind(ref_id)
+                .execute(pool)
+                .await?;
+            format!("Made order {ref_id} top priority")
         }
         action::RECOUNT => {
             let new_id = schedule_recount(ref_id, user, pool).await?;

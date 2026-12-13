@@ -211,11 +211,11 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
               {open && <Button variant="contained" disabled={busy} onClick={allocate}>Allocate stock (FEFO)</Button>}
             </Stack>
             <Table size="small" sx={{ mb: 2 }}>
-              <TableHead><TableRow><TableCell>SKU</TableCell><TableCell>Item</TableCell><TableCell>Qty</TableCell><TableCell>Allocated</TableCell><TableCell>Picked</TableCell></TableRow></TableHead>
+              <TableHead><TableRow><TableCell>Order</TableCell><TableCell>SKU</TableCell><TableCell>Item</TableCell><TableCell>Qty</TableCell><TableCell>Allocated</TableCell><TableCell>Picked</TableCell></TableRow></TableHead>
               <TableBody>
                 {lines.map((line) => (
                   <TableRow key={line.id}>
-                    <TableCell>{line.sku}</TableCell><TableCell>{line.name}</TableCell><TableCell>{line.qty}</TableCell>
+                    <TableCell>{line.orderNumber ?? '–'}</TableCell><TableCell>{line.sku}</TableCell><TableCell>{line.name}</TableCell><TableCell>{line.qty}</TableCell>
                     <TableCell>{line.allocated}</TableCell><TableCell>{line.picked}</TableCell>
                   </TableRow>
                 ))}

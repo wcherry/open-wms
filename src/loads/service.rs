@@ -252,10 +252,11 @@ pub async fn save_load(user: &AuthenticatedUser, mut create: CreateLoadDto, app_
     }
 
     for line in &create.lines {
-        query("INSERT INTO load_lines (load_id, sku, qty, created_by, updated_by) VALUES (?, ?, ?, ?, ?)")
+        query("INSERT INTO load_lines (load_id, sku, qty, order_line_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)")
             .bind(load_id)
             .bind(line.sku.trim())
             .bind(line.qty)
+            .bind(line.order_line_id)
             .bind(user.user_id)
             .bind(user.user_id)
             .execute(&mut *trans)
@@ -393,9 +394,10 @@ pub async fn compute_dock_for_load(
 /// - A receiving load completes only when every lot on it has been received.
 /// - A shipping load completes only when no picks are pending; its lots become `SHIPPED`.
 /// - Cancelling a load cancels its pending picks.
-pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<Load> {
+/// - The orders on the load follow (shipped, or back to unplanned when cancelled; design.md §17.2).
+pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Load> {
     let to: LoadStatus = to.parse().map_err(FlowError::Invalid)?;
-    let mut trans = pool.begin().await?;
+    let mut trans = app_state.pool.begin().await?;
     let load = find_load(load_id, &mut trans).await?;
     let from: LoadStatus = load.status.parse().unwrap_or(LoadStatus::Scheduled);
     if !from.can_move_to(to, &load.load_type) {
@@ -459,7 +461,9 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
         .await?;
 
     let load = find_load(load_id, &mut trans).await?;
+    let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
     trans.commit().await?;
+    crate::orders::service::emit_changes(app_state, &changes);
     Ok(load)
 }
 

@@ -201,6 +201,7 @@ async fn companies_without_addresses_and_empty_lists_do_not_crash() {
     // No companies at all (the Phase 3 seed adds a demo carrier): the address lookup gets an
     // empty id list.
     sqlx::query("UPDATE loads SET carrier_company_id = NULL").execute(&state.pool).await.unwrap();
+    sqlx::query("UPDATE orders SET customer_company_id = NULL, carrier_company_id = NULL").execute(&state.pool).await.unwrap();
     sqlx::query("DELETE FROM companies").execute(&state.pool).await.unwrap();
     let companies = expect_status(send(&app, test::TestRequest::get().uri("/api/companies?type=ALL"), &admin).await, StatusCode::OK).await;
     assert_eq!(companies, json!([]));

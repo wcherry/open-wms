@@ -17,6 +17,7 @@ import LandingPage from './LandingPage';
 import ReportsPage from './ReportsPage';
 import NotificationsPage from './NotificationsPage';
 import CycleCountsPage from './CycleCountsPage';
+import OrdersPage from './OrdersPage';
 import SettingsPage from './SettingsPage';
 import NavBar from './NavBar';
 import { Fab, Typography } from '@mui/material';
@@ -78,6 +79,7 @@ function Shell() {
           <Route path="/warehouse/:warehouseId/storage" element={page(<WarehouseStoragePage setNotification={n} />)} />
           <Route path="/warehouse/:warehouseId" element={page(<WarehousePage setNotification={n} />)} />
           <Route path="/exceptions" element={page(<ExceptionsPage setNotification={n} />)} />
+          <Route path="/orders" element={page(<OrdersPage setNotification={n} />)} />
           <Route path="/inventory" element={page(<InventoryPage setNotification={n} />)} />
           <Route path="/schedule" element={page(<SchedulePage setNotification={n} />)} />
           <Route path="/schedule/loads" element={page(<LoadSchedulePage setNotification={n} />)} />

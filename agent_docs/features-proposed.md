@@ -49,7 +49,7 @@ The clearest gaps are:
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
-| **Customer orders** | 🟡 | P1 | Today a shipping load carries its own lines. Most WMSs take *orders* (from an ERP or a store) and plan them onto loads/shipments. Add `orders` + `order_lines` (customer, ship-to, requested date, priority, status), import by API/webhook/CSV, and allocate orders to loads. |
+| **Customer orders** | ✅ | P1 | Done, with load planning (design.md §17.1–17.2). Today a shipping load carries its own lines. Most WMSs take *orders* (from an ERP or a store) and plan them onto loads/shipments. Add `orders` + `order_lines` (customer, ship-to, requested date, priority, status), import by API/webhook/CSV, and allocate orders to loads. |
 | **Wave, batch, cluster and zone picking** | 🆕 | P1 | The checklists treat discrete, batch, cluster, zone and wave picking as standard, with waveless "order streaming" in the newest systems (Manhattan). Group open orders into waves by carrier, cut-off time or zone; release a wave to create pick tasks; one picker picks several orders at once into totes. |
 | **Mobile pick and confirm** | 🟡 | P1 | "Get next task" hands out picks, but there is no mobile pick screen (KI-58). Scan location → scan item/lot → quantity → scan tote or pallet; short picks raise an exception and re-allocate. |
 | **Packing station** | 🆕 | P1 | Pack verification is standard in Manhattan, Odoo and ShipStation: scan each item into a carton, block the label if a scan doesn't match, and record weight and dimensions. Add carton types and suggested cartonization. |

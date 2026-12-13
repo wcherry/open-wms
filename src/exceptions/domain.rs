@@ -31,13 +31,15 @@ pub enum ExceptionCode {
     EmptyLoad = 11,
     /// A cycle count found different quantities than the system holds (`ref_id` = cycle count id).
     CycleCountVariance = 12,
+    /// An order hasn't shipped by its requested ship date (`ref_id` = order id).
+    OrderLate = 13,
     /// A lot's inventory ledger doesn't add up to its quantity on hand (`ref_id` = lot id).
-    /// 13–16 are reserved for the outbound roadmap (agent_docs/roadmaps/group-a-outbound.md).
+    /// 14–16 are reserved for the outbound roadmap (agent_docs/roadmaps/group-a-outbound.md).
     LedgerMismatch = 17,
 }
 
 impl ExceptionCode {
-    pub const ALL: [ExceptionCode; 13] = [
+    pub const ALL: [ExceptionCode; 14] = [
         Self::LotExpiry,
         Self::LoadOverdue,
         Self::NoDockAvailable,
@@ -50,6 +52,7 @@ impl ExceptionCode {
         Self::NotPutAway,
         Self::EmptyLoad,
         Self::CycleCountVariance,
+        Self::OrderLate,
         Self::LedgerMismatch,
     ];
 
@@ -72,6 +75,7 @@ impl ExceptionCode {
             Self::NotPutAway => "NOT_PUT_AWAY",
             Self::EmptyLoad => "EMPTY_LOAD",
             Self::CycleCountVariance => "CYCLE_COUNT_VARIANCE",
+            Self::OrderLate => "ORDER_LATE",
             Self::LedgerMismatch => "LEDGER_MISMATCH",
         }
     }
@@ -91,6 +95,7 @@ impl ExceptionCode {
             Self::NotPutAway => "A received pallet hasn't been put away",
             Self::EmptyLoad => "A load is due with nothing on it",
             Self::CycleCountVariance => "A cycle count found different quantities",
+            Self::OrderLate => "An order hasn't shipped by its requested ship date",
             Self::LedgerMismatch => "A lot's inventory ledger doesn't match its quantity",
         }
     }
@@ -105,6 +110,7 @@ impl ExceptionCode {
             Self::MissedClockIn => "SHIFT_ASSIGNMENT",
             Self::DockOverCapacity => "DOCK",
             Self::CycleCountVariance => "CYCLE_COUNT",
+            Self::OrderLate => "ORDER",
         }
     }
 }
@@ -116,7 +122,7 @@ pub struct ExceptionCodeInfo {
     pub code: i32,
     pub name: &'static str,
     pub description: &'static str,
-    /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK or CYCLE_COUNT
+    /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT or ORDER
     pub ref_kind: &'static str,
 }
 

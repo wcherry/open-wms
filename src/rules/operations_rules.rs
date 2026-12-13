@@ -240,6 +240,30 @@ async fn ledger_mismatch(app_state: &AppState) -> Result<usize, DbError> {
     raise(app_state, exceptions).await
 }
 
+/// An order that hasn't shipped by its requested ship date (design.md §17.1).
+async fn order_late(app_state: &AppState) -> Result<usize, DbError> {
+    let late: Vec<(i64, i64, String, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+        "SELECT id, warehouse_id, order_number, requested_ship_date FROM orders
+         WHERE active AND status NOT IN ('SHIPPED', 'CANCELLED') AND requested_ship_date IS NOT NULL
+           AND datetime(requested_ship_date) < datetime('now')",
+    )
+    .fetch_all(&app_state.pool)
+    .await?;
+    let exceptions = late
+        .into_iter()
+        .map(|(id, warehouse_id, number, due)| {
+            ExceptionDto::new(
+                format!("Order {number} was due to ship {}", due.format("%Y-%m-%d %H:%M")),
+                warehouse_id,
+                ExceptionLevel::Warning,
+                ExceptionCode::OrderLate,
+                id,
+            )
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
 pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
     info!("..Running Operations Rules");
     let added = low_stock(app_state).await?
@@ -249,7 +273,8 @@ pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
         + dock_idle(app_state).await?
         + not_put_away(app_state).await?
         + empty_load(app_state).await?
-        + ledger_mismatch(app_state).await?;
+        + ledger_mismatch(app_state).await?
+        + order_late(app_state).await?;
     let counts = crate::cycle_counts::schedule_due_counts(app_state).await?;
     crate::mobile::work::prune_requests(&app_state.pool).await?;
     info!("......Added {added} new exceptions and scheduled {counts} cycle counts");

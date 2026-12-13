@@ -230,6 +230,9 @@ pub struct LoadLineDto {
     /// The unit the quantity is in (e.g. CS); absent means the item's base unit
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uom: Option<String>,
+    /// The order line this load line ships (set by order planning, not by the API)
+    #[serde(skip)]
+    pub order_line_id: Option<i64>,
 }
 
 /// Moves a load to another status.
