@@ -13,7 +13,10 @@ This roadmap covers the eight Group A features of [features-proposed.md](../feat
 It sets the order they are built in, what each step adds to the schema, API, web and mobile apps, how each is tested, and what "done" means.
 
 **Status:**
-- **A1 (customer orders) and A2 (planning and allocation) are done** (design.md §17.1–17.2). A3 (pick tasks and mobile picking) is next.
+- **A1 (customer orders), A2 (planning and allocation) and A3 (pick tasks and mobile picking) are done** (design.md §17.1–17.3). A5 and A6 (packing and ship confirmation) are next.
+  - *As built (A3):* the table is `work_tasks` with `kind` (D1). The walk order is computed when asked for (priority, due time, region, `pick_sequence`, name) rather than stored as `sequence`.
+  - *As built (A3):* a short pick doesn't lower the lot (the ledger changes only through a count). It holds the short quantity off allocation until the location is counted. The exception's "cancel line" action ships without the missing quantity.
+  - *As built (A3):* `/assign` takes `{userId}` (users, not worker records). `GET /pick-tasks/pickers` lists who can pick.
   - *As built:* planned, allocated, picked and shipped quantities are computed from `load_lines` and `picks` rather than stored on `order_lines`, so they can't drift.
   - *As built:* the lot requirement is two columns, `lot_scan_code` and `min_days_to_expiry`.
   - *As built:* a PARTIALLY_SHIPPED status covers a partial shipment.

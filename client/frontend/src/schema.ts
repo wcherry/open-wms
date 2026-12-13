@@ -360,6 +360,10 @@ export type Pick = {
   fromPalletScanCode?: string,
   palletScanCode?: string,
   pickedAt?: Date,
+  /** The pick's task on the handheld (design.md §17.3) */
+  taskId?: number,
+  taskStatus?: 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'DONE' | 'SHORT' | 'CANCELLED',
+  assignedToName?: string,
 }
 
 export type Allocation = {

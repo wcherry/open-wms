@@ -40,6 +40,7 @@ mod dashboard;
 mod reports;
 mod history;
 mod orders;
+mod tasks;
 mod workers;
 
 #[cfg(test)]
@@ -179,6 +180,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(loads::configure)
             .configure(picking::configure)
             .configure(orders::configure)
+            .configure(tasks::configure)
             .configure(receiving::configure)
             .configure(schedules::configure)
             .configure(docks::configure)

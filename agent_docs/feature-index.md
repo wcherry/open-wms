@@ -75,7 +75,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
 | GET | `/loads/{id}/lines` | `get_load_lines` | any | ✅ | Lines with item name, `allocated` and `picked` totals |
-| GET | `/loads/{id}/picks` | `get_load_picks` | any | ✅ | Pick list: lot, best-by, source location and pallet, outbound pallet |
+| GET | `/loads/{id}/picks` | `get_load_picks` | any | ✅ | Pick list: lot, best-by, source location and pallet, outbound pallet, and the pick's task status and picker (design.md §17.3) |
 | POST | `/loads/{id}/picks` | `post_allocate_picks` | admin or worker | ✅ | FEFO allocation (design.md §13.3). Returns `{picks, shortages}`; moves the load to PICKING Order lines follow their lot requirement and holds; `?backorder=true` cuts short order lines (design.md §17.2). |
 | PUT | `/loads/{id}/picks/{pickId}` | `put_confirm_pick` | admin or worker | ✅ | Body `{palletScanCode}`. Moves or splits the lot onto the outbound pallet; 409 if the pallet is on another load |
 | DELETE | `/loads/{id}/picks/{pickId}` | `delete_pick` | admin | ✅ | Cancels a pending pick |
@@ -152,6 +152,18 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | POST | `/loads/{id}/orders` | `post_load_orders` | MANAGE_OPERATIONS | ✅ | `{orderIds, lines: [{orderLineId, qty}]}` onto a SCHEDULED/PICKING shipping load |
 | DELETE | `/loads/{id}/orders/{order_id}` | `delete_load_order` | MANAGE_OPERATIONS | ✅ | Refused once part of the order is picked on the load |
 
+### Pick tasks (`src/tasks/`, design.md §17.3)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/pick-tasks?warehouseId&loadId&status&assignedTo` | `get_pick_tasks` | any | ✅ | Live tasks first, in walk order; at most 500 |
+| GET | `/pick-tasks/pickers` | `get_pickers` | any | ✅ | Floor users (FLOOR_WORK roles and workers) with their live task counts |
+| GET | `/pick-tasks/{id}` | `get_pick_task` | any | ✅ | Location, lot, pallet, order, quantity in the item's units |
+| PUT | `/pick-tasks/{id}/start` | `put_start_task` | floor work | ✅ | The caller's, IN_PROGRESS; 409 if someone else's or finished |
+| PUT | `/pick-tasks/{id}/confirm` | `put_confirm_task` | floor work | ✅ | `{locationScan, itemScan (SKU, GTIN or lot), qty, toScanCode}`; 400 names what to scan; runs the pick confirm |
+| PUT | `/pick-tasks/{id}/short` | `put_short_task` | floor work | ✅ | `{qty, reason, locationScan, toScanCode, recount}`; picks what was found, re-allocates the rest, exception 14 |
+| PUT | `/pick-tasks/{id}/assign` | `put_assign_task` | MANAGE_OPERATIONS | ✅ | `{userId}`; null puts it back in the queue |
+| PUT | `/pick-tasks/{id}/priority` | `put_task_priority` | MANAGE_OPERATIONS | ✅ | `{priority}` 1–5 |
+
 ### Dashboard, reports and history (`src/dashboard/`, `src/reports/`, `src/history/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
@@ -202,7 +214,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 ### Work queue (`src/mobile/work.rs`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| GET | `/mobile/tasks/next?warehouseId&kinds&skip` | `get_next_task` | floor work | ✅ | The next pick, receive, putaway or count; 204 when none (design.md §15.8) |
+| GET | `/mobile/tasks/next?warehouseId&kinds&skip` | `get_next_task` | floor work | ✅ | The next pick, receive, putaway or count; 204 when none (design.md §15.8). Picks are stored tasks claimed for the caller (§17.3); skipping one returns it to the queue |
 | – | any POST/PUT/PATCH with `X-Device-Id` + `X-Client-Request-Id` | `replay` middleware | – | ✅ | The first answer is saved for 7 days and replayed (`X-Replayed: true`) for a resend |
 
 ### Workers / timesheets (`src/workers/`)
@@ -232,7 +244,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 |---|---|---|---|
 | `/` | `LandingPage` | `GET /dashboard` | ✅ Dashboard: KPI tiles (click through to the pages), next loads, open exceptions; warehouse filter; refreshes every minute. Redirects to `/login` when logged out. |
 | `/notifications` | `NotificationsPage` | notification endpoints | ✅ Feed (mark read, mark all read) and subscriptions (add, test, remove). The nav bar shows the unread count, polled every minute. |
-| `/orders` | `OrdersPage`, `OrderDetailsModal` | order and planning endpoints | ✅ List, New order, Import CSV, Load planning tab; the dialog holds, releases, cancels and plans onto loads |
+| `/orders` | `OrdersPage`, `OrderDetailsModal`, `PickTasks` | order, planning and pick task endpoints | ✅ List, New order, Import CSV, Load planning tab, Pick tasks tab (reassign, reprioritise); the dialog holds, releases, cancels and plans onto loads |
 | `/cycle-counts` | `CycleCountsPage` | cycle count endpoints | ✅ List by warehouse and status, Schedule counts (pick locations and a day), and a count dialog (blind entry, submit, cancel) |
 | `/login`, `/logout` | `LoginPage` | `POST /login`, `GET /logout`, `GET /sso/config`, `GET /me` | ✅ Optional Organization (tenant) field; SSO button when configured; returns to `?next=` |
 | `/gate` | `GatePage` | gate endpoints, `GET /carriers`, `GET /warehouses` | ✅ Check-in kiosk form and the on-site list with Check out (FLOOR_WORK) |
@@ -264,7 +276,8 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `/` | `LoginScreen` (QR badge scan + PIN, drawer menu) | `POST /pin/login` | ✅ The app sends its own device id (Settings shows it) and Organization (`X-Tenant`); the badge must be registered on that device in the web Workers page. The token is kept in secure storage, and a saved login skips this screen. |
 | `/start` | `LandingScreen` (welcome, shift list, clock in/out, notifications) | `GET /mobile/worker`, `GET /mobile/worker/shifts`, `PUT /mobile/worker/timecard/{dir}`, `GET /notifications`, `PUT /notifications/{id}/read` | ✅ Backend fixed (T7–T10); not re-tested on a device. `NotificationsCard` lists unread notifications, polled every minute. Get next task; an offline card with Sync now when changes are queued; Log out. |
 | `/settings` | `SettingsPanel` (device id, server, organization, theme) | – | ✅ Server and organization are saved on the device |
-| `/nextTask` | `NextTaskScreen` | `GET /mobile/tasks/next` | ✅ Get next task: Start (receive/putaway open the Receive screen), Skip, Done |
+| `/nextTask` | `NextTaskScreen` | `GET /mobile/tasks/next` | ✅ Get next task: Start (picks open the Pick screen, receive/putaway the Receive screen), Skip, Done |
+| (from Next task) | `PickScreen` | `/pick-tasks/{id}`, `start`, `confirm`, `short` | ✅ Scan location → item or lot → pallet or tote; Short; confirms queue offline (design.md §17.3) |
 | `/barCodeScanner` | `QuickScanPanel` | – | 🚧 Shows the scanned value only |
 | `/receive` | `ReceiveScreen` | `GET /pallets/scan/{code}`, `PUT /loads/{id}/receive/{pallet}`, `GET`/`PUT /pallets/{id}/putaway` | ✅ Scan (or type) a pallet, receive it, see the suggested location, scan the location to store it. Opened from the landing screen. Offline, receive and putaway are queued and sent later, once (design.md §15.8). |
 | `/reportIssue` | `ReportIssueScreen` | `GET /mobile/worker`, `POST /maintenance`, `PUT /maintenance/{id}/photo` | ✅ Type, priority, description and a photo (camera or gallery, `image_picker`), filed in the worker's default warehouse |
@@ -324,6 +337,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `pallets_history`, `lots_history`, `loads_history` | history | Every version, written by triggers (migration 0007, design.md §14.7) |
 | `notification_subscriptions`, `notifications`, `notification_deliveries` | notifications | Subscriptions, the in-app feed, and email/webhook attempts |
 | `orders`, `order_lines`, `orders_history` | orders, picking, loads | Customer orders; quantities computed from `load_lines`/`picks` via `order_line_id` (design.md §17) |
+| `work_tasks` | tasks, picking, mobile | Floor work as tasks (`kind` PICK so far), one per pick; SHORT tasks hold their quantity off allocation until a count (design.md §17.3). `storage_space.pick_sequence` sets the walk |
 | `cycle_counts`, `cycle_count_lines` | cycle_counts | One count per location and day; lines are written on submit |
 | `schedule_pallets` | schedules | The saved load schedule: one row per unit of work (shift, worker assignment, load, pallet, dock, times). Rebuilt by migration 0006. |
 | `shifts`, `shift_workers` | mobile, warehouses, schedules | The only schedule model. Schedule editing creates shifts; assignments are deactivated, never deleted. |

@@ -101,7 +101,7 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 55 | P3 | A role change applies at the user's next login: the role is in the token, which lasts up to `JWT_EXPIRED_IN` (12 h). Revoking access now means deactivating the user. |
 | 56 | P3 | Integration webhooks are sent once, with no retry or backoff, and `integration_deliveries` has no retention. |
 | 57 | P3 | The mobile offline queue covers receive and putaway only; clock in/out, maintenance reports and scans still need the network. A replayed answer is keyed by device and request id, not by user. |
-| 58 | P3 | "Get next task" hands out picks and counts, but the mobile app has no pick or count screen yet: they are done on the web. |
+| 58 | P3 | "Get next task" hands out picks and counts, but the mobile app has no pick or count screen yet: they are done on the web. **Fixed for picks** (A3: the Pick screen, design.md §17.3). Counts are still entered on the web. |
 | 59 | P3 | The hand-written `schema.ts` and `model.dart` types remain for the older pages and screens; only new code uses the generated `api-types.ts` / `api_models.dart`. |
 | 60 | P3 | Database portability is groundwork only (design.md §15.10): SQLite is the only engine, and some SQLite-only SQL remains outside `sql.rs`. |
 | 61 | P3 | Checking a truck in links its loads but doesn't move them (e.g. to AT_DOCK); the dock team still changes the load status. |
@@ -117,4 +117,6 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 66 | P3 | A test assumed missed clock-ins exist whenever it runs, so it failed late in the day (UTC). **Fixed** (it now only looks for one when some are missed). |
 | 67 | P3 | Orders can't be cancelled while something is picked but not shipped, and there is no "unpick" yet to return picked stock to a location. Until one exists, ship the load or fix it through a cycle count. |
 | 68 | P3 | `POST /orders/plan` creates its loads one at a time, each in its own transaction. Two planners running it at once for the same orders could plan an order twice; planning onto one load (`POST /loads/{id}/orders`) is a single transaction. |
-| 69 | P3 | The mobile app has no order screens yet (orders are office work; pick tasks come with A3). The dashboard has no order KPIs yet. |
+| 69 | P3 | The mobile app has no order screens yet (orders are office work; pick tasks came with A3). The dashboard has no order KPIs yet. |
+| 70 | P3 | A short pick's missing quantity stays on the lot, held off allocation until its location is counted (design.md §17.3). Until then the lot's on-hand figures still include it, and the hold covers every short on that lot. |
+| 71 | P3 | Pick tasks are one per pick; there is no batching of several picks at one location into one task yet (A4). An offline confirm is checked only for the location and SKU or lot on the device; a GTIN is checked when it reaches the server, and a refusal there shows in the queue's failures. |

@@ -10,6 +10,7 @@ import 'package:mobile/api_models.dart';
 import 'package:mobile/device_settings.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/screens/next_task_screen.dart';
+import 'package:mobile/screens/pick_screen.dart';
 import 'package:mobile/service.dart';
 import 'package:mobile/token_store.dart';
 
@@ -101,5 +102,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('noTask')), findsOneWidget);
     expect(requests.last, 'warehouseId=1&skip=COUNT%3A1');
+  });
+
+  testWidgets('A pick checks the scans, then confirms through the offline queue', (tester) async {
+    var online = true;
+    final sent = <String, Object?>{};
+    final client = MockClient((request) async {
+      if (request.method == 'GET' && request.url.path == '/api/pick-tasks/7') {
+        return json({
+          'id': 7, 'warehouseId': 1, 'status': 'ASSIGNED', 'priority': 3, 'pickId': 70, 'loadId': 5, 'sku': '1000-1000-01', 'qty': 12,
+          'qtyDisplay': '12 CS', 'lotId': 30, 'lotScanCode': 'LOT-A', 'storageName': 'Fresh Veggies', 'storageScanCode': 'LOC-1',
+        });
+      }
+      if (!online) throw const SocketException('no network');
+      sent[request.url.path] = request.body.isEmpty ? null : jsonDecode(request.body);
+      return json({});
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: PickScreen(service: service, taskId: 7)));
+    await tester.pumpAndSettle();
+    expect(find.text('Pick 12 CS x 1000-1000-01'), findsOneWidget);
+    expect(sent.keys, contains('/api/pick-tasks/7/start'));
+
+    await tester.enterText(find.byKey(const Key('scanLocation')), 'LOC-9');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pump();
+    expect(find.textContaining('Wrong location'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('scanLocation')), 'loc-1');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pump();
+
+    await tester.enterText(find.byKey(const Key('scanItem')), 'LOT-B');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pump();
+    expect(find.textContaining('Wrong item'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('scanItem')), 'LOT-A');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pump();
+
+    online = false;
+    await tester.enterText(find.byKey(const Key('scanPallet')), 'OUT-1');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Saved offline'), findsOneWidget);
+    expect(find.text('Next task'), findsOneWidget);
+    final queued = service.queue.items.single;
+    expect((queued.method, queued.path), ('PUT', '/api/pick-tasks/7/confirm'));
+    expect(jsonDecode(queued.body!), {'locationScan': 'loc-1', 'itemScan': 'LOT-A', 'qty': 12, 'toScanCode': 'OUT-1'});
+
+    online = true;
+    expect(await service.flushQueue(), 1);
+    expect(sent['/api/pick-tasks/7/confirm'], isNotNull);
+  });
+
+  test('A short pick is sent with what was found', () async {
+    final client = MockClient((request) async {
+      expect(jsonDecode(request.body), {'locationScan': 'LOC-1', 'qty': 4, 'reason': 'Damaged', 'toScanCode': 'OUT-1', 'recount': true});
+      return json({
+        'task': {'id': 7, 'warehouseId': 1, 'status': 'SHORT', 'priority': 3, 'pickId': 70, 'loadId': 5, 'sku': 'S', 'qty': 4, 'lotId': 30},
+        'foundQty': 4, 'shortQty': 8, 'reallocated': [], 'stillShort': 8,
+      });
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client);
+    final result = await service.shortPickTask(7, locationScan: 'LOC-1', qty: 4, reason: 'Damaged', toScanCode: 'OUT-1', recount: true);
+    expect((result!.task.status, result.stillShort), ('SHORT', 8));
   });
 }

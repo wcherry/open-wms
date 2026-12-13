@@ -55,6 +55,12 @@ pub struct Pick {
     /// The outbound pallet, once picked
     pub pallet_scan_code: Option<String>,
     pub picked_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The pick's task on the handheld (design.md §17.3)
+    pub task_id: Option<i64>,
+    /// OPEN, ASSIGNED, IN_PROGRESS, DONE, SHORT or CANCELLED
+    pub task_status: Option<String>,
+    /// Who has the task
+    pub assigned_to_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -92,9 +98,12 @@ struct LineRules {
 
 const PICK_SELECT: &str = "SELECT p.id, p.load_id, p.load_line_id, p.lot_id, l.sku, p.qty, p.status, l.item_best_by_date,
         ss.name AS storage_name, ss.scan_code AS storage_scan_code,
-        src.scan_code AS from_pallet_scan_code, dst.scan_code AS pallet_scan_code, p.picked_at
+        src.scan_code AS from_pallet_scan_code, dst.scan_code AS pallet_scan_code, p.picked_at,
+        t.id AS task_id, t.status AS task_status, CASE WHEN u.id IS NULL THEN NULL ELSE u.first_name || ' ' || u.last_name END AS assigned_to_name
     FROM picks p
     JOIN lots l ON l.id = p.lot_id
+    LEFT JOIN work_tasks t ON t.pick_id = p.id AND t.kind = 'PICK' AND t.active
+    LEFT JOIN users u ON u.id = t.assigned_to
     LEFT JOIN storage_space ss ON ss.id = l.storage_id
     LEFT JOIN pallets src ON src.id = l.pallet_id
     LEFT JOIN pallets dst ON dst.id = p.pallet_id";
@@ -121,7 +130,7 @@ pub async fn find_picks(load_id: i64, conn: &mut SqliteConnection) -> Result<Vec
     .await
 }
 
-async fn find_pick(pick_id: i64, conn: &mut SqliteConnection) -> Result<Option<Pick>, sqlx::Error> {
+pub async fn find_pick(pick_id: i64, conn: &mut SqliteConnection) -> Result<Option<Pick>, sqlx::Error> {
     query_as(sqlx::AssertSqlSafe(format!("{PICK_SELECT} WHERE p.id = ? AND p.active")))
         .bind(pick_id)
         .fetch_optional(conn)
@@ -167,8 +176,19 @@ struct AvailableLot {
 /// another load (design.md §17.2).
 pub async fn allocate_picks(load_id: i64, backorder: bool, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Allocation> {
     let mut trans = app_state.pool.begin().await?;
-    let load = open_shipping_load(load_id, &mut trans).await?;
-    let lines = find_lines(load_id, &mut trans).await?;
+    let allocation = allocate_in(&mut trans, load_id, backorder, &[], user).await?;
+    let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
+    trans.commit().await?;
+    crate::orders::service::emit_changes(app_state, &changes);
+    Ok(allocation)
+}
+
+/// [`allocate_picks`] inside the caller's transaction, never taking lots in `exclude_lots` (a
+/// lot found short). Creates the new picks' tasks; the caller refreshes the orders.
+pub async fn allocate_in(conn: &mut SqliteConnection, load_id: i64, backorder: bool, exclude_lots: &[i64], user: &AuthenticatedUser) -> FlowResult<Allocation> {
+    let load = open_shipping_load(load_id, &mut *conn).await?;
+    let excluded = format!(",{},", exclude_lots.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(","));
+    let lines = find_lines(load_id, &mut *conn).await?;
 
     let mut new_picks = Vec::new();
     let mut shortages = Vec::new();
@@ -181,7 +201,7 @@ pub async fn allocate_picks(load_id: i64, backorder: bool, user: &AuthenticatedU
             Some(id) => {
                 query_as("SELECT o.status AS order_status, ol.lot_scan_code, ol.min_days_to_expiry FROM order_lines ol JOIN orders o ON o.id = ol.order_id WHERE ol.id = ?")
                     .bind(id)
-                    .fetch_optional(&mut *trans)
+                    .fetch_optional(&mut *conn)
                     .await?
             }
             None => None,
@@ -203,11 +223,15 @@ pub async fn allocate_picks(load_id: i64, backorder: bool, user: &AuthenticatedU
         let lot_code = rules.as_ref().and_then(|r| r.lot_scan_code.clone());
         let min_days = rules.as_ref().and_then(|r| r.min_days_to_expiry);
         let lots: Vec<AvailableLot> = query_as("SELECT l.id,
-                l.item_qty - COALESCE((SELECT SUM(p.qty) FROM picks p WHERE p.lot_id = l.id AND p.status = 'PENDING'), 0) AS available
+                l.item_qty - COALESCE((SELECT SUM(p.qty) FROM picks p WHERE p.lot_id = l.id AND p.status = 'PENDING'), 0)
+                    -- Reported missing by a short pick, until the location is counted (design.md §17.3)
+                    - COALESCE((SELECT SUM(t.short_qty) FROM work_tasks t WHERE t.lot_id = l.id AND t.status = 'SHORT' AND t.active
+                        AND NOT EXISTS (SELECT 1 FROM cycle_counts c WHERE c.storage_id = l.storage_id AND c.status = 'COUNTED'
+                            AND datetime(c.counted_at) >= datetime(t.finished_at))), 0) AS available
             FROM lots l
             WHERE l.warehouse_id = ? AND l.sku = ? AND l.status IN (?, ?) AND l.active
               AND (l.item_best_by_date IS NULL OR datetime(l.item_best_by_date) > datetime('now'))
-              AND (? IS NULL OR l.scan_code = ?)
+              AND (? IS NULL OR l.scan_code = ?) AND instr(?, ',' || l.id || ',') = 0
               AND (? IS NULL OR (l.item_best_by_date IS NOT NULL AND datetime(l.item_best_by_date) >= datetime('now', '+' || ? || ' days')))
             ORDER BY l.item_best_by_date IS NULL, datetime(l.item_best_by_date), l.status <> ?, l.id")
             .bind(load.warehouse_id)
@@ -216,10 +240,11 @@ pub async fn allocate_picks(load_id: i64, backorder: bool, user: &AuthenticatedU
             .bind(lot_status::RECEIVED)
             .bind(&lot_code)
             .bind(&lot_code)
+            .bind(&excluded)
             .bind(min_days)
             .bind(min_days)
             .bind(lot_status::STORED)
-            .fetch_all(&mut *trans)
+            .fetch_all(&mut *conn)
             .await?;
 
         for lot in lots.into_iter().filter(|lot| lot.available > 0) {
@@ -232,7 +257,7 @@ pub async fn allocate_picks(load_id: i64, backorder: bool, user: &AuthenticatedU
                 .bind(line.order_line_id)
                 .bind(user.user_id)
                 .bind(user.user_id)
-                .execute(&mut *trans)
+                .execute(&mut *conn)
                 .await?;
             new_picks.push(result.last_insert_rowid());
             needed -= qty;
@@ -250,7 +275,7 @@ pub async fn allocate_picks(load_id: i64, backorder: bool, user: &AuthenticatedU
                     .bind(keep)
                     .bind(user.user_id)
                     .bind(line.id)
-                    .execute(&mut *trans)
+                    .execute(&mut *conn)
                     .await?;
                 short.backordered = true;
             }
@@ -259,15 +284,13 @@ pub async fn allocate_picks(load_id: i64, backorder: bool, user: &AuthenticatedU
     }
 
     if !new_picks.is_empty() {
-        start_picking(load_id, user, &mut trans).await?;
+        start_picking(load_id, user, &mut *conn).await?;
     }
+    crate::tasks::service::sync_pick_tasks(&mut *conn, user.user_id).await?;
     let mut picks = Vec::new();
     for id in new_picks {
-        picks.extend(find_pick(id, &mut trans).await?);
+        picks.extend(find_pick(id, &mut *conn).await?);
     }
-    let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
-    trans.commit().await?;
-    crate::orders::service::emit_changes(app_state, &changes);
     Ok(Allocation { picks, shortages })
 }
 
@@ -305,8 +328,18 @@ async fn outbound_pallet(load: &Load, scan_code: &str, user: &AuthenticatedUser,
 /// load if new). A whole lot moves to the pallet; part of a lot is split off into a new lot.
 pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Pick> {
     let mut trans = app_state.pool.begin().await?;
-    let load = open_shipping_load(load_id, &mut trans).await?;
-    let pick = find_pick(pick_id, &mut trans)
+    let pick = confirm_in(&mut trans, load_id, pick_id, pallet_scan_code, user).await?;
+    let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
+    trans.commit().await?;
+    crate::orders::service::emit_changes(app_state, &changes);
+    Ok(pick)
+}
+
+/// [`confirm_pick`] inside the caller's transaction; closes the pick's task. The caller
+/// refreshes the orders.
+pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64, pallet_scan_code: &str, user: &AuthenticatedUser) -> FlowResult<Pick> {
+    let load = open_shipping_load(load_id, &mut *conn).await?;
+    let pick = find_pick(pick_id, &mut *conn)
         .await?
         .filter(|pick| pick.load_id == load_id)
         .ok_or_else(|| FlowError::NotFound(format!("Pick {pick_id} on load {load_id}")))?;
@@ -316,7 +349,7 @@ pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, us
 
     let (lot_qty, lot_status_now): (i64, String) = query_as("SELECT item_qty, status FROM lots WHERE id = ?")
         .bind(pick.lot_id)
-        .fetch_one(&mut *trans)
+        .fetch_one(&mut *conn)
         .await?;
     if lot_qty < pick.qty || (lot_status_now != lot_status::STORED && lot_status_now != lot_status::RECEIVED) {
         return Err(FlowError::Invalid(format!(
@@ -325,15 +358,15 @@ pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, us
         )));
     }
 
-    let pallet_id = outbound_pallet(&load, pallet_scan_code, user, &mut trans).await?;
-    let before = ledger::snapshot(&mut trans, &[pick.lot_id]).await?;
+    let pallet_id = outbound_pallet(&load, pallet_scan_code, user, &mut *conn).await?;
+    let before = ledger::snapshot(&mut *conn, &[pick.lot_id]).await?;
     let picked_lot_id = if lot_qty == pick.qty {
         query("UPDATE lots SET pallet_id = ?, storage_id = NULL, status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
             .bind(pallet_id)
             .bind(lot_status::PICKED)
             .bind(user.user_id)
             .bind(pick.lot_id)
-            .execute(&mut *trans)
+            .execute(&mut *conn)
             .await?;
         pick.lot_id
     } else {
@@ -341,7 +374,7 @@ pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, us
             .bind(pick.qty)
             .bind(user.user_id)
             .bind(pick.lot_id)
-            .execute(&mut *trans)
+            .execute(&mut *conn)
             .await?;
         query("INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by)
             SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ? FROM lots WHERE id = ?")
@@ -351,17 +384,17 @@ pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, us
             .bind(user.user_id)
             .bind(user.user_id)
             .bind(pick.lot_id)
-            .execute(&mut *trans)
+            .execute(&mut *conn)
             .await?
             .last_insert_rowid()
     };
 
-    let after = ledger::snapshot(&mut trans, &[pick.lot_id, picked_lot_id]).await?;
+    let after = ledger::snapshot(&mut *conn, &[pick.lot_id, picked_lot_id]).await?;
     let mut cause = ledger::Cause::new(ledger::txn_type::PICK, ledger::ref_type::PICK, pick_id, user.user_id).note(format!("Load {load_id}"));
     if picked_lot_id != pick.lot_id {
         cause = cause.note(format!("Load {load_id}; split from lot {} into lot {picked_lot_id}", pick.lot_id));
     }
-    ledger::record(&mut trans, &cause, &before, &after).await?;
+    ledger::record(&mut *conn, &cause, &before, &after).await?;
 
     query("UPDATE picks SET status = 'PICKED', pallet_id = ?, picked_lot_id = ?, picked_by = ?, picked_at = CURRENT_TIMESTAMP,
             updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
@@ -370,14 +403,12 @@ pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, us
         .bind(user.user_id)
         .bind(user.user_id)
         .bind(pick_id)
-        .execute(&mut *trans)
+        .execute(&mut *conn)
         .await?;
-    start_picking(load_id, user, &mut trans).await?;
+    start_picking(load_id, user, &mut *conn).await?;
 
-    let pick = find_pick(pick_id, &mut trans).await?.ok_or_else(|| FlowError::NotFound(format!("Pick {pick_id}")))?;
-    let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
-    trans.commit().await?;
-    crate::orders::service::emit_changes(app_state, &changes);
+    let pick = find_pick(pick_id, &mut *conn).await?.ok_or_else(|| FlowError::NotFound(format!("Pick {pick_id}")))?;
+    crate::tasks::service::sync_pick_tasks(&mut *conn, user.user_id).await?;
     Ok(pick)
 }
 
@@ -393,6 +424,7 @@ pub async fn cancel_pick(load_id: i64, pick_id: i64, user: &AuthenticatedUser, a
         .execute(&mut *trans)
         .await?;
     if result.rows_affected() == 1 {
+        crate::tasks::service::sync_pick_tasks(&mut trans, user.user_id).await?;
         let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
         trans.commit().await?;
         crate::orders::service::emit_changes(app_state, &changes);

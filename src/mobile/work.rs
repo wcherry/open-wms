@@ -105,6 +105,9 @@ pub struct WorkTask {
     pub load_id: Option<i64>,
     pub pallet_id: Option<i64>,
     pub pick_id: Option<i64>,
+    /// The stored pick task (`/pick-tasks/{id}`), for PICK
+    #[sqlx(default)]
+    pub task_id: Option<i64>,
     pub count_id: Option<i64>,
     /// What to scan first: a pallet, lot or storage location
     pub scan_code: Option<String>,
@@ -123,13 +126,6 @@ fn order_for(role: &str) -> &'static [&'static str] {
 
 fn kind_sql(kind: &str) -> &'static str {
     match kind {
-        "PICK" => "SELECT 'PICK' AS kind, 'PICK:' || p.id AS key,
-                'Pick ' || p.qty || ' x ' || lo.sku AS title,
-                'For load ' || l.id || COALESCE(' (' || NULLIF(l.reference_number, '') || ')', '') || ', due ' || l.expected_delivery AS detail,
-                l.id AS load_id, NULL AS pallet_id, p.id AS pick_id, NULL AS count_id, lo.scan_code AS scan_code, s.name AS location
-            FROM picks p JOIN loads l ON l.id = p.load_id JOIN lots lo ON lo.id = p.lot_id LEFT JOIN storage_space s ON s.id = lo.storage_id
-            WHERE p.status = 'PENDING' AND p.active AND l.active AND l.warehouse_id = ? AND l.status NOT IN ('COMPLETED', 'CANCELLED')
-            ORDER BY datetime(l.expected_delivery), p.id",
         "RECEIVE" => "SELECT 'RECEIVE' AS kind, 'RECEIVE:' || pa.id AS key,
                 'Receive pallet ' || pa.scan_code AS title,
                 'Load ' || l.id || COALESCE(' (' || NULLIF(l.reference_number, '') || ')', '') || ' is ' || l.status AS detail,
@@ -155,10 +151,46 @@ fn kind_sql(kind: &str) -> &'static str {
     }
 }
 
-/// The next task for a role, skipping the given keys.
-pub async fn next_task(role: &str, warehouse_id: i64, kinds: Option<&[String]>, skip: &[String], pool: &SqlitePool) -> Result<Option<WorkTask>, sqlx::Error> {
-    for kind in order_for(role) {
+/// The next task for a user, skipping the given keys. Picks are stored tasks, claimed for the
+/// user (design.md §17.3); the other kinds are worked out when asked for.
+pub async fn next_task(
+    user: &AuthenticatedUser,
+    warehouse_id: i64,
+    kinds: Option<&[String]>,
+    skip: &[String],
+    pool: &SqlitePool,
+) -> Result<Option<WorkTask>, crate::common::FlowError> {
+    for kind in order_for(&user.role) {
         if kinds.is_some_and(|k| !k.iter().any(|x| x == kind)) {
+            continue;
+        }
+        if *kind == "PICK" {
+            let skipped: Vec<i64> = skip.iter().filter_map(|k| k.strip_prefix("PICK:")).filter_map(|id| id.parse().ok()).collect();
+            let mut trans = pool.begin().await?;
+            let claimed = crate::tasks::service::next_pick_task(&mut trans, user.user_id, warehouse_id, &skipped).await?;
+            let task = match claimed {
+                Some(id) => Some(crate::tasks::service::find_task(&mut trans, id).await?),
+                None => None,
+            };
+            trans.commit().await?;
+            if let Some(t) = task {
+                let due = t.load_expected.map(|d| format!(", due {}", d.format("%Y-%m-%d %H:%M"))).unwrap_or_default();
+                let reference = t.load_reference.as_deref().filter(|r| !r.is_empty()).map(|r| format!(" ({r})")).unwrap_or_default();
+                let order = t.order_number.as_deref().map(|o| format!(", order {o}")).unwrap_or_default();
+                return Ok(Some(WorkTask {
+                    kind: "PICK".to_string(),
+                    key: format!("PICK:{}", t.id),
+                    title: format!("Pick {} x {}", t.qty_display.clone().unwrap_or_else(|| t.qty.to_string()), t.sku),
+                    detail: format!("For load {}{reference}{order}{due}", t.load_id),
+                    load_id: Some(t.load_id),
+                    pallet_id: None,
+                    pick_id: Some(t.pick_id),
+                    task_id: Some(t.id),
+                    count_id: None,
+                    scan_code: t.storage_scan_code.clone().or(t.pallet_scan_code.clone()),
+                    location: t.storage_name.clone(),
+                }));
+            }
             continue;
         }
         // Few enough rows per kind that skipping in Rust is simpler than building SQL.
@@ -190,9 +222,7 @@ pub async fn get_next_task(web::Query(q): web::Query<HashMap<String, String>>, u
     let warehouse_id = query_i64(&q, "warehouseId", 1)?;
     let kinds = list(&q, "kinds");
     let skip = list(&q, "skip");
-    let task = next_task(&user.role, warehouse_id, (!kinds.is_empty()).then_some(kinds.as_slice()), &skip, &app.pool)
-        .await
-        .map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
+    let task = next_task(&user, warehouse_id, (!kinds.is_empty()).then_some(kinds.as_slice()), &skip, &app.pool).await?;
     Ok(match task {
         Some(task) => HttpResponse::Ok().json(task),
         None => HttpResponse::NoContent().finish(),

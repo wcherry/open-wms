@@ -1,4 +1,4 @@
-/** Customer orders and load planning (design.md §17.1, §17.2). */
+/** Customer orders, load planning and pick tasks (design.md §17.1–§17.3). */
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid, IconButton, MenuItem, Paper, Stack, Tab, Table, TableBody,
@@ -13,6 +13,7 @@ import { formatShortDate } from './helper';
 import PanelBar from './components/PanelBar';
 import Page from './components/Page';
 import OrderDetailsModal from './OrderDetailsModal';
+import PickTasks from './PickTasks';
 import { emptyLine, ORDER_STATUSES, OrderForm, SHIP_METHODS, statusColor, toOrderDto } from './orders';
 import type { ImportResult, Order, PlannedLoad } from './api-types';
 
@@ -245,9 +246,10 @@ export default function OrdersPage(props: BaseProps) {
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 1 }}>
         <Tab label="Orders" />
         <Tab label="Load planning" />
+        <Tab label="Pick tasks" />
       </Tabs>
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
-      {tab === 1 ? <Planning warehouses={warehouses} setNotification={props.setNotification} /> : (
+      {tab === 2 ? <PickTasks warehouseId={warehouseId} setNotification={props.setNotification} /> : tab === 1 ? <Planning warehouses={warehouses} setNotification={props.setNotification} /> : (
         <Paper sx={{ p: 2 }}>
           {orders.error && <Alert severity="error">{errorMessage(orders.error)}</Alert>}
           <Table size="small">

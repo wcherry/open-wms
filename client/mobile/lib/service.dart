@@ -6,7 +6,7 @@ import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:mobile/device_settings.dart';
-import 'package:mobile/api_models.dart' show WorkTask;
+import 'package:mobile/api_models.dart' show PickTask, ShortPickResult, WorkTask;
 import 'package:mobile/model.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/token_store.dart';
@@ -199,6 +199,34 @@ class Service {
     final response = await _client.get(Uri.parse('$hostName/api/mobile/tasks/next?$query'), headers: _headers);
     if (response.statusCode == 204) return null;
     return WorkTask.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  /// A pick task, with what to scan (design.md §17.3).
+  Future<PickTask> getPickTask(int id) async {
+    final response = await _client.get(Uri.parse('$hostName/api/pick-tasks/$id'), headers: _headers);
+    return PickTask.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  /// Marks a pick task started. Offline it is queued; the task is already the picker's.
+  Future<void> startPickTask(int id) =>
+      sendOrQueue('PUT', '/api/pick-tasks/$id/start', description: 'Start pick task $id');
+
+  /// Confirms a pick after the scans. Returns false when it was queued offline; the server
+  /// checks the scans again when it arrives.
+  Future<bool> confirmPickTask(int id, {required String locationScan, required String itemScan, required int qty, required String toScanCode}) async {
+    final answer = await sendOrQueue('PUT', '/api/pick-tasks/$id/confirm',
+        body: {'locationScan': locationScan, 'itemScan': itemScan, 'qty': qty, 'toScanCode': toScanCode},
+        description: 'Pick task $id onto $toScanCode');
+    return answer != null;
+  }
+
+  /// Reports a short pick. Returns null when it was queued offline.
+  Future<ShortPickResult?> shortPickTask(int id,
+      {required String locationScan, required int qty, required String reason, String? toScanCode, bool recount = false}) async {
+    final answer = await sendOrQueue('PUT', '/api/pick-tasks/$id/short',
+        body: {'locationScan': locationScan, 'qty': qty, 'reason': reason, 'toScanCode': toScanCode, 'recount': recount},
+        description: 'Short pick on task $id ($qty found: $reason)');
+    return answer == null ? null : ShortPickResult.fromJson(answer as Map<String, dynamic>);
   }
 
   /// The decoded body of a successful response; otherwise throws an ApiException with the

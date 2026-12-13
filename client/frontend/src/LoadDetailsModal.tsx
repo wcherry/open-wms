@@ -231,11 +231,11 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
               <TableHead>
                 <TableRow>
                   <TableCell>SKU</TableCell><TableCell>Qty</TableCell><TableCell>Best by</TableCell><TableCell>From</TableCell>
-                  <TableCell>Status</TableCell><TableCell>Onto pallet</TableCell><TableCell />
+                  <TableCell>Status</TableCell><TableCell>Task</TableCell><TableCell>Onto pallet</TableCell><TableCell />
                 </TableRow>
               </TableHead>
               <TableBody>
-                {picks.length === 0 && <TableRow><TableCell colSpan={7}>No picks yet: allocate stock to build the pick list.</TableCell></TableRow>}
+                {picks.length === 0 && <TableRow><TableCell colSpan={8}>No picks yet: allocate stock to build the pick list.</TableCell></TableRow>}
                 {picks.map((pick) => (
                   <TableRow key={pick.id} sx={{ opacity: pick.status === 'CANCELLED' ? 0.5 : 1 }}>
                     <TableCell>{pick.sku}</TableCell>
@@ -243,6 +243,7 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
                     <TableCell>{formatShortDate(pick.itemBestByDate as Date)}</TableCell>
                     <TableCell>{pick.storageName ?? 'dock'} {pick.fromPalletScanCode ? `(${pick.fromPalletScanCode})` : ''}</TableCell>
                     <TableCell>{statusLabel(pick.status)}</TableCell>
+                    <TableCell>{pick.taskStatus ? `${statusLabel(pick.taskStatus)}${pick.assignedToName ? ` (${pick.assignedToName})` : ''}` : '–'}</TableCell>
                     <TableCell>
                       {pick.status === 'PENDING' && open ? (
                         <TextField size="small" placeholder="Scan pallet" value={pickPallet[pick.id] ?? ''}
