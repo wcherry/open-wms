@@ -692,6 +692,7 @@ async fn release_pending_picks(conn: &mut SqliteConnection, order_id: i64, load_
     .bind(order_id)
     .execute(&mut *conn)
     .await?;
+    crate::tasks::service::sync_pick_tasks(&mut *conn, user_id).await?;
     Ok(result.rows_affected())
 }
 

@@ -291,6 +291,23 @@ class AssignMantainanceIssueDto {
       };
 }
 
+class AssignTaskDto {
+  /// The user to give the task to; null puts it back in the queue
+  final int? userId;
+
+  const AssignTaskDto({
+    this.userId,
+  });
+
+  factory AssignTaskDto.fromJson(Map<String, dynamic> json) => AssignTaskDto(
+        userId: json['userId'] == null ? null : (json['userId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'userId': userId,
+      };
+}
+
 /// A worker's part of one load.
 class AssignedWorker {
   final DateTime endTime;
@@ -694,6 +711,60 @@ class ConfirmPickDto {
 
   Map<String, dynamic> toJson() => {
         'palletScanCode': palletScanCode,
+      };
+}
+
+/// What the picker scanned.
+class ConfirmTaskDto {
+  /// The SKU, a GTIN of the item, or the lot's code
+  final String itemScan;
+  /// The location's scan code (or the pallet's, for stock not yet put away)
+  final String locationScan;
+  /// Base units picked; must be the full quantity (use a short pick otherwise). Default: all.
+  final int? qty;
+  /// The outbound pallet or tote the pick goes onto
+  final String toScanCode;
+
+  const ConfirmTaskDto({
+    required this.itemScan,
+    required this.locationScan,
+    this.qty,
+    required this.toScanCode,
+  });
+
+  factory ConfirmTaskDto.fromJson(Map<String, dynamic> json) => ConfirmTaskDto(
+        itemScan: json['itemScan'] as String,
+        locationScan: json['locationScan'] as String,
+        qty: json['qty'] == null ? null : (json['qty'] as num).toInt(),
+        toScanCode: json['toScanCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'itemScan': itemScan,
+        'locationScan': locationScan,
+        'qty': qty,
+        'toScanCode': toScanCode,
+      };
+}
+
+/// A confirmed pick task.
+class ConfirmedTask {
+  final Pick pick;
+  final PickTask task;
+
+  const ConfirmedTask({
+    required this.pick,
+    required this.task,
+  });
+
+  factory ConfirmedTask.fromJson(Map<String, dynamic> json) => ConfirmedTask(
+        pick: Pick.fromJson(json['pick'] as Map<String, dynamic>),
+        task: PickTask.fromJson(json['task'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'pick': pick.toJson(),
+        'task': task.toJson(),
       };
 }
 
@@ -1260,7 +1331,7 @@ class ExceptionCodeInfo {
   final int code;
   final String description;
   final String name;
-  /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT or ORDER
+  /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER or WORK_TASK
   final String refKind;
 
   const ExceptionCodeInfo({
@@ -3495,6 +3566,8 @@ abstract final class Permission {
 }
 
 class Pick {
+  /// Who has the task
+  final String? assignedToName;
   /// The pallet the lot is on now (before the pick, the source pallet)
   final String? fromPalletScanCode;
   final int id;
@@ -3512,8 +3585,13 @@ class Pick {
   /// Where to pick from
   final String? storageName;
   final String? storageScanCode;
+  /// The pick's task on the handheld (design.md §17.3)
+  final int? taskId;
+  /// OPEN, ASSIGNED, IN_PROGRESS, DONE, SHORT or CANCELLED
+  final String? taskStatus;
 
   const Pick({
+    this.assignedToName,
     this.fromPalletScanCode,
     required this.id,
     this.itemBestByDate,
@@ -3527,9 +3605,12 @@ class Pick {
     required this.status,
     this.storageName,
     this.storageScanCode,
+    this.taskId,
+    this.taskStatus,
   });
 
   factory Pick.fromJson(Map<String, dynamic> json) => Pick(
+        assignedToName: json['assignedToName'] == null ? null : json['assignedToName'] as String,
         fromPalletScanCode: json['fromPalletScanCode'] == null ? null : json['fromPalletScanCode'] as String,
         id: (json['id'] as num).toInt(),
         itemBestByDate: json['itemBestByDate'] == null ? null : DateTime.parse(json['itemBestByDate'] as String),
@@ -3543,9 +3624,12 @@ class Pick {
         status: json['status'] as String,
         storageName: json['storageName'] == null ? null : json['storageName'] as String,
         storageScanCode: json['storageScanCode'] == null ? null : json['storageScanCode'] as String,
+        taskId: json['taskId'] == null ? null : (json['taskId'] as num).toInt(),
+        taskStatus: json['taskStatus'] == null ? null : json['taskStatus'] as String,
       );
 
   Map<String, dynamic> toJson() => {
+        'assignedToName': assignedToName,
         'fromPalletScanCode': fromPalletScanCode,
         'id': id,
         'itemBestByDate': itemBestByDate?.toUtc().toIso8601String(),
@@ -3559,6 +3643,163 @@ class Pick {
         'status': status,
         'storageName': storageName,
         'storageScanCode': storageScanCode,
+        'taskId': taskId,
+        'taskStatus': taskStatus,
+      };
+}
+
+/// A pick task with everything a picker needs to see.
+class PickTask {
+  final int? assignedTo;
+  final String? assignedToName;
+  final DateTime? bestBy;
+  final DateTime? finishedAt;
+  final int id;
+  final String? itemName;
+  final DateTime? loadExpected;
+  final int loadId;
+  final String? loadReference;
+  final int lotId;
+  /// The lot's own code, when it has one
+  final String? lotScanCode;
+  /// The order the pick is for, if any
+  final String? orderNumber;
+  /// The pallet the lot is on
+  final String? palletScanCode;
+  final int pickId;
+  /// 1 (most urgent) to 5
+  final int priority;
+  /// Base units to pick
+  final int qty;
+  /// The quantity in the item's units, e.g. "1 PL + 2 CS"
+  final String? qtyDisplay;
+  final int? shortQty;
+  final String? shortReason;
+  final String sku;
+  final DateTime? startedAt;
+  /// OPEN, ASSIGNED, IN_PROGRESS, DONE, SHORT or CANCELLED
+  final String status;
+  /// Where to pick from: a storage location, or (for stock not yet put away) the pallet
+  final int? storageId;
+  final String? storageName;
+  final String? storageRegion;
+  final String? storageScanCode;
+  final int warehouseId;
+
+  const PickTask({
+    this.assignedTo,
+    this.assignedToName,
+    this.bestBy,
+    this.finishedAt,
+    required this.id,
+    this.itemName,
+    this.loadExpected,
+    required this.loadId,
+    this.loadReference,
+    required this.lotId,
+    this.lotScanCode,
+    this.orderNumber,
+    this.palletScanCode,
+    required this.pickId,
+    required this.priority,
+    required this.qty,
+    this.qtyDisplay,
+    this.shortQty,
+    this.shortReason,
+    required this.sku,
+    this.startedAt,
+    required this.status,
+    this.storageId,
+    this.storageName,
+    this.storageRegion,
+    this.storageScanCode,
+    required this.warehouseId,
+  });
+
+  factory PickTask.fromJson(Map<String, dynamic> json) => PickTask(
+        assignedTo: json['assignedTo'] == null ? null : (json['assignedTo'] as num).toInt(),
+        assignedToName: json['assignedToName'] == null ? null : json['assignedToName'] as String,
+        bestBy: json['bestBy'] == null ? null : DateTime.parse(json['bestBy'] as String),
+        finishedAt: json['finishedAt'] == null ? null : DateTime.parse(json['finishedAt'] as String),
+        id: (json['id'] as num).toInt(),
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        loadExpected: json['loadExpected'] == null ? null : DateTime.parse(json['loadExpected'] as String),
+        loadId: (json['loadId'] as num).toInt(),
+        loadReference: json['loadReference'] == null ? null : json['loadReference'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        lotScanCode: json['lotScanCode'] == null ? null : json['lotScanCode'] as String,
+        orderNumber: json['orderNumber'] == null ? null : json['orderNumber'] as String,
+        palletScanCode: json['palletScanCode'] == null ? null : json['palletScanCode'] as String,
+        pickId: (json['pickId'] as num).toInt(),
+        priority: (json['priority'] as num).toInt(),
+        qty: (json['qty'] as num).toInt(),
+        qtyDisplay: json['qtyDisplay'] == null ? null : json['qtyDisplay'] as String,
+        shortQty: json['shortQty'] == null ? null : (json['shortQty'] as num).toInt(),
+        shortReason: json['shortReason'] == null ? null : json['shortReason'] as String,
+        sku: json['sku'] as String,
+        startedAt: json['startedAt'] == null ? null : DateTime.parse(json['startedAt'] as String),
+        status: json['status'] as String,
+        storageId: json['storageId'] == null ? null : (json['storageId'] as num).toInt(),
+        storageName: json['storageName'] == null ? null : json['storageName'] as String,
+        storageRegion: json['storageRegion'] == null ? null : json['storageRegion'] as String,
+        storageScanCode: json['storageScanCode'] == null ? null : json['storageScanCode'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'assignedTo': assignedTo,
+        'assignedToName': assignedToName,
+        'bestBy': bestBy?.toUtc().toIso8601String(),
+        'finishedAt': finishedAt?.toUtc().toIso8601String(),
+        'id': id,
+        'itemName': itemName,
+        'loadExpected': loadExpected?.toUtc().toIso8601String(),
+        'loadId': loadId,
+        'loadReference': loadReference,
+        'lotId': lotId,
+        'lotScanCode': lotScanCode,
+        'orderNumber': orderNumber,
+        'palletScanCode': palletScanCode,
+        'pickId': pickId,
+        'priority': priority,
+        'qty': qty,
+        'qtyDisplay': qtyDisplay,
+        'shortQty': shortQty,
+        'shortReason': shortReason,
+        'sku': sku,
+        'startedAt': startedAt?.toUtc().toIso8601String(),
+        'status': status,
+        'storageId': storageId,
+        'storageName': storageName,
+        'storageRegion': storageRegion,
+        'storageScanCode': storageScanCode,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// Someone who can be given pick tasks.
+class Picker {
+  final int id;
+  final String name;
+  /// Live pick tasks they have now
+  final int openTasks;
+
+  const Picker({
+    required this.id,
+    required this.name,
+    required this.openTasks,
+  });
+
+  factory Picker.fromJson(Map<String, dynamic> json) => Picker(
+        id: (json['id'] as num).toInt(),
+        name: json['name'] as String,
+        openTasks: (json['openTasks'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'openTasks': openTasks,
       };
 }
 
@@ -4206,6 +4447,80 @@ class ShiftLoadSchedule {
       };
 }
 
+class ShortPickResult {
+  /// How much was found and picked
+  final int foundQty;
+  /// New picks (and tasks) for the missing quantity from other lots
+  final List<Pick> reallocated;
+  /// How much was missing
+  final int shortQty;
+  /// What still couldn't be allocated on the load
+  final int stillShort;
+  final PickTask task;
+
+  const ShortPickResult({
+    required this.foundQty,
+    required this.reallocated,
+    required this.shortQty,
+    required this.stillShort,
+    required this.task,
+  });
+
+  factory ShortPickResult.fromJson(Map<String, dynamic> json) => ShortPickResult(
+        foundQty: (json['foundQty'] as num).toInt(),
+        reallocated: (json['reallocated'] as List<dynamic>).map((e) => Pick.fromJson(e as Map<String, dynamic>)).toList(),
+        shortQty: (json['shortQty'] as num).toInt(),
+        stillShort: (json['stillShort'] as num).toInt(),
+        task: PickTask.fromJson(json['task'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'foundQty': foundQty,
+        'reallocated': reallocated.map((e) => e.toJson()).toList(),
+        'shortQty': shortQty,
+        'stillShort': stillShort,
+        'task': task.toJson(),
+      };
+}
+
+/// Less was found than the task asks for.
+class ShortTaskDto {
+  /// The location's scan code, checked as for a confirm
+  final String locationScan;
+  /// Base units found and picked (0 to one less than the task's quantity)
+  final int qty;
+  /// Why (e.g. "Location empty", "Damaged")
+  final String reason;
+  /// Also schedule a count of the location today
+  final bool? recount;
+  /// Where the found quantity goes; needed when `qty` is above 0
+  final String? toScanCode;
+
+  const ShortTaskDto({
+    required this.locationScan,
+    required this.qty,
+    required this.reason,
+    this.recount,
+    this.toScanCode,
+  });
+
+  factory ShortTaskDto.fromJson(Map<String, dynamic> json) => ShortTaskDto(
+        locationScan: json['locationScan'] as String,
+        qty: (json['qty'] as num).toInt(),
+        reason: json['reason'] as String,
+        recount: json['recount'] == null ? null : json['recount'] as bool,
+        toScanCode: json['toScanCode'] == null ? null : json['toScanCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'locationScan': locationScan,
+        'qty': qty,
+        'reason': reason,
+        'recount': recount,
+        'toScanCode': toScanCode,
+      };
+}
+
 class Shortage {
   /// The line was shortened to what was allocated; the rest of the order line can be planned again
   final bool backordered;
@@ -4535,6 +4850,23 @@ class SubscriptionDto {
       };
 }
 
+class TaskPriorityDto {
+  /// 1 (most urgent) to 5
+  final int priority;
+
+  const TaskPriorityDto({
+    required this.priority,
+  });
+
+  factory TaskPriorityDto.fromJson(Map<String, dynamic> json) => TaskPriorityDto(
+        priority: (json['priority'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'priority': priority,
+      };
+}
+
 class UpcomingLoad {
   final String? dockName;
   final DateTime expectedDelivery;
@@ -4823,6 +5155,8 @@ class WorkTask {
   final int? pickId;
   /// What to scan first: a pallet, lot or storage location
   final String? scanCode;
+  /// The stored pick task (`/pick-tasks/{id}`), for PICK
+  final int? taskId;
   final String title;
 
   const WorkTask({
@@ -4835,6 +5169,7 @@ class WorkTask {
     this.palletId,
     this.pickId,
     this.scanCode,
+    this.taskId,
     required this.title,
   });
 
@@ -4848,6 +5183,7 @@ class WorkTask {
         palletId: json['palletId'] == null ? null : (json['palletId'] as num).toInt(),
         pickId: json['pickId'] == null ? null : (json['pickId'] as num).toInt(),
         scanCode: json['scanCode'] == null ? null : json['scanCode'] as String,
+        taskId: json['taskId'] == null ? null : (json['taskId'] as num).toInt(),
         title: json['title'] as String,
       );
 
@@ -4861,6 +5197,7 @@ class WorkTask {
         'palletId': palletId,
         'pickId': pickId,
         'scanCode': scanCode,
+        'taskId': taskId,
         'title': title,
       };
 }

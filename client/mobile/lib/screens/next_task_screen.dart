@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile/api_models.dart' show WorkTask;
+import 'package:mobile/screens/pick_screen.dart';
 import 'package:mobile/service.dart';
 
-/// "Get next task" (design.md §15.8): the server hands out the next pick, pallet to receive or
-/// put away, or count; the worker does it or skips to another.
+/// "Get next task" (design.md §15.8, §17.3): the server hands out the next pick (claimed for
+/// this worker and done on the pick screen), pallet to receive or put away, or count; the
+/// worker does it or skips to another.
 class NextTaskScreen extends StatefulWidget {
   const NextTaskScreen({super.key, required this.service, required this.warehouseId});
 
@@ -59,10 +61,14 @@ class _NextTaskScreenState extends State<NextTaskScreen> {
 
   void _start() {
     final t = task!;
-    if (t.kind == 'RECEIVE' || t.kind == 'PUTAWAY') {
+    if (t.kind == 'PICK' && t.taskId != null) {
+      Navigator.of(context)
+          .push(MaterialPageRoute<bool>(builder: (_) => PickScreen(service: widget.service, taskId: t.taskId!)))
+          .then((_) => _load());
+    } else if (t.kind == 'RECEIVE' || t.kind == 'PUTAWAY') {
       Navigator.of(context).pushNamed('/receive').then((_) => _load());
     } else {
-      // Picks and counts are confirmed in the web app for now; the task stays until done there.
+      // Counts are entered in the web app for now; the task stays until done there.
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Go to ${t.location ?? 'the location'} and scan ${t.scanCode ?? ''}')));
     }
   }

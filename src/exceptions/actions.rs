@@ -32,6 +32,31 @@ pub mod action {
     pub const RECOUNT: i32 = 121;
     pub const DELAY_ORDER_DAY: i32 = 130;
     pub const PRIORITIZE_ORDER: i32 = 131;
+    pub const RECOUNT_LOCATION: i32 = 140;
+    pub const REALLOCATE: i32 = 141;
+    pub const CUT_LINE: i32 = 142;
+}
+
+/// A short pick task's location, lot, load and load line, if the load is still open.
+#[derive(sqlx::FromRow)]
+struct ShortTask {
+    warehouse_id: i64,
+    storage_id: Option<i64>,
+    storage_name: Option<String>,
+    lot_id: i64,
+    load_id: i64,
+    load_line_id: i64,
+    load_open: bool,
+}
+
+async fn short_task(task_id: i64, pool: &SqlitePool) -> Result<Option<ShortTask>, sqlx::Error> {
+    query_as("SELECT t.warehouse_id, t.from_storage_id AS storage_id, ss.name AS storage_name, p.lot_id, t.load_id, p.load_line_id,
+            ld.status NOT IN ('COMPLETED', 'CANCELLED') AS load_open
+        FROM work_tasks t JOIN picks p ON p.id = t.pick_id JOIN loads ld ON ld.id = t.load_id
+        LEFT JOIN storage_space ss ON ss.id = t.from_storage_id WHERE t.id = ?")
+        .bind(task_id)
+        .fetch_optional(pool)
+        .await
 }
 
 pub async fn find_exception(id: i64, pool: &SqlitePool) -> FlowResult<Exception> {
@@ -149,6 +174,17 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                     }
                 }
             }
+            Some(ExceptionCode::ShortPick) => {
+                if let Some(t) = short_task(ref_id, pool).await? {
+                    if let (Some(_), Some(name)) = (t.storage_id, &t.storage_name) {
+                        actions.push(ResolveAction::new(action::RECOUNT_LOCATION, ref_id, format!("Count {name} today")));
+                    }
+                    if t.load_open {
+                        actions.push(ResolveAction::new(action::REALLOCATE, ref_id, format!("Allocate load {} again (from other lots)", t.load_id)));
+                        actions.push(ResolveAction::new(action::CUT_LINE, ref_id, format!("Ship load {} without the missing quantity", t.load_id)));
+                    }
+                }
+            }
             Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | Some(ExceptionCode::LedgerMismatch) | None => {}
         }
     }
@@ -247,6 +283,45 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
                 .execute(pool)
                 .await?;
             format!("Made order {ref_id} top priority")
+        }
+        action::RECOUNT_LOCATION | action::REALLOCATE | action::CUT_LINE => {
+            let t = short_task(ref_id, pool).await?.ok_or_else(|| FlowError::NotFound(format!("Pick task {ref_id}")))?;
+            match chosen.action_id {
+                action::RECOUNT_LOCATION => {
+                    let storage_id = t.storage_id.ok_or_else(|| FlowError::Invalid("The task has no location".to_string()))?;
+                    let dto = crate::cycle_counts::ScheduleCountsDto { warehouse_id: t.warehouse_id, storage_ids: vec![storage_id], scheduled_for: None };
+                    crate::cycle_counts::schedule_counts(&dto, user, pool).await?;
+                    format!("Scheduled a count of {} today", t.storage_name.unwrap_or_default())
+                }
+                action::REALLOCATE => {
+                    let mut trans = pool.begin().await?;
+                    let allocation = crate::picking::allocate_in(&mut trans, t.load_id, false, &[t.lot_id], user).await?;
+                    let changes = crate::orders::service::refresh_load_orders(&mut trans, t.load_id, user.user_id).await?;
+                    trans.commit().await?;
+                    crate::orders::service::emit_changes(app_state, &changes);
+                    let missing: i64 = allocation.shortages.iter().map(|s| s.qty).sum();
+                    format!("Allocated load {} again: {} new picks, {missing} still short", t.load_id, allocation.picks.len())
+                }
+                _ => {
+                    let mut trans = pool.begin().await?;
+                    let allocated: i64 = query_scalar("SELECT COALESCE(SUM(qty), 0) FROM picks WHERE load_line_id = ? AND status IN ('PENDING', 'PICKED') AND active")
+                        .bind(t.load_line_id)
+                        .fetch_one(&mut *trans)
+                        .await?;
+                    query("UPDATE load_lines SET qty = CASE WHEN ? > 0 THEN ? ELSE qty END, active = ? > 0, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+                        .bind(allocated)
+                        .bind(allocated)
+                        .bind(allocated)
+                        .bind(user.user_id)
+                        .bind(t.load_line_id)
+                        .execute(&mut *trans)
+                        .await?;
+                    let changes = crate::orders::service::refresh_load_orders(&mut trans, t.load_id, user.user_id).await?;
+                    trans.commit().await?;
+                    crate::orders::service::emit_changes(app_state, &changes);
+                    format!("Load {} now ships {allocated} on that line", t.load_id)
+                }
+            }
         }
         action::RECOUNT => {
             let new_id = schedule_recount(ref_id, user, pool).await?;

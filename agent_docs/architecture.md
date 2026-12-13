@@ -68,6 +68,7 @@ src/
 ├── inventory/ledger.rs # the inventory ledger: every stock change goes through ledger::record (§16.1)
 ├── inventory/uom.rs # units of measure and GTINs; quantities converted to base units at the API edge (§16.2)
 ├── orders/          # customer orders, load planning; order status follows load lines and picks (§17)
+├── tasks/           # work_tasks: pick tasks follow their picks (sync_pick_tasks), claiming, scan checks, short picks (§17.3)
 ├── model.rs         # shared domain structs: Address, Carrier, LotItem, Setting
 ├── dto.rs           # shared DTOs: CreateResponseDto, BadgeSignInDto, AddressDto
 ├── settings.rs      # /settings endpoints (single-file module)

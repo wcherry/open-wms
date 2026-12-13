@@ -291,6 +291,8 @@ Code: `src/rules/operations_rules.rs`, `src/exceptions/actions.rs`, `src/notific
 | 10 | `NOT_PUT_AWAY` | A pallet's lots have been RECEIVED for more than `putaway_overdue_min` (by `lots.updated_at`) | 1 | pallet |
 | 11 | `EMPTY_LOAD` | An open load due within `empty_load_warning_hours` (or overdue) has no pallets, and for a shipping load no lines | 1 | load |
 | 12 | `CYCLE_COUNT_VARIANCE` | A submitted count differs from the recorded quantities | 1 | cycle count |
+| 13 | `ORDER_LATE` | §17.1 | 1 | order |
+| 14 | `SHORT_PICK` | A picker found less than a pick task asked for (§17.3); actions 140 (count the location today), 141 (allocate the load again), 142 (ship without the missing quantity) | 1 | work task |
 
 New settings (migration 0007, global, overridable per warehouse): `putaway_overdue_min` 120, `dock_idle_min` 60, `empty_load_warning_hours` 24, `cycle_count_interval_days` 30. All are whole numbers in the settings editor. Seed 9003 gives seed 9000's old exceptions (all code 9) the codes their messages describe.
 
@@ -440,7 +442,7 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
 
 - Creating a load writes nothing: its lots are INCOMING, not on hand.
 - Opening balances: at startup (`db::run_migrations`, after the demo data), `ledger::backfill` gives every on-hand lot with no ledger rows one RECEIVE row with reason `OPENING_BALANCE`. It is idempotent. This covers stock from before the ledger and demo data, which is loaded after the schema migrations.
-- Check: `ledger::mismatches` lists lots whose ledger doesn't add up to their quantity on hand. The rules engine raises exception code 17, `LEDGER_MISMATCH` (level 0, `ref_id` = the lot, manual resolution only) for each one. This only happens when stock is changed outside the application. Codes 13–16 are reserved for the outbound roadmap.
+- Check: `ledger::mismatches` lists lots whose ledger doesn't add up to their quantity on hand. The rules engine raises exception code 17, `LEDGER_MISMATCH` (level 0, `ref_id` = the lot, manual resolution only) for each one. This only happens when stock is changed outside the application. Codes 13 and 14 are ORDER_LATE and SHORT_PICK (§17); 15–16 are reserved for the outbound roadmap.
 - API (any login):
   - `GET /inventory/transactions?warehouseId&sku&lotId&type&from&to&page&pageSize` returns rows newest first, with location and user names; the `x-total_count` header holds the number matching.
   - `GET /inventory/{sku}/ledger?warehouseId&limit` returns the balance per warehouse by the ledger and by the lots, and the latest rows, each with `balanceAfter` (its warehouse's balance after that row).
@@ -536,3 +538,36 @@ The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay th
   - The orders page has a Load planning tab (preview the groups, then create the loads).
   - The order dialog has "Add to load" (open shipping loads in the warehouse), "New load" and "Take off load".
   - The load dialog's lines show their order.
+
+### 17.3 Pick tasks and picking on the handheld (A3)
+- **`work_tasks`** stores floor work as tasks, with a `kind` (decision D1). Only PICK tasks exist so far, one per pick:
+  - statuses: OPEN → ASSIGNED → IN_PROGRESS → DONE, or SHORT / CANCELLED;
+  - also stored: `assigned_to`, `priority` (from the order, default 3), `from_storage_id`, `lot_id`, `started_at`, `finished_at`, `short_qty`, `short_reason`.
+- **Tasks follow their picks.** `tasks::service::sync_pick_tasks` runs in the same transaction as every change to picks. It creates a task for each pending pick without one, and closes a live task when its pick is made (DONE) or cancelled (CANCELLED). The change can be an allocation, a confirm, a cancel, a load cancel, an order hold or cancel, or an unplan.
+- **Walk order:** priority, then the load's due time, then the location's region, then `storage_space.pick_sequence` (optional; set it where location names don't sort into a sensible path), then the location name.
+- **`GET /mobile/tasks/next`** hands out pick tasks:
+  - first one already ASSIGNED or IN_PROGRESS for the caller;
+  - otherwise the first OPEN task in walk order, claimed with a conditional update (`WHERE status = 'OPEN'`), so two pickers never get the same task;
+  - a skipped (`skip=PICK:id`) ASSIGNED task goes back to the queue;
+  - the answer carries `taskId`;
+  - receive, putaway and count tasks are still worked out when asked for.
+- **`PUT /pick-tasks/{id}/start`** makes the task the caller's and IN_PROGRESS.
+- **`PUT /pick-tasks/{id}/confirm {locationScan, itemScan, qty, toScanCode}`** checks the scans, then runs the normal pick confirm (lot split, ledger, order refresh) in the same transaction:
+  - the location (or the pallet, for stock not yet put away), case ignored;
+  - the item: the SKU, a GTIN of the item (B5), or the task's lot code. A different lot of the same item is refused as a wrong lot;
+  - `qty`, when given, must be the full quantity;
+  - each refusal is a 400 that says what to scan instead;
+  - someone else's task, or a finished one, is a 409.
+- **`PUT /pick-tasks/{id}/short {qty, reason, locationScan, toScanCode, recount}`**:
+  - picks what was found (if any) onto `toScanCode`, or cancels the pick when nothing was found;
+  - marks the task SHORT;
+  - allocates the rest from other lots, never the short one, creating new tasks;
+  - raises exception 14, SHORT_PICK (ref: the task). Its actions are: count the location today; allocate the load again; ship without the missing quantity (cuts the load line to what is allocated);
+  - with `recount`, schedules a count of the location today.
+- **Short stock is held.** The missing quantity is not taken off the lot: the ledger changes only through a count. Instead, allocation treats it as unavailable until a count of the lot's location is submitted after the short.
+- **`PUT /pick-tasks/{id}/assign {userId}`** (null returns the task to the queue) and **`/priority {priority}`** need MANAGE_OPERATIONS.
+- **Reading:** `GET /pick-tasks?warehouseId&loadId&status&assignedTo` returns live tasks first, in walk order. `GET /pick-tasks/pickers` lists the floor users with their task counts. A load's picks carry `taskId`, `taskStatus` and `assignedToName`.
+- **Mobile:** "Get next task" opens a pick on the PickScreen. The picker scans the location, then the item or lot, then the pallet or tote to confirm, or taps Short (found quantity, reason, count today). Confirms and shorts go through the offline queue (`sendOrQueue`), and the server's replay check applies each one once.
+- **Web:**
+  - The orders page has a Pick tasks tab: filter by status and picker, reassign, and change priority.
+  - The load dialog's pick list shows each task's status and picker.

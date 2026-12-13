@@ -18,6 +18,7 @@ use crate::maintenance;
 use crate::mobile;
 use crate::picking;
 use crate::orders;
+use crate::tasks;
 use crate::receiving;
 use crate::schedules;
 use crate::settings;
@@ -122,6 +123,14 @@ use crate::sso;
         orders::post_plan_loads,
         orders::post_load_orders,
         orders::delete_load_order,
+        tasks::get_pick_tasks,
+        tasks::get_pickers,
+        tasks::get_pick_task,
+        tasks::put_start_task,
+        tasks::put_confirm_task,
+        tasks::put_short_task,
+        tasks::put_assign_task,
+        tasks::put_task_priority,
 
         receiving::get_pallet_by_scan_code,
         receiving::get_putaway_suggestion,
@@ -176,6 +185,14 @@ use crate::sso;
     components(
         schemas(
             crate::inventory::ledger::InventoryTransaction,
+            crate::tasks::PickTask,
+            crate::tasks::service::Picker,
+            crate::tasks::ConfirmTaskDto,
+            crate::tasks::ShortTaskDto,
+            crate::tasks::ShortPickResult,
+            crate::tasks::ConfirmedTask,
+            crate::tasks::AssignTaskDto,
+            crate::tasks::TaskPriorityDto,
             crate::orders::Order,
             crate::orders::OrderLine,
             crate::orders::OrderLoad,

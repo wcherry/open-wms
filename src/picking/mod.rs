@@ -11,7 +11,7 @@ use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, ServiceError};
 use crate::dto::CreateResponseDto;
 
-pub use service::{find_lines, Allocation, LoadLine, Pick};
+pub use service::{allocate_in, confirm_in, find_lines, Allocation, LoadLine, Pick};
 use service::*;
 
 /// The outbound pallet a pick goes onto.

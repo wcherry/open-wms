@@ -84,6 +84,11 @@ export interface AssignMantainanceIssueDto {
   assignee: number;
 }
 
+export interface AssignTaskDto {
+  // The user to give the task to; null puts it back in the queue
+  userId?: number | null;
+}
+
 // A worker's part of one load.
 export interface AssignedWorker {
   endTime: string;
@@ -206,6 +211,24 @@ export interface CompanyDto {
 export interface ConfirmPickDto {
   // Scan code of the outbound pallet; a new code builds a new pallet on the load
   palletScanCode: string;
+}
+
+// What the picker scanned.
+export interface ConfirmTaskDto {
+  // The SKU, a GTIN of the item, or the lot's code
+  itemScan: string;
+  // The location's scan code (or the pallet's, for stock not yet put away)
+  locationScan: string;
+  // Base units picked; must be the full quantity (use a short pick otherwise). Default: all.
+  qty?: number | null;
+  // The outbound pallet or tote the pick goes onto
+  toScanCode: string;
+}
+
+// A confirmed pick task.
+export interface ConfirmedTask {
+  pick: Pick;
+  task: PickTask;
 }
 
 // Copies one week's shift assignments onto another.
@@ -376,7 +399,7 @@ export interface ExceptionCodeInfo {
   code: number;
   description: string;
   name: string;
-  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT or ORDER
+  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER or WORK_TASK
   refKind: string;
 }
 
@@ -1030,6 +1053,8 @@ export interface PalletDto {
 export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIONS' | 'MANAGE_OPERATIONS' | 'RESOLVE_EXCEPTIONS' | 'MANAGE_COUNTS' | 'MANAGE_MAINTENANCE' | 'MANAGE_WORKFORCE' | 'VIEW_FINANCIALS' | 'FLOOR_WORK';
 
 export interface Pick {
+  // Who has the task
+  assignedToName?: string | null;
   // The pallet the lot is on now (before the pick, the source pallet)
   fromPalletScanCode?: string | null;
   id: number;
@@ -1047,6 +1072,57 @@ export interface Pick {
   // Where to pick from
   storageName?: string | null;
   storageScanCode?: string | null;
+  // The pick's task on the handheld (design.md §17.3)
+  taskId?: number | null;
+  // OPEN, ASSIGNED, IN_PROGRESS, DONE, SHORT or CANCELLED
+  taskStatus?: string | null;
+}
+
+// A pick task with everything a picker needs to see.
+export interface PickTask {
+  assignedTo?: number | null;
+  assignedToName?: string | null;
+  bestBy?: string | null;
+  finishedAt?: string | null;
+  id: number;
+  itemName?: string | null;
+  loadExpected?: string | null;
+  loadId: number;
+  loadReference?: string | null;
+  lotId: number;
+  // The lot's own code, when it has one
+  lotScanCode?: string | null;
+  // The order the pick is for, if any
+  orderNumber?: string | null;
+  // The pallet the lot is on
+  palletScanCode?: string | null;
+  pickId: number;
+  // 1 (most urgent) to 5
+  priority: number;
+  // Base units to pick
+  qty: number;
+  // The quantity in the item's units, e.g. "1 PL + 2 CS"
+  qtyDisplay?: string | null;
+  shortQty?: number | null;
+  shortReason?: string | null;
+  sku: string;
+  startedAt?: string | null;
+  // OPEN, ASSIGNED, IN_PROGRESS, DONE, SHORT or CANCELLED
+  status: string;
+  // Where to pick from: a storage location, or (for stock not yet put away) the pallet
+  storageId?: number | null;
+  storageName?: string | null;
+  storageRegion?: string | null;
+  storageScanCode?: string | null;
+  warehouseId: number;
+}
+
+// Someone who can be given pick tasks.
+export interface Picker {
+  id: number;
+  name: string;
+  // Live pick tasks they have now
+  openTasks: number;
 }
 
 export interface PlanLineDto {
@@ -1250,6 +1326,32 @@ export interface ShiftLoadSchedule {
   workers: number;
 }
 
+export interface ShortPickResult {
+  // How much was found and picked
+  foundQty: number;
+  // New picks (and tasks) for the missing quantity from other lots
+  reallocated: Pick[];
+  // How much was missing
+  shortQty: number;
+  // What still couldn't be allocated on the load
+  stillShort: number;
+  task: PickTask;
+}
+
+// Less was found than the task asks for.
+export interface ShortTaskDto {
+  // The location's scan code, checked as for a confirm
+  locationScan: string;
+  // Base units found and picked (0 to one less than the task's quantity)
+  qty: number;
+  // Why (e.g. "Location empty", "Damaged")
+  reason: string;
+  // Also schedule a count of the location today
+  recount?: boolean;
+  // Where the found quantity goes; needed when `qty` is above 0
+  toScanCode?: string | null;
+}
+
 export interface Shortage {
   // The line was shortened to what was allocated; the rest of the order line can be planned again
   backordered: boolean;
@@ -1348,6 +1450,11 @@ export interface SubscriptionDto {
   warehouseId?: number;
 }
 
+export interface TaskPriorityDto {
+  // 1 (most urgent) to 5
+  priority: number;
+}
+
 export interface UpcomingLoad {
   dockName?: string | null;
   expectedDelivery: string;
@@ -1441,6 +1548,8 @@ export interface WorkTask {
   pickId?: number | null;
   // What to scan first: a pallet, lot or storage location
   scanCode?: string | null;
+  // The stored pick task (`/pick-tasks/{id}`), for PICK
+  taskId?: number | null;
   title: string;
 }
 

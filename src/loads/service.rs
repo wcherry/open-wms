@@ -461,6 +461,7 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
         .await?;
 
     let load = find_load(load_id, &mut trans).await?;
+    crate::tasks::service::sync_pick_tasks(&mut trans, user.user_id).await?;
     let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
     trans.commit().await?;
     crate::orders::service::emit_changes(app_state, &changes);
