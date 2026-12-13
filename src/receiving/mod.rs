@@ -3,6 +3,7 @@
 //! Receiving itself is `PUT /api/loads/{load_id}/receive/{pallet_id}` in `loads`.
 
 mod service;
+pub mod cross_dock;
 
 use actix_web::{get, put, web, Error, HttpResponse};
 use log::info;
@@ -26,7 +27,8 @@ pub struct PutawayDto {
 /// Find a pallet by its scan code
 ///
 /// Returns the pallet with its lots, its load's type and status, what to do with it next
-/// (RECEIVE, PUTAWAY or NONE) and where it is stored. Admins and workers.
+/// (RECEIVE, PUTAWAY, CROSS_DOCK or NONE) and where it is stored. CROSS_DOCK comes with the plan:
+/// the lane, and the orders the stock goes to (design.md §17.8). Admins and workers.
 #[utoipa::path(
     get,
     tag = "Receiving",
@@ -45,7 +47,7 @@ pub async fn get_pallet_by_scan_code(
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
-    let pallet = scan_pallet(&path.into_inner(), &app_state.pool).await?;
+    let pallet = scan_pallet(&path.into_inner(), &app_state).await?;
     Ok(HttpResponse::Ok().json(pallet))
 }
 
@@ -107,8 +109,44 @@ pub async fn put_pallet_away(
     Ok(HttpResponse::Ok().json(result))
 }
 
+/// Cross-dock a received pallet
+///
+/// Moves the stock that open orders need soon into a cross-dock lane and makes their picks from
+/// it. Part of a lot is split onto a new pallet (`XD-` + the pallet's code); the rest stays for
+/// putaway. Floor work.
+#[utoipa::path(
+    put,
+    tag = "Receiving",
+    path = "/api/pallets/{id}/cross-dock",
+    params(("id" = i64, Path, description = "Id of the pallet")),
+    request_body = cross_dock::CrossDockDto,
+    responses(
+        (status = 200, body = cross_dock::CrossDockResult),
+        (status = 400, description = "Nothing on the pallet is needed now, cross-docking is off, or the lane has no room"),
+        (status = 403),
+    ),
+)]
+#[put("/pallets/{id}/cross-dock")]
+pub async fn put_cross_dock(
+    path: web::Path<i64>,
+    body: Option<web::Json<cross_dock::CrossDockDto>>,
+    user: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
+    let pallet_id = path.into_inner();
+    let dto = body.map(|b| b.into_inner()).unwrap_or_default();
+    let mut trans = app_state.pool.begin().await.map_err(|e| crate::common::ServiceError::InternalServerError(e.to_string()))?;
+    let (result, changes) = cross_dock::cross_dock(&mut trans, &app_state, pallet_id, &dto, &user).await?;
+    trans.commit().await.map_err(|e| crate::common::ServiceError::InternalServerError(e.to_string()))?;
+    crate::orders::service::emit_changes(&app_state, &changes);
+    info!("User {} cross-docked {} of pallet {} to {}", user.user_id, result.plan.qty, pallet_id, result.plan.lane.name);
+    Ok(HttpResponse::Ok().json(result))
+}
+
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf.service(get_pallet_by_scan_code)
+        .service(put_cross_dock)
         .service(get_putaway_suggestion)
         .service(put_pallet_away);
 }

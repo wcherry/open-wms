@@ -72,6 +72,7 @@ src/
 ├── shipping.rs      # the shipment notice (shipment.confirmed) of a completed load (§17.5)
 ├── tasks/           # work_tasks: pick tasks follow their picks (sync_pick_tasks), claiming, scan checks, short picks (§17.3)
 ├── waves/           # waves and templates: choosing orders, release, batch groups, cluster totes, progress (§17.6)
+├── freight/         # item freight descriptions, the VICS bill of lading, packing lists (§17.7)
 ├── model.rs         # shared domain structs: Address, Carrier, LotItem, Setting
 ├── dto.rs           # shared DTOs: CreateResponseDto, BadgeSignInDto, AddressDto
 ├── settings.rs      # /settings endpoints (single-file module)
@@ -84,7 +85,7 @@ src/
 │   └── operations_rules.rs  low stock, temperature, missed clock-in, docks, putaway, empty loads,
 │                            and scheduling due cycle counts (design.md §14.1)
 ├── loads/status.rs  # LoadStatus: the load lifecycle (design.md §13.1)
-├── receiving/       # pallet scan, putaway suggestion and confirmation (§13.2)
+├── receiving/       # pallet scan, putaway suggestion and confirmation (§13.2), cross-docking (§17.8)
 ├── picking/         # load lines, FEFO allocation, pick confirmation (§13.3)
 ├── docks/           # dock CRUD and the warehouse floor map (§13.4)
 ├── schedules/       # load schedule, shift assignment, copy week (§13.5)

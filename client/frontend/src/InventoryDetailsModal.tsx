@@ -5,6 +5,7 @@ import { fetchOne } from './service';
 import { formatShortDate } from './helper';
 import InventoryMovements from './InventoryMovements';
 import ItemUnits from './ItemUnits';
+import ItemFreightForm from './ItemFreightForm';
 
 
 interface InventoryDetailsModalProps extends BaseProps {
@@ -50,8 +51,9 @@ export default function InventoryDetailsModal({
         <Tab label="Lots" />
         <Tab label="Movements" />
         <Tab label="Units" />
+        <Tab label="Freight" />
       </Tabs>
-      {tab === 2 && value ? <ItemUnits sku={value.sku} /> : tab === 1 && value ? <InventoryMovements sku={value.sku} /> : (
+      {tab === 3 && value ? <ItemFreightForm sku={value.sku} /> : tab === 2 && value ? <ItemUnits sku={value.sku} /> : tab === 1 && value ? <InventoryMovements sku={value.sku} /> : (
         <Table style={{ minWidth: "80%" }}>
           <TableHead>
             <TableRow>

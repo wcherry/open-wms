@@ -293,6 +293,35 @@ async fn wave_at_risk(app_state: &AppState) -> Result<usize, DbError> {
     raise(app_state, exceptions).await
 }
 
+/// Lots in a cross-dock lane (design.md §17.8) for longer than `cross_dock_stale_hours`.
+async fn cross_dock_stale(app_state: &AppState) -> Result<usize, DbError> {
+    let lots: Vec<(i64, i64, String, i64, String, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+        "SELECT l.id, l.warehouse_id, l.sku, l.item_qty, ss.name,
+            COALESCE((SELECT MAX(cd.created_at) FROM cross_docks cd WHERE cd.lot_id = l.id), l.updated_at) AS since
+         FROM lots l JOIN storage_space ss ON ss.id = l.storage_id
+         WHERE l.active AND l.status = 'STORED' AND l.item_qty > 0 AND ss.space_type = 'CROSS_DOCK'",
+    )
+    .fetch_all(&app_state.pool)
+    .await?;
+    let now = chrono::Utc::now();
+    let exceptions = lots
+        .into_iter()
+        .filter(|(_, warehouse_id, _, _, _, since)| {
+            *since < now - chrono::Duration::hours(app_state.get_setting_as_i64_or_default(*warehouse_id, "cross_dock_stale_hours", 4))
+        })
+        .map(|(id, warehouse_id, sku, qty, lane, since)| {
+            ExceptionDto::new(
+                format!("{qty} of {sku} has waited in cross-dock lane {lane} since {}", since.format("%Y-%m-%d %H:%M")),
+                warehouse_id,
+                ExceptionLevel::Warning,
+                ExceptionCode::CrossDockStale,
+                id,
+            )
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
 pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
     info!("..Running Operations Rules");
     let added = low_stock(app_state).await?
@@ -304,7 +333,8 @@ pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
         + empty_load(app_state).await?
         + ledger_mismatch(app_state).await?
         + order_late(app_state).await?
-        + wave_at_risk(app_state).await?;
+        + wave_at_risk(app_state).await?
+        + cross_dock_stale(app_state).await?;
     let counts = crate::cycle_counts::schedule_due_counts(app_state).await?;
     crate::mobile::work::prune_requests(&app_state.pool).await?;
     info!("......Added {added} new exceptions and scheduled {counts} cycle counts");

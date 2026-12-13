@@ -80,6 +80,7 @@ export default function OrderDetailsModal({ orderId, onClose, setNotification }:
                 Ship to: {[order.shipToName, order.shipToAddress1, order.shipToCity, order.shipToState, order.shipToPostalCode].filter(Boolean).join(', ')}
               </Typography>
             )}
+            {order.deliveryInstructions && <Typography variant="body2" color="text.secondary">Delivery: {order.deliveryInstructions}</Typography>}
             {order.holdReason && <Alert severity="warning">On hold: {order.holdReason}</Alert>}
             <Table size="small">
               <TableHead>
