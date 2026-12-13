@@ -886,6 +886,59 @@ class CloseCartonDto {
       };
 }
 
+class Cluster {
+  /// Empty when no cluster wave has orders waiting
+  final List<ClusterTote> totes;
+  final int? waveId;
+  final String? waveName;
+
+  const Cluster({
+    required this.totes,
+    this.waveId,
+    this.waveName,
+  });
+
+  factory Cluster.fromJson(Map<String, dynamic> json) => Cluster(
+        totes: (json['totes'] as List<dynamic>).map((e) => ClusterTote.fromJson(e as Map<String, dynamic>)).toList(),
+        waveId: json['waveId'] == null ? null : (json['waveId'] as num).toInt(),
+        waveName: json['waveName'] == null ? null : json['waveName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'totes': totes.map((e) => e.toJson()).toList(),
+        'waveId': waveId,
+        'waveName': waveName,
+      };
+}
+
+class ClusterTote {
+  final int orderId;
+  final String orderNumber;
+  final int tasks;
+  final String toteScanCode;
+
+  const ClusterTote({
+    required this.orderId,
+    required this.orderNumber,
+    required this.tasks,
+    required this.toteScanCode,
+  });
+
+  factory ClusterTote.fromJson(Map<String, dynamic> json) => ClusterTote(
+        orderId: (json['orderId'] as num).toInt(),
+        orderNumber: json['orderNumber'] as String,
+        tasks: (json['tasks'] as num).toInt(),
+        toteScanCode: json['toteScanCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'orderId': orderId,
+        'orderNumber': orderNumber,
+        'tasks': tasks,
+        'toteScanCode': toteScanCode,
+      };
+}
+
 class CodeCount {
   final int code;
   final int count;
@@ -1059,21 +1112,27 @@ class ConfirmTaskDto {
 
 /// A confirmed pick task.
 class ConfirmedTask {
+  /// The task's pick
   final Pick pick;
+  /// Every pick made: the task's, and for a BATCH task those of its group
+  final List<Pick> picks;
   final PickTask task;
 
   const ConfirmedTask({
     required this.pick,
+    required this.picks,
     required this.task,
   });
 
   factory ConfirmedTask.fromJson(Map<String, dynamic> json) => ConfirmedTask(
         pick: Pick.fromJson(json['pick'] as Map<String, dynamic>),
+        picks: (json['picks'] as List<dynamic>).map((e) => Pick.fromJson(e as Map<String, dynamic>)).toList(),
         task: PickTask.fromJson(json['task'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
         'pick': pick.toJson(),
+        'picks': picks.map((e) => e.toJson()).toList(),
         'task': task.toJson(),
       };
 }
@@ -1641,7 +1700,7 @@ class ExceptionCodeInfo {
   final int code;
   final String description;
   final String name;
-  /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER or WORK_TASK
+  /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK or WAVE
   final String refKind;
 
   const ExceptionCodeInfo({
@@ -4193,6 +4252,11 @@ class PickTask {
   final String? assignedToName;
   final DateTime? bestBy;
   final DateTime? finishedAt;
+  /// BATCH: the tasks picked together share the lead task's id
+  final int? groupId;
+  final int? groupOrders;
+  /// BATCH: the total to pick for the group, and how many orders it is for
+  final int? groupQty;
   final int id;
   final String? itemName;
   final DateTime? loadExpected;
@@ -4201,6 +4265,7 @@ class PickTask {
   final int lotId;
   /// The lot's own code, when it has one
   final String? lotScanCode;
+  final int? orderId;
   /// The order the pick is for, if any
   final String? orderNumber;
   /// The pallet the lot is on
@@ -4223,13 +4288,23 @@ class PickTask {
   final String? storageName;
   final String? storageRegion;
   final String? storageScanCode;
+  /// CLUSTER: the tote this order's picks go into
+  final String? toteScanCode;
   final int warehouseId;
+  /// The wave the task was released in (design.md §17.6)
+  final int? waveId;
+  final String? waveName;
+  /// DISCRETE, BATCH, CLUSTER or ZONE
+  final String? waveStrategy;
 
   const PickTask({
     this.assignedTo,
     this.assignedToName,
     this.bestBy,
     this.finishedAt,
+    this.groupId,
+    this.groupOrders,
+    this.groupQty,
     required this.id,
     this.itemName,
     this.loadExpected,
@@ -4237,6 +4312,7 @@ class PickTask {
     this.loadReference,
     required this.lotId,
     this.lotScanCode,
+    this.orderId,
     this.orderNumber,
     this.palletScanCode,
     required this.pickId,
@@ -4252,7 +4328,11 @@ class PickTask {
     this.storageName,
     this.storageRegion,
     this.storageScanCode,
+    this.toteScanCode,
     required this.warehouseId,
+    this.waveId,
+    this.waveName,
+    this.waveStrategy,
   });
 
   factory PickTask.fromJson(Map<String, dynamic> json) => PickTask(
@@ -4260,6 +4340,9 @@ class PickTask {
         assignedToName: json['assignedToName'] == null ? null : json['assignedToName'] as String,
         bestBy: json['bestBy'] == null ? null : DateTime.parse(json['bestBy'] as String),
         finishedAt: json['finishedAt'] == null ? null : DateTime.parse(json['finishedAt'] as String),
+        groupId: json['groupId'] == null ? null : (json['groupId'] as num).toInt(),
+        groupOrders: json['groupOrders'] == null ? null : (json['groupOrders'] as num).toInt(),
+        groupQty: json['groupQty'] == null ? null : (json['groupQty'] as num).toInt(),
         id: (json['id'] as num).toInt(),
         itemName: json['itemName'] == null ? null : json['itemName'] as String,
         loadExpected: json['loadExpected'] == null ? null : DateTime.parse(json['loadExpected'] as String),
@@ -4267,6 +4350,7 @@ class PickTask {
         loadReference: json['loadReference'] == null ? null : json['loadReference'] as String,
         lotId: (json['lotId'] as num).toInt(),
         lotScanCode: json['lotScanCode'] == null ? null : json['lotScanCode'] as String,
+        orderId: json['orderId'] == null ? null : (json['orderId'] as num).toInt(),
         orderNumber: json['orderNumber'] == null ? null : json['orderNumber'] as String,
         palletScanCode: json['palletScanCode'] == null ? null : json['palletScanCode'] as String,
         pickId: (json['pickId'] as num).toInt(),
@@ -4282,7 +4366,11 @@ class PickTask {
         storageName: json['storageName'] == null ? null : json['storageName'] as String,
         storageRegion: json['storageRegion'] == null ? null : json['storageRegion'] as String,
         storageScanCode: json['storageScanCode'] == null ? null : json['storageScanCode'] as String,
+        toteScanCode: json['toteScanCode'] == null ? null : json['toteScanCode'] as String,
         warehouseId: (json['warehouseId'] as num).toInt(),
+        waveId: json['waveId'] == null ? null : (json['waveId'] as num).toInt(),
+        waveName: json['waveName'] == null ? null : json['waveName'] as String,
+        waveStrategy: json['waveStrategy'] == null ? null : json['waveStrategy'] as String,
       );
 
   Map<String, dynamic> toJson() => {
@@ -4290,6 +4378,9 @@ class PickTask {
         'assignedToName': assignedToName,
         'bestBy': bestBy?.toUtc().toIso8601String(),
         'finishedAt': finishedAt?.toUtc().toIso8601String(),
+        'groupId': groupId,
+        'groupOrders': groupOrders,
+        'groupQty': groupQty,
         'id': id,
         'itemName': itemName,
         'loadExpected': loadExpected?.toUtc().toIso8601String(),
@@ -4297,6 +4388,7 @@ class PickTask {
         'loadReference': loadReference,
         'lotId': lotId,
         'lotScanCode': lotScanCode,
+        'orderId': orderId,
         'orderNumber': orderNumber,
         'palletScanCode': palletScanCode,
         'pickId': pickId,
@@ -4312,7 +4404,11 @@ class PickTask {
         'storageName': storageName,
         'storageRegion': storageRegion,
         'storageScanCode': storageScanCode,
+        'toteScanCode': toteScanCode,
         'warehouseId': warehouseId,
+        'waveId': waveId,
+        'waveName': waveName,
+        'waveStrategy': waveStrategy,
       };
 }
 
@@ -4568,6 +4664,27 @@ class RegisterUserDto {
         'lastName': lastName,
         'password': password,
         'username': username,
+      };
+}
+
+class ReleasedWave {
+  /// What couldn't be allocated
+  final List<Shortage> shortages;
+  final WaveDetail wave;
+
+  const ReleasedWave({
+    required this.shortages,
+    required this.wave,
+  });
+
+  factory ReleasedWave.fromJson(Map<String, dynamic> json) => ReleasedWave(
+        shortages: (json['shortages'] as List<dynamic>).map((e) => Shortage.fromJson(e as Map<String, dynamic>)).toList(),
+        wave: WaveDetail.fromJson(json['wave'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'shortages': shortages.map((e) => e.toJson()).toList(),
+        'wave': wave.toJson(),
       };
 }
 
@@ -5381,6 +5498,27 @@ class SsoConfig {
       };
 }
 
+class StartClusterDto {
+  /// The empty totes on the cart, in order; one order goes into each
+  final List<String> totes;
+  final int warehouseId;
+
+  const StartClusterDto({
+    required this.totes,
+    required this.warehouseId,
+  });
+
+  factory StartClusterDto.fromJson(Map<String, dynamic> json) => StartClusterDto(
+        totes: (json['totes'] as List<dynamic>).map((e) => e as String).toList(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'totes': totes,
+        'warehouseId': warehouseId,
+      };
+}
+
 class Storage {
   final bool? active;
   /// How many pallets the space holds (default 1)
@@ -5892,6 +6030,476 @@ class WarehouseLayout {
       };
 }
 
+class Wave {
+  final int clusterSize;
+  final DateTime? createdAt;
+  final DateTime? cutoffAt;
+  final DateTime? finishedAt;
+  final int id;
+  final String name;
+  final int orders;
+  final DateTime? releasedAt;
+  final String? releasedByName;
+  /// PLANNED, RELEASED, PICKING, DONE or CANCELLED
+  final String status;
+  final String strategy;
+  final int tasksDone;
+  /// Open, assigned or in progress
+  final int tasksLeft;
+  final int tasksShort;
+  final int tasksTotal;
+  final int? templateId;
+  final int warehouseId;
+
+  const Wave({
+    required this.clusterSize,
+    this.createdAt,
+    this.cutoffAt,
+    this.finishedAt,
+    required this.id,
+    required this.name,
+    required this.orders,
+    this.releasedAt,
+    this.releasedByName,
+    required this.status,
+    required this.strategy,
+    required this.tasksDone,
+    required this.tasksLeft,
+    required this.tasksShort,
+    required this.tasksTotal,
+    this.templateId,
+    required this.warehouseId,
+  });
+
+  factory Wave.fromJson(Map<String, dynamic> json) => Wave(
+        clusterSize: (json['clusterSize'] as num).toInt(),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        cutoffAt: json['cutoffAt'] == null ? null : DateTime.parse(json['cutoffAt'] as String),
+        finishedAt: json['finishedAt'] == null ? null : DateTime.parse(json['finishedAt'] as String),
+        id: (json['id'] as num).toInt(),
+        name: json['name'] as String,
+        orders: (json['orders'] as num).toInt(),
+        releasedAt: json['releasedAt'] == null ? null : DateTime.parse(json['releasedAt'] as String),
+        releasedByName: json['releasedByName'] == null ? null : json['releasedByName'] as String,
+        status: json['status'] as String,
+        strategy: json['strategy'] as String,
+        tasksDone: (json['tasksDone'] as num).toInt(),
+        tasksLeft: (json['tasksLeft'] as num).toInt(),
+        tasksShort: (json['tasksShort'] as num).toInt(),
+        tasksTotal: (json['tasksTotal'] as num).toInt(),
+        templateId: json['templateId'] == null ? null : (json['templateId'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'clusterSize': clusterSize,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'cutoffAt': cutoffAt?.toUtc().toIso8601String(),
+        'finishedAt': finishedAt?.toUtc().toIso8601String(),
+        'id': id,
+        'name': name,
+        'orders': orders,
+        'releasedAt': releasedAt?.toUtc().toIso8601String(),
+        'releasedByName': releasedByName,
+        'status': status,
+        'strategy': strategy,
+        'tasksDone': tasksDone,
+        'tasksLeft': tasksLeft,
+        'tasksShort': tasksShort,
+        'tasksTotal': tasksTotal,
+        'templateId': templateId,
+        'warehouseId': warehouseId,
+      };
+}
+
+class WaveDetail {
+  final List<WaveProgress> byPicker;
+  final List<WaveProgress> byZone;
+  final List<WaveOrderProgress> orders;
+  final Wave wave;
+
+  const WaveDetail({
+    required this.byPicker,
+    required this.byZone,
+    required this.orders,
+    required this.wave,
+  });
+
+  factory WaveDetail.fromJson(Map<String, dynamic> json) => WaveDetail(
+        byPicker: (json['byPicker'] as List<dynamic>).map((e) => WaveProgress.fromJson(e as Map<String, dynamic>)).toList(),
+        byZone: (json['byZone'] as List<dynamic>).map((e) => WaveProgress.fromJson(e as Map<String, dynamic>)).toList(),
+        orders: (json['orders'] as List<dynamic>).map((e) => WaveOrderProgress.fromJson(e as Map<String, dynamic>)).toList(),
+        wave: Wave.fromJson(json['wave'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'byPicker': byPicker.map((e) => e.toJson()).toList(),
+        'byZone': byZone.map((e) => e.toJson()).toList(),
+        'orders': orders.map((e) => e.toJson()).toList(),
+        'wave': wave.toJson(),
+      };
+}
+
+class WaveDto {
+  /// Totes per picker for CLUSTER; default the template's, else 4
+  final int? clusterSize;
+  /// When the wave must be picked by (WAVE_AT_RISK before it); default: the template's cutoff today
+  final DateTime? cutoffAt;
+  /// Default: the template's name and the time
+  final String? name;
+  final WaveRules? rules;
+  /// Default: the template's, else DISCRETE
+  final String? strategy;
+  final int? templateId;
+
+  const WaveDto({
+    this.clusterSize,
+    this.cutoffAt,
+    this.name,
+    this.rules,
+    this.strategy,
+    this.templateId,
+  });
+
+  factory WaveDto.fromJson(Map<String, dynamic> json) => WaveDto(
+        clusterSize: json['clusterSize'] == null ? null : (json['clusterSize'] as num).toInt(),
+        cutoffAt: json['cutoffAt'] == null ? null : DateTime.parse(json['cutoffAt'] as String),
+        name: json['name'] == null ? null : json['name'] as String,
+        rules: json['rules'] == null ? null : WaveRules.fromJson(json['rules'] as Map<String, dynamic>),
+        strategy: json['strategy'] == null ? null : json['strategy'] as String,
+        templateId: json['templateId'] == null ? null : (json['templateId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'clusterSize': clusterSize,
+        'cutoffAt': cutoffAt?.toUtc().toIso8601String(),
+        'name': name,
+        'rules': rules?.toJson(),
+        'strategy': strategy,
+        'templateId': templateId,
+      };
+}
+
+/// An order a wave would take, with what is left to pick of it on open loads.
+class WaveOrder {
+  final String? carrierName;
+  final String? customerName;
+  /// Load lines with something left to pick
+  final int lines;
+  final int orderId;
+  final String orderNumber;
+  final int priority;
+  /// Base units left to pick
+  final int qty;
+  final DateTime? requestedShipDate;
+  final String? shipMethod;
+  final String status;
+
+  const WaveOrder({
+    this.carrierName,
+    this.customerName,
+    required this.lines,
+    required this.orderId,
+    required this.orderNumber,
+    required this.priority,
+    required this.qty,
+    this.requestedShipDate,
+    this.shipMethod,
+    required this.status,
+  });
+
+  factory WaveOrder.fromJson(Map<String, dynamic> json) => WaveOrder(
+        carrierName: json['carrierName'] == null ? null : json['carrierName'] as String,
+        customerName: json['customerName'] == null ? null : json['customerName'] as String,
+        lines: (json['lines'] as num).toInt(),
+        orderId: (json['orderId'] as num).toInt(),
+        orderNumber: json['orderNumber'] as String,
+        priority: (json['priority'] as num).toInt(),
+        qty: (json['qty'] as num).toInt(),
+        requestedShipDate: json['requestedShipDate'] == null ? null : DateTime.parse(json['requestedShipDate'] as String),
+        shipMethod: json['shipMethod'] == null ? null : json['shipMethod'] as String,
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrierName': carrierName,
+        'customerName': customerName,
+        'lines': lines,
+        'orderId': orderId,
+        'orderNumber': orderNumber,
+        'priority': priority,
+        'qty': qty,
+        'requestedShipDate': requestedShipDate?.toUtc().toIso8601String(),
+        'shipMethod': shipMethod,
+        'status': status,
+      };
+}
+
+class WaveOrderProgress {
+  final int orderId;
+  final String orderNumber;
+  final String status;
+  final int tasksLeft;
+  final int tasksTotal;
+  final String? toteScanCode;
+
+  const WaveOrderProgress({
+    required this.orderId,
+    required this.orderNumber,
+    required this.status,
+    required this.tasksLeft,
+    required this.tasksTotal,
+    this.toteScanCode,
+  });
+
+  factory WaveOrderProgress.fromJson(Map<String, dynamic> json) => WaveOrderProgress(
+        orderId: (json['orderId'] as num).toInt(),
+        orderNumber: json['orderNumber'] as String,
+        status: json['status'] as String,
+        tasksLeft: (json['tasksLeft'] as num).toInt(),
+        tasksTotal: (json['tasksTotal'] as num).toInt(),
+        toteScanCode: json['toteScanCode'] == null ? null : json['toteScanCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'orderId': orderId,
+        'orderNumber': orderNumber,
+        'status': status,
+        'tasksLeft': tasksLeft,
+        'tasksTotal': tasksTotal,
+        'toteScanCode': toteScanCode,
+      };
+}
+
+class WavePreview {
+  /// At least one task per line; more where a line takes several lots
+  final int estimatedTasks;
+  final int lines;
+  final List<WaveOrder> orders;
+  final int qty;
+
+  const WavePreview({
+    required this.estimatedTasks,
+    required this.lines,
+    required this.orders,
+    required this.qty,
+  });
+
+  factory WavePreview.fromJson(Map<String, dynamic> json) => WavePreview(
+        estimatedTasks: (json['estimatedTasks'] as num).toInt(),
+        lines: (json['lines'] as num).toInt(),
+        orders: (json['orders'] as List<dynamic>).map((e) => WaveOrder.fromJson(e as Map<String, dynamic>)).toList(),
+        qty: (json['qty'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'estimatedTasks': estimatedTasks,
+        'lines': lines,
+        'orders': orders.map((e) => e.toJson()).toList(),
+        'qty': qty,
+      };
+}
+
+/// Task counts of a wave for one zone or one picker.
+class WaveProgress {
+  final int done;
+  /// The storage region, or the picker's name; null: no region, or not assigned
+  final String? key;
+  final int left;
+  final int short;
+  final int total;
+
+  const WaveProgress({
+    required this.done,
+    this.key,
+    required this.left,
+    required this.short,
+    required this.total,
+  });
+
+  factory WaveProgress.fromJson(Map<String, dynamic> json) => WaveProgress(
+        done: (json['done'] as num).toInt(),
+        key: json['key'] == null ? null : json['key'] as String,
+        left: (json['left'] as num).toInt(),
+        short: (json['short'] as num).toInt(),
+        total: (json['total'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'done': done,
+        'key': key,
+        'left': left,
+        'short': short,
+        'total': total,
+      };
+}
+
+/// Which orders a wave takes. Every rule left out matches everything.
+class WaveRules {
+  final int? carrierCompanyId;
+  /// Stop adding orders before the wave passes this many lines
+  final int? maxLines;
+  final int? maxOrders;
+  /// Orders of this priority or more urgent (1 is most urgent)
+  final int? maxPriority;
+  /// Only these orders (still checked to be pickable)
+  final List<int>? orderIds;
+  /// Orders due to ship on or before this day
+  final String? shipBy;
+  final String? shipMethod;
+  final int warehouseId;
+
+  const WaveRules({
+    this.carrierCompanyId,
+    this.maxLines,
+    this.maxOrders,
+    this.maxPriority,
+    this.orderIds,
+    this.shipBy,
+    this.shipMethod,
+    required this.warehouseId,
+  });
+
+  factory WaveRules.fromJson(Map<String, dynamic> json) => WaveRules(
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        maxLines: json['maxLines'] == null ? null : (json['maxLines'] as num).toInt(),
+        maxOrders: json['maxOrders'] == null ? null : (json['maxOrders'] as num).toInt(),
+        maxPriority: json['maxPriority'] == null ? null : (json['maxPriority'] as num).toInt(),
+        orderIds: json['orderIds'] == null ? null : (json['orderIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        shipBy: json['shipBy'] == null ? null : json['shipBy'] as String,
+        shipMethod: json['shipMethod'] == null ? null : json['shipMethod'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrierCompanyId': carrierCompanyId,
+        'maxLines': maxLines,
+        'maxOrders': maxOrders,
+        'maxPriority': maxPriority,
+        'orderIds': orderIds,
+        'shipBy': shipBy,
+        'shipMethod': shipMethod,
+        'warehouseId': warehouseId,
+      };
+}
+
+class WaveTemplate {
+  final int? carrierCompanyId;
+  final int? clusterSize;
+  /// HH:MM
+  final String? cutoffTime;
+  final int id;
+  final int? maxLines;
+  final int? maxOrders;
+  final int? maxPriority;
+  final String name;
+  final String? shipMethod;
+  final int? shipWithinDays;
+  final String strategy;
+  final int warehouseId;
+
+  const WaveTemplate({
+    this.carrierCompanyId,
+    this.clusterSize,
+    this.cutoffTime,
+    required this.id,
+    this.maxLines,
+    this.maxOrders,
+    this.maxPriority,
+    required this.name,
+    this.shipMethod,
+    this.shipWithinDays,
+    required this.strategy,
+    required this.warehouseId,
+  });
+
+  factory WaveTemplate.fromJson(Map<String, dynamic> json) => WaveTemplate(
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        clusterSize: json['clusterSize'] == null ? null : (json['clusterSize'] as num).toInt(),
+        cutoffTime: json['cutoffTime'] == null ? null : json['cutoffTime'] as String,
+        id: (json['id'] as num).toInt(),
+        maxLines: json['maxLines'] == null ? null : (json['maxLines'] as num).toInt(),
+        maxOrders: json['maxOrders'] == null ? null : (json['maxOrders'] as num).toInt(),
+        maxPriority: json['maxPriority'] == null ? null : (json['maxPriority'] as num).toInt(),
+        name: json['name'] as String,
+        shipMethod: json['shipMethod'] == null ? null : json['shipMethod'] as String,
+        shipWithinDays: json['shipWithinDays'] == null ? null : (json['shipWithinDays'] as num).toInt(),
+        strategy: json['strategy'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrierCompanyId': carrierCompanyId,
+        'clusterSize': clusterSize,
+        'cutoffTime': cutoffTime,
+        'id': id,
+        'maxLines': maxLines,
+        'maxOrders': maxOrders,
+        'maxPriority': maxPriority,
+        'name': name,
+        'shipMethod': shipMethod,
+        'shipWithinDays': shipWithinDays,
+        'strategy': strategy,
+        'warehouseId': warehouseId,
+      };
+}
+
+class WaveTemplateDto {
+  final int? carrierCompanyId;
+  final int? clusterSize;
+  final String? cutoffTime;
+  final int? maxLines;
+  final int? maxOrders;
+  final int? maxPriority;
+  final String name;
+  final String? shipMethod;
+  final int? shipWithinDays;
+  final String? strategy;
+  final int warehouseId;
+
+  const WaveTemplateDto({
+    this.carrierCompanyId,
+    this.clusterSize,
+    this.cutoffTime,
+    this.maxLines,
+    this.maxOrders,
+    this.maxPriority,
+    required this.name,
+    this.shipMethod,
+    this.shipWithinDays,
+    this.strategy,
+    required this.warehouseId,
+  });
+
+  factory WaveTemplateDto.fromJson(Map<String, dynamic> json) => WaveTemplateDto(
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        clusterSize: json['clusterSize'] == null ? null : (json['clusterSize'] as num).toInt(),
+        cutoffTime: json['cutoffTime'] == null ? null : json['cutoffTime'] as String,
+        maxLines: json['maxLines'] == null ? null : (json['maxLines'] as num).toInt(),
+        maxOrders: json['maxOrders'] == null ? null : (json['maxOrders'] as num).toInt(),
+        maxPriority: json['maxPriority'] == null ? null : (json['maxPriority'] as num).toInt(),
+        name: json['name'] as String,
+        shipMethod: json['shipMethod'] == null ? null : json['shipMethod'] as String,
+        shipWithinDays: json['shipWithinDays'] == null ? null : (json['shipWithinDays'] as num).toInt(),
+        strategy: json['strategy'] == null ? null : json['strategy'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrierCompanyId': carrierCompanyId,
+        'clusterSize': clusterSize,
+        'cutoffTime': cutoffTime,
+        'maxLines': maxLines,
+        'maxOrders': maxOrders,
+        'maxPriority': maxPriority,
+        'name': name,
+        'shipMethod': shipMethod,
+        'shipWithinDays': shipWithinDays,
+        'strategy': strategy,
+        'warehouseId': warehouseId,
+      };
+}
+
 class Webhook {
   final DateTime? createdAt;
   /// Comma-separated event names, or `*`
@@ -5977,6 +6585,8 @@ class WorkTask {
   /// The stored pick task (`/pick-tasks/{id}`), for PICK
   final int? taskId;
   final String title;
+  /// CLUSTER: the tote the pick goes into (design.md §17.6)
+  final String? toteScanCode;
 
   const WorkTask({
     this.countId,
@@ -5990,6 +6600,7 @@ class WorkTask {
     this.scanCode,
     this.taskId,
     required this.title,
+    this.toteScanCode,
   });
 
   factory WorkTask.fromJson(Map<String, dynamic> json) => WorkTask(
@@ -6004,6 +6615,7 @@ class WorkTask {
         scanCode: json['scanCode'] == null ? null : json['scanCode'] as String,
         taskId: json['taskId'] == null ? null : (json['taskId'] as num).toInt(),
         title: json['title'] as String,
+        toteScanCode: json['toteScanCode'] == null ? null : json['toteScanCode'] as String,
       );
 
   Map<String, dynamic> toJson() => {
@@ -6018,6 +6630,7 @@ class WorkTask {
         'scanCode': scanCode,
         'taskId': taskId,
         'title': title,
+        'toteScanCode': toteScanCode,
       };
 }
 

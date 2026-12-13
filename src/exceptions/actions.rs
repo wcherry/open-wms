@@ -35,6 +35,7 @@ pub mod action {
     pub const RECOUNT_LOCATION: i32 = 140;
     pub const REALLOCATE: i32 = 141;
     pub const CUT_LINE: i32 = 142;
+    pub const RUSH_WAVE: i32 = 150;
 }
 
 /// A short pick task's location, lot, load and load line, if the load is still open.
@@ -185,6 +186,18 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                     }
                 }
             }
+            Some(ExceptionCode::WaveAtRisk) => {
+                let open: Option<(String, i64)> = query_as(
+                    "SELECT w.name, (SELECT COUNT(*) FROM work_tasks t WHERE t.wave_id = w.id AND t.active AND t.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') AND t.priority > 1)
+                     FROM waves w WHERE w.id = ? AND w.status IN ('RELEASED', 'PICKING')",
+                )
+                .bind(ref_id)
+                .fetch_optional(pool)
+                .await?;
+                if let Some((name, not_urgent)) = open.filter(|(_, n)| *n > 0) {
+                    actions.push(ResolveAction::new(action::RUSH_WAVE, ref_id, format!("Make wave {name}'s {not_urgent} remaining tasks top priority (1)")));
+                }
+            }
             Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | Some(ExceptionCode::LedgerMismatch) | None => {}
         }
     }
@@ -276,6 +289,15 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
                 .await?;
             format!("Moved order {ref_id}'s ship date to tomorrow")
         }
+        action::RUSH_WAVE => {
+            let done = query("UPDATE work_tasks SET priority = 1, updated_by = ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE wave_id = ? AND active AND status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS')")
+                .bind(user.user_id)
+                .bind(ref_id)
+                .execute(pool)
+                .await?;
+            format!("Made {} tasks of wave {ref_id} top priority", done.rows_affected())
+        }
         action::PRIORITIZE_ORDER => {
             query("UPDATE orders SET priority = 1, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
                 .bind(user.user_id)
@@ -295,7 +317,7 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
                 }
                 action::REALLOCATE => {
                     let mut trans = pool.begin().await?;
-                    let allocation = crate::picking::allocate_in(&mut trans, t.load_id, false, &[t.lot_id], user).await?;
+                    let allocation = crate::picking::allocate_in(&mut trans, t.load_id, false, &[t.lot_id], None, user).await?;
                     let changes = crate::orders::service::refresh_load_orders(&mut trans, t.load_id, user.user_id).await?;
                     trans.commit().await?;
                     crate::orders::service::emit_changes(app_state, &changes);

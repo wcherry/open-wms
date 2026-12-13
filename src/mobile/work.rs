@@ -113,6 +113,9 @@ pub struct WorkTask {
     pub scan_code: Option<String>,
     /// Where to go
     pub location: Option<String>,
+    /// CLUSTER: the tote the pick goes into (design.md §17.6)
+    #[sqlx(default)]
+    pub tote_scan_code: Option<String>,
 }
 
 /// The kinds, in the order each role works them. Shipping deadlines first by default.
@@ -158,6 +161,7 @@ pub async fn next_task(
     warehouse_id: i64,
     kinds: Option<&[String]>,
     skip: &[String],
+    zone: Option<&str>,
     pool: &SqlitePool,
 ) -> Result<Option<WorkTask>, crate::common::FlowError> {
     for kind in order_for(&user.role) {
@@ -167,7 +171,7 @@ pub async fn next_task(
         if *kind == "PICK" {
             let skipped: Vec<i64> = skip.iter().filter_map(|k| k.strip_prefix("PICK:")).filter_map(|id| id.parse().ok()).collect();
             let mut trans = pool.begin().await?;
-            let claimed = crate::tasks::service::next_pick_task(&mut trans, user.user_id, warehouse_id, &skipped).await?;
+            let claimed = crate::tasks::service::next_pick_task(&mut trans, user.user_id, warehouse_id, &skipped, zone).await?;
             let task = match claimed {
                 Some(id) => Some(crate::tasks::service::find_task(&mut trans, id).await?),
                 None => None,
@@ -176,12 +180,21 @@ pub async fn next_task(
             if let Some(t) = task {
                 let due = t.load_expected.map(|d| format!(", due {}", d.format("%Y-%m-%d %H:%M"))).unwrap_or_default();
                 let reference = t.load_reference.as_deref().filter(|r| !r.is_empty()).map(|r| format!(" ({r})")).unwrap_or_default();
-                let order = t.order_number.as_deref().map(|o| format!(", order {o}")).unwrap_or_default();
+                let order = match (t.group_orders, &t.order_number) {
+                    (Some(n), _) if n > 1 => format!(", batch for {n} orders"),
+                    (_, Some(o)) => format!(", order {o}"),
+                    _ => String::new(),
+                };
+                let tote = t.tote_scan_code.as_deref().map(|tote| format!("; put it in tote {tote}")).unwrap_or_default();
+                let qty = match t.group_qty {
+                    Some(total) => total.to_string(),
+                    None => t.qty_display.clone().unwrap_or_else(|| t.qty.to_string()),
+                };
                 return Ok(Some(WorkTask {
                     kind: "PICK".to_string(),
                     key: format!("PICK:{}", t.id),
-                    title: format!("Pick {} x {}", t.qty_display.clone().unwrap_or_else(|| t.qty.to_string()), t.sku),
-                    detail: format!("For load {}{reference}{order}{due}", t.load_id),
+                    title: format!("Pick {qty} x {}", t.sku),
+                    detail: format!("For load {}{reference}{order}{due}{tote}", t.load_id),
                     load_id: Some(t.load_id),
                     pallet_id: None,
                     pick_id: Some(t.pick_id),
@@ -189,6 +202,7 @@ pub async fn next_task(
                     count_id: None,
                     scan_code: t.storage_scan_code.clone().or(t.pallet_scan_code.clone()),
                     location: t.storage_name.clone(),
+                    tote_scan_code: t.tote_scan_code.clone(),
                 }));
             }
             continue;
@@ -213,6 +227,7 @@ fn list(q: &HashMap<String, String>, name: &str) -> Vec<String> {
         ("warehouseId" = i64, Query, description = "The warehouse"),
         ("kinds" = Option<String>, Query, description = "Only these kinds, comma-separated: PICK, RECEIVE, PUTAWAY, COUNT"),
         ("skip" = Option<String>, Query, description = "Task keys to skip, comma-separated (e.g. PICK:12)"),
+        ("zone" = Option<String>, Query, description = "Only claim open picks in this storage region (zone picking)"),
     ),
     responses((status = 200, body = WorkTask), (status = 204, description = "Nothing to do"), (status = 403)),
 )]
@@ -222,7 +237,8 @@ pub async fn get_next_task(web::Query(q): web::Query<HashMap<String, String>>, u
     let warehouse_id = query_i64(&q, "warehouseId", 1)?;
     let kinds = list(&q, "kinds");
     let skip = list(&q, "skip");
-    let task = next_task(&user, warehouse_id, (!kinds.is_empty()).then_some(kinds.as_slice()), &skip, &app.pool).await?;
+    let zone = q.get("zone").map(|z| z.trim()).filter(|z| !z.is_empty());
+    let task = next_task(&user, warehouse_id, (!kinds.is_empty()).then_some(kinds.as_slice()), &skip, zone, &app.pool).await?;
     Ok(match task {
         Some(task) => HttpResponse::Ok().json(task),
         None => HttpResponse::NoContent().finish(),

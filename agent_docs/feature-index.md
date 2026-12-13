@@ -155,14 +155,26 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 ### Pick tasks (`src/tasks/`, design.md §17.3)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| GET | `/pick-tasks?warehouseId&loadId&status&assignedTo` | `get_pick_tasks` | any | ✅ | Live tasks first, in walk order; at most 500 |
+| GET | `/pick-tasks?warehouseId&loadId&status&assignedTo&waveId` | `get_pick_tasks` | any | ✅ | Live tasks first, in walk order; at most 500. With wave, batch group total and tote (§17.6) |
 | GET | `/pick-tasks/pickers` | `get_pickers` | any | ✅ | Floor users (FLOOR_WORK roles and workers) with their live task counts |
 | GET | `/pick-tasks/{id}` | `get_pick_task` | any | ✅ | Location, lot, pallet, order, quantity in the item's units |
 | PUT | `/pick-tasks/{id}/start` | `put_start_task` | floor work | ✅ | The caller's, IN_PROGRESS; 409 if someone else's or finished |
-| PUT | `/pick-tasks/{id}/confirm` | `put_confirm_task` | floor work | ✅ | `{locationScan, itemScan (SKU, GTIN or lot), qty, toScanCode}`; 400 names what to scan; runs the pick confirm |
+| PUT | `/pick-tasks/{id}/confirm` | `put_confirm_task` | floor work | ✅ | `{locationScan, itemScan (SKU, GTIN or lot), qty, toScanCode}`; 400 names what to scan; runs the pick confirm. A batch task confirms its group (qty = the total; `picks` lists them all); a cluster task must go into its tote |
 | PUT | `/pick-tasks/{id}/short` | `put_short_task` | floor work | ✅ | `{qty, reason, locationScan, toScanCode, recount}`; picks what was found, re-allocates the rest, exception 14 |
 | PUT | `/pick-tasks/{id}/assign` | `put_assign_task` | MANAGE_OPERATIONS | ✅ | `{userId}`; null puts it back in the queue |
 | PUT | `/pick-tasks/{id}/priority` | `put_task_priority` | MANAGE_OPERATIONS | ✅ | `{priority}` 1–5 |
+
+### Waves (`src/waves/`, design.md §17.6)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/wave-templates?warehouseId` | `get_wave_templates` | any | ✅ | Saved rules, strategy, cutoff time, cluster size |
+| POST/PUT/DELETE | `/wave-templates`, `/wave-templates/{id}` | `post_wave_template`, `put_wave_template`, `delete_wave_template` | MANAGE_OPERATIONS | ✅ | A repeated name is a 409; DELETE retires |
+| POST | `/waves/preview` | `post_wave_preview` | any | ✅ | `{templateId \| rules}`: the orders, lines, units and estimated picks a wave would take now |
+| POST | `/waves` | `post_wave` | MANAGE_OPERATIONS | ✅ | `{name, strategy, templateId \| rules, cutoffAt, clusterSize}`: a PLANNED wave; 400 when no order matches |
+| GET | `/waves?warehouseId&status`, `/waves/{id}` | `get_waves`, `get_wave` | any | ✅ | Open first, by cutoff, with task counts; the detail has orders (and totes) and progress by zone and picker |
+| PUT | `/waves/{id}/release` | `put_release_wave` | MANAGE_OPERATIONS | ✅ | Allocates the wave's orders only, puts their tasks in the wave, groups BATCH tasks; returns shortages; 409 unless PLANNED |
+| PUT | `/waves/{id}/cancel` | `put_cancel_wave` | MANAGE_OPERATIONS | ✅ | Cancels the pending picks; 409 once done or cancelled |
+| POST | `/pick-tasks/cluster` | `post_cluster` | floor work | ✅ | `{warehouseId, totes}`: up to the cluster size of orders from the most urgent CLUSTER wave, one per tote; 409 for a tote in use |
 
 ### Packing and ship confirmation (`src/packing/`, `src/shipping.rs`, design.md §17.4–17.5)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -231,7 +243,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 ### Work queue (`src/mobile/work.rs`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| GET | `/mobile/tasks/next?warehouseId&kinds&skip` | `get_next_task` | floor work | ✅ | The next pick, receive, putaway or count; 204 when none (design.md §15.8). Picks are stored tasks claimed for the caller (§17.3); skipping one returns it to the queue |
+| GET | `/mobile/tasks/next?warehouseId&kinds&skip&zone` | `get_next_task` | floor work | ✅ | The next pick, receive, putaway or count; 204 when none (design.md §15.8). Picks are stored tasks claimed for the caller (§17.3); skipping one returns it to the queue. `zone` claims only open picks in that storage region; a batch is claimed whole; cluster picks come only from a started cluster (§17.6) |
 | – | any POST/PUT/PATCH with `X-Device-Id` + `X-Client-Request-Id` | `replay` middleware | – | ✅ | The first answer is saved for 7 days and replayed (`X-Replayed: true`) for a resend |
 
 ### Workers / timesheets (`src/workers/`)
@@ -262,7 +274,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/` | `LandingPage` | `GET /dashboard` | ✅ Dashboard: KPI tiles (click through to the pages), next loads, open exceptions; warehouse filter; refreshes every minute. Redirects to `/login` when logged out. |
 | `/notifications` | `NotificationsPage` | notification endpoints | ✅ Feed (mark read, mark all read) and subscriptions (add, test, remove). The nav bar shows the unread count, polled every minute. |
 | `/packing` | `PackingPage` | packing and carton type endpoints | ✅ Station (scan order or tote, open carton, scan items, weigh, close, print label) and Carton types tabs; floor work |
-| `/orders` | `OrdersPage`, `OrderDetailsModal`, `PickTasks` | order, planning and pick task endpoints | ✅ List, New order, Import CSV, Load planning tab, Pick tasks tab (reassign, reprioritise); the dialog holds, releases, cancels and plans onto loads |
+| `/orders` | `OrdersPage`, `OrderDetailsModal`, `PickTasks` | order, planning and pick task endpoints | ✅ List, New order, Import CSV, Load planning tab, Pick tasks tab (reassign, reprioritise), Waves tab (`Waves`: plan from a template or rules with preview, Release, Cancel, progress by zone and picker, template editor); the dialog holds, releases, cancels and plans onto loads |
 | `/cycle-counts` | `CycleCountsPage` | cycle count endpoints | ✅ List by warehouse and status, Schedule counts (pick locations and a day), and a count dialog (blind entry, submit, cancel) |
 | `/login`, `/logout` | `LoginPage` | `POST /login`, `GET /logout`, `GET /sso/config`, `GET /me` | ✅ Optional Organization (tenant) field; SSO button when configured; returns to `?next=` |
 | `/gate` | `GatePage` | gate endpoints, `GET /carriers`, `GET /warehouses` | ✅ Check-in kiosk form and the on-site list with Check out (FLOOR_WORK) |
@@ -294,7 +306,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `/` | `LoginScreen` (QR badge scan + PIN, drawer menu) | `POST /pin/login` | ✅ The app sends its own device id (Settings shows it) and Organization (`X-Tenant`); the badge must be registered on that device in the web Workers page. The token is kept in secure storage, and a saved login skips this screen. |
 | `/start` | `LandingScreen` (welcome, shift list, clock in/out, notifications) | `GET /mobile/worker`, `GET /mobile/worker/shifts`, `PUT /mobile/worker/timecard/{dir}`, `GET /notifications`, `PUT /notifications/{id}/read` | ✅ Backend fixed (T7–T10); not re-tested on a device. `NotificationsCard` lists unread notifications, polled every minute. Get next task; an offline card with Sync now when changes are queued; Log out. |
 | `/settings` | `SettingsPanel` (device id, server, organization, theme) | – | ✅ Server and organization are saved on the device |
-| `/nextTask` | `NextTaskScreen` | `GET /mobile/tasks/next` | ✅ Get next task: Start (picks open the Pick screen, receive/putaway the Receive screen), Skip, Done |
+| `/nextTask` | `NextTaskScreen` | `GET /mobile/tasks/next`, `POST /pick-tasks/cluster` | ✅ Get next task: Start (picks open the Pick screen, receive/putaway the Receive screen), Skip, Done; a zone button and Start cluster (scan totes). The Pick screen shows batch totals and the tote |
 | (from Next task) | `PickScreen` | `/pick-tasks/{id}`, `start`, `confirm`, `short` | ✅ Scan location → item or lot → pallet or tote; Short; confirms queue offline (design.md §17.3) |
 | `/barCodeScanner` | `QuickScanPanel` | – | 🚧 Shows the scanned value only |
 | `/receive` | `ReceiveScreen` | `GET /pallets/scan/{code}`, `PUT /loads/{id}/receive/{pallet}`, `GET`/`PUT /pallets/{id}/putaway` | ✅ Scan (or type) a pallet, receive it, see the suggested location, scan the location to store it. Opened from the landing screen. Offline, receive and putaway are queued and sent later, once (design.md §15.8). |

@@ -87,10 +87,10 @@ class _PickScreenState extends State<PickScreen> {
 
   Future<void> _confirm(String toScanCode) => _run(() async {
         final t = task!;
-        final sent = await widget.service.confirmPickTask(t.id, locationScan: locationScan!, itemScan: itemScan!, qty: t.qty, toScanCode: toScanCode);
+        final sent = await widget.service.confirmPickTask(t.id, locationScan: locationScan!, itemScan: itemScan!, qty: t.groupQty ?? t.qty, toScanCode: toScanCode);
         setState(() {
           step = PickStep.done;
-          message = sent ? 'Picked ${t.qtyDisplay ?? t.qty} ${t.sku} onto $toScanCode' : 'Saved offline; it will be sent when the network is back';
+          message = sent ? 'Picked ${t.groupQty ?? t.qtyDisplay ?? t.qty} ${t.sku} onto $toScanCode' : 'Saved offline; it will be sent when the network is back';
         });
       });
 
@@ -155,14 +155,17 @@ class _PickScreenState extends State<PickScreen> {
         child: t == null
             ? (error != null ? Text(error!, style: const TextStyle(color: Colors.red)) : const Center(child: CircularProgressIndicator()))
             : ListView(children: [
-                Text('Pick ${t.qtyDisplay ?? t.qty} x ${t.sku}', style: Theme.of(context).textTheme.titleLarge),
+                Text('Pick ${t.groupQty ?? t.qtyDisplay ?? t.qty} x ${t.sku}', style: Theme.of(context).textTheme.titleLarge),
+                if (t.groupQty != null) Text('Batch for ${t.groupOrders} orders: pick the total; packing sorts it', key: const Key('batchNote')),
+                if (t.toteScanCode != null)
+                  Text('Put it in tote ${t.toteScanCode}', key: const Key('toteNote'), style: const TextStyle(fontWeight: FontWeight.bold)),
                 if (t.itemName != null) Text(t.itemName!),
                 Text('From ${t.storageName ?? 'pallet ${t.palletScanCode}'}${t.lotScanCode != null ? ', lot ${t.lotScanCode}' : ''}'),
                 Text('Load ${t.loadReference ?? t.loadId}${t.orderNumber != null ? ', order ${t.orderNumber}' : ''}'),
                 const SizedBox(height: 16),
                 if (step == PickStep.location) ScanField(key: const Key('scanLocation'), label: 'Scan the location ($_where)', onSubmitted: _scanLocation, enabled: !busy),
                 if (step == PickStep.item) ScanField(key: const Key('scanItem'), label: 'Scan the item or lot', onSubmitted: _scanItem, enabled: !busy),
-                if (step == PickStep.pallet) ScanField(key: const Key('scanPallet'), label: 'Scan the pallet or tote to put ${t.qty} on', onSubmitted: _confirm, enabled: !busy),
+                if (step == PickStep.pallet) ScanField(key: const Key('scanPallet'), label: t.toteScanCode != null ? 'Scan tote ${t.toteScanCode}' : 'Scan the pallet or tote to put ${t.groupQty ?? t.qty} on', onSubmitted: _confirm, enabled: !busy),
                 if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, key: const Key('pickError'), style: const TextStyle(color: Colors.red))),
                 if (message != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(message!, key: const Key('pickMessage'))),
                 const SizedBox(height: 16),

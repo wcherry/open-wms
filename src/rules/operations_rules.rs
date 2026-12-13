@@ -264,6 +264,35 @@ async fn order_late(app_state: &AppState) -> Result<usize, DbError> {
     raise(app_state, exceptions).await
 }
 
+/// Released waves with tasks left that are within `wave_risk_margin_min` of their cutoff, or past it.
+async fn wave_at_risk(app_state: &AppState) -> Result<usize, DbError> {
+    let waves: Vec<(i64, i64, String, chrono::DateTime<chrono::Utc>, i64)> = sqlx::query_as(
+        "SELECT w.id, w.warehouse_id, w.name, w.cutoff_at,
+            (SELECT COUNT(*) FROM work_tasks t WHERE t.wave_id = w.id AND t.active AND t.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS')) AS left
+         FROM waves w WHERE w.active AND w.status IN ('RELEASED', 'PICKING') AND w.cutoff_at IS NOT NULL",
+    )
+    .fetch_all(&app_state.pool)
+    .await?;
+    let now = chrono::Utc::now();
+    let exceptions = waves
+        .into_iter()
+        .filter(|(_, warehouse_id, _, cutoff, left)| {
+            let margin = app_state.get_setting_as_i64_or_default(*warehouse_id, "wave_risk_margin_min", 60);
+            *left > 0 && now >= *cutoff - chrono::Duration::minutes(margin)
+        })
+        .map(|(id, warehouse_id, name, cutoff, left)| {
+            ExceptionDto::new(
+                format!("Wave {name} has {left} picks left and is due by {}", cutoff.format("%Y-%m-%d %H:%M")),
+                warehouse_id,
+                ExceptionLevel::Warning,
+                ExceptionCode::WaveAtRisk,
+                id,
+            )
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
 pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
     info!("..Running Operations Rules");
     let added = low_stock(app_state).await?
@@ -274,7 +303,8 @@ pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
         + not_put_away(app_state).await?
         + empty_load(app_state).await?
         + ledger_mismatch(app_state).await?
-        + order_late(app_state).await?;
+        + order_late(app_state).await?
+        + wave_at_risk(app_state).await?;
     let counts = crate::cycle_counts::schedule_due_counts(app_state).await?;
     crate::mobile::work::prune_requests(&app_state.pool).await?;
     info!("......Added {added} new exceptions and scheduled {counts} cycle counts");
