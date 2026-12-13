@@ -143,6 +143,20 @@ pub async fn pallet_scan_code_in_use(scan_code: &str, conn: &mut SqliteConnectio
         .await?)
 }
 
+/// Converts every lot and line quantity sent in another unit, or by GTIN, to the item's SKU
+/// and base units (design.md §16.2), before the load is checked.
+async fn to_base_units(create: &mut CreateLoadDto, conn: &mut SqliteConnection) -> FlowResult<()> {
+    for lot in create.pallets.iter_mut().flat_map(|p| p.lots.iter_mut()) {
+        let (sku, qty) = crate::inventory::uom::to_base(conn, &lot.sku, lot.gtin.as_deref(), lot.uom.as_deref(), lot.item_qty).await?;
+        (lot.sku, lot.item_qty, lot.gtin, lot.uom) = (sku, qty, None, None);
+    }
+    for line in create.lines.iter_mut() {
+        let (sku, qty) = crate::inventory::uom::to_base(conn, &line.sku, line.gtin.as_deref(), line.uom.as_deref(), line.qty).await?;
+        (line.sku, line.qty, line.gtin, line.uom) = (sku, qty, None, None);
+    }
+    Ok(())
+}
+
 /// Checks a new load before anything is saved.
 async fn validate_new_load(create: &CreateLoadDto, conn: &mut SqliteConnection) -> FlowResult<()> {
     let load = &create.load;
@@ -213,6 +227,7 @@ async fn validate_new_load(create: &CreateLoadDto, conn: &mut SqliteConnection) 
 pub async fn save_load(user: &AuthenticatedUser, mut create: CreateLoadDto, app_state: &AppState) -> FlowResult<(i64, Option<i64>)> {
     create.load.load_type = create.load.load_type.trim().to_ascii_uppercase();
     let mut trans = app_state.pool.begin().await?;
+    to_base_units(&mut create, &mut trans).await?;
     validate_new_load(&create, &mut trans).await?;
 
     let mut load: Load = LoadDto::into(create.load);

@@ -65,7 +65,7 @@ export default function InventoryPage(props : BaseProps) {
   const headers = [
     { id: 'sku', label: 'SKU'},
     { id: 'name',label: 'Name'},
-    { id: 'itemQty' ,label: 'Quantity'},
+    { id: 'qtyDisplay', label: 'Quantity' },
     { id: 'numOfLots', label: 'Number of Lots'},
     { label: 'Best By', id: 'bestByDate', format: (v: any) => formatShortDate(v) },
   ];

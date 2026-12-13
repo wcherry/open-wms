@@ -101,9 +101,21 @@ pub struct LotDto {
     pub id: Option<i64>,
     pub status: Option<String>,
     pub warehouse_id: Option<i64>,
+    /// May be left empty when `gtin` is given
+    #[serde(default)]
     pub sku: String,
     pub item_best_by_date: Option<chrono::DateTime<chrono::Utc>>,
+    /// In `uom`, or the base unit; stored in the base unit
     pub item_qty: i64,
+    /// A GTIN instead of (or as well as) the SKU: a case barcode gives the item and the case
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gtin: Option<String>,
+    /// The unit the quantity is in (e.g. CS); absent means the item's base unit
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uom: Option<String>,
+    /// The quantity in the item's units, e.g. "3 CS + 4 EA" (responses only)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qty_display: Option<String>,
     pub scan_code: Option<String>,
     pub pallet_id: Option<i64>,
     pub storage_id: Option<i64>,
@@ -137,6 +149,9 @@ impl From<&Lot> for LotDto {
             scan_code: lot.scan_code.clone(),
             pallet_id: Some(lot.pallet_id),
             storage_id: lot.storage_id,
+            gtin: None,
+            uom: None,
+            qty_display: None,
         }
     }
 }
@@ -204,8 +219,17 @@ pub struct CreateLoadDto {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LoadLineDto {
+    /// May be left empty when `gtin` is given
+    #[serde(default)]
     pub sku: String,
+    /// In `uom`, or the base unit; stored in the base unit
     pub qty: i64,
+    /// A GTIN instead of (or as well as) the SKU: a case barcode gives the item and the case
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gtin: Option<String>,
+    /// The unit the quantity is in (e.g. CS); absent means the item's base unit
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uom: Option<String>,
 }
 
 /// Moves a load to another status.

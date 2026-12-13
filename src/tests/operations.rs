@@ -183,8 +183,9 @@ async fn two_loads_at_one_dock_is_an_error_and_missed_clock_ins_can_be_marked_ab
 
     // The seeded shifts started this morning and nobody clocked in. Clocking in clears new ones.
     let missed = scalar(&state, "SELECT COUNT(*) FROM exceptions WHERE code = 7 AND status = 'NEW'").await;
-    let assignment: i64 = scalar(&state, "SELECT ref_id FROM exceptions WHERE code = 7 AND status = 'NEW' ORDER BY id LIMIT 1").await;
+    // (None are missed yet when the tests run before the first seeded shift starts.)
     if missed > 0 {
+        let assignment: i64 = scalar(&state, "SELECT ref_id FROM exceptions WHERE code = 7 AND status = 'NEW' ORDER BY id LIMIT 1").await;
         let app = test_app(&state).await;
         let admin = login_admin(&app).await;
         let ex = open_exception(&state, 7, assignment).await.unwrap();

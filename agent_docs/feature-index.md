@@ -58,7 +58,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 |---|---|---|---|---|---|
 | GET | `/loads` | `get_all_loads` | any | ✅ | Active loads by expected time, with `dockName`; `numberOfPallets` is counted from `pallets.load_id` |
 | GET | `/loads/{id}` | `get_load` | any | ✅ | One load with `nextStatuses` |
-| POST | `/loads` | `create_load` | admin | ✅ | Receiving: pallets and lots (lots `INCOMING`). Shipping: `lines` of `{sku, qty}`. Always starts `SCHEDULED`. 400 for unknown SKUs or bad quantities, 409 for a pallet code in use. Returns `{id, dockId, message}`. Sample: `samples/CreateLoad.json` |
+| POST | `/loads` | `create_load` | admin | ✅ | Receiving: pallets and lots (lots `INCOMING`). Shipping: `lines` of `{sku, qty}`. Always starts `SCHEDULED`. 400 for unknown SKUs or bad quantities, 409 for a pallet code in use. Returns `{id, dockId, message}`. Sample: `samples/CreateLoad.json` Lots and lines take `uom` (a unit of the item) and `gtin`; quantities are stored in the base unit (design.md §16.2). |
 | PUT | `/loads/{id}/status` | `put_load_status` | admin or worker | ✅ | Body `{status}`. Moves along the lifecycle (design.md §13.1); 400 for a move that isn't allowed or a failed completion guard |
 | PUT | `/loads/{id}/scan/{scanCode}` | `scan_pallet_for_load` | admin or worker | ✅ | Returns the pallet with its lots |
 | GET | `/loads/{id}/pallets` | `get_all_pallets_for_load` | any | ✅ | |
@@ -105,8 +105,11 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | GET | `/inventory/{sku}/lots` | `get_all_inventory_for_item` | any | ✅ | |
 | GET | `/inventory/transactions?warehouseId&sku&lotId&type&from&to&page&pageSize` | `get_inventory_transactions` | any | ✅ | The inventory ledger, newest first; `x-total_count` header (design.md §16.1) |
 | GET | `/inventory/{sku}/ledger?warehouseId&limit` | `get_sku_ledger` | any | ✅ | Balances per warehouse (ledger vs lots) and the latest rows with the balance after each |
+| GET | `/items/{sku}/uoms` | `get_item_uoms` | any | ✅ | The item's units of measure, largest first (design.md §16.2) |
+| PUT | `/items/{sku}/uoms` | `put_item_uoms` | MANAGE_OPERATIONS | ✅ | Replaces the units; one base unit; 409 for a GTIN of another item or a base change with stock |
+| GET | `/gtin/{code}` | `get_gtin` | any | ✅ | The item and unit a barcode is; 404 if none |
 | POST | `/items` | `post_item` | admin | ✅ | Takes `unitCost` (for the valuation report) |
-| PATCH | `/items` | `patch_items` | admin | ✅ | Bulk upsert by SKU in one transaction. A repeated SKU: the last entry wins. New items get a new id. Takes `unitCost`. |
+| PATCH | `/items` | `patch_items` | admin | ✅ | Bulk upsert by SKU in one transaction. A repeated SKU: the last entry wins. New items get a new id and a base unit. Takes `unitCost`, and `uoms` (merged: units not sent are kept; design.md §16.2). |
 
 ### Exceptions (`src/exceptions/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -133,7 +136,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | GET | `/cycle-counts?warehouseId&status` | `get_cycle_counts` | any | ✅ | Earliest first, with the location and the number of variances |
 | GET | `/cycle-counts/{id}` | `get_cycle_count` | any | ✅ | With its lines: the lots there now while pending, the saved lines after |
 | POST | `/cycle-counts` | `post_cycle_counts` | admin | ✅ | Body `{warehouseId, storageIds, scheduledFor}`. Returns `{created, skipped}` (locations with a pending count are skipped) |
-| PUT | `/cycle-counts/{id}` | `put_cycle_count` | admin or worker | ✅ | Body `{lines: [{lotId, countedQty}], notes}`. Every lot once, nothing else; variances raise code 12 |
+| PUT | `/cycle-counts/{id}` | `put_cycle_count` | admin or worker | ✅ | Body `{lines: [{lotId, countedQty, uom?}], notes}`. Every lot once, nothing else; variances raise code 12. `uom` counts in another unit (design.md §16.2) |
 | DELETE | `/cycle-counts/{id}` | `delete_cycle_count` | admin | ✅ | Cancels a pending count |
 
 ### Dashboard, reports and history (`src/dashboard/`, `src/reports/`, `src/history/`)
@@ -172,7 +175,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | DELETE | `/integrations/webhooks/{id}` | `delete_webhook` | MANAGE_INTEGRATIONS | ✅ | |
 | GET | `/integrations/webhooks/{id}/deliveries` | `get_deliveries` | MANAGE_INTEGRATIONS | ✅ | Last 50 attempts |
 | POST | `/integrations/webhooks/{id}/test` | `post_test_webhook` | MANAGE_INTEGRATIONS | ✅ | Sends a `test` event now; 400 with the reason if it fails |
-| POST | `/loads/asn` | `post_asn` | MANAGE_OPERATIONS | ✅ | ASN → receiving load; 409 for an ASN number already imported |
+| POST | `/loads/asn` | `post_asn` | MANAGE_OPERATIONS | ✅ | ASN → receiving load; 409 for an ASN number already imported. Lines take `gtin` and `uom` (design.md §16.2) |
 | GET | `/carriers` | `get_carriers` | any | ✅ | Companies with `is_carrier` |
 | PUT | `/loads/{id}/carrier` | `put_load_carrier` | MANAGE_OPERATIONS | ✅ | `{carrierCompanyId}` or null |
 
@@ -221,7 +224,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/gate` | `GatePage` | gate endpoints, `GET /carriers`, `GET /warehouses` | ✅ Check-in kiosk form and the on-site list with Check out (FLOOR_WORK) |
 | `/integrations` | `IntegrationsPage` | API key and webhook endpoints, `GET /roles` | ✅ Create/revoke keys and add/test/remove webhooks; secrets shown once (MANAGE_INTEGRATIONS) |
 | `/exceptions` | `ExceptionsPage`, `ExceptionDetailsModal` | `GET /exceptions`, `GET /exceptions/codes`, `GET /exceptions/{id}/actions`, `PUT /exceptions/{id}` | ✅ Filters: warehouse, timeframe, status. Paging. Level and type columns; the dialog offers the code's actions with a note and shows the server's answer or error. |
-| `/inventory` | `InventoryPage`, `InventoryDetailsModal`, `InventoryMovements` | `GET /inventory`, `GET /inventory/{sku}/lots`, `GET /inventory/{sku}/ledger` | ✅ The dialog's Movements tab shows the SKU's ledger |
+| `/inventory` | `InventoryPage`, `InventoryDetailsModal`, `InventoryMovements`, `ItemUnits` | `GET /inventory`, `GET /inventory/{sku}/lots`, `GET /inventory/{sku}/ledger`, `GET`/`PUT /items/{sku}/uoms` | ✅ Quantities in units ("3 PL + 6 CS"); the dialog's Movements tab shows the SKU's ledger and its Units tab edits the units |
 | `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest/BOL. Auto-refreshes every 30 seconds. |
 | `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. |
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
@@ -302,6 +305,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `loads`, `pallets`, `lots`, `items` | loads, inventory, rules, receiving, picking | Load and lot statuses: design.md §13 (lots also EXPIRED and REMOVED, §14). `items.unit_cost` for valuation. |
 | `load_lines`, `picks` | picking | What a shipping load needs, and the FEFO picks that fill it |
 | `maintenance_photos` | maintenance | One active photo per issue |
+| `item_uoms` | inventory (units of measure), loads, integrations, cycle_counts | Each item's units: base unit, units holding N base units, GTINs (design.md §16.2) |
 | `inventory_transactions` | inventory (ledger), receiving, picking, loads, cycle_counts, exceptions | Append-only ledger of every stock change (design.md §16.1) |
 | `pallets_history`, `lots_history`, `loads_history` | history | Every version, written by triggers (migration 0007, design.md §14.7) |
 | `notification_subscriptions`, `notifications`, `notification_deliveries` | notifications | Subscriptions, the in-app feed, and email/webhook attempts |

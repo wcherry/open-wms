@@ -4,6 +4,7 @@ import { BaseProps, Inventory, Lot } from './schema';
 import { fetchOne } from './service';
 import { formatShortDate } from './helper';
 import InventoryMovements from './InventoryMovements';
+import ItemUnits from './ItemUnits';
 
 
 interface InventoryDetailsModalProps extends BaseProps {
@@ -48,13 +49,14 @@ export default function InventoryDetailsModal({
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 1 }}>
         <Tab label="Lots" />
         <Tab label="Movements" />
+        <Tab label="Units" />
       </Tabs>
-      {tab === 1 && value ? <InventoryMovements sku={value.sku} /> : (
+      {tab === 2 && value ? <ItemUnits sku={value.sku} /> : tab === 1 && value ? <InventoryMovements sku={value.sku} /> : (
         <Table style={{ minWidth: "80%" }}>
           <TableHead>
             <TableRow>
               <TableCell>Lot-Id</TableCell>
-              <TableCell>Quanity</TableCell>
+              <TableCell>Quantity</TableCell>
               <TableCell>Pallet-Id</TableCell>
               <TableCell>Best By</TableCell>
             </TableRow>
@@ -63,7 +65,7 @@ export default function InventoryDetailsModal({
             {lots.map((it) => (
               <TableRow key={it.lotId}>
                 <TableCell component="th" scope="row">{it.id}</TableCell>
-                <TableCell>{it.itemQty}</TableCell>
+                <TableCell>{(it as any).qtyDisplay ?? it.itemQty}</TableCell>
                 <TableCell>{it.palletId}</TableCell>
                 <TableCell>{formatShortDate(it.itemBestByDate)}</TableCell>
               </TableRow>

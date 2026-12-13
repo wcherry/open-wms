@@ -90,7 +90,11 @@ pub struct ScheduledCounts {
 #[serde(rename_all = "camelCase")]
 pub struct CountedLotDto {
     pub lot_id: i64,
+    /// In `uom`, or the item's base unit
     pub counted_qty: i64,
+    /// The unit counted in (e.g. CS); absent means the base unit
+    #[serde(default)]
+    pub uom: Option<String>,
 }
 
 /// A submitted count: every lot in the location, counted.
@@ -250,7 +254,11 @@ pub async fn submit_count(id: i64, dto: &SubmitCountDto, user: &AuthenticatedUse
 
     let mut variances = Vec::new();
     for line in &expected {
-        let counted = dto.lines.iter().find(|l| l.lot_id == line.lot_id).map(|l| l.counted_qty).unwrap_or_default();
+        let sent = dto.lines.iter().find(|l| l.lot_id == line.lot_id);
+        let counted = match sent {
+            Some(l) => crate::inventory::uom::to_base(&mut trans, &line.sku, None, l.uom.as_deref(), l.counted_qty).await?.1,
+            None => 0,
+        };
         query("INSERT INTO cycle_count_lines (cycle_count_id, lot_id, sku, expected_qty, counted_qty) VALUES (?, ?, ?, ?, ?)")
             .bind(id)
             .bind(line.lot_id)

@@ -6,11 +6,13 @@
  * - receiving: pallet (pallet, palletScanCode, sscc, lpn), sku (sku, item, itemNumber),
  *   qty (qty, quantity, units), and optionally best-by (bestBy, bestByDate, expiry,
  *   expirationDate) and lot scan code (lot, lotScanCode, batch);
- * - shipping: sku and qty. Repeated SKUs are added together.
+ * - shipping: sku and qty. Repeated SKUs in the same unit are added together.
+ * Either may have a unit column (unit, uom, unitOfMeasure), e.g. CS; empty means the base unit.
+ * The SKU column may hold a GTIN instead (design.md §16.2).
  */
 
-export type ReceiveRow = { palletScanCode: string, sku: string, qty: number, bestByDate?: string, lotScanCode?: string };
-export type ShipRow = { sku: string, qty: number };
+export type ReceiveRow = { palletScanCode: string, sku: string, qty: number, uom?: string, bestByDate?: string, lotScanCode?: string };
+export type ShipRow = { sku: string, qty: number, uom?: string };
 export type ParsedLoad = { type: 'RECEIVING', rows: ReceiveRow[] } | { type: 'SHIPPING', rows: ShipRow[] };
 
 const COLUMNS: Record<string, string[]> = {
@@ -19,6 +21,7 @@ const COLUMNS: Record<string, string[]> = {
   qty: ['qty', 'quantity', 'units', 'itemqty', 'cases'],
   bestBy: ['bestby', 'bestbydate', 'expiry', 'expirydate', 'expirationdate', 'expires'],
   lot: ['lot', 'lotscancode', 'lotcode', 'lotnumber', 'batch'],
+  uom: ['unit', 'uom', 'unitofmeasure', 'uomcode'],
 };
 
 /** Splits one CSV line, honouring double-quoted fields with "" escapes. */
@@ -69,7 +72,7 @@ export function parseLoadCsv(text: string, type: 'RECEIVING' | 'SHIPPING'): Pars
   }
   const headers = splitCsvLine(lines[0]).map(normalise);
   const column = (name: string) => headers.findIndex((h) => COLUMNS[name].includes(h));
-  const at = { pallet: column('pallet'), sku: column('sku'), qty: column('qty'), bestBy: column('bestBy'), lot: column('lot') };
+  const at = { pallet: column('pallet'), sku: column('sku'), qty: column('qty'), bestBy: column('bestBy'), lot: column('lot'), uom: column('uom') };
   const required = type === 'RECEIVING' ? ['pallet', 'sku', 'qty'] : ['sku', 'qty'];
   const missing = required.filter((name) => at[name as keyof typeof at] < 0);
   if (missing.length > 0) {
@@ -85,23 +88,30 @@ export function parseLoadCsv(text: string, type: 'RECEIVING' | 'SHIPPING'): Pars
     }
     const sku = fields[at.sku] ?? '';
     if (!sku) throw new Error(`Line ${lineNumber}: the SKU is empty`);
-    return { fields, lineNumber, sku, qty };
+    const uom = at.uom >= 0 ? (fields[at.uom] ?? '').trim().toUpperCase() || undefined : undefined;
+    return { fields, lineNumber, sku, qty, uom };
   });
 
   if (type === 'SHIPPING') {
-    const totals = new Map<string, number>();
-    rows.forEach((r) => totals.set(r.sku, (totals.get(r.sku) ?? 0) + r.qty));
-    return { type, rows: Array.from(totals, ([sku, qty]) => ({ sku, qty })) };
+    const totals = new Map<string, ShipRow>();
+    rows.forEach((r) => {
+      const key = `${r.sku}\u0000${r.uom ?? ''}`;
+      const row = totals.get(key) ?? { sku: r.sku, qty: 0, ...(r.uom ? { uom: r.uom } : {}) };
+      row.qty += r.qty;
+      totals.set(key, row);
+    });
+    return { type, rows: Array.from(totals.values()) };
   }
   return {
     type,
-    rows: rows.map(({ fields, lineNumber, sku, qty }) => {
+    rows: rows.map(({ fields, lineNumber, sku, qty, uom }) => {
       const pallet = fields[at.pallet] ?? '';
       if (!pallet) throw new Error(`Line ${lineNumber}: the pallet code is empty`);
       return {
         palletScanCode: pallet,
         sku,
         qty,
+        ...(uom ? { uom } : {}),
         bestByDate: at.bestBy >= 0 ? toIsoDate(fields[at.bestBy] ?? '', lineNumber) : undefined,
         lotScanCode: at.lot >= 0 ? fields[at.lot] || undefined : undefined,
       };

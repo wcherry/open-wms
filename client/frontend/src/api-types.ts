@@ -62,10 +62,16 @@ export interface AsnDto {
 
 export interface AsnLineDto {
   bestBy?: string | null;
+  // A GTIN instead of (or as well as) the SKU: a case barcode gives the item and the case
+  gtin?: string | null;
   // Lot or batch code, used as the lot's scan code
   lot?: string | null;
+  // In `uom`, or the item's base unit
   qty: number;
-  sku: string;
+  // May be left empty when `gtin` is given
+  sku?: string;
+  // The unit the quantity is in (e.g. CS); absent means the item's base unit
+  uom?: string | null;
 }
 
 export interface AsnPalletDto {
@@ -219,8 +225,11 @@ export interface CopyWeekResponse {
 
 // One counted lot.
 export interface CountedLotDto {
+  // In `uom`, or the item's base unit
   countedQty: number;
   lotId: number;
+  // The unit counted in (e.g. CS); absent means the base unit
+  uom?: string | null;
 }
 
 export interface CreateLoadDto {
@@ -419,6 +428,15 @@ export interface GateVisit {
   warehouseId?: number | null;
 }
 
+// What a scanned GTIN is.
+export interface GtinMatch {
+  gtin: string;
+  name: string;
+  qtyInBase: number;
+  sku: string;
+  uomCode: string;
+}
+
 // One version of a record.
 export interface HistoryEntry {
   // Who made the change (`updated_by`); 0 = the system
@@ -516,6 +534,47 @@ export interface ItemDto {
   tempertureMin?: number | null;
   // What one unit is worth, for the valuation report
   unitCost?: number | null;
+  // Units to add or update (`PATCH /items`); units not sent are kept. A new item without
+  // units gets a base unit from `defaultUom`.
+  uoms?: ItemUomDto[] | null;
+}
+
+// One of an item's units.
+export interface ItemUom {
+  depth?: number | null;
+  gtin?: string | null;
+  height?: number | null;
+  id: number;
+  isBase: boolean;
+  isPickingDefault: boolean;
+  isReceivingDefault: boolean;
+  name?: string | null;
+  // How many base units one of these holds (1 for the base unit)
+  qtyInBase: number;
+  sku: string;
+  // Short code, e.g. EA, CS, PL
+  uomCode: string;
+  // Weight and size of one of these; the base unit uses the item's own
+  weight?: number | null;
+  width?: number | null;
+}
+
+// A unit to save (`PUT /items/{sku}/uoms`, or `uoms` in `PATCH /items`).
+export interface ItemUomDto {
+  depth?: number | null;
+  // GTIN-8, -12, -13 or -14 with a valid check digit
+  gtin?: string | null;
+  height?: number | null;
+  isBase?: boolean;
+  isPickingDefault?: boolean;
+  isReceivingDefault?: boolean;
+  name?: string | null;
+  // How many base units one of these holds: 1 for the base unit, more for the others
+  qtyInBase: number;
+  // 1–16 letters, digits, `-` or `_`; stored in upper case
+  uomCode: string;
+  weight?: number | null;
+  width?: number | null;
 }
 
 // The size of a warehouse's floor map.
@@ -598,8 +657,14 @@ export interface LoadLine {
 
 // One SKU and quantity a shipping load must carry.
 export interface LoadLineDto {
+  // A GTIN instead of (or as well as) the SKU: a case barcode gives the item and the case
+  gtin?: string | null;
+  // In `uom`, or the base unit; stored in the base unit
   qty: number;
-  sku: string;
+  // May be left empty when `gtin` is given
+  sku?: string;
+  // The unit the quantity is in (e.g. CS); absent means the item's base unit
+  uom?: string | null;
 }
 
 // A load during a shift, with the workers scheduled to it.
@@ -639,14 +704,22 @@ export interface LoginResponseDto {
 }
 
 export interface LotDto {
+  // A GTIN instead of (or as well as) the SKU: a case barcode gives the item and the case
+  gtin?: string | null;
   id?: number | null;
   itemBestByDate?: string | null;
+  // In `uom`, or the base unit; stored in the base unit
   itemQty: number;
   palletId?: number | null;
+  // The quantity in the item's units, e.g. "3 CS + 4 EA" (responses only)
+  qtyDisplay?: string | null;
   scanCode?: string | null;
-  sku: string;
+  // May be left empty when `gtin` is given
+  sku?: string;
   status?: string | null;
   storageId?: number | null;
+  // The unit the quantity is in (e.g. CS); absent means the item's base unit
+  uom?: string | null;
   warehouseId?: number | null;
 }
 

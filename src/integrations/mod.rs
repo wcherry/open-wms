@@ -323,8 +323,18 @@ pub struct AsnPalletDto {
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AsnLineDto {
+    /// May be left empty when `gtin` is given
+    #[serde(default)]
     pub sku: String,
+    /// In `uom`, or the item's base unit
     pub qty: i64,
+    /// A GTIN instead of (or as well as) the SKU: a case barcode gives the item and the case
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gtin: Option<String>,
+    /// The unit the quantity is in (e.g. CS); absent means the item's base unit
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uom: Option<String>,
+
     #[serde(default)]
     pub best_by: Option<DateTime<Utc>>,
     /// Lot or batch code, used as the lot's scan code
@@ -365,6 +375,9 @@ pub fn asn_to_load(asn: AsnDto) -> FlowResult<CreateLoadDto> {
                         scan_code: l.lot.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
                         pallet_id: None,
                         storage_id: None,
+                        gtin: l.gtin,
+                        uom: l.uom,
+                        qty_display: None,
                     })
                     .collect(),
             })

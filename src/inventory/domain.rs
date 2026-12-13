@@ -51,4 +51,8 @@ pub struct ItemSummary {
     pub item_qty: i32,
     pub num_of_lots: i32,
     pub best_by_date: chrono::DateTime<chrono::Utc>,
+    /// The quantity in the item's units, e.g. "3 CS + 4 EA"
+    #[sqlx(skip)]
+    #[serde(default)]
+    pub qty_display: Option<String>,
 }

@@ -215,30 +215,42 @@ class AsnDto {
 
 class AsnLineDto {
   final DateTime? bestBy;
+  /// A GTIN instead of (or as well as) the SKU: a case barcode gives the item and the case
+  final String? gtin;
   /// Lot or batch code, used as the lot's scan code
   final String? lot;
+  /// In `uom`, or the item's base unit
   final int qty;
-  final String sku;
+  /// May be left empty when `gtin` is given
+  final String? sku;
+  /// The unit the quantity is in (e.g. CS); absent means the item's base unit
+  final String? uom;
 
   const AsnLineDto({
     this.bestBy,
+    this.gtin,
     this.lot,
     required this.qty,
-    required this.sku,
+    this.sku,
+    this.uom,
   });
 
   factory AsnLineDto.fromJson(Map<String, dynamic> json) => AsnLineDto(
         bestBy: json['bestBy'] == null ? null : DateTime.parse(json['bestBy'] as String),
+        gtin: json['gtin'] == null ? null : json['gtin'] as String,
         lot: json['lot'] == null ? null : json['lot'] as String,
         qty: (json['qty'] as num).toInt(),
-        sku: json['sku'] as String,
+        sku: json['sku'] == null ? null : json['sku'] as String,
+        uom: json['uom'] == null ? null : json['uom'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'bestBy': bestBy?.toUtc().toIso8601String(),
+        'gtin': gtin,
         'lot': lot,
         'qty': qty,
         'sku': sku,
+        'uom': uom,
       };
 }
 
@@ -732,22 +744,28 @@ class CopyWeekResponse {
 
 /// One counted lot.
 class CountedLotDto {
+  /// In `uom`, or the item's base unit
   final int countedQty;
   final int lotId;
+  /// The unit counted in (e.g. CS); absent means the base unit
+  final String? uom;
 
   const CountedLotDto({
     required this.countedQty,
     required this.lotId,
+    this.uom,
   });
 
   factory CountedLotDto.fromJson(Map<String, dynamic> json) => CountedLotDto(
         countedQty: (json['countedQty'] as num).toInt(),
         lotId: (json['lotId'] as num).toInt(),
+        uom: json['uom'] == null ? null : json['uom'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'countedQty': countedQty,
         'lotId': lotId,
+        'uom': uom,
       };
 }
 
@@ -1438,6 +1456,39 @@ class GateVisit {
       };
 }
 
+/// What a scanned GTIN is.
+class GtinMatch {
+  final String gtin;
+  final String name;
+  final int qtyInBase;
+  final String sku;
+  final String uomCode;
+
+  const GtinMatch({
+    required this.gtin,
+    required this.name,
+    required this.qtyInBase,
+    required this.sku,
+    required this.uomCode,
+  });
+
+  factory GtinMatch.fromJson(Map<String, dynamic> json) => GtinMatch(
+        gtin: json['gtin'] as String,
+        name: json['name'] as String,
+        qtyInBase: (json['qtyInBase'] as num).toInt(),
+        sku: json['sku'] as String,
+        uomCode: json['uomCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'gtin': gtin,
+        'name': name,
+        'qtyInBase': qtyInBase,
+        'sku': sku,
+        'uomCode': uomCode,
+      };
+}
+
 /// One version of a record.
 class HistoryEntry {
   /// Who made the change (`updated_by`); 0 = the system
@@ -1724,6 +1775,9 @@ class ItemDto {
   final double? tempertureMin;
   /// What one unit is worth, for the valuation report
   final double? unitCost;
+  /// Units to add or update (`PATCH /items`); units not sent are kept. A new item without
+  /// units gets a base unit from `defaultUom`.
+  final List<ItemUomDto>? uoms;
 
   const ItemDto({
     this.defaultUom,
@@ -1742,6 +1796,7 @@ class ItemDto {
     this.tempertureMax,
     this.tempertureMin,
     this.unitCost,
+    this.uoms,
   });
 
   factory ItemDto.fromJson(Map<String, dynamic> json) => ItemDto(
@@ -1761,6 +1816,7 @@ class ItemDto {
         tempertureMax: json['tempertureMax'] == null ? null : (json['tempertureMax'] as num).toDouble(),
         tempertureMin: json['tempertureMin'] == null ? null : (json['tempertureMin'] as num).toDouble(),
         unitCost: json['unitCost'] == null ? null : (json['unitCost'] as num).toDouble(),
+        uoms: json['uoms'] == null ? null : (json['uoms'] as List<dynamic>).map((e) => ItemUomDto.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -1780,6 +1836,135 @@ class ItemDto {
         'tempertureMax': tempertureMax,
         'tempertureMin': tempertureMin,
         'unitCost': unitCost,
+        'uoms': uoms?.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// One of an item's units.
+class ItemUom {
+  final double? depth;
+  final String? gtin;
+  final double? height;
+  final int id;
+  final bool isBase;
+  final bool isPickingDefault;
+  final bool isReceivingDefault;
+  final String? name;
+  /// How many base units one of these holds (1 for the base unit)
+  final int qtyInBase;
+  final String sku;
+  /// Short code, e.g. EA, CS, PL
+  final String uomCode;
+  /// Weight and size of one of these; the base unit uses the item's own
+  final double? weight;
+  final double? width;
+
+  const ItemUom({
+    this.depth,
+    this.gtin,
+    this.height,
+    required this.id,
+    required this.isBase,
+    required this.isPickingDefault,
+    required this.isReceivingDefault,
+    this.name,
+    required this.qtyInBase,
+    required this.sku,
+    required this.uomCode,
+    this.weight,
+    this.width,
+  });
+
+  factory ItemUom.fromJson(Map<String, dynamic> json) => ItemUom(
+        depth: json['depth'] == null ? null : (json['depth'] as num).toDouble(),
+        gtin: json['gtin'] == null ? null : json['gtin'] as String,
+        height: json['height'] == null ? null : (json['height'] as num).toDouble(),
+        id: (json['id'] as num).toInt(),
+        isBase: json['isBase'] as bool,
+        isPickingDefault: json['isPickingDefault'] as bool,
+        isReceivingDefault: json['isReceivingDefault'] as bool,
+        name: json['name'] == null ? null : json['name'] as String,
+        qtyInBase: (json['qtyInBase'] as num).toInt(),
+        sku: json['sku'] as String,
+        uomCode: json['uomCode'] as String,
+        weight: json['weight'] == null ? null : (json['weight'] as num).toDouble(),
+        width: json['width'] == null ? null : (json['width'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'depth': depth,
+        'gtin': gtin,
+        'height': height,
+        'id': id,
+        'isBase': isBase,
+        'isPickingDefault': isPickingDefault,
+        'isReceivingDefault': isReceivingDefault,
+        'name': name,
+        'qtyInBase': qtyInBase,
+        'sku': sku,
+        'uomCode': uomCode,
+        'weight': weight,
+        'width': width,
+      };
+}
+
+/// A unit to save (`PUT /items/{sku}/uoms`, or `uoms` in `PATCH /items`).
+class ItemUomDto {
+  final double? depth;
+  /// GTIN-8, -12, -13 or -14 with a valid check digit
+  final String? gtin;
+  final double? height;
+  final bool? isBase;
+  final bool? isPickingDefault;
+  final bool? isReceivingDefault;
+  final String? name;
+  /// How many base units one of these holds: 1 for the base unit, more for the others
+  final int qtyInBase;
+  /// 1–16 letters, digits, `-` or `_`; stored in upper case
+  final String uomCode;
+  final double? weight;
+  final double? width;
+
+  const ItemUomDto({
+    this.depth,
+    this.gtin,
+    this.height,
+    this.isBase,
+    this.isPickingDefault,
+    this.isReceivingDefault,
+    this.name,
+    required this.qtyInBase,
+    required this.uomCode,
+    this.weight,
+    this.width,
+  });
+
+  factory ItemUomDto.fromJson(Map<String, dynamic> json) => ItemUomDto(
+        depth: json['depth'] == null ? null : (json['depth'] as num).toDouble(),
+        gtin: json['gtin'] == null ? null : json['gtin'] as String,
+        height: json['height'] == null ? null : (json['height'] as num).toDouble(),
+        isBase: json['isBase'] == null ? null : json['isBase'] as bool,
+        isPickingDefault: json['isPickingDefault'] == null ? null : json['isPickingDefault'] as bool,
+        isReceivingDefault: json['isReceivingDefault'] == null ? null : json['isReceivingDefault'] as bool,
+        name: json['name'] == null ? null : json['name'] as String,
+        qtyInBase: (json['qtyInBase'] as num).toInt(),
+        uomCode: json['uomCode'] as String,
+        weight: json['weight'] == null ? null : (json['weight'] as num).toDouble(),
+        width: json['width'] == null ? null : (json['width'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'depth': depth,
+        'gtin': gtin,
+        'height': height,
+        'isBase': isBase,
+        'isPickingDefault': isPickingDefault,
+        'isReceivingDefault': isReceivingDefault,
+        'name': name,
+        'qtyInBase': qtyInBase,
+        'uomCode': uomCode,
+        'weight': weight,
+        'width': width,
       };
 }
 
@@ -2019,22 +2204,34 @@ class LoadLine {
 
 /// One SKU and quantity a shipping load must carry.
 class LoadLineDto {
+  /// A GTIN instead of (or as well as) the SKU: a case barcode gives the item and the case
+  final String? gtin;
+  /// In `uom`, or the base unit; stored in the base unit
   final int qty;
-  final String sku;
+  /// May be left empty when `gtin` is given
+  final String? sku;
+  /// The unit the quantity is in (e.g. CS); absent means the item's base unit
+  final String? uom;
 
   const LoadLineDto({
+    this.gtin,
     required this.qty,
-    required this.sku,
+    this.sku,
+    this.uom,
   });
 
   factory LoadLineDto.fromJson(Map<String, dynamic> json) => LoadLineDto(
+        gtin: json['gtin'] == null ? null : json['gtin'] as String,
         qty: (json['qty'] as num).toInt(),
-        sku: json['sku'] as String,
+        sku: json['sku'] == null ? null : json['sku'] as String,
+        uom: json['uom'] == null ? null : json['uom'] as String,
       );
 
   Map<String, dynamic> toJson() => {
+        'gtin': gtin,
         'qty': qty,
         'sku': sku,
+        'uom': uom,
       };
 }
 
@@ -2165,49 +2362,66 @@ class LoginResponseDto {
 }
 
 class LotDto {
+  /// A GTIN instead of (or as well as) the SKU: a case barcode gives the item and the case
+  final String? gtin;
   final int? id;
   final DateTime? itemBestByDate;
+  /// In `uom`, or the base unit; stored in the base unit
   final int itemQty;
   final int? palletId;
+  /// The quantity in the item's units, e.g. "3 CS + 4 EA" (responses only)
+  final String? qtyDisplay;
   final String? scanCode;
-  final String sku;
+  /// May be left empty when `gtin` is given
+  final String? sku;
   final String? status;
   final int? storageId;
+  /// The unit the quantity is in (e.g. CS); absent means the item's base unit
+  final String? uom;
   final int? warehouseId;
 
   const LotDto({
+    this.gtin,
     this.id,
     this.itemBestByDate,
     required this.itemQty,
     this.palletId,
+    this.qtyDisplay,
     this.scanCode,
-    required this.sku,
+    this.sku,
     this.status,
     this.storageId,
+    this.uom,
     this.warehouseId,
   });
 
   factory LotDto.fromJson(Map<String, dynamic> json) => LotDto(
+        gtin: json['gtin'] == null ? null : json['gtin'] as String,
         id: json['id'] == null ? null : (json['id'] as num).toInt(),
         itemBestByDate: json['itemBestByDate'] == null ? null : DateTime.parse(json['itemBestByDate'] as String),
         itemQty: (json['itemQty'] as num).toInt(),
         palletId: json['palletId'] == null ? null : (json['palletId'] as num).toInt(),
+        qtyDisplay: json['qtyDisplay'] == null ? null : json['qtyDisplay'] as String,
         scanCode: json['scanCode'] == null ? null : json['scanCode'] as String,
-        sku: json['sku'] as String,
+        sku: json['sku'] == null ? null : json['sku'] as String,
         status: json['status'] == null ? null : json['status'] as String,
         storageId: json['storageId'] == null ? null : (json['storageId'] as num).toInt(),
+        uom: json['uom'] == null ? null : json['uom'] as String,
         warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
+        'gtin': gtin,
         'id': id,
         'itemBestByDate': itemBestByDate?.toUtc().toIso8601String(),
         'itemQty': itemQty,
         'palletId': palletId,
+        'qtyDisplay': qtyDisplay,
         'scanCode': scanCode,
         'sku': sku,
         'status': status,
         'storageId': storageId,
+        'uom': uom,
         'warehouseId': warehouseId,
       };
 }

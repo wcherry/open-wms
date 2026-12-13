@@ -24,6 +24,17 @@ pub async fn run_migrations(pool: &SqlitePool, seed_demo_data: bool) -> Result<(
         seed_demo_data_once(pool).await?;
     }
 
+    // Items without a base unit (created before units of measure, or demo data) get one
+    // (agent_docs/design.md §16.2).
+    let mut conn = pool.acquire().await?;
+    let units = crate::inventory::uom::ensure_base_units(&mut conn)
+        .await
+        .map_err(|err| MigrateError::Execute(sqlx::Error::Protocol(format!("adding base units: {err}"))))?;
+    drop(conn);
+    if units > 0 {
+        info!("Gave {units} items their base unit of measure");
+    }
+
     // Stock that has no ledger rows yet (it existed before the ledger, or is demo data) gets
     // its opening balance (agent_docs/design.md §16.1).
     let opened = crate::inventory::ledger::backfill(pool)

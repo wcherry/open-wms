@@ -23,6 +23,14 @@ describe('parseLoadCsv', () => {
     expect(parseLoadCsv('sku,qty\nA,5\nB,2\nA,3', 'SHIPPING')).toEqual({ type: 'SHIPPING', rows: [{ sku: 'A', qty: 8 }, { sku: 'B', qty: 2 }] });
   });
 
+  it('reads a unit column, keeping different units apart', () => {
+    expect(parseLoadCsv('sku,qty,unit\nA,5,cs\nA,2,\nA,1,CS', 'SHIPPING')).toEqual({
+      type: 'SHIPPING', rows: [{ sku: 'A', qty: 6, uom: 'CS' }, { sku: 'A', qty: 2 }],
+    });
+    const received = parseLoadCsv('pallet,sku,qty,uom\nP1,10036000291459,2,PL', 'RECEIVING');
+    expect(received.rows[0]).toMatchObject({ palletScanCode: 'P1', sku: '10036000291459', qty: 2, uom: 'PL' });
+  });
+
   it('explains what is wrong', () => {
     expect(() => parseLoadCsv('sku,qty\nA,5', 'RECEIVING')).toThrow('pallet');
     expect(() => parseLoadCsv('sku,qty\nA,-1', 'SHIPPING')).toThrow('Line 2: quantity');
