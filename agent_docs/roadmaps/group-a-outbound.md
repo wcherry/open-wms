@@ -13,7 +13,8 @@ This roadmap covers the eight Group A features of [features-proposed.md](../feat
 It sets the order they are built in, what each step adds to the schema, API, web and mobile apps, how each is tested, and what "done" means.
 
 **Status:**
-- **A1 (customer orders), A2 (planning and allocation), A3 (pick tasks and mobile picking), A5 (packing) and A6 (ship confirmation) are done** (design.md §17.1–17.5). A4 (waves; batch, cluster and zone picking) is next.
+- **A1 (customer orders), A2 (planning and allocation), A3 (pick tasks and mobile picking), A4 (waves), A5 (packing) and A6 (ship confirmation) are done** (design.md §17.1–17.6). A7 and A8 are next.
+  - *As built (A4):* tasks stay in `work_tasks` (A3's generic table), with `wave_id`, `group_id`, `order_id` and `tote_scan_code`. A batch is a group of tasks claimed and confirmed together rather than one merged task, so each order keeps its own pick. Waves are a tab on the Orders page rather than their own `/waves` page. Templates have no zone list: a picker chooses their zone on the handheld (kept until the app closes), not in Settings. The risk margin is the `wave_risk_margin_min` setting (default 60).
   - *As built (A5):* a carton holds one order's stock on one load. Packed quantities are computed from `carton_contents` (by pick) rather than stored. The fill factor, weight tolerance and GS1 prefix are settings (`carton_fill_pct`, `pack_weight_tolerance_pct`, `gs1_company_prefix`). Batch-to-order sorting waits for A4 (KI-72).
   - *As built (A6):* every webhook event, not only `shipment.confirmed`, goes through the retry outbox. A load with an open carton can't complete.
   - *As built (A3):* the table is `work_tasks` with `kind` (D1). The walk order is computed when asked for (priority, due time, region, `pick_sequence`, name) rather than stored as `sequence`.

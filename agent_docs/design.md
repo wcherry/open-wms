@@ -293,6 +293,7 @@ Code: `src/rules/operations_rules.rs`, `src/exceptions/actions.rs`, `src/notific
 | 12 | `CYCLE_COUNT_VARIANCE` | A submitted count differs from the recorded quantities | 1 | cycle count |
 | 13 | `ORDER_LATE` | §17.1 | 1 | order |
 | 14 | `SHORT_PICK` | A picker found less than a pick task asked for (§17.3); actions 140 (count the location today), 141 (allocate the load again), 142 (ship without the missing quantity) | 1 | work task |
+| 15 | `WAVE_AT_RISK` | A released wave has picks left near or past its cutoff (§17.6); action 150 (make its remaining tasks priority 1) | 1 | wave |
 
 New settings (migration 0007, global, overridable per warehouse): `putaway_overdue_min` 120, `dock_idle_min` 60, `empty_load_warning_hours` 24, `cycle_count_interval_days` 30. All are whole numbers in the settings editor. Seed 9003 gives seed 9000's old exceptions (all code 9) the codes their messages describe.
 
@@ -442,7 +443,7 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
 
 - Creating a load writes nothing: its lots are INCOMING, not on hand.
 - Opening balances: at startup (`db::run_migrations`, after the demo data), `ledger::backfill` gives every on-hand lot with no ledger rows one RECEIVE row with reason `OPENING_BALANCE`. It is idempotent. This covers stock from before the ledger and demo data, which is loaded after the schema migrations.
-- Check: `ledger::mismatches` lists lots whose ledger doesn't add up to their quantity on hand. The rules engine raises exception code 17, `LEDGER_MISMATCH` (level 0, `ref_id` = the lot, manual resolution only) for each one. This only happens when stock is changed outside the application. Codes 13 and 14 are ORDER_LATE and SHORT_PICK (§17); 15–16 are reserved for the outbound roadmap.
+- Check: `ledger::mismatches` lists lots whose ledger doesn't add up to their quantity on hand. The rules engine raises exception code 17, `LEDGER_MISMATCH` (level 0, `ref_id` = the lot, manual resolution only) for each one. This only happens when stock is changed outside the application. Codes 13, 14 and 15 are ORDER_LATE, SHORT_PICK and WAVE_AT_RISK (§17); 16 is reserved for the outbound roadmap.
 - API (any login):
   - `GET /inventory/transactions?warehouseId&sku&lotId&type&from&to&page&pageSize` returns rows newest first, with location and user names; the `x-total_count` header holds the number matching.
   - `GET /inventory/{sku}/ledger?warehouseId&limit` returns the balance per warehouse by the ledger and by the lots, and the latest rows, each with `balanceAfter` (its warehouse's balance after that row).
@@ -634,3 +635,27 @@ The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay th
   - the same signed body is sent every time;
   - every attempt is logged in `integration_deliveries` as before.
 - **Dead deliveries:** `GET /integrations/outbox?status=DEAD|PENDING|SENT` and `PUT /integrations/outbox/{id}/retry` (a fresh set of attempts; 409 once sent), both MANAGE_INTEGRATIONS. The Integrations page lists failed deliveries with "Send again".
+
+### 17.6 Waves; batch, cluster and zone picking (A4)
+- **A wave** (`waves`, `wave_orders`, `src/waves/`) is a group of orders released for picking together, with a strategy: DISCRETE, BATCH, CLUSTER or ZONE. Its status goes PLANNED → RELEASED → PICKING → DONE, or CANCELLED.
+- **Choosing orders:** a wave takes orders in the warehouse that are planned onto open loads (§17.2), have something left to pick, aren't on hold, cancelled or shipped, and aren't in another open wave.
+  - The rules (`WaveRules`) narrow them: carrier, ship method, ship-by day, priority up to, max orders, max lines, or a list of order ids.
+  - The most urgent come first (priority, then requested ship date); max orders and max lines stop the list.
+  - `POST /waves/preview` shows the orders, lines, units and estimated picks; `POST /waves` saves a PLANNED wave of them (400 when none match).
+- **Templates** (`wave_templates`) save rules with a strategy, a cutoff time (HH:MM, UTC) and a cluster size. "Ships within N days" becomes a ship-by day when the wave is made. A wave from a template takes its name, strategy, cutoff (that day) and cluster size unless the request gives its own.
+- **Release** (`PUT /waves/{id}/release`, MANAGE_OPERATIONS; 409 unless PLANNED):
+  - allocates each of the wave's loads for the wave's orders only (other orders on the same load are left alone);
+  - the orders' pick tasks join the wave: new ones from the task sync, open ones already there by an update;
+  - BATCH: tasks for the same lot (so SKU and location) on the same load share a `group_id` (the lowest task id);
+  - returns what couldn't be allocated.
+- **While picking**, the task sync (§17.3) keeps waves moving: a wave is PICKING once a task is started or finished, and DONE when none is left to do. Tasks made later for a wave's order (after a short pick re-allocates) join the wave.
+- **Cancel** (`PUT /waves/{id}/cancel`; 409 once DONE or CANCELLED) cancels the wave's pending picks, so their stock is free again; what was picked stays picked.
+- **Strategies on the floor:**
+  - **DISCRETE:** tasks are handed out one at a time, as in §17.3.
+  - **BATCH:** "Get next task" claims a whole group. The task shows the group total ("Pick 25 x …, batch for 2 orders"); the confirm takes that total and confirms every task in the group onto the scanned pallet or tote. The orders are sorted apart at packing, which finds them by that pallet or tote (§17.4). A short pick breaks the group: the other tasks stay the picker's, one by one.
+  - **CLUSTER:** open tasks aren't handed out one at a time. `POST /pick-tasks/cluster {warehouseId, totes}` (floor work) takes up to the wave's cluster size of orders from the most urgent released CLUSTER wave, one per tote, and gives the picker their tasks, each with `toteScanCode`. A tote already holding an order is a 409. "Get next task" then walks the picker through them; a confirm into any other tote is a 400 naming the right one.
+  - **ZONE:** `GET /mobile/tasks/next?zone=X` claims only open tasks in storage region X. Each zone's tasks are picked separately and the order comes together at packing.
+- **Exception 15, WAVE_AT_RISK** (a warning, `ref_id` = the wave): a released wave with tasks left within `wave_risk_margin_min` (default 60) of its cutoff, or past it. Action 150 makes its remaining tasks priority 1.
+- **Reading:** `GET /waves?warehouseId&status` (open first, by cutoff) and `GET /waves/{id}` with its orders (and totes), and task progress by zone and by picker. `GET /pick-tasks?waveId=` lists a wave's tasks.
+- **Web:** the Orders page has a Waves tab: plan a wave from a template or rules (preview first), Release and Cancel, progress bars, a detail dialog by zone and picker, and the template editor.
+- **Mobile:** the next-task screen has a zone button (kept until the app closes) and "Start cluster", which takes the scanned totes. The pick screen shows a batch total and "Put it in tote X", and asks for that tote.

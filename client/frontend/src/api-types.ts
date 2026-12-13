@@ -250,6 +250,20 @@ export interface CloseCartonDto {
   width?: number | null;
 }
 
+export interface Cluster {
+  // Empty when no cluster wave has orders waiting
+  totes: ClusterTote[];
+  waveId?: number | null;
+  waveName?: string | null;
+}
+
+export interface ClusterTote {
+  orderId: number;
+  orderNumber: string;
+  tasks: number;
+  toteScanCode: string;
+}
+
 export interface CodeCount {
   code: number;
   count: number;
@@ -312,7 +326,10 @@ export interface ConfirmTaskDto {
 
 // A confirmed pick task.
 export interface ConfirmedTask {
+  // The task's pick
   pick: Pick;
+  // Every pick made: the task's, and for a BATCH task those of its group
+  picks: Pick[];
   task: PickTask;
 }
 
@@ -484,7 +501,7 @@ export interface ExceptionCodeInfo {
   code: number;
   description: string;
   name: string;
-  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER or WORK_TASK
+  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK or WAVE
   refKind: string;
 }
 
@@ -1236,6 +1253,11 @@ export interface PickTask {
   assignedToName?: string | null;
   bestBy?: string | null;
   finishedAt?: string | null;
+  // BATCH: the tasks picked together share the lead task's id
+  groupId?: number | null;
+  groupOrders?: number | null;
+  // BATCH: the total to pick for the group, and how many orders it is for
+  groupQty?: number | null;
   id: number;
   itemName?: string | null;
   loadExpected?: string | null;
@@ -1244,6 +1266,7 @@ export interface PickTask {
   lotId: number;
   // The lot's own code, when it has one
   lotScanCode?: string | null;
+  orderId?: number | null;
   // The order the pick is for, if any
   orderNumber?: string | null;
   // The pallet the lot is on
@@ -1266,7 +1289,14 @@ export interface PickTask {
   storageName?: string | null;
   storageRegion?: string | null;
   storageScanCode?: string | null;
+  // CLUSTER: the tote this order's picks go into
+  toteScanCode?: string | null;
   warehouseId: number;
+  // The wave the task was released in (design.md §17.6)
+  waveId?: number | null;
+  waveName?: string | null;
+  // DISCRETE, BATCH, CLUSTER or ZONE
+  waveStrategy?: string | null;
 }
 
 // Someone who can be given pick tasks.
@@ -1345,6 +1375,12 @@ export interface RegisterUserDto {
   lastName: string;
   password: string;
   username: string;
+}
+
+export interface ReleasedWave {
+  // What couldn't be allocated
+  shortages: Shortage[];
+  wave: WaveDetail;
 }
 
 export interface ResolveAction {
@@ -1594,6 +1630,12 @@ export interface SsoConfig {
   label?: string | null;
 }
 
+export interface StartClusterDto {
+  // The empty totes on the cart, in order; one order goes into each
+  totes: string[];
+  warehouseId: number;
+}
+
 export interface Storage {
   active?: boolean | null;
   // How many pallets the space holds (default 1)
@@ -1742,6 +1784,137 @@ export interface WarehouseLayout {
   warehouseId: number;
 }
 
+export interface Wave {
+  clusterSize: number;
+  createdAt?: string | null;
+  cutoffAt?: string | null;
+  finishedAt?: string | null;
+  id: number;
+  name: string;
+  orders: number;
+  releasedAt?: string | null;
+  releasedByName?: string | null;
+  // PLANNED, RELEASED, PICKING, DONE or CANCELLED
+  status: string;
+  strategy: string;
+  tasksDone: number;
+  // Open, assigned or in progress
+  tasksLeft: number;
+  tasksShort: number;
+  tasksTotal: number;
+  templateId?: number | null;
+  warehouseId: number;
+}
+
+export interface WaveDetail {
+  byPicker: WaveProgress[];
+  byZone: WaveProgress[];
+  orders: WaveOrderProgress[];
+  wave: Wave;
+}
+
+export interface WaveDto {
+  // Totes per picker for CLUSTER; default the template's, else 4
+  clusterSize?: number | null;
+  // When the wave must be picked by (WAVE_AT_RISK before it); default: the template's cutoff today
+  cutoffAt?: string | null;
+  // Default: the template's name and the time
+  name?: string | null;
+  rules?: WaveRules | null;
+  // Default: the template's, else DISCRETE
+  strategy?: string | null;
+  templateId?: number | null;
+}
+
+// An order a wave would take, with what is left to pick of it on open loads.
+export interface WaveOrder {
+  carrierName?: string | null;
+  customerName?: string | null;
+  // Load lines with something left to pick
+  lines: number;
+  orderId: number;
+  orderNumber: string;
+  priority: number;
+  // Base units left to pick
+  qty: number;
+  requestedShipDate?: string | null;
+  shipMethod?: string | null;
+  status: string;
+}
+
+export interface WaveOrderProgress {
+  orderId: number;
+  orderNumber: string;
+  status: string;
+  tasksLeft: number;
+  tasksTotal: number;
+  toteScanCode?: string | null;
+}
+
+export interface WavePreview {
+  // At least one task per line; more where a line takes several lots
+  estimatedTasks: number;
+  lines: number;
+  orders: WaveOrder[];
+  qty: number;
+}
+
+// Task counts of a wave for one zone or one picker.
+export interface WaveProgress {
+  done: number;
+  // The storage region, or the picker's name; null: no region, or not assigned
+  key?: string | null;
+  left: number;
+  short: number;
+  total: number;
+}
+
+// Which orders a wave takes. Every rule left out matches everything.
+export interface WaveRules {
+  carrierCompanyId?: number | null;
+  // Stop adding orders before the wave passes this many lines
+  maxLines?: number | null;
+  maxOrders?: number | null;
+  // Orders of this priority or more urgent (1 is most urgent)
+  maxPriority?: number | null;
+  // Only these orders (still checked to be pickable)
+  orderIds?: number[] | null;
+  // Orders due to ship on or before this day
+  shipBy?: string | null;
+  shipMethod?: string | null;
+  warehouseId: number;
+}
+
+export interface WaveTemplate {
+  carrierCompanyId?: number | null;
+  clusterSize?: number | null;
+  // HH:MM
+  cutoffTime?: string | null;
+  id: number;
+  maxLines?: number | null;
+  maxOrders?: number | null;
+  maxPriority?: number | null;
+  name: string;
+  shipMethod?: string | null;
+  shipWithinDays?: number | null;
+  strategy: string;
+  warehouseId: number;
+}
+
+export interface WaveTemplateDto {
+  carrierCompanyId?: number | null;
+  clusterSize?: number | null;
+  cutoffTime?: string | null;
+  maxLines?: number | null;
+  maxOrders?: number | null;
+  maxPriority?: number | null;
+  name: string;
+  shipMethod?: string | null;
+  shipWithinDays?: number | null;
+  strategy?: string;
+  warehouseId: number;
+}
+
 export interface Webhook {
   createdAt?: string | null;
   // Comma-separated event names, or `*`
@@ -1779,6 +1952,8 @@ export interface WorkTask {
   // The stored pick task (`/pick-tasks/{id}`), for PICK
   taskId?: number | null;
   title: string;
+  // CLUSTER: the tote the pick goes into (design.md §17.6)
+  toteScanCode?: string | null;
 }
 
 export interface Worker {

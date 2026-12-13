@@ -6,7 +6,7 @@ import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:mobile/device_settings.dart';
-import 'package:mobile/api_models.dart' show PickTask, ShortPickResult, WorkTask;
+import 'package:mobile/api_models.dart' show Cluster, PickTask, ShortPickResult, WorkTask;
 import 'package:mobile/model.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/token_store.dart';
@@ -194,11 +194,22 @@ class Service {
   }
 
   /// The next piece of floor work, or null when there is none.
-  Future<WorkTask?> nextTask(int warehouseId, {List<String> skip = const []}) async {
-    final query = 'warehouseId=$warehouseId${skip.isEmpty ? '' : '&skip=${Uri.encodeComponent(skip.join(','))}'}';
+  /// With [zone], only open picks in that storage region are claimed (zone picking, §17.6).
+  Future<WorkTask?> nextTask(int warehouseId, {List<String> skip = const [], String? zone}) async {
+    final z = zone?.trim() ?? '';
+    final query = 'warehouseId=$warehouseId${skip.isEmpty ? '' : '&skip=${Uri.encodeComponent(skip.join(','))}'}'
+        '${z.isEmpty ? '' : '&zone=${Uri.encodeComponent(z)}'}';
     final response = await _client.get(Uri.parse('$hostName/api/mobile/tasks/next?$query'), headers: _headers);
     if (response.statusCode == 204) return null;
     return WorkTask.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  /// Starts a cluster pick (design.md §17.6): one order of a CLUSTER wave per scanned tote.
+  /// The orders' picks then come from [nextTask], each naming its tote.
+  Future<Cluster> startCluster(int warehouseId, List<String> totes) async {
+    final response = await _client.post(Uri.parse('$hostName/api/pick-tasks/cluster'),
+        headers: _headers, body: jsonEncode({'warehouseId': warehouseId, 'totes': totes}));
+    return Cluster.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
   /// A pick task, with what to scan (design.md §17.3).

@@ -176,7 +176,7 @@ struct AvailableLot {
 /// another load (design.md §17.2).
 pub async fn allocate_picks(load_id: i64, backorder: bool, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Allocation> {
     let mut trans = app_state.pool.begin().await?;
-    let allocation = allocate_in(&mut trans, load_id, backorder, &[], user).await?;
+    let allocation = allocate_in(&mut trans, load_id, backorder, &[], None, user).await?;
     let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
     trans.commit().await?;
     crate::orders::service::emit_changes(app_state, &changes);
@@ -184,8 +184,16 @@ pub async fn allocate_picks(load_id: i64, backorder: bool, user: &AuthenticatedU
 }
 
 /// [`allocate_picks`] inside the caller's transaction, never taking lots in `exclude_lots` (a
-/// lot found short). Creates the new picks' tasks; the caller refreshes the orders.
-pub async fn allocate_in(conn: &mut SqliteConnection, load_id: i64, backorder: bool, exclude_lots: &[i64], user: &AuthenticatedUser) -> FlowResult<Allocation> {
+/// lot found short) and, with `only_orders`, only for those orders' lines (a wave). Creates the
+/// new picks' tasks; the caller refreshes the orders.
+pub async fn allocate_in(
+    conn: &mut SqliteConnection,
+    load_id: i64,
+    backorder: bool,
+    exclude_lots: &[i64],
+    only_orders: Option<&[i64]>,
+    user: &AuthenticatedUser,
+) -> FlowResult<Allocation> {
     let load = open_shipping_load(load_id, &mut *conn).await?;
     let excluded = format!(",{},", exclude_lots.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(","));
     let lines = find_lines(load_id, &mut *conn).await?;
@@ -194,7 +202,7 @@ pub async fn allocate_in(conn: &mut SqliteConnection, load_id: i64, backorder: b
     let mut shortages = Vec::new();
     for line in lines {
         let mut needed = line.qty - line.allocated;
-        if needed <= 0 {
+        if needed <= 0 || only_orders.is_some_and(|only| !line.order_id.is_some_and(|o| only.contains(&o))) {
             continue;
         }
         let rules: Option<LineRules> = match line.order_line_id {

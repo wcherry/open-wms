@@ -71,6 +71,7 @@ src/
 ├── packing/         # carton types, cartonization, SSCC, pack verification, weight check (§17.4)
 ├── shipping.rs      # the shipment notice (shipment.confirmed) of a completed load (§17.5)
 ├── tasks/           # work_tasks: pick tasks follow their picks (sync_pick_tasks), claiming, scan checks, short picks (§17.3)
+├── waves/           # waves and templates: choosing orders, release, batch groups, cluster totes, progress (§17.6)
 ├── model.rs         # shared domain structs: Address, Carrier, LotItem, Setting
 ├── dto.rs           # shared DTOs: CreateResponseDto, BadgeSignInDto, AddressDto
 ├── settings.rs      # /settings endpoints (single-file module)

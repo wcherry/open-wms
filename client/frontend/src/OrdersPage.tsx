@@ -14,6 +14,7 @@ import PanelBar from './components/PanelBar';
 import Page from './components/Page';
 import OrderDetailsModal from './OrderDetailsModal';
 import PickTasks from './PickTasks';
+import Waves from './Waves';
 import { emptyLine, ORDER_STATUSES, OrderForm, SHIP_METHODS, statusColor, toOrderDto } from './orders';
 import type { ImportResult, Order, PlannedLoad } from './api-types';
 
@@ -247,9 +248,10 @@ export default function OrdersPage(props: BaseProps) {
         <Tab label="Orders" />
         <Tab label="Load planning" />
         <Tab label="Pick tasks" />
+        <Tab label="Waves" />
       </Tabs>
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
-      {tab === 2 ? <PickTasks warehouseId={warehouseId} setNotification={props.setNotification} /> : tab === 1 ? <Planning warehouses={warehouses} setNotification={props.setNotification} /> : (
+      {tab === 3 ? <Waves warehouseId={warehouseId || warehouses[0]?.id || 0} setNotification={props.setNotification} /> : tab === 2 ? <PickTasks warehouseId={warehouseId} setNotification={props.setNotification} /> : tab === 1 ? <Planning warehouses={warehouses} setNotification={props.setNotification} /> : (
         <Paper sx={{ p: 2 }}>
           {orders.error && <Alert severity="error">{errorMessage(orders.error)}</Alert>}
           <Table size="small">

@@ -43,6 +43,7 @@ mod orders;
 mod tasks;
 mod packing;
 mod shipping;
+mod waves;
 mod workers;
 
 #[cfg(test)]
@@ -185,6 +186,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(tasks::configure)
             .configure(packing::configure)
             .configure(shipping::configure)
+            .configure(waves::configure)
             .configure(receiving::configure)
             .configure(schedules::configure)
             .configure(docks::configure)

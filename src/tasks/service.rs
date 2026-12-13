@@ -31,11 +31,13 @@ pub mod task_status {
 /// made (DONE) or cancelled (CANCELLED). Call in the same transaction as any change to picks.
 pub async fn sync_pick_tasks(conn: &mut SqliteConnection, user_id: i64) -> Result<(), sqlx::Error> {
     query(
-        "INSERT INTO work_tasks (warehouse_id, kind, status, pick_id, lot_id, load_id, priority, from_storage_id, created_by, updated_by)
-         SELECT l.warehouse_id, 'PICK', 'OPEN', p.id, p.lot_id, p.load_id,
-                COALESCE((SELECT o.priority FROM order_lines ol JOIN orders o ON o.id = ol.order_id WHERE ol.id = p.order_line_id), 3),
+        "INSERT INTO work_tasks (warehouse_id, kind, status, pick_id, lot_id, load_id, order_id, wave_id, priority, from_storage_id, created_by, updated_by)
+         SELECT l.warehouse_id, 'PICK', 'OPEN', p.id, p.lot_id, p.load_id, ol.order_id,
+                (SELECT w.id FROM wave_orders wo JOIN waves w ON w.id = wo.wave_id
+                 WHERE wo.order_id = ol.order_id AND w.status IN ('RELEASED', 'PICKING') AND w.active ORDER BY w.id DESC LIMIT 1),
+                COALESCE((SELECT o.priority FROM orders o WHERE o.id = ol.order_id), 3),
                 lo.storage_id, ?, ?
-         FROM picks p JOIN loads l ON l.id = p.load_id JOIN lots lo ON lo.id = p.lot_id
+         FROM picks p JOIN loads l ON l.id = p.load_id JOIN lots lo ON lo.id = p.lot_id LEFT JOIN order_lines ol ON ol.id = p.order_line_id
          WHERE p.status = 'PENDING' AND p.active
            AND NOT EXISTS (SELECT 1 FROM work_tasks t WHERE t.pick_id = p.id AND t.kind = 'PICK' AND t.active)",
     )
@@ -53,6 +55,21 @@ pub async fn sync_pick_tasks(conn: &mut SqliteConnection, user_id: i64) -> Resul
     .bind(user_id)
     .execute(&mut *conn)
     .await?;
+    // A new task of an order already in someone's cluster goes into that picker's tote.
+    query(
+        "UPDATE work_tasks SET
+            tote_scan_code = (SELECT t2.tote_scan_code FROM work_tasks t2 WHERE t2.wave_id = work_tasks.wave_id AND t2.order_id = work_tasks.order_id
+                AND t2.tote_scan_code IS NOT NULL AND t2.id <> work_tasks.id ORDER BY t2.id DESC LIMIT 1),
+            assigned_to = (SELECT t2.assigned_to FROM work_tasks t2 WHERE t2.wave_id = work_tasks.wave_id AND t2.order_id = work_tasks.order_id
+                AND t2.tote_scan_code IS NOT NULL AND t2.id <> work_tasks.id ORDER BY t2.id DESC LIMIT 1),
+            status = 'ASSIGNED'
+         WHERE kind = 'PICK' AND active AND status = 'OPEN' AND tote_scan_code IS NULL AND wave_id IS NOT NULL
+           AND EXISTS (SELECT 1 FROM work_tasks t2 WHERE t2.wave_id = work_tasks.wave_id AND t2.order_id = work_tasks.order_id
+                AND t2.tote_scan_code IS NOT NULL AND t2.id <> work_tasks.id)",
+    )
+    .execute(&mut *conn)
+    .await?;
+    crate::waves::service::refresh_waves(conn).await?;
     Ok(())
 }
 
@@ -95,6 +112,19 @@ pub struct PickTask {
     pub finished_at: Option<chrono::DateTime<chrono::Utc>>,
     pub short_qty: Option<i64>,
     pub short_reason: Option<String>,
+    pub order_id: Option<i64>,
+    /// The wave the task was released in (design.md §17.6)
+    pub wave_id: Option<i64>,
+    pub wave_name: Option<String>,
+    /// DISCRETE, BATCH, CLUSTER or ZONE
+    pub wave_strategy: Option<String>,
+    /// BATCH: the tasks picked together share the lead task's id
+    pub group_id: Option<i64>,
+    /// BATCH: the total to pick for the group, and how many orders it is for
+    pub group_qty: Option<i64>,
+    pub group_orders: Option<i64>,
+    /// CLUSTER: the tote this order's picks go into
+    pub tote_scan_code: Option<String>,
     /// The quantity in the item's units, e.g. "1 PL + 2 CS"
     #[sqlx(skip)]
     #[serde(default)]
@@ -107,7 +137,13 @@ const TASK_SELECT: &str = "SELECT t.id, t.warehouse_id, t.status, t.priority, t.
         ss.id AS storage_id, ss.name AS storage_name, ss.scan_code AS storage_scan_code, ss.storage_region,
         pa.scan_code AS pallet_scan_code, t.assigned_to,
         CASE WHEN u.id IS NULL THEN NULL ELSE u.first_name || ' ' || u.last_name END AS assigned_to_name,
-        t.started_at, t.finished_at, t.short_qty, t.short_reason
+        t.started_at, t.finished_at, t.short_qty, t.short_reason, t.order_id, t.wave_id, w.name AS wave_name, w.strategy AS wave_strategy,
+        t.group_id,
+        CASE WHEN t.group_id IS NULL THEN NULL ELSE (SELECT SUM(p2.qty) FROM work_tasks t2 JOIN picks p2 ON p2.id = t2.pick_id
+            WHERE t2.group_id = t.group_id AND t2.active AND t2.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS')) END AS group_qty,
+        CASE WHEN t.group_id IS NULL THEN NULL ELSE (SELECT COUNT(DISTINCT t2.order_id) FROM work_tasks t2
+            WHERE t2.group_id = t.group_id AND t2.active AND t2.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS')) END AS group_orders,
+        t.tote_scan_code
     FROM work_tasks t
     JOIN picks p ON p.id = t.pick_id
     JOIN lots lo ON lo.id = p.lot_id
@@ -118,6 +154,7 @@ const TASK_SELECT: &str = "SELECT t.id, t.warehouse_id, t.status, t.priority, t.
     LEFT JOIN order_lines ol ON ol.id = p.order_line_id
     LEFT JOIN orders o ON o.id = ol.order_id
     LEFT JOIN users u ON u.id = t.assigned_to
+    LEFT JOIN waves w ON w.id = t.wave_id
     WHERE t.kind = 'PICK' AND t.active";
 
 /// The order pickers work in: most urgent, then the load due first, then the walk (region,
@@ -143,6 +180,7 @@ pub struct TaskFilter {
     pub load_id: Option<i64>,
     pub statuses: Vec<String>,
     pub assigned_to: Option<i64>,
+    pub wave_id: Option<i64>,
 }
 
 pub async fn find_tasks(conn: &mut SqliteConnection, filter: &TaskFilter) -> FlowResult<Vec<PickTask>> {
@@ -152,6 +190,9 @@ pub async fn find_tasks(conn: &mut SqliteConnection, filter: &TaskFilter) -> Flo
     }
     if let Some(l) = filter.load_id {
         wheres.push_str(&format!(" AND t.load_id = {l}"));
+    }
+    if let Some(w) = filter.wave_id {
+        wheres.push_str(&format!(" AND t.wave_id = {w}"));
     }
     if let Some(u) = filter.assigned_to {
         wheres.push_str(&format!(" AND t.assigned_to = {u}"));
@@ -176,12 +217,16 @@ pub async fn find_task(conn: &mut SqliteConnection, id: i64) -> FlowResult<PickT
 // ------------------------------------------------------------------------------ claiming
 
 /// The picker's next task: one already assigned to them, or else the first open one in walk
-/// order, claimed for them. Tasks in `skip` are passed over, and handed back to the queue if
-/// they were only assigned (not started). Returns the task id.
-pub async fn next_pick_task(conn: &mut SqliteConnection, user_id: i64, warehouse_id: i64, skip: &[i64]) -> FlowResult<Option<i64>> {
+/// order, claimed for them (with the rest of its BATCH group). Tasks in `skip` (by their key:
+/// the group's lead task, or the task) are passed over, and handed back to the queue if they
+/// were only assigned. With `zone`, only open tasks in that storage region are claimed. Open
+/// tasks of CLUSTER waves are handed out only by [`crate::waves::service::start_cluster`].
+/// Returns the task id (the lead's, for a group).
+pub async fn next_pick_task(conn: &mut SqliteConnection, user_id: i64, warehouse_id: i64, skip: &[i64], zone: Option<&str>) -> FlowResult<Option<i64>> {
     let skipped = format!(",{},", skip.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(","));
     query("UPDATE work_tasks SET status = 'OPEN', assigned_to = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE kind = 'PICK' AND active AND status = 'ASSIGNED' AND assigned_to = ? AND instr(?, ',' || id || ',') > 0")
+        WHERE kind = 'PICK' AND active AND status = 'ASSIGNED' AND assigned_to = ? AND tote_scan_code IS NULL
+          AND instr(?, ',' || COALESCE(group_id, id) || ',') > 0")
         .bind(user_id)
         .bind(user_id)
         .bind(&skipped)
@@ -190,32 +235,46 @@ pub async fn next_pick_task(conn: &mut SqliteConnection, user_id: i64, warehouse
 
     let candidates = |mine: bool| {
         format!(
-            "SELECT t.id FROM work_tasks t JOIN loads ld ON ld.id = t.load_id LEFT JOIN storage_space ss ON ss.id = t.from_storage_id
-             WHERE t.kind = 'PICK' AND t.active AND t.warehouse_id = ? AND instr(?, ',' || t.id || ',') = 0 AND {}
+            "SELECT COALESCE(t.group_id, t.id) FROM work_tasks t JOIN loads ld ON ld.id = t.load_id LEFT JOIN storage_space ss ON ss.id = t.from_storage_id
+             WHERE t.kind = 'PICK' AND t.active AND t.warehouse_id = ? AND instr(?, ',' || COALESCE(t.group_id, t.id) || ',') = 0 AND {}
              ORDER BY {WALK_ORDER} LIMIT 50",
-            if mine { "t.status IN ('ASSIGNED', 'IN_PROGRESS') AND t.assigned_to = ?" } else { "t.status = 'OPEN' AND ? IS NOT NULL" }
+            if mine {
+                "t.status IN ('ASSIGNED', 'IN_PROGRESS') AND t.assigned_to = ? AND ? IS NULL"
+            } else {
+                "t.status = 'OPEN' AND ? IS NOT NULL AND (? IS NULL OR ss.storage_region = ?)
+                 AND NOT EXISTS (SELECT 1 FROM waves w WHERE w.id = t.wave_id AND w.strategy = 'CLUSTER')"
+            }
         )
     };
     let mine: Option<i64> = query_scalar(sql(candidates(true)))
         .bind(warehouse_id)
         .bind(&skipped)
         .bind(user_id)
+        .bind(None::<String>)
         .fetch_optional(&mut *conn)
         .await?;
     if mine.is_some() {
         return Ok(mine);
     }
-    let open: Vec<i64> = query_scalar(sql(candidates(false))).bind(warehouse_id).bind(&skipped).bind(user_id).fetch_all(&mut *conn).await?;
+    let open: Vec<i64> = query_scalar(sql(candidates(false)))
+        .bind(warehouse_id)
+        .bind(&skipped)
+        .bind(user_id)
+        .bind(zone)
+        .bind(zone)
+        .fetch_all(&mut *conn)
+        .await?;
     for id in open {
-        // Another picker may have claimed it since the read: only an OPEN task is taken.
+        // Another picker may have claimed it since the read: only OPEN tasks are taken.
         let claimed = query("UPDATE work_tasks SET status = 'ASSIGNED', assigned_to = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND status = 'OPEN'")
+            WHERE (id = ? OR group_id = ?) AND status = 'OPEN'")
             .bind(user_id)
             .bind(user_id)
             .bind(id)
+            .bind(id)
             .execute(&mut *conn)
             .await?;
-        if claimed.rows_affected() == 1 {
+        if claimed.rows_affected() > 0 {
             return Ok(Some(id));
         }
     }
@@ -308,19 +367,40 @@ async fn check_scans(conn: &mut SqliteConnection, task: &PickTask, location_scan
 }
 
 /// Confirms a task after checking the scans: the pick goes onto the scanned pallet or tote.
-pub async fn confirm(conn: &mut SqliteConnection, id: i64, dto: &ConfirmTaskDto, user: &AuthenticatedUser) -> FlowResult<(PickTask, Pick)> {
+/// A BATCH task confirms every live task of its group (the quantity is the group's total); a
+/// CLUSTER task must go into its order's tote. Returns the task and the picks made.
+pub async fn confirm(conn: &mut SqliteConnection, id: i64, dto: &ConfirmTaskDto, user: &AuthenticatedUser) -> FlowResult<(PickTask, Vec<Pick>)> {
     let task = live_task(conn, id, user).await?;
     check_scans(conn, &task, &dto.location_scan, &dto.item_scan).await?;
-    if let Some(qty) = dto.qty.filter(|q| *q != task.qty) {
-        return Err(FlowError::Invalid(format!("Pick all {} (you entered {qty}), or report a short pick", task.qty)));
+    if let Some(tote) = task.tote_scan_code.as_deref().filter(|tote| !same(tote, &dto.to_scan_code)) {
+        return Err(FlowError::Invalid(format!(
+            "Wrong tote: you scanned {}; put order {}'s pick in tote {tote}",
+            dto.to_scan_code.trim(),
+            task.order_number.clone().unwrap_or_default()
+        )));
     }
-    query("UPDATE work_tasks SET assigned_to = ?, started_at = COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id = ?")
-        .bind(user.user_id)
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    let pick = crate::picking::confirm_in(conn, task.load_id, task.pick_id, &dto.to_scan_code, user).await?;
-    Ok((find_task(conn, id).await?, pick))
+    let members: Vec<i64> = match task.group_id {
+        Some(group) => query_scalar("SELECT id FROM work_tasks WHERE group_id = ? AND active AND status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') ORDER BY id")
+            .bind(group)
+            .fetch_all(&mut *conn)
+            .await?,
+        None => vec![id],
+    };
+    let total = task.group_qty.unwrap_or(task.qty);
+    if let Some(qty) = dto.qty.filter(|q| *q != total) {
+        return Err(FlowError::Invalid(format!("Pick all {total} (you entered {qty}), or report a short pick")));
+    }
+    let mut picks = Vec::new();
+    for member in members {
+        let t = live_task(conn, member, user).await?;
+        query("UPDATE work_tasks SET assigned_to = ?, started_at = COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id = ?")
+            .bind(user.user_id)
+            .bind(member)
+            .execute(&mut *conn)
+            .await?;
+        picks.push(crate::picking::confirm_in(conn, t.load_id, t.pick_id, &dto.to_scan_code, user).await?);
+    }
+    Ok((find_task(conn, id).await?, picks))
 }
 
 /// Less was found than the task asks for.
@@ -358,6 +438,11 @@ pub struct ShortPickResult {
 /// Records a short pick: what was found is picked, the task is SHORT, and the rest is allocated
 /// again from other lots (never the short one). The caller raises the exception.
 pub async fn short(conn: &mut SqliteConnection, id: i64, dto: &ShortTaskDto, user: &AuthenticatedUser) -> FlowResult<ShortPickResult> {
+    // A short pick is per order: a BATCH group comes apart, and its other tasks stay the picker's.
+    let grouped: Option<i64> = query_scalar("SELECT group_id FROM work_tasks WHERE id = ?").bind(id).fetch_optional(&mut *conn).await?.flatten();
+    if let Some(group) = grouped {
+        query("UPDATE work_tasks SET group_id = NULL WHERE group_id = ?").bind(group).execute(&mut *conn).await?;
+    }
     let task = live_task(conn, id, user).await?;
     let reason = dto.reason.trim();
     if reason.is_empty() || reason.chars().count() > 256 {
@@ -402,7 +487,7 @@ pub async fn short(conn: &mut SqliteConnection, id: i64, dto: &ShortTaskDto, use
             .execute(&mut *conn)
             .await?;
     }
-    let Allocation { picks, shortages } = crate::picking::allocate_in(conn, task.load_id, false, &[task.lot_id], user).await?;
+    let Allocation { picks, shortages } = crate::picking::allocate_in(conn, task.load_id, false, &[task.lot_id], None, user).await?;
     let line_id: i64 = query_scalar("SELECT load_line_id FROM picks WHERE id = ?").bind(task.pick_id).fetch_one(&mut *conn).await?;
     let still_short = shortages.iter().filter(|s| s.load_line_id == line_id).map(|s| s.qty).sum();
     Ok(ShortPickResult { task: find_task(conn, id).await?, found_qty: dto.qty, short_qty, reallocated: picks, still_short })

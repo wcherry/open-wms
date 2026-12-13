@@ -20,3 +20,4 @@ mod units;
 mod orders;
 mod pick_tasks;
 mod packing;
+mod waves;

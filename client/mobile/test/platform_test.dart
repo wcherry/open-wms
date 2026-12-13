@@ -167,4 +167,46 @@ void main() {
     final result = await service.shortPickTask(7, locationScan: 'LOC-1', qty: 4, reason: 'Damaged', toScanCode: 'OUT-1', recount: true);
     expect((result!.task.status, result.stillShort), ('SHORT', 8));
   });
+
+  testWidgets('A batch pick asks for the total into its tote', (tester) async {
+    Object? confirmed;
+    final client = MockClient((request) async {
+      if (request.method == 'GET') {
+        return json({
+          'id': 8, 'warehouseId': 1, 'status': 'ASSIGNED', 'priority': 3, 'pickId': 80, 'loadId': 5, 'sku': 'S', 'qty': 10,
+          'lotId': 30, 'lotScanCode': 'LOT-A', 'storageName': 'Fresh Veggies', 'storageScanCode': 'LOC-1',
+          'groupId': 8, 'groupQty': 25, 'groupOrders': 2, 'toteScanCode': 'T-1',
+        });
+      }
+      if (request.url.path.endsWith('/confirm')) confirmed = jsonDecode(request.body);
+      return json({});
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: PickScreen(service: service, taskId: 8)));
+    await tester.pumpAndSettle();
+    expect(find.text('Pick 25 x S'), findsOneWidget);
+    expect(find.byKey(const Key('batchNote')), findsOneWidget);
+    expect(find.text('Put it in tote T-1'), findsOneWidget);
+    for (final (key, value) in [('scanLocation', 'LOC-1'), ('scanItem', 'LOT-A'), ('scanPallet', 'T-1')]) {
+      await tester.enterText(find.byKey(Key(key)), value);
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+    }
+    expect(confirmed, {'locationScan': 'LOC-1', 'itemScan': 'LOT-A', 'qty': 25, 'toScanCode': 'T-1'});
+  });
+
+  test('Next task passes the zone, and a cluster starts with the scanned totes', () async {
+    final requests = <String>[];
+    final client = MockClient((request) async {
+      requests.add('${request.method} ${request.url}');
+      if (request.url.path == '/api/mobile/tasks/next') return http.Response('', 204);
+      expect(jsonDecode(request.body), {'warehouseId': 1, 'totes': ['T-1', 'T-2']});
+      return json({'waveId': 3, 'waveName': 'PM', 'totes': [{'toteScanCode': 'T-1', 'orderId': 9, 'orderNumber': 'SO-9', 'tasks': 2}]});
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client);
+    expect(await service.nextTask(1, zone: 'CHILL'), isNull);
+    final cluster = await service.startCluster(1, ['T-1', 'T-2']);
+    expect((cluster.waveName, cluster.totes.single.orderNumber), ('PM', 'SO-9'));
+    expect(requests.first, endsWith('/api/mobile/tasks/next?warehouseId=1&zone=CHILL'));
+  });
 }

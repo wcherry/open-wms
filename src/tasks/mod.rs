@@ -27,7 +27,10 @@ fn internal(e: impl std::fmt::Display) -> Error {
 #[serde(rename_all = "camelCase")]
 pub struct ConfirmedTask {
     pub task: PickTask,
+    /// The task's pick
     pub pick: Pick,
+    /// Every pick made: the task's, and for a BATCH task those of its group
+    pub picks: Vec<Pick>,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -54,6 +57,7 @@ pub struct TaskPriorityDto {
         ("loadId" = Option<i64>, Query),
         ("status" = Option<String>, Query, description = "One status, or several separated by commas"),
         ("assignedTo" = Option<i64>, Query, description = "A user id"),
+        ("waveId" = Option<i64>, Query),
     ),
     responses((status = 200, body = Vec<PickTask>, description = "At most 500"), (status = 400)),
 )]
@@ -68,7 +72,9 @@ pub async fn get_pick_tasks(web::Query(q): web::Query<HashMap<String, String>>, 
     }
     let load = query_i64(&q, "loadId", 0)?;
     let assigned = query_i64(&q, "assignedTo", 0)?;
+    let wave = query_i64(&q, "waveId", 0)?;
     let filter = TaskFilter {
+        wave_id: (wave > 0).then_some(wave),
         warehouse_id: query_i64(&q, "warehouseId", 0)?,
         load_id: (load > 0).then_some(load),
         statuses,
@@ -136,12 +142,13 @@ pub async fn put_confirm_task(
     require_floor(&user, &app.pool).await?;
     let id = path.into_inner();
     let mut trans = app.pool.begin().await.map_err(internal)?;
-    let (task, pick) = confirm(&mut trans, id, &body, &user).await?;
+    let (task, picks) = confirm(&mut trans, id, &body, &user).await?;
     let changes = crate::orders::service::refresh_load_orders(&mut trans, task.load_id, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     crate::orders::service::emit_changes(&app, &changes);
-    info!("User {} confirmed pick task {id}: {} of {}", user.user_id, pick.qty, pick.sku);
-    Ok(HttpResponse::Ok().json(ConfirmedTask { task, pick }))
+    let pick = picks.iter().find(|p| p.id == task.pick_id).cloned().unwrap_or_else(|| picks[0].clone());
+    info!("User {} confirmed pick task {id}: {} picks of {}", user.user_id, picks.len(), pick.sku);
+    Ok(HttpResponse::Ok().json(ConfirmedTask { task, pick, picks }))
 }
 
 /// Report a short pick
