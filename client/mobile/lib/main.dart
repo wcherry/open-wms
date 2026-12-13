@@ -8,6 +8,7 @@ import 'package:mobile/screens/quick_scan.dart';
 import 'package:mobile/screens/receive_screen.dart';
 import 'package:mobile/screens/report_issue_screen.dart';
 import 'package:mobile/screens/adjust_screen.dart';
+import 'package:mobile/screens/inspect_screen.dart';
 import 'package:mobile/screens/settings_screen.dart';
 import 'package:mobile/screens/next_task_screen.dart';
 import 'package:mobile/service.dart';
@@ -75,6 +76,7 @@ class _OpenWmsState extends State<OpenWmsApp> {
           "/receive": (context) => ReceiveScreen(service: service),
           "/reportIssue": (context) => ReportIssueScreen(service: service),
           "/adjust": (context) => AdjustScreen(service: service),
+          "/inspect": (context) => InspectScreen(service: service),
           "/nextTask": (context) => NextTaskScreen(service: service, warehouseId: (ModalRoute.of(context)?.settings.arguments as int?) ?? 1),
         },
       ),

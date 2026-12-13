@@ -6,7 +6,7 @@ import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:mobile/device_settings.dart';
-import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, PickTask, ShortPickResult, WorkTask;
+import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, PickTask, QcInspection, QcPending, ShortPickResult, WorkTask;
 import 'package:mobile/model.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/token_store.dart';
@@ -297,6 +297,32 @@ class Service {
         body: {'lotId': lotId, 'qtyDelta': qtyDelta, 'reasonCode': reasonCode, if (note != null && note.isNotEmpty) 'note': note},
         description: 'Adjust lot $lotId by $qtyDelta ($reasonCode)');
     return answer == null ? null : Adjustment.fromJson(answer as Map<String, dynamic>);
+  }
+
+  /// Lots on a pallet waiting for their QC inspection, with what to check (design.md §16.4).
+  Future<List<QcPending>> getQcPending({required int palletId}) async {
+    final response = await _client.get(Uri.parse('$hostName/api/qc/pending?palletId=$palletId'), headers: _headers);
+    return [for (final p in _decode(response) as List<dynamic>) QcPending.fromJson(p as Map<String, dynamic>)];
+  }
+
+  /// Records an inspection: [results] maps each checklist item to passed or not. Online only,
+  /// since the result decides at once whether the stock is released.
+  Future<QcInspection> inspectLot({required int lotId, required Map<String, bool> results, String? note}) async {
+    final response = await _client.post(Uri.parse('$hostName/api/qc/inspections'),
+        headers: _headers,
+        body: jsonEncode({
+          'lotId': lotId,
+          'results': [for (final e in results.entries) {'item': e.key, 'passed': e.value}],
+          if (note != null && note.isNotEmpty) 'note': note,
+        }));
+    return QcInspection.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  /// Attaches a photo (JPEG, PNG or WebP) to an inspection.
+  Future<void> uploadInspectionPhoto(int inspectionId, Uint8List bytes, String contentType) async {
+    final response = await _client.put(Uri.parse('$hostName/api/qc/inspections/$inspectionId/photo'),
+        headers: {..._headers, "Content-Type": contentType}, body: bytes);
+    _decode(response);
   }
 
   /// Reports a maintenance issue; returns its id.

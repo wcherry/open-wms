@@ -1347,6 +1347,31 @@ class CheckInResponse {
       };
 }
 
+class CheckResult {
+  /// The checklist item
+  final String item;
+  final String? note;
+  final bool passed;
+
+  const CheckResult({
+    required this.item,
+    this.note,
+    required this.passed,
+  });
+
+  factory CheckResult.fromJson(Map<String, dynamic> json) => CheckResult(
+        item: json['item'] as String,
+        note: json['note'] == null ? null : json['note'] as String,
+        passed: json['passed'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'item': item,
+        'note': note,
+        'passed': passed,
+      };
+}
+
 class CloseCartonDto {
   final double? height;
   /// Outer size; default: the carton type's
@@ -2386,7 +2411,7 @@ class ExceptionCodeInfo {
   final int code;
   final String description;
   final String name;
-  /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK or WAVE
+  /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK or HOLD
   final String refKind;
 
   const ExceptionCodeInfo({
@@ -2663,6 +2688,148 @@ class HistoryEntry {
       };
 }
 
+class Hold {
+  final int id;
+  final String? lotCode;
+  /// Lots of stock it covers now (0 once released)
+  final int lots;
+  final String? note;
+  final DateTime placedAt;
+  final int placedBy;
+  final String? placedByName;
+  /// The QC rule that placed it on receipt
+  final int? qcRuleId;
+  final String reason;
+  final String? releaseNote;
+  final DateTime? releasedAt;
+  final String? releasedByName;
+  /// The lot, pallet or location id
+  final int? scopeId;
+  /// What it covers, for people: "Lot L-1", "Location A-01", "SKU 1000 lot 24A"
+  final String scopeLabel;
+  /// LOT, PALLET, LOCATION, SKU or SKU_LOT_CODE
+  final String scopeType;
+  final String? sku;
+  /// ACTIVE or RELEASED
+  final String status;
+  /// Base units it covers now
+  final int units;
+  /// 0 = every warehouse
+  final int warehouseId;
+
+  const Hold({
+    required this.id,
+    this.lotCode,
+    required this.lots,
+    this.note,
+    required this.placedAt,
+    required this.placedBy,
+    this.placedByName,
+    this.qcRuleId,
+    required this.reason,
+    this.releaseNote,
+    this.releasedAt,
+    this.releasedByName,
+    this.scopeId,
+    required this.scopeLabel,
+    required this.scopeType,
+    this.sku,
+    required this.status,
+    required this.units,
+    required this.warehouseId,
+  });
+
+  factory Hold.fromJson(Map<String, dynamic> json) => Hold(
+        id: (json['id'] as num).toInt(),
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lots: (json['lots'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        placedAt: DateTime.parse(json['placedAt'] as String),
+        placedBy: (json['placedBy'] as num).toInt(),
+        placedByName: json['placedByName'] == null ? null : json['placedByName'] as String,
+        qcRuleId: json['qcRuleId'] == null ? null : (json['qcRuleId'] as num).toInt(),
+        reason: json['reason'] as String,
+        releaseNote: json['releaseNote'] == null ? null : json['releaseNote'] as String,
+        releasedAt: json['releasedAt'] == null ? null : DateTime.parse(json['releasedAt'] as String),
+        releasedByName: json['releasedByName'] == null ? null : json['releasedByName'] as String,
+        scopeId: json['scopeId'] == null ? null : (json['scopeId'] as num).toInt(),
+        scopeLabel: json['scopeLabel'] as String,
+        scopeType: json['scopeType'] as String,
+        sku: json['sku'] == null ? null : json['sku'] as String,
+        status: json['status'] as String,
+        units: (json['units'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'lotCode': lotCode,
+        'lots': lots,
+        'note': note,
+        'placedAt': placedAt.toUtc().toIso8601String(),
+        'placedBy': placedBy,
+        'placedByName': placedByName,
+        'qcRuleId': qcRuleId,
+        'reason': reason,
+        'releaseNote': releaseNote,
+        'releasedAt': releasedAt?.toUtc().toIso8601String(),
+        'releasedByName': releasedByName,
+        'scopeId': scopeId,
+        'scopeLabel': scopeLabel,
+        'scopeType': scopeType,
+        'sku': sku,
+        'status': status,
+        'units': units,
+        'warehouseId': warehouseId,
+      };
+}
+
+class HoldDto {
+  /// For SKU_LOT_CODE: the lot code (a lot's scan code), e.g. a recalled batch
+  final String? lotCode;
+  final String? note;
+  /// QC_PENDING, QC_FAILED, DAMAGE, RECALL, CUSTOMER, INVESTIGATION or TEMPERATURE
+  final String reason;
+  /// For LOT, PALLET and LOCATION: the lot, pallet or storage location id
+  final int? scopeId;
+  /// LOT, PALLET, LOCATION, SKU or SKU_LOT_CODE
+  final String scopeType;
+  /// For SKU and SKU_LOT_CODE
+  final String? sku;
+  /// For SKU and SKU_LOT_CODE: one warehouse, or 0 / absent for every warehouse
+  final int? warehouseId;
+
+  const HoldDto({
+    this.lotCode,
+    this.note,
+    required this.reason,
+    this.scopeId,
+    required this.scopeType,
+    this.sku,
+    this.warehouseId,
+  });
+
+  factory HoldDto.fromJson(Map<String, dynamic> json) => HoldDto(
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        note: json['note'] == null ? null : json['note'] as String,
+        reason: json['reason'] as String,
+        scopeId: json['scopeId'] == null ? null : (json['scopeId'] as num).toInt(),
+        scopeType: json['scopeType'] as String,
+        sku: json['sku'] == null ? null : json['sku'] as String,
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lotCode': lotCode,
+        'note': note,
+        'reason': reason,
+        'scopeId': scopeId,
+        'scopeType': scopeType,
+        'sku': sku,
+        'warehouseId': warehouseId,
+      };
+}
+
 /// The result of an order import.
 class ImportResult {
   /// Orders created, by number
@@ -2703,6 +2870,36 @@ class ImportedOrder {
   Map<String, dynamic> toJson() => {
         'id': id,
         'orderNumber': orderNumber,
+      };
+}
+
+class InspectionDto {
+  final int lotId;
+  final String? note;
+  /// For a failed REJECT rule: how many units to remove (default: the whole lot)
+  final int? rejectQty;
+  /// One per checklist item
+  final List<CheckResult> results;
+
+  const InspectionDto({
+    required this.lotId,
+    this.note,
+    this.rejectQty,
+    required this.results,
+  });
+
+  factory InspectionDto.fromJson(Map<String, dynamic> json) => InspectionDto(
+        lotId: (json['lotId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        rejectQty: json['rejectQty'] == null ? null : (json['rejectQty'] as num).toInt(),
+        results: (json['results'] as List<dynamic>).map((e) => CheckResult.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lotId': lotId,
+        'note': note,
+        'rejectQty': rejectQty,
+        'results': results.map((e) => e.toJson()).toList(),
       };
 }
 
@@ -3582,6 +3779,8 @@ class LoginResponseDto {
 class LotDto {
   /// A GTIN instead of (or as well as) the SKU: a case barcode gives the item and the case
   final String? gtin;
+  /// Why the lot is on hold, if it is (responses only; design.md §16.4)
+  final List<String>? holds;
   final int? id;
   final DateTime? itemBestByDate;
   /// In `uom`, or the base unit; stored in the base unit
@@ -3600,6 +3799,7 @@ class LotDto {
 
   const LotDto({
     this.gtin,
+    this.holds,
     this.id,
     this.itemBestByDate,
     required this.itemQty,
@@ -3615,6 +3815,7 @@ class LotDto {
 
   factory LotDto.fromJson(Map<String, dynamic> json) => LotDto(
         gtin: json['gtin'] == null ? null : json['gtin'] as String,
+        holds: json['holds'] == null ? null : (json['holds'] as List<dynamic>).map((e) => e as String).toList(),
         id: json['id'] == null ? null : (json['id'] as num).toInt(),
         itemBestByDate: json['itemBestByDate'] == null ? null : DateTime.parse(json['itemBestByDate'] as String),
         itemQty: (json['itemQty'] as num).toInt(),
@@ -3630,6 +3831,7 @@ class LotDto {
 
   Map<String, dynamic> toJson() => {
         'gtin': gtin,
+        'holds': holds,
         'id': id,
         'itemBestByDate': itemBestByDate?.toUtc().toIso8601String(),
         'itemQty': itemQty,
@@ -5268,7 +5470,8 @@ abstract final class Permission {
   static const viewFinancials = 'VIEW_FINANCIALS';
   static const floorWork = 'FLOOR_WORK';
   static const approveAdjustments = 'APPROVE_ADJUSTMENTS';
-  static const values = <String>[manageUsers, manageSettings, manageIntegrations, manageOperations, resolveExceptions, manageCounts, manageMaintenance, manageWorkforce, viewFinancials, floorWork, approveAdjustments];
+  static const manageQuality = 'MANAGE_QUALITY';
+  static const values = <String>[manageUsers, manageSettings, manageIntegrations, manageOperations, resolveExceptions, manageCounts, manageMaintenance, manageWorkforce, viewFinancials, floorWork, approveAdjustments, manageQuality];
 }
 
 class Pick {
@@ -5712,6 +5915,235 @@ class PutawayResult {
       };
 }
 
+class QcInspection {
+  /// The QUALITY_REJECT adjustment a failed REJECT rule made
+  final int? adjustmentId;
+  final bool hasPhoto;
+  final int? holdId;
+  final int id;
+  final DateTime inspectedAt;
+  final int inspectedBy;
+  final String? inspectedByName;
+  final int lotId;
+  final String? lotScanCode;
+  final String? note;
+  final int? qcRuleId;
+  /// PASS or FAIL
+  final String result;
+  final List<CheckResult> results;
+  final int sampleQty;
+  final String sku;
+  final int warehouseId;
+
+  const QcInspection({
+    this.adjustmentId,
+    required this.hasPhoto,
+    this.holdId,
+    required this.id,
+    required this.inspectedAt,
+    required this.inspectedBy,
+    this.inspectedByName,
+    required this.lotId,
+    this.lotScanCode,
+    this.note,
+    this.qcRuleId,
+    required this.result,
+    required this.results,
+    required this.sampleQty,
+    required this.sku,
+    required this.warehouseId,
+  });
+
+  factory QcInspection.fromJson(Map<String, dynamic> json) => QcInspection(
+        adjustmentId: json['adjustmentId'] == null ? null : (json['adjustmentId'] as num).toInt(),
+        hasPhoto: json['hasPhoto'] as bool,
+        holdId: json['holdId'] == null ? null : (json['holdId'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        inspectedAt: DateTime.parse(json['inspectedAt'] as String),
+        inspectedBy: (json['inspectedBy'] as num).toInt(),
+        inspectedByName: json['inspectedByName'] == null ? null : json['inspectedByName'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        lotScanCode: json['lotScanCode'] == null ? null : json['lotScanCode'] as String,
+        note: json['note'] == null ? null : json['note'] as String,
+        qcRuleId: json['qcRuleId'] == null ? null : (json['qcRuleId'] as num).toInt(),
+        result: json['result'] as String,
+        results: (json['results'] as List<dynamic>).map((e) => CheckResult.fromJson(e as Map<String, dynamic>)).toList(),
+        sampleQty: (json['sampleQty'] as num).toInt(),
+        sku: json['sku'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'adjustmentId': adjustmentId,
+        'hasPhoto': hasPhoto,
+        'holdId': holdId,
+        'id': id,
+        'inspectedAt': inspectedAt.toUtc().toIso8601String(),
+        'inspectedBy': inspectedBy,
+        'inspectedByName': inspectedByName,
+        'lotId': lotId,
+        'lotScanCode': lotScanCode,
+        'note': note,
+        'qcRuleId': qcRuleId,
+        'result': result,
+        'results': results.map((e) => e.toJson()).toList(),
+        'sampleQty': sampleQty,
+        'sku': sku,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A lot waiting for its QC inspection.
+class QcPending {
+  final List<String> checklist;
+  final int holdId;
+  final String? itemName;
+  final int lotId;
+  final String? lotScanCode;
+  /// HOLD or REJECT
+  final String onFail;
+  /// Waiting longer than `qc_overdue_hours`
+  final bool overdue;
+  final int? palletId;
+  final String? palletScanCode;
+  final int qty;
+  final int? ruleId;
+  final String? ruleName;
+  /// Units to inspect
+  final int sampleQty;
+  final String sku;
+  final String? storageName;
+  final DateTime waitingSince;
+  final int warehouseId;
+
+  const QcPending({
+    required this.checklist,
+    required this.holdId,
+    this.itemName,
+    required this.lotId,
+    this.lotScanCode,
+    required this.onFail,
+    required this.overdue,
+    this.palletId,
+    this.palletScanCode,
+    required this.qty,
+    this.ruleId,
+    this.ruleName,
+    required this.sampleQty,
+    required this.sku,
+    this.storageName,
+    required this.waitingSince,
+    required this.warehouseId,
+  });
+
+  factory QcPending.fromJson(Map<String, dynamic> json) => QcPending(
+        checklist: (json['checklist'] as List<dynamic>).map((e) => e as String).toList(),
+        holdId: (json['holdId'] as num).toInt(),
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        lotScanCode: json['lotScanCode'] == null ? null : json['lotScanCode'] as String,
+        onFail: json['onFail'] as String,
+        overdue: json['overdue'] as bool,
+        palletId: json['palletId'] == null ? null : (json['palletId'] as num).toInt(),
+        palletScanCode: json['palletScanCode'] == null ? null : json['palletScanCode'] as String,
+        qty: (json['qty'] as num).toInt(),
+        ruleId: json['ruleId'] == null ? null : (json['ruleId'] as num).toInt(),
+        ruleName: json['ruleName'] == null ? null : json['ruleName'] as String,
+        sampleQty: (json['sampleQty'] as num).toInt(),
+        sku: json['sku'] as String,
+        storageName: json['storageName'] == null ? null : json['storageName'] as String,
+        waitingSince: DateTime.parse(json['waitingSince'] as String),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'checklist': checklist,
+        'holdId': holdId,
+        'itemName': itemName,
+        'lotId': lotId,
+        'lotScanCode': lotScanCode,
+        'onFail': onFail,
+        'overdue': overdue,
+        'palletId': palletId,
+        'palletScanCode': palletScanCode,
+        'qty': qty,
+        'ruleId': ruleId,
+        'ruleName': ruleName,
+        'sampleQty': sampleQty,
+        'sku': sku,
+        'storageName': storageName,
+        'waitingSince': waitingSince.toUtc().toIso8601String(),
+        'warehouseId': warehouseId,
+      };
+}
+
+class QcRule {
+  final bool? active;
+  /// What the inspector checks, one line each
+  final List<String>? checklist;
+  final int? id;
+  final String name;
+  /// HOLD: a failed lot stays held (QC_FAILED). REJECT: it is removed with a QUALITY_REJECT adjustment.
+  final String? onFail;
+  /// ...or this percentage of the lot (at least 1 unit)
+  final int? samplePct;
+  /// Inspect this many units...
+  final int? sampleQty;
+  /// SKU, VENDOR (the item's preferred vendor) or ALL
+  final String scopeType;
+  final String? sku;
+  /// A company id
+  final int? vendorId;
+  final String? vendorName;
+  /// 0 = every warehouse
+  final int? warehouseId;
+
+  const QcRule({
+    this.active,
+    this.checklist,
+    this.id,
+    required this.name,
+    this.onFail,
+    this.samplePct,
+    this.sampleQty,
+    required this.scopeType,
+    this.sku,
+    this.vendorId,
+    this.vendorName,
+    this.warehouseId,
+  });
+
+  factory QcRule.fromJson(Map<String, dynamic> json) => QcRule(
+        active: json['active'] == null ? null : json['active'] as bool,
+        checklist: json['checklist'] == null ? null : (json['checklist'] as List<dynamic>).map((e) => e as String).toList(),
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        name: json['name'] as String,
+        onFail: json['onFail'] == null ? null : json['onFail'] as String,
+        samplePct: json['samplePct'] == null ? null : (json['samplePct'] as num).toInt(),
+        sampleQty: json['sampleQty'] == null ? null : (json['sampleQty'] as num).toInt(),
+        scopeType: json['scopeType'] as String,
+        sku: json['sku'] == null ? null : json['sku'] as String,
+        vendorId: json['vendorId'] == null ? null : (json['vendorId'] as num).toInt(),
+        vendorName: json['vendorName'] == null ? null : json['vendorName'] as String,
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'checklist': checklist,
+        'id': id,
+        'name': name,
+        'onFail': onFail,
+        'samplePct': samplePct,
+        'sampleQty': sampleQty,
+        'scopeType': scopeType,
+        'sku': sku,
+        'vendorId': vendorId,
+        'vendorName': vendorName,
+        'warehouseId': warehouseId,
+      };
+}
+
 /// A carrier service's price for the parcel.
 class Rate {
   final String carrier;
@@ -5919,6 +6351,22 @@ class RegisterUserDto {
         'lastName': lastName,
         'password': password,
         'username': username,
+      };
+}
+
+class ReleaseDto {
+  final String? note;
+
+  const ReleaseDto({
+    this.note,
+  });
+
+  factory ReleaseDto.fromJson(Map<String, dynamic> json) => ReleaseDto(
+        note: json['note'] == null ? null : json['note'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'note': note,
       };
 }
 
@@ -6887,6 +7335,8 @@ class StorageLocation {
   /// How many pallets are stored in it now
   final int occupied;
   final String scanCode;
+  /// SHELF, RACK, FLOOR, CROSS_DOCK or QUARANTINE
+  final String? spaceType;
   final String? storageRegion;
   final double? temperature;
   final int warehouseId;
@@ -6897,6 +7347,7 @@ class StorageLocation {
     required this.name,
     required this.occupied,
     required this.scanCode,
+    this.spaceType,
     this.storageRegion,
     this.temperature,
     required this.warehouseId,
@@ -6908,6 +7359,7 @@ class StorageLocation {
         name: json['name'] as String,
         occupied: (json['occupied'] as num).toInt(),
         scanCode: json['scanCode'] as String,
+        spaceType: json['spaceType'] == null ? null : json['spaceType'] as String,
         storageRegion: json['storageRegion'] == null ? null : json['storageRegion'] as String,
         temperature: json['temperature'] == null ? null : (json['temperature'] as num).toDouble(),
         warehouseId: (json['warehouseId'] as num).toInt(),
@@ -6919,6 +7371,7 @@ class StorageLocation {
         'name': name,
         'occupied': occupied,
         'scanCode': scanCode,
+        'spaceType': spaceType,
         'storageRegion': storageRegion,
         'temperature': temperature,
         'warehouseId': warehouseId,

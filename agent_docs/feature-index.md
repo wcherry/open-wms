@@ -119,6 +119,18 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | PUT | `/inventory/adjustments/{id}/photo` | `put_adjustment_photo` | requester or approver | ✅ | JPEG, PNG or WebP, up to 5 MB |
 | GET | `/inventory/adjustments/{id}/photo` | `get_adjustment_photo` | any | ✅ | |
 | GET | `/reports/adjustments?warehouseId&startDate&endDate&format` | `get_adjustments_report` | VIEW_FINANCIALS | ✅ | By reason, SKU and person, in units and value; `format=csv` |
+| GET | `/inventory/holds?warehouseId&status&lotId&sku&reason` | `get_holds` | any | ✅ | Active holds (or RELEASED / ALL), with the lots and units each covers now (design.md §16.4) |
+| GET | `/inventory/holds/{id}` | `get_hold` | any | ✅ | |
+| POST | `/inventory/holds` | `post_hold` | MANAGE_QUALITY | ✅ | `{scopeType, scopeId?, sku?, lotCode?, warehouseId?, reason, note?}`; HOLD ledger rows; flags pending picks (exception 19); 409 for a duplicate |
+| PUT | `/inventory/holds/{id}/release` | `put_release_hold` | MANAGE_QUALITY | ✅ | Optional `{note}`; RELEASE ledger rows; 409 if already released |
+| GET | `/qc-rules?all` | `get_qc_rules` | any | ✅ | |
+| POST | `/qc-rules` | `post_qc_rule` | MANAGE_QUALITY | ✅ | SKU, VENDOR or ALL; sampleQty or samplePct; checklist; onFail HOLD or REJECT |
+| PUT | `/qc-rules/{id}` | `put_qc_rule` | MANAGE_QUALITY | ✅ | `active: false` retires it |
+| GET | `/qc/pending?warehouseId&palletId&lotId` | `get_qc_pending` | any | ✅ | Lots waiting for QC, oldest first, with the sample size and checklist |
+| GET | `/qc/inspections?warehouseId&lotId` | `get_qc_inspections` | any | ✅ | Newest first |
+| POST | `/qc/inspections` | `post_qc_inspection` | FLOOR_WORK | ✅ | `{lotId, results:[{item, passed, note?}], note?, rejectQty?}`; a pass releases, a fail keeps it held (or rejects it under a REJECT rule) |
+| PUT | `/qc/inspections/{id}/photo` | `put_qc_photo` | inspector or MANAGE_QUALITY | ✅ | JPEG, PNG or WebP, up to 5 MB |
+| GET | `/qc/inspections/{id}/photo` | `get_qc_photo` | any | ✅ | |
 | POST | `/items` | `post_item` | admin | ✅ | Takes `unitCost` (for the valuation report) |
 | PATCH | `/items` | `patch_items` | admin | ✅ | Bulk upsert by SKU in one transaction. A repeated SKU: the last entry wins. New items get a new id and a base unit. Takes `unitCost`, and `uoms` (merged: units not sent are kept; design.md §16.2). |
 
@@ -307,6 +319,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/exceptions` | `ExceptionsPage`, `ExceptionDetailsModal` | `GET /exceptions`, `GET /exceptions/codes`, `GET /exceptions/{id}/actions`, `PUT /exceptions/{id}` | ✅ Filters: warehouse, timeframe, status. Paging. Level and type columns; the dialog offers the code's actions with a note and shows the server's answer or error. |
 | `/inventory` | `InventoryPage`, `InventoryDetailsModal`, `InventoryMovements`, `ItemUnits` | `GET /inventory`, `GET /inventory/{sku}/lots`, `GET /inventory/{sku}/ledger`, `GET`/`PUT /items/{sku}/uoms` | ✅ Quantities in units ("3 PL + 6 CS"); the dialog's Movements tab shows the SKU's ledger and its Units tab edits the units; each lot has an Adjust button (`AdjustLotDialog`) |
 | `/adjustments` | `AdjustmentsPage` (`Adjustments.tsx`) | `GET /inventory/adjustments`, `PUT /inventory/adjustments/{id}/approve\|reject` | ✅ Adjustments waiting for approval (Approve/Reject with APPROVE_ADJUSTMENTS) and the latest; under Inventory in the menu |
+| `/quality` | `QualityPage` (`Quality.tsx`) | `GET`/`POST /inventory/holds`, `PUT /inventory/holds/{id}/release`, `GET /qc/pending`, `POST /qc/inspections`, `GET`/`POST`/`PUT /qc-rules` | ✅ Holds & QC under Inventory: holds (place, release), the QC queue with its inspection form, inspections, QC rules; lots in the inventory dialog show hold chips and a Hold button |
 | `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest, VICS BOL and packing lists. Auto-refreshes every 30 seconds. |
 | `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. |
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
@@ -338,6 +351,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `/receive` | `ReceiveScreen` | `GET /pallets/scan/{code}`, `PUT /loads/{id}/receive/{pallet}`, `GET`/`PUT /pallets/{id}/putaway` | ✅ Scan (or type) a pallet, receive it, see the suggested location, scan the location to store it; or, when an order needs it soon, the cross-dock plan and scan the lane (`PUT /pallets/{id}/cross-dock`, online only). Opened from the landing screen. Offline, receive and putaway are queued and sent later, once (design.md §15.8). |
 | `/reportIssue` | `ReportIssueScreen` | `GET /mobile/worker`, `POST /maintenance`, `PUT /maintenance/{id}/photo` | ✅ Type, priority, description and a photo (camera or gallery, `image_picker`), filed in the worker's default warehouse |
 | `/adjust` | `AdjustScreen` | `GET /pallets/scan/{code}`, `GET /adjustment-reasons`, `POST /inventory/adjustments` | ✅ Scan a pallet, choose the lot, remove or add a quantity with a reason that fits; queued offline. Opened from the landing screen (Adjust stock) |
+| `/inspect` | `InspectScreen` | `GET /pallets/scan/{code}`, `GET /qc/pending?palletId`, `POST /qc/inspections`, `PUT /qc/inspections/{id}/photo` | ✅ Scan a pallet, choose the lot waiting for QC, pass or fail each checklist item, an optional photo; online only. Opened from the landing screen (QC inspect). The receive screen shows a held pallet's note ("QC hold: take it to quarantine") |
 
 ## 4. Background rules (`src/rules/`)
 

@@ -43,10 +43,14 @@ pub enum ExceptionCode {
     LedgerMismatch = 17,
     /// A stock adjustment waits for a second person's approval (`ref_id` = adjustment id).
     AdjustmentApproval = 18,
+    /// A pending pick is on stock that has since been put on hold (`ref_id` = pick id).
+    PickOnHeldStock = 19,
+    /// A lot has waited for its QC inspection longer than `qc_overdue_hours` (`ref_id` = hold id).
+    QcOverdue = 20,
 }
 
 impl ExceptionCode {
-    pub const ALL: [ExceptionCode; 18] = [
+    pub const ALL: [ExceptionCode; 20] = [
         Self::LotExpiry,
         Self::LoadOverdue,
         Self::NoDockAvailable,
@@ -65,6 +69,8 @@ impl ExceptionCode {
         Self::CrossDockStale,
         Self::LedgerMismatch,
         Self::AdjustmentApproval,
+        Self::PickOnHeldStock,
+        Self::QcOverdue,
     ];
 
     pub fn from_i32(code: i32) -> Option<Self> {
@@ -92,6 +98,8 @@ impl ExceptionCode {
             Self::CrossDockStale => "CROSS_DOCK_STALE",
             Self::LedgerMismatch => "LEDGER_MISMATCH",
             Self::AdjustmentApproval => "ADJUSTMENT_APPROVAL",
+            Self::PickOnHeldStock => "PICK_ON_HELD_STOCK",
+            Self::QcOverdue => "QC_OVERDUE",
         }
     }
 
@@ -116,6 +124,8 @@ impl ExceptionCode {
             Self::CrossDockStale => "Cross-docked stock is waiting too long in its lane",
             Self::LedgerMismatch => "A lot's inventory ledger doesn't match its quantity",
             Self::AdjustmentApproval => "A stock adjustment waits for approval",
+            Self::PickOnHeldStock => "A pending pick is on stock that is on hold",
+            Self::QcOverdue => "A lot has waited too long for its QC inspection",
         }
     }
 
@@ -133,6 +143,8 @@ impl ExceptionCode {
             Self::ShortPick => "WORK_TASK",
             Self::WaveAtRisk => "WAVE",
             Self::AdjustmentApproval => "ADJUSTMENT",
+            Self::PickOnHeldStock => "PICK",
+            Self::QcOverdue => "HOLD",
         }
     }
 }
@@ -144,7 +156,7 @@ pub struct ExceptionCodeInfo {
     pub code: i32,
     pub name: &'static str,
     pub description: &'static str,
-    /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK or WAVE
+    /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK or HOLD
     pub ref_kind: &'static str,
 }
 

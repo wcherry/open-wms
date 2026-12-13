@@ -98,6 +98,11 @@ class _LandingScreenState extends State<LandingScreen> {
                 label: const Text('Receive'),
               ),
               OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).pushNamed('/inspect'),
+                icon: const Icon(Icons.fact_check),
+                label: const Text('QC inspect'),
+              ),
+              OutlinedButton.icon(
                 onPressed: () => Navigator.of(context).pushNamed('/adjust'),
                 icon: const Icon(Icons.exposure),
                 label: const Text('Adjust stock'),

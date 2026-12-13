@@ -243,6 +243,8 @@ pub async fn allocate_in(
             WHERE l.warehouse_id = ? AND l.sku = ? AND l.status IN (?, ?) AND l.active
               AND (l.item_best_by_date IS NULL OR datetime(l.item_best_by_date) > datetime('now'))
               AND (? IS NULL OR l.scan_code = ?) AND instr(?, ',' || l.id || ',') = 0
+              -- Held stock isn't allocated (design.md §16.4)
+              AND NOT EXISTS (SELECT 1 FROM lot_holds_v h WHERE h.lot_id = l.id)
               AND (? IS NULL OR (l.item_best_by_date IS NOT NULL AND datetime(l.item_best_by_date) >= datetime('now', '+' || ? || ' days')))
             ORDER BY l.item_best_by_date IS NULL, datetime(l.item_best_by_date), l.status <> ?, l.id")
             .bind(load.warehouse_id)
@@ -277,7 +279,8 @@ pub async fn allocate_in(
             }
         }
         if needed > 0 {
-            let mut short = shortage(needed, None);
+            let held = crate::quality::service::held_units(&mut *conn, load.warehouse_id, &line.sku).await?;
+            let mut short = shortage(needed, (held > 0).then(|| format!("{held} {} on hold", line.sku)));
             if backorder && line.order_line_id.is_some() {
                 let keep = line.qty - needed;
                 query("UPDATE load_lines SET qty = CASE WHEN ? > 0 THEN ? ELSE qty END, active = ? > 0, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
@@ -362,6 +365,7 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
         .bind(pick.lot_id)
         .fetch_one(&mut *conn)
         .await?;
+    crate::quality::service::refuse_held(&mut *conn, &[pick.lot_id], "picked").await?;
     if lot_qty < pick.qty || (lot_status_now != lot_status::STORED && lot_status_now != lot_status::RECEIVED) {
         return Err(FlowError::Invalid(format!(
             "Lot {} no longer has {} to pick ({} {}); cancel the pick and allocate again",

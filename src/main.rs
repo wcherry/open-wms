@@ -46,6 +46,7 @@ mod shipping;
 mod freight;
 mod parcel;
 mod adjustments;
+mod quality;
 mod waves;
 mod workers;
 
@@ -181,6 +182,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(companies::configure)
             .configure(exceptions::configure)
             .configure(adjustments::configure)
+            .configure(quality::configure)
             .configure(inventory::configure)
             .configure(maintenance::configure)
             .configure(mobile::configure)

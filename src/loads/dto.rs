@@ -119,6 +119,9 @@ pub struct LotDto {
     pub scan_code: Option<String>,
     pub pallet_id: Option<i64>,
     pub storage_id: Option<i64>,
+    /// Why the lot is on hold, if it is (responses only; design.md §16.4)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holds: Option<Vec<String>>,
 }
 
 impl Into<Lot> for LotDto {
@@ -152,6 +155,7 @@ impl From<&Lot> for LotDto {
             gtin: None,
             uom: None,
             qty_display: None,
+            holds: None,
         }
     }
 }

@@ -26,6 +26,7 @@ pub mod action {
     pub const ASSIGN_DOCK: i32 = 30;
     pub const PUT_AWAY: i32 = 40;
     pub const MOVE_LOT: i32 = 60;
+    pub const HOLD_LOT: i32 = 61;
     pub const MARK_ABSENT: i32 = 70;
     pub const START_WORK: i32 = 90;
     pub const ACCEPT_COUNT: i32 = 120;
@@ -38,6 +39,8 @@ pub mod action {
     pub const RUSH_WAVE: i32 = 150;
     pub const APPROVE_ADJUSTMENT: i32 = 180;
     pub const REJECT_ADJUSTMENT: i32 = 181;
+    pub const REALLOCATE_HELD: i32 = 190;
+    pub const RELEASE_HOLDS: i32 = 191;
 }
 
 /// A short pick task's location, lot, load and load line, if the load is still open.
@@ -143,6 +146,13 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                         actions.push(ResolveAction::new(action::MOVE_LOT, loc.id, format!("Move lot {ref_id} to {}{temp}", loc.name)));
                     }
                 }
+                let held: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM lot_holds_v WHERE lot_id = ? AND reason = 'TEMPERATURE')")
+                    .bind(ref_id)
+                    .fetch_one(pool)
+                    .await?;
+                if !held {
+                    actions.push(ResolveAction::new(action::HOLD_LOT, ref_id, format!("Place lot {ref_id} on hold (TEMPERATURE) until it is checked")));
+                }
             }
             Some(ExceptionCode::MissedClockIn) => {
                 let assigned: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM shift_workers WHERE id = ? AND active)")
@@ -211,7 +221,18 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                     actions.push(ResolveAction::new(action::REJECT_ADJUSTMENT, ref_id, "Reject: leave the stock as it is"));
                 }
             }
-            Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | Some(ExceptionCode::LedgerMismatch) | Some(ExceptionCode::CrossDockStale) | None => {}
+            Some(ExceptionCode::PickOnHeldStock) => {
+                let pick: Option<(i64, i64)> = query_as("SELECT load_id, lot_id FROM picks WHERE id = ? AND status = 'PENDING' AND active")
+                    .bind(ref_id)
+                    .fetch_optional(pool)
+                    .await?;
+                if let Some((load_id, lot_id)) = pick {
+                    actions.push(ResolveAction::new(action::REALLOCATE_HELD, ref_id, format!("Cancel the pick and allocate load {load_id} again from stock not on hold")));
+                    actions.push(ResolveAction::new(action::RELEASE_HOLDS, lot_id, format!("Release the holds on lot {lot_id} and keep the pick")));
+                }
+            }
+            Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | Some(ExceptionCode::LedgerMismatch) | Some(ExceptionCode::CrossDockStale)
+            | Some(ExceptionCode::QcOverdue) | None => {}
         }
     }
     actions.push(ResolveAction::new(action::MANUAL, 0, "Resolved manually, no further action required"));
@@ -318,6 +339,54 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
                 .execute(pool)
                 .await?;
             format!("Moved order {ref_id}'s ship date to tomorrow")
+        }
+        action::HOLD_LOT => {
+            if !crate::auth::rbac::has(user, crate::auth::rbac::Permission::ManageQuality) {
+                return Err(FlowError::Invalid(format!("Your role ({}) may not place holds", user.role)));
+            }
+            let dto = crate::quality::HoldDto {
+                scope_type: crate::quality::service::scope::LOT.to_string(),
+                scope_id: Some(ref_id),
+                reason: crate::quality::service::TEMPERATURE.to_string(),
+                note: Some(format!("Stored outside its temperature range (exception {})", ex.id.unwrap_or_default())),
+                ..Default::default()
+            };
+            let hold = crate::quality::service::place(app_state, &dto, user.user_id).await?;
+            format!("Placed hold {} on lot {ref_id}", hold.id)
+        }
+        action::REALLOCATE_HELD => {
+            let pick: (i64, i64) = query_as("SELECT load_id, lot_id FROM picks WHERE id = ? AND status = 'PENDING' AND active")
+                .bind(ref_id)
+                .fetch_optional(pool)
+                .await?
+                .ok_or_else(|| FlowError::Invalid(format!("Pick {ref_id} isn't pending any more")))?;
+            let (load_id, lot_id) = pick;
+            let mut trans = pool.begin().await?;
+            query("UPDATE picks SET status = 'CANCELLED', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'PENDING'")
+                .bind(user.user_id)
+                .bind(ref_id)
+                .execute(&mut *trans)
+                .await?;
+            let allocation = crate::picking::allocate_in(&mut trans, load_id, false, &[lot_id], None, user).await?;
+            let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
+            trans.commit().await?;
+            crate::orders::service::emit_changes(app_state, &changes);
+            let missing: i64 = allocation.shortages.iter().map(|s| s.qty).sum();
+            format!("Cancelled pick {ref_id} and allocated load {load_id} again: {} new picks, {missing} still short", allocation.picks.len())
+        }
+        action::RELEASE_HOLDS => {
+            if !crate::auth::rbac::has(user, crate::auth::rbac::Permission::ManageQuality) {
+                return Err(FlowError::Invalid(format!("Your role ({}) may not release holds", user.role)));
+            }
+            let holds: Vec<i64> = query_scalar("SELECT DISTINCT hold_id FROM lot_holds_v WHERE lot_id = ? ORDER BY hold_id")
+                .bind(chosen.ref_id)
+                .fetch_all(pool)
+                .await?;
+            let note = format!("Released to keep pick {ref_id} (exception {})", ex.id.unwrap_or_default());
+            for id in &holds {
+                crate::quality::service::release(app_state, *id, Some(&note), user.user_id).await?;
+            }
+            format!("Released {} holds on lot {}", holds.len(), chosen.ref_id)
         }
         action::APPROVE_ADJUSTMENT | action::REJECT_ADJUSTMENT => {
             if !crate::auth::rbac::has(user, crate::auth::rbac::Permission::ApproveAdjustments) {

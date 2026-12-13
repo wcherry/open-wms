@@ -384,6 +384,13 @@ export interface CheckInResponse {
   message: string;
 }
 
+export interface CheckResult {
+  // The checklist item
+  item: string;
+  note?: string | null;
+  passed: boolean;
+}
+
 export interface CloseCartonDto {
   height?: number | null;
   // Outer size; default: the carton type's
@@ -701,7 +708,7 @@ export interface ExceptionCodeInfo {
   code: number;
   description: string;
   name: string;
-  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK or WAVE
+  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK or HOLD
   refKind: string;
 }
 
@@ -777,6 +784,52 @@ export interface HistoryEntry {
   warehouseId?: number | null;
 }
 
+export interface Hold {
+  id: number;
+  lotCode?: string | null;
+  // Lots of stock it covers now (0 once released)
+  lots: number;
+  note?: string | null;
+  placedAt: string;
+  placedBy: number;
+  placedByName?: string | null;
+  // The QC rule that placed it on receipt
+  qcRuleId?: number | null;
+  reason: string;
+  releaseNote?: string | null;
+  releasedAt?: string | null;
+  releasedByName?: string | null;
+  // The lot, pallet or location id
+  scopeId?: number | null;
+  // What it covers, for people: "Lot L-1", "Location A-01", "SKU 1000 lot 24A"
+  scopeLabel: string;
+  // LOT, PALLET, LOCATION, SKU or SKU_LOT_CODE
+  scopeType: string;
+  sku?: string | null;
+  // ACTIVE or RELEASED
+  status: string;
+  // Base units it covers now
+  units: number;
+  // 0 = every warehouse
+  warehouseId: number;
+}
+
+export interface HoldDto {
+  // For SKU_LOT_CODE: the lot code (a lot's scan code), e.g. a recalled batch
+  lotCode?: string | null;
+  note?: string | null;
+  // QC_PENDING, QC_FAILED, DAMAGE, RECALL, CUSTOMER, INVESTIGATION or TEMPERATURE
+  reason: string;
+  // For LOT, PALLET and LOCATION: the lot, pallet or storage location id
+  scopeId?: number | null;
+  // LOT, PALLET, LOCATION, SKU or SKU_LOT_CODE
+  scopeType: string;
+  // For SKU and SKU_LOT_CODE
+  sku?: string | null;
+  // For SKU and SKU_LOT_CODE: one warehouse, or 0 / absent for every warehouse
+  warehouseId?: number | null;
+}
+
 // The result of an order import.
 export interface ImportResult {
   // Orders created, by number
@@ -788,6 +841,15 @@ export interface ImportResult {
 export interface ImportedOrder {
   id: number;
   orderNumber: string;
+}
+
+export interface InspectionDto {
+  lotId: number;
+  note?: string | null;
+  // For a failed REJECT rule: how many units to remove (default: the whole lot)
+  rejectQty?: number | null;
+  // One per checklist item
+  results: CheckResult[];
 }
 
 export interface InventoryKpis {
@@ -1060,6 +1122,8 @@ export interface LoginResponseDto {
 export interface LotDto {
   // A GTIN instead of (or as well as) the SKU: a case barcode gives the item and the case
   gtin?: string | null;
+  // Why the lot is on hold, if it is (responses only; design.md §16.4)
+  holds?: string[] | null;
   id?: number | null;
   itemBestByDate?: string | null;
   // In `uom`, or the base unit; stored in the base unit
@@ -1534,7 +1598,7 @@ export interface ParcelShipment {
   warehouseId: number;
 }
 
-export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIONS' | 'MANAGE_OPERATIONS' | 'RESOLVE_EXCEPTIONS' | 'MANAGE_COUNTS' | 'MANAGE_MAINTENANCE' | 'MANAGE_WORKFORCE' | 'VIEW_FINANCIALS' | 'FLOOR_WORK' | 'APPROVE_ADJUSTMENTS';
+export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIONS' | 'MANAGE_OPERATIONS' | 'RESOLVE_EXCEPTIONS' | 'MANAGE_COUNTS' | 'MANAGE_MAINTENANCE' | 'MANAGE_WORKFORCE' | 'VIEW_FINANCIALS' | 'FLOOR_WORK' | 'APPROVE_ADJUSTMENTS' | 'MANAGE_QUALITY';
 
 export interface Pick {
   // Who has the task
@@ -1677,6 +1741,73 @@ export interface PutawayResult {
   storage: StorageLocation;
 }
 
+export interface QcInspection {
+  // The QUALITY_REJECT adjustment a failed REJECT rule made
+  adjustmentId?: number | null;
+  hasPhoto: boolean;
+  holdId?: number | null;
+  id: number;
+  inspectedAt: string;
+  inspectedBy: number;
+  inspectedByName?: string | null;
+  lotId: number;
+  lotScanCode?: string | null;
+  note?: string | null;
+  qcRuleId?: number | null;
+  // PASS or FAIL
+  result: string;
+  results: CheckResult[];
+  sampleQty: number;
+  sku: string;
+  warehouseId: number;
+}
+
+// A lot waiting for its QC inspection.
+export interface QcPending {
+  checklist: string[];
+  holdId: number;
+  itemName?: string | null;
+  lotId: number;
+  lotScanCode?: string | null;
+  // HOLD or REJECT
+  onFail: string;
+  // Waiting longer than `qc_overdue_hours`
+  overdue: boolean;
+  palletId?: number | null;
+  palletScanCode?: string | null;
+  qty: number;
+  ruleId?: number | null;
+  ruleName?: string | null;
+  // Units to inspect
+  sampleQty: number;
+  sku: string;
+  storageName?: string | null;
+  waitingSince: string;
+  warehouseId: number;
+}
+
+export interface QcRule {
+  active?: boolean;
+  // What the inspector checks, one line each
+  checklist?: string[];
+  id?: number;
+  name: string;
+  // HOLD: a failed lot stays held (QC_FAILED). REJECT: it is removed with a QUALITY_REJECT adjustment.
+  onFail?: string;
+  // ...or this percentage of the lot (at least 1 unit)
+  samplePct?: number | null;
+  // Inspect this many units...
+  sampleQty?: number | null;
+  // SKU, VENDOR (the item's preferred vendor) or ALL
+  scopeType: string;
+  sku?: string | null;
+  // A company id
+  vendorId?: number | null;
+  vendorName?: string | null;
+  // 0 = every warehouse
+  warehouseId?: number;
+}
+
 // A carrier service's price for the parcel.
 export interface Rate {
   carrier: string;
@@ -1735,6 +1866,10 @@ export interface RegisterUserDto {
   lastName: string;
   password: string;
   username: string;
+}
+
+export interface ReleaseDto {
+  note?: string | null;
 }
 
 export interface ReleasedWave {
@@ -2034,6 +2169,8 @@ export interface StorageLocation {
   // How many pallets are stored in it now
   occupied: number;
   scanCode: string;
+  // SHELF, RACK, FLOOR, CROSS_DOCK or QUARANTINE
+  spaceType?: string | null;
   storageRegion?: string | null;
   temperature?: number | null;
   warehouseId: number;

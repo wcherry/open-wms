@@ -43,8 +43,12 @@ pub mod event {
     pub const PARCEL_DELIVERED: &str = "parcel.delivered";
     /// A stock adjustment was posted: a lot's quantity changed with a reason (design.md §16.3)
     pub const INVENTORY_ADJUSTED: &str = "inventory.adjusted";
+    /// A hold was placed on stock: it can't be picked, moved out of quarantine or shipped (design.md §16.4)
+    pub const HOLD_PLACED: &str = "inventory.hold_placed";
+    /// A hold was released
+    pub const HOLD_RELEASED: &str = "inventory.hold_released";
     pub const TEST: &str = "test";
-    pub const ALL: [&str; 12] = [
+    pub const ALL: [&str; 14] = [
         LOAD_CREATED,
         LOAD_STATUS_CHANGED,
         LOAD_COMPLETED,
@@ -57,6 +61,8 @@ pub mod event {
         SHIPMENT_CONFIRMED,
         PARCEL_DELIVERED,
         INVENTORY_ADJUSTED,
+        HOLD_PLACED,
+        HOLD_RELEASED,
     ];
 }
 
@@ -554,6 +560,7 @@ pub fn asn_to_load(asn: AsnDto) -> FlowResult<CreateLoadDto> {
                         gtin: l.gtin,
                         uom: l.uom,
                         qty_display: None,
+                        holds: None,
                     })
                     .collect(),
             })

@@ -322,6 +322,35 @@ async fn cross_dock_stale(app_state: &AppState) -> Result<usize, DbError> {
     raise(app_state, exceptions).await
 }
 
+/// A QC hold: its id, warehouse, SKU, quantity, lot code and when it was placed.
+type QcHoldRow = (i64, i64, String, i64, Option<String>, chrono::DateTime<chrono::Utc>);
+
+/// Lots waiting for their QC inspection longer than `qc_overdue_hours` (design.md §16.4).
+async fn qc_overdue(app_state: &AppState) -> Result<usize, DbError> {
+    let holds: Vec<QcHoldRow> = sqlx::query_as(
+        "SELECT h.id, COALESCE(l.warehouse_id, 0), l.sku, l.item_qty, l.scan_code, h.placed_at
+         FROM inventory_holds h JOIN lots l ON l.id = h.scope_id
+         WHERE h.status = 'ACTIVE' AND h.active AND h.scope_type = 'LOT' AND h.reason = 'QC_PENDING' AND l.active AND l.status IN ('RECEIVED', 'STORED')",
+    )
+    .fetch_all(&app_state.pool)
+    .await?;
+    let now = chrono::Utc::now();
+    let exceptions = holds
+        .into_iter()
+        .filter(|(_, warehouse_id, _, _, _, since)| *since < now - chrono::Duration::hours(app_state.get_setting_as_i64_or_default(*warehouse_id, "qc_overdue_hours", 24)))
+        .map(|(id, warehouse_id, sku, qty, lot, since)| {
+            ExceptionDto::new(
+                format!("{qty} {sku} (lot {}) has waited for QC since {}", lot.unwrap_or_default(), since.format("%Y-%m-%d %H:%M")),
+                warehouse_id,
+                ExceptionLevel::Warning,
+                ExceptionCode::QcOverdue,
+                id,
+            )
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
 pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
     info!("..Running Operations Rules");
     let added = low_stock(app_state).await?
@@ -334,7 +363,8 @@ pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
         + ledger_mismatch(app_state).await?
         + order_late(app_state).await?
         + wave_at_risk(app_state).await?
-        + cross_dock_stale(app_state).await?;
+        + cross_dock_stale(app_state).await?
+        + qc_overdue(app_state).await?;
     let counts = crate::cycle_counts::schedule_due_counts(app_state).await?;
     crate::mobile::work::prune_requests(&app_state.pool).await?;
     info!("......Added {added} new exceptions and scheduled {counts} cycle counts");

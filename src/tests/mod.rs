@@ -25,3 +25,4 @@ mod freight;
 mod cross_dock;
 mod parcel;
 mod adjustments;
+mod quality;
