@@ -6,7 +6,7 @@ import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:mobile/device_settings.dart';
-import 'package:mobile/api_models.dart' show Cluster, PickTask, ShortPickResult, WorkTask;
+import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, PickTask, ShortPickResult, WorkTask;
 import 'package:mobile/model.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/token_store.dart';
@@ -282,6 +282,21 @@ class Service {
     final response = await _client.put(Uri.parse('$hostName/api/pallets/$palletId/cross-dock'),
         headers: _headers, body: jsonEncode({'storageScanCode': laneScanCode}));
     return (_decode(response) as Map<String, dynamic>)['lanePalletScanCode'] as String;
+  }
+
+  /// The active adjustment reasons (design.md §16.3).
+  Future<List<AdjustmentReason>> getAdjustmentReasons() async {
+    final response = await _client.get(Uri.parse('$hostName/api/adjustment-reasons'), headers: _headers);
+    return [for (final r in _decode(response) as List<dynamic>) AdjustmentReason.fromJson(r as Map<String, dynamic>)];
+  }
+
+  /// Adjusts a lot by [qtyDelta] base units with a reason. Returns the adjustment (POSTED, or
+  /// PENDING_APPROVAL when it is large), or null when queued offline.
+  Future<Adjustment?> adjustLot({required int lotId, required int qtyDelta, required String reasonCode, String? note}) async {
+    final answer = await sendOrQueue('POST', '/api/inventory/adjustments',
+        body: {'lotId': lotId, 'qtyDelta': qtyDelta, 'reasonCode': reasonCode, if (note != null && note.isNotEmpty) 'note': note},
+        description: 'Adjust lot $lotId by $qtyDelta ($reasonCode)');
+    return answer == null ? null : Adjustment.fromJson(answer as Map<String, dynamic>);
   }
 
   /// Reports a maintenance issue; returns its id.

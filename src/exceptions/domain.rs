@@ -41,10 +41,12 @@ pub enum ExceptionCode {
     CrossDockStale = 16,
     /// A lot's inventory ledger doesn't add up to its quantity on hand (`ref_id` = lot id).
     LedgerMismatch = 17,
+    /// A stock adjustment waits for a second person's approval (`ref_id` = adjustment id).
+    AdjustmentApproval = 18,
 }
 
 impl ExceptionCode {
-    pub const ALL: [ExceptionCode; 17] = [
+    pub const ALL: [ExceptionCode; 18] = [
         Self::LotExpiry,
         Self::LoadOverdue,
         Self::NoDockAvailable,
@@ -62,6 +64,7 @@ impl ExceptionCode {
         Self::WaveAtRisk,
         Self::CrossDockStale,
         Self::LedgerMismatch,
+        Self::AdjustmentApproval,
     ];
 
     pub fn from_i32(code: i32) -> Option<Self> {
@@ -88,6 +91,7 @@ impl ExceptionCode {
             Self::WaveAtRisk => "WAVE_AT_RISK",
             Self::CrossDockStale => "CROSS_DOCK_STALE",
             Self::LedgerMismatch => "LEDGER_MISMATCH",
+            Self::AdjustmentApproval => "ADJUSTMENT_APPROVAL",
         }
     }
 
@@ -111,6 +115,7 @@ impl ExceptionCode {
             Self::WaveAtRisk => "A released wave may not be picked by its cutoff",
             Self::CrossDockStale => "Cross-docked stock is waiting too long in its lane",
             Self::LedgerMismatch => "A lot's inventory ledger doesn't match its quantity",
+            Self::AdjustmentApproval => "A stock adjustment waits for approval",
         }
     }
 
@@ -127,6 +132,7 @@ impl ExceptionCode {
             Self::OrderLate => "ORDER",
             Self::ShortPick => "WORK_TASK",
             Self::WaveAtRisk => "WAVE",
+            Self::AdjustmentApproval => "ADJUSTMENT",
         }
     }
 }

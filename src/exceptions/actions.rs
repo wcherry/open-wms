@@ -36,6 +36,8 @@ pub mod action {
     pub const REALLOCATE: i32 = 141;
     pub const CUT_LINE: i32 = 142;
     pub const RUSH_WAVE: i32 = 150;
+    pub const APPROVE_ADJUSTMENT: i32 = 180;
+    pub const REJECT_ADJUSTMENT: i32 = 181;
 }
 
 /// A short pick task's location, lot, load and load line, if the load is still open.
@@ -198,6 +200,17 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                     actions.push(ResolveAction::new(action::RUSH_WAVE, ref_id, format!("Make wave {name}'s {not_urgent} remaining tasks top priority (1)")));
                 }
             }
+            Some(ExceptionCode::AdjustmentApproval) => {
+                let pending: Option<(String, i64, String)> =
+                    query_as("SELECT sku, qty_delta, reason_code FROM adjustments WHERE id = ? AND status = 'PENDING_APPROVAL' AND active")
+                        .bind(ref_id)
+                        .fetch_optional(pool)
+                        .await?;
+                if let Some((sku, delta, reason)) = pending {
+                    actions.push(ResolveAction::new(action::APPROVE_ADJUSTMENT, ref_id, format!("Approve: change {sku} by {delta} ({reason})")));
+                    actions.push(ResolveAction::new(action::REJECT_ADJUSTMENT, ref_id, "Reject: leave the stock as it is"));
+                }
+            }
             Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | Some(ExceptionCode::LedgerMismatch) | Some(ExceptionCode::CrossDockStale) | None => {}
         }
     }
@@ -222,9 +235,25 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
                 .await?;
             let after = ledger::snapshot(&mut trans, &[ref_id]).await?;
             let cause = ledger::Cause::new(ledger::txn_type::DISPOSE, ledger::ref_type::EXCEPTION, ex.id.unwrap_or_default(), user.user_id)
+                .reason(crate::adjustments::service::EXPIRED)
                 .note("Expired");
             ledger::record(&mut trans, &cause, &before, &after).await?;
+            if let Some(lot) = before.first().filter(|l| l.on_hand() > 0) {
+                crate::adjustments::service::record_posted(
+                    &mut trans,
+                    ref_id,
+                    lot.storage_id,
+                    lot.item_qty,
+                    -lot.item_qty,
+                    crate::adjustments::service::EXPIRED,
+                    ledger::ref_type::EXCEPTION,
+                    ex.id.unwrap_or_default(),
+                    user.user_id,
+                )
+                .await?;
+            }
             trans.commit().await?;
+            crate::adjustments::service::emit_recorded(app_state, ledger::ref_type::EXCEPTION, ex.id.unwrap_or_default()).await;
             format!("Disposed of lot {ref_id}")
         }
         action::DELAY_HOUR | action::DELAY_DAY => {
@@ -279,6 +308,7 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
         }
         action::ACCEPT_COUNT => {
             let corrected = accept_count(ref_id, user, pool).await?;
+            crate::adjustments::service::emit_recorded(app_state, ledger::ref_type::CYCLE_COUNT, ref_id).await;
             format!("Corrected {corrected} lots from cycle count {ref_id}")
         }
         action::DELAY_ORDER_DAY => {
@@ -288,6 +318,14 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
                 .execute(pool)
                 .await?;
             format!("Moved order {ref_id}'s ship date to tomorrow")
+        }
+        action::APPROVE_ADJUSTMENT | action::REJECT_ADJUSTMENT => {
+            if !crate::auth::rbac::has(user, crate::auth::rbac::Permission::ApproveAdjustments) {
+                return Err(FlowError::Invalid(format!("Your role ({}) may not approve stock adjustments", user.role)));
+            }
+            let approve = chosen.action_id == action::APPROVE_ADJUSTMENT;
+            let a = crate::adjustments::service::decide(app_state, ref_id, approve, &Default::default(), user.user_id).await?;
+            format!("{} adjustment {} of {} by {}", if approve { "Approved" } else { "Rejected" }, a.id, a.sku, a.qty_delta)
         }
         action::RUSH_WAVE => {
             let done = query("UPDATE work_tasks SET priority = 1, updated_by = ?, updated_at = CURRENT_TIMESTAMP

@@ -6,11 +6,13 @@ import {
 import { BaseProps, Setting, Warehouse } from './schema';
 import { api, errorMessage, fetchAll } from './service';
 import Title from './components/Title';
+import { AdjustmentReasonsEditor } from './Adjustments';
 
 /**
  * Edits the settings. Global settings (warehouse 0) apply everywhere; a warehouse can override
  * any of them. Saving takes effect at once: the server reloads its settings.
  */
+
 export default function SettingsPage({ setNotification }: BaseProps) {
   const [settings, setSettings] = useState<Setting[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
@@ -62,6 +64,7 @@ export default function SettingsPage({ setNotification }: BaseProps) {
   };
 
   return (
+    <>
     <Paper sx={{ mt: 2, width: 900 }}>
       <Title>Settings</Title>
       <Stack direction="row" spacing={2} sx={{ p: 2, alignItems: 'center' }}>
@@ -113,5 +116,7 @@ export default function SettingsPage({ setNotification }: BaseProps) {
         </TableBody>
       </Table>
     </Paper>
+    <AdjustmentReasonsEditor setNotification={setNotification} />
+    </>
   );
 }

@@ -41,8 +41,10 @@ pub mod event {
     pub const SHIPMENT_CONFIRMED: &str = "shipment.confirmed";
     /// The parcel carrier delivered a carton (design.md §17.9)
     pub const PARCEL_DELIVERED: &str = "parcel.delivered";
+    /// A stock adjustment was posted: a lot's quantity changed with a reason (design.md §16.3)
+    pub const INVENTORY_ADJUSTED: &str = "inventory.adjusted";
     pub const TEST: &str = "test";
-    pub const ALL: [&str; 11] = [
+    pub const ALL: [&str; 12] = [
         LOAD_CREATED,
         LOAD_STATUS_CHANGED,
         LOAD_COMPLETED,
@@ -54,6 +56,7 @@ pub mod event {
         ORDER_CANCELLED,
         SHIPMENT_CONFIRMED,
         PARCEL_DELIVERED,
+        INVENTORY_ADJUSTED,
     ];
 }
 

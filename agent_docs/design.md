@@ -362,7 +362,7 @@ Phase 3 of `features-suggested.md`. Migration `0008_platform_integration.sql`; d
 | Role | Permissions |
 |---|---|
 | admin | everything |
-| supervisor | MANAGE_OPERATIONS, RESOLVE_EXCEPTIONS, MANAGE_COUNTS, MANAGE_MAINTENANCE, MANAGE_WORKFORCE, VIEW_FINANCIALS, FLOOR_WORK |
+| supervisor | MANAGE_OPERATIONS, RESOLVE_EXCEPTIONS, MANAGE_COUNTS, MANAGE_MAINTENANCE, MANAGE_WORKFORCE, VIEW_FINANCIALS, FLOOR_WORK, APPROVE_ADJUSTMENTS |
 | receiver, picker | FLOOR_WORK |
 | maintenance | MANAGE_MAINTENANCE |
 | hr | MANAGE_WORKFORCE |
@@ -477,6 +477,38 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
   - The mobile app has no quantity entry yet (receive and putaway take whole pallets), so it has no unit picker.
   - Putaway size checks still use the item's base dimensions.
   - A per-location storage unit (`storage_uom`) is left to replenishment (B6).
+
+### 16.3 Adjustments with reason codes (B3)
+- Migration `0018_adjustments.sql`; code `src/adjustments/`; tests `src/tests/adjustments.rs`, `client/frontend/src/adjustments.test.tsx`, the adjust test in `client/mobile/test/platform_test.dart`.
+- **Reasons** (`adjustment_reasons`): a code, a description, a direction (IN, OUT or BOTH), `requires_approval` and `active`.
+  - Seeded: DAMAGED, LOST, FOUND, EXPIRED, QUALITY_REJECT, SAMPLE, CORRECTION, COUNT_VARIANCE.
+  - `PUT /adjustment-reasons/{code}` (MANAGE_SETTINGS) adds or updates one. Reasons are retired, never deleted. COUNT_VARIANCE and EXPIRED are used by the system: they can't be retired or change direction.
+- **Adjustments** (`adjustments`): the lot, SKU, location, quantity before, the delta (never 0), the quantity after, the unit cost, the reason, a note, the status (PENDING_APPROVAL, POSTED or REJECTED), who asked, who decided and when, a decision note, the source (`ref_type`/`ref_id` for counts and disposals) and an optional photo.
+- **Requesting** (`POST /inventory/adjustments`, FLOOR_WORK): `{lotId, qtyDelta, reasonCode, note?}`.
+  - The reason must be active and its direction must fit the sign of the delta (400 otherwise).
+  - Only RECEIVED and STORED lots can be adjusted (400).
+  - It **waits for approval** when the reason requires it, when |delta| is over `adjustment_approval_units` (default 100), or when |delta| × unit cost is over `adjustment_approval_value` (default 1000). The settings are warehouse-overridable numbers. It then raises exception code 18, `ADJUSTMENT_APPROVAL` (entity ADJUSTMENT).
+  - Otherwise it **posts at once**.
+- **Posting** changes the lot and writes an ADJUST ledger row with the reason code (§16.1), in one transaction.
+  - A negative adjustment can't take the lot below its pending-pick allocation (409).
+  - The update is conditional on the quantity read, so a concurrent change gives a 409 rather than a wrong total.
+  - A lot brought to 0 becomes REMOVED.
+- **Deciding** (`PUT /inventory/adjustments/{id}/approve|reject`, APPROVE_ADJUSTMENTS, optional `{note}`):
+  - The approver must be a different person from the requester (409).
+  - Approval re-checks the stock at that time, then posts; rejection leaves stock unchanged.
+  - The row is claimed conditionally, so two approvers can't both decide it. The exception is closed.
+  - Exception 18's actions 180 APPROVE_ADJUSTMENT and 181 REJECT_ADJUSTMENT do the same. A role without APPROVE_ADJUSTMENTS gets a 400 there.
+- **Counts and disposals are adjustments too:** accepting a count (action 120) records a POSTED adjustment with reason COUNT_VARIANCE for each changed lot, and disposing of an expired lot (action 10) one with reason EXPIRED. Their ledger rows keep their COUNT and DISPOSE types, now with the reason code. Neither needs approval: accepting the exception is the decision.
+- **Photo:** `PUT /inventory/adjustments/{id}/photo` (JPEG, PNG or WebP, up to 5 MB; the requester or an approver), `GET` to view it.
+- **Report** (`GET /reports/adjustments?warehouseId&startDate&endDate&format=csv`, VIEW_FINANCIALS): posted adjustments grouped by reason, SKU and person, with the count, units in and out, net units and net value.
+- **Events:** `inventory.adjusted` for every posted adjustment, counts and disposals included (for ERP stock sync).
+- **Permission:** APPROVE_ADJUSTMENTS is given to admin and supervisor.
+- **Web:**
+  - The inventory dialog's lots have an Adjust button (`AdjustLotDialog`): remove or add, a quantity, a reason that fits, a note.
+  - Inventory → Adjustments (`/adjustments`) lists those waiting (Approve and Reject with the permission) and the latest.
+  - Settings has a reasons editor; Reports has an Adjustments tab with CSV.
+- **Mobile:** Adjust stock (`/adjust`): scan the pallet, choose the lot, remove or add, a quantity and a reason. It is queued when offline.
+- **Not yet:** the mobile screen has no photo yet (the web and API take one); see KI-79.
 
 ## 17. Outbound (Group A)
 

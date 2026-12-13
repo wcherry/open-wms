@@ -109,6 +109,16 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | GET | `/items/{sku}/uoms` | `get_item_uoms` | any | ✅ | The item's units of measure, largest first (design.md §16.2) |
 | PUT | `/items/{sku}/uoms` | `put_item_uoms` | MANAGE_OPERATIONS | ✅ | Replaces the units; one base unit; 409 for a GTIN of another item or a base change with stock |
 | GET | `/gtin/{code}` | `get_gtin` | any | ✅ | The item and unit a barcode is; 404 if none |
+| GET | `/adjustment-reasons?all` | `get_adjustment_reasons` | any | ✅ | Active reasons (`all=true` includes retired) (design.md §16.3) |
+| PUT | `/adjustment-reasons/{code}` | `put_adjustment_reason` | MANAGE_SETTINGS | ✅ | Adds or updates a reason; COUNT_VARIANCE and EXPIRED can't be retired or change direction |
+| GET | `/inventory/adjustments?warehouseId&status&lotId&sku` | `get_adjustments` | any | ✅ | Adjustments, newest first |
+| GET | `/inventory/adjustments/{id}` | `get_adjustment` | any | ✅ | |
+| POST | `/inventory/adjustments` | `post_adjustment` | FLOOR_WORK | ✅ | `{lotId, qtyDelta, reasonCode, note?}`; posts, or waits for approval (exception 18) when large; 409 below the allocation |
+| PUT | `/inventory/adjustments/{id}/approve` | `put_approve_adjustment` | APPROVE_ADJUSTMENTS | ✅ | Posts it; not by the requester (409) |
+| PUT | `/inventory/adjustments/{id}/reject` | `put_reject_adjustment` | APPROVE_ADJUSTMENTS | ✅ | Stock unchanged |
+| PUT | `/inventory/adjustments/{id}/photo` | `put_adjustment_photo` | requester or approver | ✅ | JPEG, PNG or WebP, up to 5 MB |
+| GET | `/inventory/adjustments/{id}/photo` | `get_adjustment_photo` | any | ✅ | |
+| GET | `/reports/adjustments?warehouseId&startDate&endDate&format` | `get_adjustments_report` | VIEW_FINANCIALS | ✅ | By reason, SKU and person, in units and value; `format=csv` |
 | POST | `/items` | `post_item` | admin | ✅ | Takes `unitCost` (for the valuation report) |
 | PATCH | `/items` | `patch_items` | admin | ✅ | Bulk upsert by SKU in one transaction. A repeated SKU: the last entry wins. New items get a new id and a base unit. Takes `unitCost`, and `uoms` (merged: units not sent are kept; design.md §16.2). |
 
@@ -295,7 +305,8 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/gate` | `GatePage` | gate endpoints, `GET /carriers`, `GET /warehouses` | ✅ Check-in kiosk form and the on-site list with Check out (FLOOR_WORK) |
 | `/integrations` | `IntegrationsPage` | API key and webhook endpoints, `GET /roles` | ✅ Create/revoke keys and add/test/remove webhooks; secrets shown once (MANAGE_INTEGRATIONS) |
 | `/exceptions` | `ExceptionsPage`, `ExceptionDetailsModal` | `GET /exceptions`, `GET /exceptions/codes`, `GET /exceptions/{id}/actions`, `PUT /exceptions/{id}` | ✅ Filters: warehouse, timeframe, status. Paging. Level and type columns; the dialog offers the code's actions with a note and shows the server's answer or error. |
-| `/inventory` | `InventoryPage`, `InventoryDetailsModal`, `InventoryMovements`, `ItemUnits` | `GET /inventory`, `GET /inventory/{sku}/lots`, `GET /inventory/{sku}/ledger`, `GET`/`PUT /items/{sku}/uoms` | ✅ Quantities in units ("3 PL + 6 CS"); the dialog's Movements tab shows the SKU's ledger and its Units tab edits the units |
+| `/inventory` | `InventoryPage`, `InventoryDetailsModal`, `InventoryMovements`, `ItemUnits` | `GET /inventory`, `GET /inventory/{sku}/lots`, `GET /inventory/{sku}/ledger`, `GET`/`PUT /items/{sku}/uoms` | ✅ Quantities in units ("3 PL + 6 CS"); the dialog's Movements tab shows the SKU's ledger and its Units tab edits the units; each lot has an Adjust button (`AdjustLotDialog`) |
+| `/adjustments` | `AdjustmentsPage` (`Adjustments.tsx`) | `GET /inventory/adjustments`, `PUT /inventory/adjustments/{id}/approve\|reject` | ✅ Adjustments waiting for approval (Approve/Reject with APPROVE_ADJUSTMENTS) and the latest; under Inventory in the menu |
 | `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest, VICS BOL and packing lists. Auto-refreshes every 30 seconds. |
 | `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. |
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
@@ -306,7 +317,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/users` | `UsersPage` | `GET /users`, `GET /roles`, `PUT /users/{id}/role` | ✅ Users with a role picker (MANAGE_USERS) |
 | `/timesheets` | `TimesheetPage` | `GET /workers/timeclocks` | ⚠️ Works. The page fills the weekday columns from `days[0..6]` by position, so a worker who skips a day has the following days shifted left. |
 | `/companies` | `CompaniesPage` | `GET /companies?type=` | ✅ |
-| `/settings` | `SettingsPage` | `GET /settings`, `PUT /settings`, `DELETE /settings/…` | ✅ Global values or one warehouse's overrides; Save, Reset to global, Add |
+| `/settings` | `SettingsPage` | `GET /settings`, `PUT /settings`, `DELETE /settings/…` | ✅ Global values or one warehouse's overrides; Save, Reset to global, Add; below, the adjustment reasons editor (`AdjustmentReasonsEditor`, `PUT /adjustment-reasons/{code}`) |
 | `/maintenance` | `MaintenancePage` | maintenance endpoints | ✅ Filters, Report issue (with photo), and a detail dialog to assign, resolve and view or replace the photo |
 | `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, CSV, print), Timesheets (CSV download), Manifest / BOL (simple or VICS format; print; `?tab=manifest&loadId=N&format=vics`), Packing lists (every order on a load; `?tab=packing&loadId=N`) |
 
@@ -326,6 +337,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `/barCodeScanner` | `QuickScanPanel` | – | 🚧 Shows the scanned value only |
 | `/receive` | `ReceiveScreen` | `GET /pallets/scan/{code}`, `PUT /loads/{id}/receive/{pallet}`, `GET`/`PUT /pallets/{id}/putaway` | ✅ Scan (or type) a pallet, receive it, see the suggested location, scan the location to store it; or, when an order needs it soon, the cross-dock plan and scan the lane (`PUT /pallets/{id}/cross-dock`, online only). Opened from the landing screen. Offline, receive and putaway are queued and sent later, once (design.md §15.8). |
 | `/reportIssue` | `ReportIssueScreen` | `GET /mobile/worker`, `POST /maintenance`, `PUT /maintenance/{id}/photo` | ✅ Type, priority, description and a photo (camera or gallery, `image_picker`), filed in the worker's default warehouse |
+| `/adjust` | `AdjustScreen` | `GET /pallets/scan/{code}`, `GET /adjustment-reasons`, `POST /inventory/adjustments` | ✅ Scan a pallet, choose the lot, remove or add a quantity with a reason that fits; queued offline. Opened from the landing screen (Adjust stock) |
 
 ## 4. Background rules (`src/rules/`)
 

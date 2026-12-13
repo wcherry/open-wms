@@ -20,6 +20,7 @@ import CycleCountsPage from './CycleCountsPage';
 import OrdersPage from './OrdersPage';
 import PackingPage from './PackingPage';
 import SettingsPage from './SettingsPage';
+import AdjustmentsPage from './Adjustments';
 import NavBar from './NavBar';
 import { Fab, Typography } from '@mui/material';
 import WorkersPage from './WorkersPage';
@@ -83,6 +84,7 @@ function Shell() {
           <Route path="/orders" element={page(<OrdersPage setNotification={n} />)} />
           <Route path="/packing" element={page(<PackingPage setNotification={n} />)} />
           <Route path="/inventory" element={page(<InventoryPage setNotification={n} />)} />
+          <Route path="/adjustments" element={page(<AdjustmentsPage setNotification={n} />)} />
           <Route path="/schedule" element={page(<SchedulePage setNotification={n} />)} />
           <Route path="/schedule/loads" element={page(<LoadSchedulePage setNotification={n} />)} />
           <Route path="/ship-receive" element={page(<ShipRecvPage setNotification={n} />)} />
