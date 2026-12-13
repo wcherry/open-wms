@@ -28,6 +28,7 @@ function mockApi(state: { cartons: any[] }) {
     const json = (b: any, status = 200) => Promise.resolve(new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } }));
     if (url.startsWith('/api/packing/find')) return json([{ orderId: 7, orderNumber: 'SO-7', status: 'PICKED', warehouseId: 1 }]);
     if (url === '/api/packing/7') return json(view(state.cartons));
+    if (url.startsWith('/api/parcel/shipments')) return json([]);
     if (url.startsWith('/api/carton-types')) return json([{ id: 2, warehouseId: 0, name: 'Medium', length: 40, width: 30, height: 30, maxWeight: 20, tareWeight: 0.6 }]);
     if (url === '/api/cartons' && method === 'POST') { state.cartons = [carton([])]; return json(state.cartons[0]); }
     if (url === '/api/cartons/9/items') {

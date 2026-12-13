@@ -66,6 +66,12 @@ pub fn validate_setting(name: &str, value: &str) -> Result<(), String> {
     if name.ends_with("_enabled") && value != "true" && value != "false" {
         return Err(format!("{name} must be true or false"));
     }
+    if name == "parcel_weight_unit" && !["LB", "OZ", "KG", "G"].contains(&value) {
+        return Err("parcel_weight_unit must be LB, OZ, KG or G: the unit carton weights are in".to_string());
+    }
+    if name == "parcel_length_unit" && !["IN", "CM"].contains(&value) {
+        return Err("parcel_length_unit must be IN or CM: the unit carton sizes are in".to_string());
+    }
     if name == "gs1_company_prefix" && !((7..=10).contains(&value.len()) && value.chars().all(|c| c.is_ascii_digit())) {
         return Err("gs1_company_prefix must be your GS1 company prefix: 7 to 10 digits".to_string());
     }

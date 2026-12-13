@@ -75,7 +75,8 @@ impl AppState {
 ///   problem (5xx);
 /// - `message` is for people, JSON-escaped (it can quote request input);
 /// - `code` is stable, for programs: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`,
-///   `CONFLICT`, `TOO_MANY_REQUESTS` or `INTERNAL_ERROR`.
+///   `CONFLICT`, `TOO_MANY_REQUESTS`, `BAD_GATEWAY` (an outside service, such as the parcel
+///   provider, failed or didn't answer) or `INTERNAL_ERROR`.
 #[derive(Debug, Display)]
 pub enum ServiceError {
     #[display("Internal Server Error - {}", _0)]
@@ -98,6 +99,9 @@ pub enum ServiceError {
 
     #[display("{}", _0)]
     TooManyRequests(String),
+
+    #[display("{}", _0)]
+    BadGateway(String),
 }
 
 impl ServiceError {
@@ -110,6 +114,7 @@ impl ServiceError {
             ServiceError::NotFound(_) => "NOT_FOUND",
             ServiceError::Conflict(_) => "CONFLICT",
             ServiceError::TooManyRequests(_) => "TOO_MANY_REQUESTS",
+            ServiceError::BadGateway(_) => "BAD_GATEWAY",
         }
     }
 }
@@ -125,6 +130,7 @@ impl ResponseError for ServiceError {
             ServiceError::NotFound(_) => StatusCode::NOT_FOUND,
             ServiceError::Conflict(_) => StatusCode::CONFLICT,
             ServiceError::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
+            ServiceError::BadGateway(_) => StatusCode::BAD_GATEWAY,
         }
     }
 
@@ -153,6 +159,8 @@ pub enum FlowError {
     Invalid(String),
     /// 409: the request clashes with other data (a duplicate scan code, a dock in use).
     Conflict(String),
+    /// 502: an outside service (the parcel provider) failed, refused or timed out.
+    Upstream(String),
     Db(DbError),
 }
 
@@ -176,6 +184,7 @@ impl From<FlowError> for ServiceError {
             FlowError::NotFound(what) => ServiceError::NotFound(what),
             FlowError::Invalid(message) => ServiceError::BadRequest(message),
             FlowError::Conflict(message) => ServiceError::Conflict(message),
+            FlowError::Upstream(message) => ServiceError::BadGateway(message),
             FlowError::Db(err) => ServiceError::InternalServerError(err.to_string()),
         }
     }

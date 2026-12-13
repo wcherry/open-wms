@@ -23,3 +23,4 @@ mod packing;
 mod waves;
 mod freight;
 mod cross_dock;
+mod parcel;

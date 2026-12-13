@@ -12,6 +12,7 @@ import { api, errorMessage } from './service';
 import { useAuth } from './auth';
 import BarCode from './components/BarCode';
 import Page from './components/Page';
+import { ParcelCloseOut, ParcelLabel } from './ParcelShipping';
 import PanelBar from './components/PanelBar';
 import type { Carton, CartonLabel, CartonType, PackableOrder, PackingView } from './api-types';
 
@@ -237,6 +238,12 @@ function Station({ setNotification }: BaseProps) {
                 <Button sx={{ mt: 1 }} onClick={() => window.print()}>Print label</Button>
               </Paper>
             )}
+            {carton && (carton.status === 'CLOSED' || carton.trackingNumber) && (
+              <Paper sx={{ p: 2, mt: 2 }}>
+                <Typography variant="h5">Carton {carton.scanCode}</Typography>
+                <ParcelLabel cartonId={carton.id} onNotify={setNotification} />
+              </Paper>
+            )}
           </Grid>
         </Grid>
       )}
@@ -323,8 +330,11 @@ export default function PackingPage(props: BaseProps) {
       <Tabs value={tab} onChange={(_, t) => setTab(t)} sx={{ mb: 1 }}>
         <Tab label="Station" />
         <Tab label="Carton types" />
+        <Tab label="Parcels" />
       </Tabs>
-      {tab === 0 ? <Station {...props} /> : <CartonTypes {...props} />}
+      {tab === 0 && <Station {...props} />}
+      {tab === 1 && <CartonTypes {...props} />}
+      {tab === 2 && <ParcelCloseOut />}
     </Page>
   );
 }

@@ -948,6 +948,63 @@ pub async fn unplan_from_load(conn: &mut SqliteConnection, load_id: i64, order_i
     Ok(())
 }
 
+/// The group parcel orders are planned in.
+pub const PARCEL_GROUP: &str = "PARCEL";
+
+/// The reference of a warehouse's parcel load for a day.
+pub fn parcel_load_reference(day: chrono::NaiveDate) -> String {
+    format!("PARCEL {}", day.format("%Y-%m-%d"))
+}
+
+/// Plans parcel orders onto the warehouse's parcel load for the day: the open one (SCHEDULED
+/// or PICKING) if there is one, else a new one due at the end of the day. Returns its id.
+async fn plan_parcel_load(app_state: &AppState, warehouse_id: i64, day: chrono::NaiveDate, order_ids: &[i64], user: &AuthenticatedUser) -> FlowResult<i64> {
+    let reference = parcel_load_reference(day);
+    let mut trans = app_state.pool.begin().await?;
+    let open: Option<i64> = query_scalar(
+        "SELECT id FROM loads WHERE active AND warehouse_id = ? AND load_type = 'SHIPPING' AND reference_number = ? AND status IN ('SCHEDULED', 'PICKING')
+         ORDER BY id LIMIT 1",
+    )
+    .bind(warehouse_id)
+    .bind(&reference)
+    .fetch_optional(&mut *trans)
+    .await?;
+    if let Some(id) = open {
+        plan_onto_load(&mut trans, id, &PlanOrdersDto { order_ids: order_ids.to_vec(), lines: vec![] }, user.user_id).await?;
+        trans.commit().await?;
+        return Ok(id);
+    }
+    drop(trans);
+    let mut lines = Vec::new();
+    let mut conn = app_state.pool.acquire().await?;
+    for &id in order_ids {
+        for l in unplanned_lines(&mut conn, id).await?.into_iter().filter(|l| l.remaining > 0) {
+            lines.push(crate::loads::LoadLineDto { sku: l.sku, qty: l.remaining, gtin: None, uom: None, order_line_id: Some(l.order_line_id) });
+        }
+    }
+    drop(conn);
+    let load = crate::loads::LoadDto {
+        id: None,
+        load_type: SHIPPING.to_string(),
+        status: String::new(),
+        warehouse_id,
+        customer_address_id: None,
+        dock_id: None,
+        reference_number: reference,
+        expected_delivery: day.and_hms_opt(23, 0, 0).unwrap().and_utc(),
+        actual_delivery: None,
+        number_of_pallets: None,
+        carrier_company_id: None,
+        created_at: None,
+        updated_at: None,
+        created_by: None,
+        updated_by: None,
+        active: None,
+    };
+    let (id, _) = crate::loads::save_load(user, crate::loads::CreateLoadDto { load, pallets: vec![], lines }, app_state).await?;
+    Ok(id)
+}
+
 /// Suggest (and optionally create) loads for a day's open orders.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -989,8 +1046,10 @@ pub async fn plan_loads(app_state: &AppState, dto: &PlanLoadsDto, user: &Authent
         other => return Err(FlowError::Invalid(format!("groupBy must be carrier, customer or ship_method: {other}"))),
     };
     let mut conn = app_state.pool.acquire().await?;
+    // Parcel orders all go on the warehouse's parcel load for the day, whatever the grouping
+    // (the carrier is chosen per carton when it is labeled; design.md §17.9).
     let rows: Vec<(i64, String, String, Option<i64>, Option<chrono::DateTime<chrono::Utc>>)> = query_as(sql(format!(
-        "SELECT o.id, o.order_number, {group_sql}, o.carrier_company_id, o.requested_ship_date
+        "SELECT o.id, o.order_number, CASE WHEN o.ship_method = 'PARCEL' THEN '{PARCEL_GROUP}' ELSE {group_sql} END, o.carrier_company_id, o.requested_ship_date
          FROM orders o LEFT JOIN companies cu ON cu.id = o.customer_company_id LEFT JOIN companies ca ON ca.id = o.carrier_company_id
          WHERE o.active AND o.warehouse_id = ? AND o.status NOT IN ('SHIPPED', 'ON_HOLD', 'CANCELLED')
            AND {chosen}
@@ -1033,7 +1092,9 @@ pub async fn plan_loads(app_state: &AppState, dto: &PlanLoadsDto, user: &Authent
     let mut planned = Vec::new();
     for (key, g) in groups {
         let mut load_id = None;
-        if !dto.preview {
+        if !dto.preview && key == PARCEL_GROUP {
+            load_id = Some(plan_parcel_load(app_state, dto.warehouse_id, day, &g.orders.iter().map(|o| o.0).collect::<Vec<_>>(), user).await?);
+        } else if !dto.preview {
             let carrier = g.carriers.first().copied().flatten().filter(|c| g.carriers.iter().all(|x| *x == Some(*c)));
             let expected = g.earliest.unwrap_or_else(|| day.and_hms_opt(12, 0, 0).unwrap().and_utc());
             let load = crate::loads::LoadDto {

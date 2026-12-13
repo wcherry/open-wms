@@ -39,8 +39,10 @@ pub mod event {
     pub const ORDER_CANCELLED: &str = "order.cancelled";
     /// A shipping load left: what shipped, per order, line, lot and carton (design.md §17.5)
     pub const SHIPMENT_CONFIRMED: &str = "shipment.confirmed";
+    /// The parcel carrier delivered a carton (design.md §17.9)
+    pub const PARCEL_DELIVERED: &str = "parcel.delivered";
     pub const TEST: &str = "test";
-    pub const ALL: [&str; 10] = [
+    pub const ALL: [&str; 11] = [
         LOAD_CREATED,
         LOAD_STATUS_CHANGED,
         LOAD_COMPLETED,
@@ -51,6 +53,7 @@ pub mod event {
         ORDER_STATUS_CHANGED,
         ORDER_CANCELLED,
         SHIPMENT_CONFIRMED,
+        PARCEL_DELIVERED,
     ];
 }
 

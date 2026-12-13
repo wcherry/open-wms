@@ -29,6 +29,42 @@ pub struct Config {
     pub tenants: Vec<(String, String)>,
     /// OpenID Connect single sign-on, when `OIDC_ISSUER` is set (design.md §15.3).
     pub oidc: Option<OidcConfig>,
+    /// Parcel shipping through EasyPost, when `PARCEL_API_KEY` is set (design.md §17.9).
+    pub parcel: Option<ParcelConfig>,
+}
+
+/// The parcel provider's account. The key stays in `.env`, never in git.
+#[derive(Clone)]
+pub struct ParcelConfig {
+    /// EasyPost's API key (a test key while trying it out)
+    pub api_key: String,
+    /// The API's base URL (`PARCEL_API_URL`, default `https://api.easypost.com/v2`)
+    pub api_url: String,
+    /// The secret EasyPost signs tracking webhooks with (`PARCEL_WEBHOOK_SECRET`); without it
+    /// the tracking webhook refuses every call.
+    pub webhook_secret: Option<String>,
+    /// How long a provider call may take (`PARCEL_TIMEOUT_SECS`, default 20)
+    pub timeout: std::time::Duration,
+}
+
+impl std::fmt::Debug for ParcelConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ParcelConfig").field("api_url", &self.api_url).finish_non_exhaustive()
+    }
+}
+
+impl ParcelConfig {
+    fn from_env() -> Option<ParcelConfig> {
+        let var = |name: &str| std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        Some(ParcelConfig {
+            api_key: var("PARCEL_API_KEY")?,
+            api_url: var("PARCEL_API_URL").unwrap_or_else(|| "https://api.easypost.com/v2".to_string()).trim_end_matches('/').to_string(),
+            webhook_secret: var("PARCEL_WEBHOOK_SECRET"),
+            timeout: std::time::Duration::from_secs(
+                var("PARCEL_TIMEOUT_SECS").map(|v| v.parse().expect("PARCEL_TIMEOUT_SECS must be a whole number of seconds")).unwrap_or(20),
+            ),
+        })
+    }
 }
 
 /// Single sign-on settings.
@@ -143,6 +179,7 @@ impl Config {
             smtp_url: std::env::var("SMTP_URL").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             tenants: crate::tenancy::parse_tenants(&std::env::var("TENANTS").unwrap_or_default()).unwrap_or_else(|err| panic!("{err}")),
             oidc: OidcConfig::from_env(),
+            parcel: ParcelConfig::from_env(),
             smtp_from: std::env::var("SMTP_FROM").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| "OpenWMS <wms@localhost>".to_string()),
         }
     }
