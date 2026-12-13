@@ -112,3 +112,6 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 |---|---|---|
 | 62 | P3 | The inventory ledger (`inventory_transactions`) has no retention or archiving, like the history tables (KI-48). It must be archived, never deleted, because it is the audit trail. |
 | 63 | P3 | Stock that existed before the ledger has only an opening balance, timed when the ledger started, so the ledger can't explain earlier movements. |
+| 64 | P3 | The mobile app has no unit picker: it has no quantity entry yet (receive and putaway take whole pallets). Putaway size checks use the item's base dimensions, not the unit a lot was received in. |
+| 65 | P3 | `items.default_uom` is still editable but only names the base unit when the item is created; afterwards the units come from `item_uoms`. |
+| 66 | P3 | A test assumed missed clock-ins exist whenever it runs, so it failed late in the day (UTC). **Fixed** (it now only looks for one when some are missed). |

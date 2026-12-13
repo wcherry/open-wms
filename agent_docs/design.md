@@ -445,3 +445,31 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
   - `GET /inventory/transactions?warehouseId&sku&lotId&type&from&to&page&pageSize` returns rows newest first, with location and user names; the `x-total_count` header holds the number matching.
   - `GET /inventory/{sku}/ledger?warehouseId&limit` returns the balance per warehouse by the ledger and by the lots, and the latest rows, each with `balanceAfter` (its warehouse's balance after that row).
 - Web: the inventory dialog has a Movements tab (`InventoryMovements.tsx`) with the balances (red when the ledger and the lots disagree) and the movements.
+
+### 16.2 Units of measure (B5)
+- Migration `0010_units_of_measure.sql`; code `src/inventory/uom.rs`; tests `src/tests/units.rs`, `client/frontend/src/inventory.test.tsx`, `loadCsv.test.ts`.
+- **Quantities are always stored in the item's base unit.** `item_uoms` lists an item's units:
+  - `uom_code` (1–16 of A–Z, 0–9, `-`, `_`, upper case) and an optional name;
+  - `qty_in_base`: exactly one unit is the base unit (`is_base`, holding 1), and the others hold 2 or more base units;
+  - an optional GTIN (8, 12, 13 or 14 digits with a valid GS1 check digit, unique among active units);
+  - optional weight and size (the base unit uses the item's own `default_uom_*`);
+  - one receiving default and one picking default (the base unit when none is chosen).
+  - Units are retired (`active = false`), never deleted.
+- **Base units come from `default_uom`.** Every item gets a base unit from its free-text `default_uom` (`ensure_base_units`): Case → CS, Each, Unit or empty → EA, Inner → IN, Box → BX, Pallet → PL, anything else in upper case. This runs at startup (after the demo data) and whenever items are created. The demo items are stocked in cases, so their base unit is CS.
+- **Conversion happens at the API edge** (`uom::to_base`). Quantities sent with a `uom` are multiplied by that unit's `qty_in_base`:
+  - Where: lots and lines of `POST /loads` (and the web form and CSV import, which gain a unit column), ASN lines (`POST /loads/asn`), and cycle-count lines (`PUT /cycle-counts/{id}`, `uom` per lot).
+  - No unit means the base unit, so existing clients behave as before.
+  - **GTINs:** a `gtin` gives the item and the unit; a SKU or unit sent with it must agree (400 otherwise). A SKU field holding a GTIN (digits of a GTIN length, not a known SKU) is read as the GTIN, so a scanned case barcode works in any SKU field.
+  - Unknown units are a 400 listing the item's units, and so is a GTIN no item has.
+- **Display:** `GET /inventory` and `GET /inventory/{sku}/lots` add `qtyDisplay`, the quantity in the largest units ("3 PL + 6 CS"; `uom::display`).
+- **Changing units:**
+  - `PUT /items/{sku}/uoms` (MANAGE_OPERATIONS) replaces the full set; units left out are retired.
+  - The base unit can't change once the item has lots (409), because stock is stored in it.
+  - A GTIN used by another item is a 409.
+  - `PATCH /items` takes `uoms` per item and merges them: units sent are added or updated, the others are kept. One bad unit refuses the whole sync.
+- **Lookups:** `GET /items/{sku}/uoms` lists the units (largest first); `GET /gtin/{code}` resolves a barcode.
+- **Web:** the inventory dialog has a Units tab (`ItemUnits.tsx`, editable with MANAGE_OPERATIONS). Quantities show in units on the inventory page and in the lots list. The count dialog has a unit picker per lot (`UnitSelect`), and the create-load form a Unit column (its SKU column takes a GTIN).
+- **Not yet:**
+  - The mobile app has no quantity entry yet (receive and putaway take whole pallets), so it has no unit picker.
+  - Putaway size checks still use the item's base dimensions.
+  - A per-location storage unit (`storage_uom`) is left to replenishment (B6).

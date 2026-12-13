@@ -55,6 +55,7 @@ pub async fn save_item(user: AuthenticatedUser, body: Item, app_state: &AppState
     .await?;
 
     let item_id = result.last_insert_rowid();
+    super::uom::ensure_base_units(&mut conn).await?;
     conn.commit().await?;
     Ok(item_id)
 }
@@ -88,7 +89,16 @@ pub async fn find_all_inventory_by_sku(
             .bind(sku)
             .fetch_all(&app_state.pool)
             .await?;
-    Ok(inventory.into_iter().map(|lot| (&lot).into()).collect())
+    let mut conn = app_state.pool.acquire().await?;
+    let book = super::uom::units_for_skus(&mut conn, inventory.iter().map(|l| l.sku.clone())).await?;
+    Ok(inventory
+        .iter()
+        .map(|lot| {
+            let mut dto: LotDto = lot.into();
+            dto.qty_display = Some(super::uom::display(book.get(&lot.sku).map(Vec::as_slice).unwrap_or(&[]), lot.item_qty));
+            dto
+        })
+        .collect())
 }
 
 pub async fn find_all_inventory_summary(warehouse_id: i64, app_state: &AppState) -> Result<Vec<ItemSummary>, DbError> {
@@ -97,12 +107,18 @@ pub async fn find_all_inventory_summary(warehouse_id: i64, app_state: &AppState)
             .bind(warehouse_id)
             .bind(warehouse_id)
             .fetch_all(&app_state.pool).await?;
+    let mut summary: Vec<ItemSummary> = summary;
+    let mut conn = app_state.pool.acquire().await?;
+    let book = super::uom::units_for_skus(&mut conn, summary.iter().map(|s| s.sku.clone())).await?;
+    for item in summary.iter_mut() {
+        item.qty_display = Some(super::uom::display(book.get(&item.sku).map(Vec::as_slice).unwrap_or(&[]), item.item_qty as i64));
+    }
     Ok(summary)
 }
 
 /// Creates items whose SKU is new and updates the ones that exist, in one transaction.
 /// If a SKU appears more than once in `items`, the last entry wins. Returns (created, updated).
-pub async fn sync_items(user: AuthenticatedUser, items : Vec<ItemDto>, app_state: &AppState) -> Result<(usize, usize), DbError> {
+pub async fn sync_items(user: AuthenticatedUser, items : Vec<ItemDto>, app_state: &AppState) -> crate::common::FlowResult<(usize, usize)> {
     // One entry per SKU, the last one winning, in first-seen order.
     let mut unique: Vec<ItemDto> = Vec::with_capacity(items.len());
     for item in items {
@@ -187,6 +203,14 @@ pub async fn sync_items(user: AuthenticatedUser, items : Vec<ItemDto>, app_state
         .bind(&item.sku)
         .execute(&mut *conn)
         .await?;
+    }
+
+    // New items get their base unit; units sent are merged into the item's (design.md §16.2).
+    super::uom::ensure_base_units(&mut conn).await?;
+    for item in unique.iter() {
+        if let Some(uoms) = &item.uoms {
+            super::uom::merge_units(&mut conn, &item.sku, uoms.clone(), user.user_id).await?;
+        }
     }
 
     conn.commit().await?;

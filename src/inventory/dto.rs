@@ -23,6 +23,10 @@ pub struct ItemDto {
     /// What one unit is worth, for the valuation report
     #[serde(default)]
     pub unit_cost: Option<f32>,
+    /// Units to add or update (`PATCH /items`); units not sent are kept. A new item without
+    /// units gets a base unit from `defaultUom`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uoms: Option<Vec<super::uom::ItemUomDto>>,
 }
 
 impl From<&super::domain::Item> for ItemDto {
@@ -44,6 +48,7 @@ impl From<&super::domain::Item> for ItemDto {
             temperture_min: item.temperture_min,
             image_id: item.image_id.clone(),
             unit_cost: item.unit_cost,
+            uoms: None,
         }
     }
 }

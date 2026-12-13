@@ -2,12 +2,13 @@ mod domain;
 mod dto;
 pub mod ledger;
 mod service;
+pub mod uom;
 
 use std::collections::HashMap;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{query_i64, AppState, ServiceError};
-use actix_web::{get, patch, post, web, Error, HttpResponse};
+use actix_web::{get, patch, post, put, web, Error, HttpResponse};
 use crate::dto::CreateResponseDto;
 use log::info;
 
@@ -112,9 +113,7 @@ pub async fn patch_items(
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageOperations)?;
-    let (number_created, number_updated) = sync_items(auth, body, &app_state)
-        .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    let (number_created, number_updated) = sync_items(auth, body, &app_state).await.map_err(ServiceError::from)?;
 
     info!("Created {} items and updated {} items", number_created, number_updated);
     Ok(HttpResponse::Ok().json(CreateResponseDto {
@@ -214,8 +213,81 @@ pub async fn get_sku_ledger(
     Ok(HttpResponse::Ok().json(ledger))
 }
 
+/// An item's units of measure, largest first (design.md §16.2).
+#[utoipa::path(
+    tag = "Inventory",
+    path = "/api/items/{sku}/uoms",
+    params(("sku" = String, Path)),
+    responses(
+        (status = 200, body = Vec<uom::ItemUom>, description = "The item's active units"),
+        (status = 404, description = "No such item"),
+    ),
+)]
+#[get("/items/{sku}/uoms")]
+pub async fn get_item_uoms(path: web::Path<String>, _jwt: AuthenticatedUser, app_state: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    let sku = path.trim().to_string();
+    let mut conn = app_state.pool.acquire().await.map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    let units = uom::units_for(&mut conn, &sku).await.map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    if units.is_empty() {
+        return Err(ServiceError::NotFound(format!("Item {sku}")).into());
+    }
+    Ok(HttpResponse::Ok().json(units))
+}
+
+/// Replaces an item's units of measure with this full set: exactly one base unit (holding 1),
+/// the others holding 2 or more base units, codes and GTINs unique. Units left out are retired.
+/// The base unit can't change once the item has stock. Needs MANAGE_OPERATIONS.
+#[utoipa::path(
+    tag = "Inventory",
+    path = "/api/items/{sku}/uoms",
+    params(("sku" = String, Path)),
+    request_body = Vec<uom::ItemUomDto>,
+    responses(
+        (status = 200, body = Vec<uom::ItemUom>, description = "The item's units now"),
+        (status = 400, description = "The units aren't valid"),
+        (status = 404, description = "No such item"),
+        (status = 409, description = "A GTIN belongs to another item, or the base unit would change with stock on hand"),
+    ),
+)]
+#[put("/items/{sku}/uoms")]
+pub async fn put_item_uoms(
+    path: web::Path<String>,
+    web::Json(body): web::Json<Vec<uom::ItemUomDto>>,
+    auth: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageOperations)?;
+    let mut trans = app_state.pool.begin().await.map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    let units = uom::replace_units(&mut trans, path.trim(), body, auth.user_id).await.map_err(ServiceError::from)?;
+    trans.commit().await.map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    Ok(HttpResponse::Ok().json(units))
+}
+
+/// What a scanned GTIN is: the item and the unit (e.g. a case of 12).
+#[utoipa::path(
+    tag = "Inventory",
+    path = "/api/gtin/{code}",
+    params(("code" = String, Path)),
+    responses(
+        (status = 200, body = uom::GtinMatch, description = "The item and unit"),
+        (status = 404, description = "No item has this GTIN"),
+    ),
+)]
+#[get("/gtin/{code}")]
+pub async fn get_gtin(path: web::Path<String>, _jwt: AuthenticatedUser, app_state: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    let mut conn = app_state.pool.acquire().await.map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    let found = uom::find_gtin(&mut conn, &path).await.map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    match found {
+        Some(found) => Ok(HttpResponse::Ok().json(found)),
+        None => Err(ServiceError::NotFound(format!("No item has the GTIN {}", path.trim())).into()),
+    }
+}
+
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf.service(get_inventory_transactions)
+        .service(get_item_uoms)
+        .service(put_item_uoms)
+        .service(get_gtin)
         .service(get_sku_ledger)
         .service(get_all_inventory)
         .service(get_all_inventory_for_item)

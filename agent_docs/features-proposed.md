@@ -60,7 +60,7 @@ The clearest gaps are:
 
 ## B. Inventory control
 
-Progress: the inventory ledger that all of Group B builds on is done (design.md §16.1); the steps are in `roadmaps/group-b-inventory-control.md`.
+Progress: the inventory ledger that all of Group B builds on (design.md §16.1) and units of measure (§16.2) are done; the steps are in `roadmaps/group-b-inventory-control.md`.
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
@@ -68,7 +68,7 @@ Progress: the inventory ledger that all of Group B builds on is done (design.md 
 | **Replenishment (min/max pick faces)** | 🟡 | P1 | Code 5 raises low stock, but nothing refills pick locations. Odoo, Infor and IBM define min/max per pick location (or demand-based replenishment) and create replenishment tasks from reserve. Add pick-face min/max settings, a replenishment task type in the work queue, and an on-demand trigger when a pick would short. |
 | **Inventory adjustments with reason codes** | 🆕 | P1 | Damage, found, lost, expired: an adjustment with a reason and an approval threshold, posted to history and sent to the ERP. Cycle-count acceptance becomes one kind of adjustment. |
 | **Holds, quarantine and QC** | 🟡 | P1 | Lots have statuses (EXPIRED, REMOVED), but there is no hold. Infor supports holds by lot, location or license plate, plus inbound QC sampling. Add holds with a reason (allocation and picking skip held stock), QC-on-receipt sampling rules per item or vendor, and release or reject. |
-| **Units of measure and packaging** | 🆕 | P1 | Items have one quantity unit. Add an each/inner/case/pallet hierarchy with conversions, GTINs per level, and receive/pick in any level. |
+| **Units of measure and packaging** | ✅ | P1 | Done (design.md §16.2). Items have one quantity unit. Add an each/inner/case/pallet hierarchy with conversions, GTINs per level, and receive/pick in any level. |
 | **Serial number tracking** | 🆕 | P2 | Oracle, IBM and ShipStation track serialized units through receiving, picking and shipping, including which customer got which serial. Add `serials`, capture on receipt/pick for serialized items, and look up by serial. |
 | **License plates (LPN) and containers** | 🟡 | P2 | Pallets are close to LPNs. Generalize to nested containers (pallet → case → each, totes), so a whole LPN can move, pick or ship in one scan. |
 | **Kitting and light assembly** | 🆕 | P3 | Build kits from components (bill of materials) as a work order, and break kits back down. |

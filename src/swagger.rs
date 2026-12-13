@@ -90,6 +90,9 @@ use crate::sso;
         history::get_history,
 
         inventory::get_inventory_transactions,
+        inventory::get_item_uoms,
+        inventory::put_item_uoms,
+        inventory::get_gtin,
         inventory::get_sku_ledger,
         inventory::get_all_inventory,
         inventory::get_all_inventory_for_item,
@@ -163,6 +166,9 @@ use crate::sso;
     components(
         schemas(
             crate::inventory::ledger::InventoryTransaction,
+            crate::inventory::uom::ItemUom,
+            crate::inventory::uom::ItemUomDto,
+            crate::inventory::uom::GtinMatch,
             crate::inventory::ledger::SkuLedger,
             crate::inventory::ledger::LedgerBalance,
             CreateResponseDto, 

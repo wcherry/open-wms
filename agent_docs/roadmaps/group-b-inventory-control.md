@@ -15,7 +15,10 @@ It sets the build order, what each step adds to the schema, API, web and mobile 
 
 **Status and decisions (2026-12-12):**
 - Build order chosen: **B1 and B5 first**, then Group A in bundled PRs, then the rest of Group B.
-- **B1 (inventory ledger) is done** (design.md §16.1). B5 (units of measure) is next.
+- **B1 (inventory ledger) is done** (design.md §16.1).
+- **B5 (units of measure) is done** (design.md §16.2). Group A's {A1, A2} bundle is next.
+  - *As built:* the base-unit backfill runs at startup rather than in the migration (demo data loads after the migrations).
+  - *As built:* `storage_uom` per location is left to B6, since nothing uses it before then.
 - Design sections: Group B is design.md **§16** (built first), Group A is **§17**.
 
 ## 1. Where we start

@@ -78,7 +78,7 @@ export default function CreateLoadModal({ show, onClose, setNotification }: Crea
       expectedDelivery: expected?.toDate().toISOString(),
     };
     if (type === 'SHIPPING') {
-      return { load, lines: shipRows.filter((r) => r.sku.trim()).map((r) => ({ sku: r.sku.trim(), qty: Number(r.qty) })) };
+      return { load, lines: shipRows.filter((r) => r.sku.trim()).map((r) => ({ sku: r.sku.trim(), qty: Number(r.qty), uom: r.uom?.trim() || undefined })) };
     }
     const pallets = new Map<string, any>();
     for (const row of receiveRows.filter((r) => r.palletScanCode.trim())) {
@@ -88,6 +88,7 @@ export default function CreateLoadModal({ show, onClose, setNotification }: Crea
         pallets.get(code).lots.push({
           sku: row.sku.trim(),
           itemQty: Number(row.qty),
+          uom: row.uom?.trim() || undefined,
           itemBestByDate: row.bestByDate ? dayjs(row.bestByDate).toDate().toISOString() : null,
           scanCode: row.lotScanCode?.trim() || null,
         });
@@ -156,7 +157,7 @@ export default function CreateLoadModal({ show, onClose, setNotification }: Crea
           <Table size="small">
             <TableHead>
               <TableRow>
-                <TableCell>Pallet scan code</TableCell><TableCell>SKU</TableCell><TableCell>Qty</TableCell>
+                <TableCell>Pallet scan code</TableCell><TableCell>SKU or GTIN</TableCell><TableCell>Qty</TableCell><TableCell>Unit</TableCell>
                 <TableCell>Best by</TableCell><TableCell>Lot scan code</TableCell><TableCell />
               </TableRow>
             </TableHead>
@@ -166,6 +167,7 @@ export default function CreateLoadModal({ show, onClose, setNotification }: Crea
                   <TableCell><TextField size="small" value={row.palletScanCode} onChange={(e) => setReceive(i, { palletScanCode: e.target.value })} /></TableCell>
                   <TableCell><TextField size="small" value={row.sku} onChange={(e) => setReceive(i, { sku: e.target.value })} /></TableCell>
                   <TableCell><TextField size="small" type="number" sx={{ width: 90 }} value={row.qty} onChange={(e) => setReceive(i, { qty: Number(e.target.value) })} /></TableCell>
+                  <TableCell><TextField size="small" sx={{ width: 70 }} placeholder="base" value={row.uom ?? ''} onChange={(e) => setReceive(i, { uom: e.target.value.toUpperCase() })} slotProps={{ htmlInput: { 'aria-label': 'Unit' } }} /></TableCell>
                   <TableCell><TextField size="small" type="date" value={row.bestByDate ?? ''} onChange={(e) => setReceive(i, { bestByDate: e.target.value })} /></TableCell>
                   <TableCell><TextField size="small" value={row.lotScanCode ?? ''} onChange={(e) => setReceive(i, { lotScanCode: e.target.value })} /></TableCell>
                   <TableCell><IconButton aria-label="Remove row" onClick={() => setReceiveRows(receiveRows.filter((_, j) => j !== i))}><DeleteIcon /></IconButton></TableCell>
@@ -176,13 +178,14 @@ export default function CreateLoadModal({ show, onClose, setNotification }: Crea
         ) : (
           <Table size="small">
             <TableHead>
-              <TableRow><TableCell>SKU</TableCell><TableCell>Qty</TableCell><TableCell /></TableRow>
+              <TableRow><TableCell>SKU or GTIN</TableCell><TableCell>Qty</TableCell><TableCell>Unit</TableCell><TableCell /></TableRow>
             </TableHead>
             <TableBody>
               {shipRows.map((row, i) => (
                 <TableRow key={i}>
                   <TableCell><TextField size="small" value={row.sku} onChange={(e) => setShip(i, { sku: e.target.value })} /></TableCell>
                   <TableCell><TextField size="small" type="number" sx={{ width: 110 }} value={row.qty} onChange={(e) => setShip(i, { qty: Number(e.target.value) })} /></TableCell>
+                  <TableCell><TextField size="small" sx={{ width: 70 }} placeholder="base" value={row.uom ?? ''} onChange={(e) => setShip(i, { uom: e.target.value.toUpperCase() })} slotProps={{ htmlInput: { 'aria-label': 'Unit' } }} /></TableCell>
                   <TableCell><IconButton aria-label="Remove row" onClick={() => setShipRows(shipRows.filter((_, j) => j !== i))}><DeleteIcon /></IconButton></TableCell>
                 </TableRow>
               ))}

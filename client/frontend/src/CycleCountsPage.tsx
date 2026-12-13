@@ -8,6 +8,7 @@ import { api, errorMessage, fetchAll } from './service';
 import { formatShortDateTime } from './helper';
 import PanelBar from './components/PanelBar';
 import Page from './components/Page';
+import { UnitSelect } from './ItemUnits';
 
 const STATUSES = ['PENDING', 'COUNTED', 'CANCELLED', 'ALL'];
 
@@ -90,12 +91,14 @@ function ScheduleDialog({ show, warehouses, onClose, setNotification }: {
 function CountDialog({ countId, onClose, setNotification }: { countId: number | null, onClose: (changed: boolean) => void, setNotification: (m: string) => void }) {
   const [detail, setDetail] = useState<CycleCountDetail | null>(null);
   const [counted, setCounted] = useState<Record<number, string>>({});
+  const [units, setUnits] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
     setDetail(null);
     setCounted({});
+    setUnits({});
     setNotes('');
     setError('');
     if (countId) api<CycleCountDetail>('GET', `/api/cycle-counts/${countId}`).then(setDetail).catch((e) => setError(errorMessage(e)));
@@ -109,7 +112,7 @@ function CountDialog({ countId, onClose, setNotification }: { countId: number | 
     if (!detail) return;
     try {
       const result = await api<CycleCountDetail>('PUT', `/api/cycle-counts/${detail.id}`, {
-        lines: detail.lines.map((l) => ({ lotId: l.lotId, countedQty: Number(counted[l.lotId]) })),
+        lines: detail.lines.map((l) => ({ lotId: l.lotId, countedQty: Number(counted[l.lotId]), uom: units[l.lotId] || undefined })),
         notes: notes.trim() || undefined,
       });
       setNotification(result.variances ? `Counted; ${result.variances} variances raised as an exception` : 'Counted; everything matched');
@@ -155,8 +158,11 @@ function CountDialog({ countId, onClose, setNotification }: { countId: number | 
                       <TableCell>{pending ? '–' : l.expectedQty}</TableCell>
                       <TableCell>
                         {pending ? (
-                          <TextField size="small" sx={{ width: 100 }} slotProps={{ htmlInput: { inputMode: 'numeric' } }}
-                            value={counted[l.lotId] ?? ''} onChange={(e) => setCounted({ ...counted, [l.lotId]: e.target.value.replace(/\D/g, '') })} />
+                          <Stack direction="row" spacing={1}>
+                            <TextField size="small" sx={{ width: 100 }} slotProps={{ htmlInput: { inputMode: 'numeric', 'aria-label': `Counted for lot ${l.lotId}` } }}
+                              value={counted[l.lotId] ?? ''} onChange={(e) => setCounted({ ...counted, [l.lotId]: e.target.value.replace(/\D/g, '') })} />
+                            <UnitSelect sku={l.sku} value={units[l.lotId] ?? ''} onChange={(code) => setUnits({ ...units, [l.lotId]: code })} />
+                          </Stack>
                         ) : <Typography sx={{ color: off ? 'warning.main' : undefined, fontWeight: off ? 700 : 400 }}>{l.countedQty ?? '–'}</Typography>}
                       </TableCell>
                     </TableRow>
