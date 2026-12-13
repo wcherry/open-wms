@@ -41,6 +41,8 @@ export type OrderForm = {
   shipToCity: string;
   shipToState: string;
   shipToPostalCode: string;
+  /** For the carrier, printed on the bill of lading */
+  deliveryInstructions?: string;
   requestedShipDate: string;
   priority: number;
   shipMethod: string;
@@ -62,6 +64,7 @@ export function toOrderDto(form: OrderForm): OrderDto {
     shipToCity: text(form.shipToCity),
     shipToState: text(form.shipToState),
     shipToPostalCode: text(form.shipToPostalCode),
+    deliveryInstructions: text(form.deliveryInstructions ?? ''),
     requestedShipDate: form.requestedShipDate ? `${form.requestedShipDate}T12:00:00Z` : null,
     priority: form.priority,
     shipMethod: form.shipMethod || null,

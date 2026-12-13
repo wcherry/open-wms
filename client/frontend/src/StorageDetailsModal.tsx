@@ -26,7 +26,6 @@ export default function WorkerDetailsModal({
   const [visible, setVisible] = useState(show);
   const [readyToSave, setReadyToSave] = useState(false);
   const [settings, setSettings] = useState<Dictionary<Dictionary<string>> | null>(null);
-  const [selectedType, setSelectedType] = useState<String>('SHELF');
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [selectedWarehouse, setSelectedWarehouse] = useState<number>(0);
   const [selectedShift, setSelectedShift] = useState<number>(1);
@@ -117,12 +116,13 @@ export default function WorkerDetailsModal({
           <Select
             labelId="type-select-label"
             id="type-select"
-            value={selectedType}
-            label="All"
-            //onChange={handleTypeChange}
+            value={storage.spaceType || 'SHELF'}
+            label="Type"
+            onChange={(event) => setStorage({...storage, spaceType: String(event.target.value)})}
             data-test-id="type-select"
           >
-            <MenuItem key="SHELF" value="SHELF">SHELF</MenuItem>
+            {/* CROSS_DOCK: a lane for cross-docked stock, never a putaway suggestion (design.md §17.8) */}
+            {['SHELF', 'RACK', 'FLOOR', 'CROSS_DOCK'].map((t) => <MenuItem key={t} value={t}>{t.replace('_', '-')}</MenuItem>)}
           </Select>
         </FormControl>   
         <FormControl fullWidth margin='normal'>

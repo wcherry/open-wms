@@ -116,6 +116,71 @@ export interface BadgeRegistrationDto {
   message: string;
 }
 
+// A VICS-style straight bill of lading: the master for the load, and an underlying bill per
+// consignee.
+export interface BillOfLading {
+  bolNumber: string;
+  carrierName?: string | null;
+  dockName?: string | null;
+  handlingUnits: number;
+  hazmat: boolean;
+  loadId: number;
+  pieces: number;
+  referenceNumber?: string | null;
+  sealNumber?: string | null;
+  // When it shipped, or else when it is due
+  shipDate?: string | null;
+  shipper?: ManifestAddress | null;
+  status: string;
+  stops: BolStop[];
+  // From the truck's gate visit (design.md §15.7)
+  trailerNumber?: string | null;
+  weight?: number | null;
+}
+
+// A line of the carrier information: one per freight description on a stop.
+export interface BolCommodity {
+  // The item names, or the hazmat description of a hazardous item
+  description: string;
+  freightClass?: string | null;
+  hazmat: boolean;
+  nmfcCode?: string | null;
+  pieces: number;
+  // Item weight × pieces; null when an item has no weight
+  weight?: number | null;
+}
+
+// A customer order on a stop.
+export interface BolOrder {
+  cartons: number;
+  customerPo?: string | null;
+  orderId: number;
+  orderNumber: string;
+  pieces: number;
+  weight?: number | null;
+}
+
+// An underlying bill of lading: one consignee.
+export interface BolStop {
+  // The master number with the stop, e.g. BOL-DEMO-SHIP-1-1
+  bolNumber: string;
+  cartons: number;
+  commodities: BolCommodity[];
+  consignee: ManifestAddress;
+  // Cartons, plus outbound pallets holding unpacked stock
+  handlingUnits: number;
+  hazmat: boolean;
+  // The orders' delivery instructions
+  instructions: string[];
+  orders: BolOrder[];
+  pallets: number;
+  pieces: number;
+  // 1, 2, …
+  stop: number;
+  // Gross weight: cartons as weighed, unpacked stock by item weight; null if any is unknown
+  weight?: number | null;
+}
+
 // The shift to build a load schedule for.
 export interface BuildScheduleDto {
   // The shift's code, `YYYY-MM-DD-N`
@@ -403,6 +468,46 @@ export interface CreatedWebhook {
   secret: string;
 }
 
+export interface CrossDockDto {
+  // The lane it was put in; default: the suggested one
+  storageScanCode?: string | null;
+}
+
+// A part of a received lot that goes to a load line.
+export interface CrossDockMove {
+  // The outbound load's dock, if it has one
+  dockName?: string | null;
+  loadId: number;
+  loadLineId: number;
+  loadReference?: string | null;
+  lotId: number;
+  orderLineId: number;
+  orderNumber: string;
+  qty: number;
+  sku: string;
+}
+
+// Where a received pallet's needed stock should go instead of storage.
+export interface CrossDockPlan {
+  lane: StorageLocation;
+  moves: CrossDockMove[];
+  // Units going to the lane
+  qty: number;
+  // Units left on the pallet for normal putaway; 0 when the whole pallet goes
+  remainder: number;
+  // For the handheld, e.g. "Cross-dock 10 to XD-1 for order SO-1 (load OUT-5, Door 4)"
+  summary: string;
+}
+
+export interface CrossDockResult {
+  // The pallet now in the lane: the received one, or a new one split off it
+  lanePalletId: number;
+  lanePalletScanCode: string;
+  // The picks made from the lane
+  pickIds: number[];
+  plan: CrossDockPlan;
+}
+
 // A cycle count of one location.
 export interface CycleCount {
   countedAt?: string | null;
@@ -675,6 +780,18 @@ export interface ItemDto {
   // Units to add or update (`PATCH /items`); units not sent are kept. A new item without
   // units gets a base unit from `defaultUom`.
   uoms?: ItemUomDto[] | null;
+}
+
+// How an item is described to a carrier.
+export interface ItemFreight {
+  // NMFC class, 50 to 500
+  freightClass?: string | null;
+  hazmat?: boolean;
+  // The shipping description of a hazardous item, e.g. "UN1993, Flammable liquid, n.o.s., 3, PG III"
+  hazmatDescription?: string | null;
+  // NMFC item number, e.g. 79300-07
+  nmfcCode?: string | null;
+  sku?: string;
 }
 
 // One of an item's units.
@@ -1027,6 +1144,7 @@ export interface Order {
   // The customer's name, for display
   customerName?: string | null;
   customerPo?: string | null;
+  deliveryInstructions?: string | null;
   holdReason?: string | null;
   id: number;
   notes?: string | null;
@@ -1082,6 +1200,8 @@ export interface OrderDto {
   // A company that is a customer
   customerCompanyId?: number | null;
   customerPo?: string | null;
+  // For the carrier, printed on the bill of lading (design.md §17.7)
+  deliveryInstructions?: string | null;
   lines: OrderLineDto[];
   notes?: string | null;
   // Unique per warehouse; sending the same number again is a 409, so an ERP can resend safely
@@ -1197,6 +1317,52 @@ export interface PackableOrder {
   warehouseId: number;
 }
 
+export interface PackingList {
+  cartonCount: number;
+  cartons: PackingListCarton[];
+  customerPo?: string | null;
+  deliveryInstructions?: string | null;
+  lines: PackingListLine[];
+  loadId?: number | null;
+  loadReference?: string | null;
+  // Picked but not in a carton (shipped on the pallet)
+  loose: PackingListItem[];
+  orderId: number;
+  orderNumber: string;
+  shipFrom?: ManifestAddress | null;
+  shipTo: ManifestAddress;
+  totalUnits: number;
+}
+
+export interface PackingListCarton {
+  contents: PackingListItem[];
+  height?: number | null;
+  length?: number | null;
+  // 1, 2, … of `cartonCount`
+  number: number;
+  sscc?: string | null;
+  trackingNumber?: string | null;
+  weight?: number | null;
+  width?: number | null;
+}
+
+export interface PackingListItem {
+  bestBy?: string | null;
+  lotScanCode?: string | null;
+  name?: string | null;
+  qty: number;
+  sku: string;
+}
+
+export interface PackingListLine {
+  lineNumber: number;
+  name?: string | null;
+  qtyOrdered: number;
+  // On this list
+  qtyShipped: number;
+  sku: string;
+}
+
 export interface PackingView {
   cartons: Carton[];
   lines: PackLine[];
@@ -1224,6 +1390,8 @@ export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIO
 export interface Pick {
   // Who has the task
   assignedToName?: string | null;
+  // Made from stock cross-docked from receiving (design.md §17.8)
+  crossDocked: boolean;
   // The pallet the lot is on now (before the pick, the source pallet)
   fromPalletScanCode?: string | null;
   id: number;

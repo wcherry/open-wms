@@ -294,6 +294,7 @@ Code: `src/rules/operations_rules.rs`, `src/exceptions/actions.rs`, `src/notific
 | 13 | `ORDER_LATE` | §17.1 | 1 | order |
 | 14 | `SHORT_PICK` | A picker found less than a pick task asked for (§17.3); actions 140 (count the location today), 141 (allocate the load again), 142 (ship without the missing quantity) | 1 | work task |
 | 15 | `WAVE_AT_RISK` | A released wave has picks left near or past its cutoff (§17.6); action 150 (make its remaining tasks priority 1) | 1 | wave |
+| 16 | `CROSS_DOCK_STALE` | Stock has waited in a cross-dock lane longer than `cross_dock_stale_hours` (§17.8); manual resolution | 1 | lot |
 
 New settings (migration 0007, global, overridable per warehouse): `putaway_overdue_min` 120, `dock_idle_min` 60, `empty_load_warning_hours` 24, `cycle_count_interval_days` 30. All are whole numbers in the settings editor. Seed 9003 gives seed 9000's old exceptions (all code 9) the codes their messages describe.
 
@@ -443,7 +444,7 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
 
 - Creating a load writes nothing: its lots are INCOMING, not on hand.
 - Opening balances: at startup (`db::run_migrations`, after the demo data), `ledger::backfill` gives every on-hand lot with no ledger rows one RECEIVE row with reason `OPENING_BALANCE`. It is idempotent. This covers stock from before the ledger and demo data, which is loaded after the schema migrations.
-- Check: `ledger::mismatches` lists lots whose ledger doesn't add up to their quantity on hand. The rules engine raises exception code 17, `LEDGER_MISMATCH` (level 0, `ref_id` = the lot, manual resolution only) for each one. This only happens when stock is changed outside the application. Codes 13, 14 and 15 are ORDER_LATE, SHORT_PICK and WAVE_AT_RISK (§17); 16 is reserved for the outbound roadmap.
+- Check: `ledger::mismatches` lists lots whose ledger doesn't add up to their quantity on hand. The rules engine raises exception code 17, `LEDGER_MISMATCH` (level 0, `ref_id` = the lot, manual resolution only) for each one. This only happens when stock is changed outside the application. Codes 13 to 16 are ORDER_LATE, SHORT_PICK, WAVE_AT_RISK and CROSS_DOCK_STALE (§17).
 - API (any login):
   - `GET /inventory/transactions?warehouseId&sku&lotId&type&from&to&page&pageSize` returns rows newest first, with location and user names; the `x-total_count` header holds the number matching.
   - `GET /inventory/{sku}/ledger?warehouseId&limit` returns the balance per warehouse by the ledger and by the lots, and the latest rows, each with `balanceAfter` (its warehouse's balance after that row).
@@ -659,3 +660,34 @@ The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay th
 - **Reading:** `GET /waves?warehouseId&status` (open first, by cutoff) and `GET /waves/{id}` with its orders (and totes), and task progress by zone and by picker. `GET /pick-tasks?waveId=` lists a wave's tasks.
 - **Web:** the Orders page has a Waves tab: plan a wave from a template or rules (preview first), Release and Cancel, progress bars, a detail dialog by zone and picker, and the template editor.
 - **Mobile:** the next-task screen has a zone button (kept until the app closes) and "Start cluster", which takes the scanned totes. The pick screen shows a batch total and "Put it in tote X", and asks for that tote.
+
+### 17.7 Freight documents (A7)
+- **Item freight description** (`GET`/`PUT /items/{sku}/freight`, saving needs MANAGE_OPERATIONS): NMFC freight class (50 to 500), NMFC number, hazmat flag and hazmat shipping description (required when hazmat). Stored on `items` (`freight_class`, `nmfc_code`, `hazmat`, `hazmat_description`); the web item dialog has a Freight tab.
+- **Delivery instructions:** orders have `deliveryInstructions` (up to 512 characters), printed on the bill of lading and packing list.
+- **Bill of lading** (`GET /loads/{id}/bol`; 409 for a receiving load), VICS-style straight bill, built from what is picked onto the load:
+  - the **master bill** `BOL-<reference>` (or `BOL-<load id>`): shipper (the warehouse), carrier, trailer and seal from the gate visit (§15.7), ship date (completed, else due), and totals;
+  - an **underlying bill per stop** `BOL-<reference>-<n>`: orders going to the same ship-to (name, address, city, postal code) are one stop; stock without an order is a last stop to the load's customer address;
+  - each stop lists its customer orders (PO, cartons, pieces, weight), its carrier lines (one per freight description: hazmat first, then class and NMFC; the item names, or the hazmat description), its instructions, and handling units: cartons, plus outbound pallets holding stock not in a carton;
+  - **weights** are gross: a carton's scale weight (else its expected weight), plus item weight × quantity for unpacked stock; null when anything is unknown. With everything packed, a stop's weight is the sum of its cartons' weights.
+  - The simple format stays `GET /loads/{id}/manifest` (§14.5).
+- **Packing list** (`GET /orders/{id}/packing-list?loadId`): ship from and to, PO, instructions, the lines (ordered, on this list), each carton (SSCC, weight, tracking) with its contents' lots and best-by dates, and picked stock not in a carton. Without `loadId` it covers every load that isn't cancelled.
+- **Web:** Reports → Manifest / BOL has a format choice (simple manifest or VICS bill of lading), and a Packing lists tab prints every order's list on a load. The load dialog has "Print BOL" and "Packing lists".
+
+### 17.8 Cross-docking (A8)
+- **Lanes:** a cross-dock lane is a storage location with `space_type` CROSS_DOCK (the storage dialog's type list has it). Normal putaway never suggests one; a lane takes stock only by cross-docking (or an explicit scan).
+- **Off by default:** the setting `cross_dock_enabled` (`true` or `false`) turns it on per warehouse.
+- **Demand:** when a received pallet is scanned (`GET /pallets/scan/{code}`), its RECEIVED lots are matched to load lines of open shipping loads in the warehouse:
+  - for orders that aren't on hold, cancelled or shipped;
+  - with quantity not yet allocated (planned less pending and picked);
+  - shipping within `cross_dock_window_hours` (default 24): the order's requested ship date, else the load's due time;
+  - and allowed for the lot (a line's required lot code and minimum days to expiry are honoured);
+  - most urgent first (ship time, then priority).
+- **The plan:** if some stock is needed and a lane has room, `nextStep` is CROSS_DOCK and `crossDock` gives the lane, the moves (lot, quantity, load line, order), the quantity, the remainder for putaway, and a summary for the handheld ("Cross-dock 10 to XD lane 1 for order SO-1 (load OUT-5, Door 4); put the other 30 away").
+- **Confirm** (`PUT /pallets/{id}/cross-dock {storageScanCode?}`, floor work; 400 when nothing is needed now):
+  - a lot needed whole is STORED in the lane; when the whole pallet is needed it moves as it is;
+  - part of a lot is split onto a new pallet `XD-<pallet code>` in the lane; the rest stays RECEIVED on the pallet for normal putaway;
+  - the ledger records it as a PUTAWAY with a cross-dock note;
+  - a pick is made for each move straight from the lane lot (FEFO is bypassed), marked `crossDocked`, and its task sends the picker to the lane; the orders are refreshed (ALLOCATED);
+  - each move is kept in `cross_docks`.
+- **Exception 16, CROSS_DOCK_STALE** (a warning, `ref_id` = the lot): stock in a cross-dock lane for longer than `cross_dock_stale_hours` (default 4) since it was cross-docked. Manual resolution.
+- **Mobile:** the receive screen shows the summary and asks to scan the lane; with a remainder it then shows the putaway suggestion for the rest.

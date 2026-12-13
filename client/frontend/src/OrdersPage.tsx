@@ -28,7 +28,7 @@ function NewOrderDialog({ show, warehouses, onClose, setNotification }: {
 }) {
   const blank = (): OrderForm => ({
     warehouseId: warehouses[0]?.id ?? 0, orderNumber: '', customerCompanyId: '', customerPo: '', shipToName: '', shipToAddress1: '',
-    shipToCity: '', shipToState: '', shipToPostalCode: '', requestedShipDate: tomorrow(), priority: 3, shipMethod: '', lines: [emptyLine()],
+    shipToCity: '', shipToState: '', shipToPostalCode: '', deliveryInstructions: '', requestedShipDate: tomorrow(), priority: 3, shipMethod: '', lines: [emptyLine()],
   });
   const [form, setForm] = useState<OrderForm>(blank);
   const [customers, setCustomers] = useState<CompanyOption[]>([]);
@@ -44,7 +44,7 @@ function NewOrderDialog({ show, warehouses, onClose, setNotification }: {
   const set = (patch: Partial<OrderForm>) => setForm({ ...form, ...patch });
   const setLine = (i: number, patch: Partial<OrderForm['lines'][number]>) => set({ lines: form.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   const text = (field: keyof OrderForm, label: string, xs = 6) => (
-    <Grid size={xs}><TextField fullWidth size="small" label={label} value={form[field] as string} onChange={(e) => set({ [field]: e.target.value } as Partial<OrderForm>)} /></Grid>
+    <Grid size={xs}><TextField fullWidth size="small" label={label} value={(form[field] as string | undefined) ?? ''} onChange={(e) => set({ [field]: e.target.value } as Partial<OrderForm>)} /></Grid>
   );
   const save = async () => {
     try {
@@ -93,6 +93,7 @@ function NewOrderDialog({ show, warehouses, onClose, setNotification }: {
           {text('shipToCity', 'City', 4)}
           {text('shipToState', 'State', 4)}
           {text('shipToPostalCode', 'Postal code', 4)}
+          {text('deliveryInstructions', 'Delivery instructions (printed on the BOL)', 12)}
         </Grid>
         <Table size="small" sx={{ mt: 2 }}>
           <TableHead><TableRow><TableCell>SKU or GTIN</TableCell><TableCell>Qty</TableCell><TableCell>Unit</TableCell><TableCell>Min days left</TableCell><TableCell /></TableRow></TableHead>

@@ -37,13 +37,14 @@ pub enum ExceptionCode {
     ShortPick = 14,
     /// A released wave isn't picked within `wave_risk_margin_min` of its cutoff (`ref_id` = wave id).
     WaveAtRisk = 15,
+    /// Cross-docked stock has sat in a cross-dock lane longer than `cross_dock_stale_hours` (`ref_id` = lot id).
+    CrossDockStale = 16,
     /// A lot's inventory ledger doesn't add up to its quantity on hand (`ref_id` = lot id).
-    /// 16 is reserved for the outbound roadmap (agent_docs/roadmaps/group-a-outbound.md).
     LedgerMismatch = 17,
 }
 
 impl ExceptionCode {
-    pub const ALL: [ExceptionCode; 16] = [
+    pub const ALL: [ExceptionCode; 17] = [
         Self::LotExpiry,
         Self::LoadOverdue,
         Self::NoDockAvailable,
@@ -59,6 +60,7 @@ impl ExceptionCode {
         Self::OrderLate,
         Self::ShortPick,
         Self::WaveAtRisk,
+        Self::CrossDockStale,
         Self::LedgerMismatch,
     ];
 
@@ -84,6 +86,7 @@ impl ExceptionCode {
             Self::OrderLate => "ORDER_LATE",
             Self::ShortPick => "SHORT_PICK",
             Self::WaveAtRisk => "WAVE_AT_RISK",
+            Self::CrossDockStale => "CROSS_DOCK_STALE",
             Self::LedgerMismatch => "LEDGER_MISMATCH",
         }
     }
@@ -106,6 +109,7 @@ impl ExceptionCode {
             Self::OrderLate => "An order hasn't shipped by its requested ship date",
             Self::ShortPick => "A picker found less than the pick asked for",
             Self::WaveAtRisk => "A released wave may not be picked by its cutoff",
+            Self::CrossDockStale => "Cross-docked stock is waiting too long in its lane",
             Self::LedgerMismatch => "A lot's inventory ledger doesn't match its quantity",
         }
     }
@@ -113,7 +117,7 @@ impl ExceptionCode {
     /// What `ref_id` points at.
     pub fn ref_kind(self) -> &'static str {
         match self {
-            Self::LotExpiry | Self::TemperatureMismatch | Self::LedgerMismatch => "LOT",
+            Self::LotExpiry | Self::TemperatureMismatch | Self::LedgerMismatch | Self::CrossDockStale => "LOT",
             Self::LoadOverdue | Self::NoDockAvailable | Self::DockIdle | Self::EmptyLoad => "LOAD",
             Self::NoStorageAvailable | Self::NotPutAway => "PALLET",
             Self::LowStock => "ITEM",

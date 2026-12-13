@@ -21,3 +21,5 @@ mod orders;
 mod pick_tasks;
 mod packing;
 mod waves;
+mod freight;
+mod cross_dock;

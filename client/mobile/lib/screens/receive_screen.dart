@@ -85,6 +85,23 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         });
       });
 
+  Future<void> _crossDock(String laneCode) => _run(() async {
+        final p = pallet!;
+        final moved = await widget.service.crossDock(p.id, laneCode);
+        final done = 'Cross-docked to $laneCode (pallet $moved).';
+        if (p.crossDockRemainder > 0) {
+          await _loadPallet(p.scanCode);
+          setState(() => message = '$done Now put the other ${p.crossDockRemainder} away.');
+        } else {
+          setState(() {
+            message = '$done Scan the next pallet.';
+            pallet = null;
+            suggestion = null;
+            round++;
+          });
+        }
+      });
+
   @override
   Widget build(BuildContext context) {
     final p = pallet;
@@ -115,6 +132,11 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                 ),
               const SizedBox(height: 8),
               ScanField(key: ValueKey('location-${p.id}'), label: 'Scan the location', enabled: !busy, onSubmitted: _putAway),
+            ],
+            if (p.nextStep == PalletStep.crossDock) ...[
+              Text(p.crossDockSummary ?? 'Cross-dock this pallet', key: const Key('crossDockSummary'), style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 8),
+              ScanField(key: ValueKey('lane-${p.id}'), label: 'Scan the cross-dock lane (${p.crossDockLane?.scanCode ?? ''})', enabled: !busy, onSubmitted: _crossDock),
             ],
             if (p.nextStep == PalletStep.none)
               Text(p.storage != null ? 'Already stored in ${p.storage!.name}.' : 'Nothing to do for this pallet.'),

@@ -320,7 +320,8 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={() => window.open(`/reports?tab=manifest&loadId=${load.id}`, '_blank')}>{load.type === 'SHIPPING' ? 'Bill of lading' : 'Manifest'}</Button>
+        <Button onClick={() => window.open(`/reports?tab=manifest&loadId=${load.id}${load.type === 'SHIPPING' ? '&format=vics' : ''}`, '_blank')}>{load.type === 'SHIPPING' ? 'Print BOL' : 'Manifest'}</Button>
+        {load.type === 'SHIPPING' && <Button onClick={() => window.open(`/reports?tab=packing&loadId=${load.id}`, '_blank')}>Packing lists</Button>}
         <Button variant="contained" onClick={onClose}>Close</Button>
       </DialogActions>
     </Dialog>

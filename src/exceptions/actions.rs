@@ -198,7 +198,7 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                     actions.push(ResolveAction::new(action::RUSH_WAVE, ref_id, format!("Make wave {name}'s {not_urgent} remaining tasks top priority (1)")));
                 }
             }
-            Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | Some(ExceptionCode::LedgerMismatch) | None => {}
+            Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | Some(ExceptionCode::LedgerMismatch) | Some(ExceptionCode::CrossDockStale) | None => {}
         }
     }
     actions.push(ResolveAction::new(action::MANUAL, 0, "Resolved manually, no further action required"));
