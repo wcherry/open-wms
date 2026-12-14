@@ -25,6 +25,13 @@ login cookie is then sent only over HTTPS, so serve the image behind TLS or set 
 `docker run -p 8080:8080 -v open-wms-data:/data -e JWT_SECRET=... open-wms` (the image keeps the
 database on `/data` and has a health check on `/healthcheck`).
 
+Every push to `main` publishes the image to GitHub Packages as `ghcr.io/wcherry/open-wms`, tagged
+`latest`, `main`, `sha-<commit>` and its version (e.g. `0.3.42`), which the web app shows at the foot
+of the side menu: `docker pull ghcr.io/wcherry/open-wms:latest`. The 5 newest images are kept.
+The version is `BASE_VERSION.<run number - BASE_NUMBER>` from `.github/workflows/ghcr-publish.yml`;
+to start a new minor, set `BASE_VERSION` and set `BASE_NUMBER` to the last run number. A local
+build has no version and shows its commit instead.
+
 With Compose: `cp .env.example .env`, set `JWT_SECRET` (e.g. `openssl rand -hex 32`), then
 `docker compose up -d --build`. Multi-tenancy (`TENANTS`) and single sign-on (`OIDC_*`) are set in
 `.env` too; see `.env.example` and `agent_docs/design.md` §15.

@@ -2,6 +2,7 @@
 target/
 **/node_modules/
 client/frontend/build/
+client/frontend/version.txt
 client/mobile/
 client.tar
 

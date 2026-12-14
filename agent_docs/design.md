@@ -354,6 +354,11 @@ Phase 3 of `features-suggested.md`. Migration `0008_platform_integration.sql`; d
 ### 15.1 Docker and CI
 - The `Dockerfile` builds the web app (node stage), the server (cargo-chef), and a slim runtime that runs as a non-root user, keeps the SQLite databases on the `/data` volume (`DATABASE_URL=sqlite:///data/open_wms.db`), and has a `HEALTHCHECK` on `GET /healthcheck` (200 when the database answers).
 - `docker-compose.yaml` runs the image with a named volume and reads secrets from `.env` (not committed). `JWT_SECRET` has no default in the image.
+- `.github/workflows/ghcr-publish.yml` publishes the image to GitHub Packages (`ghcr.io/<owner>/open-wms`) on every push to `main`, the same way as Neutrino:
+  - **Version:** `BASE_VERSION.(run number − BASE_NUMBER)`, e.g. `0.3.42`. Nothing is committed back. Bump `BASE_VERSION` by hand for a new minor and set `BASE_NUMBER` to the last run number of the previous one.
+  - **Tags:** `main`, `sha-<commit>`, the version and `latest`. A cleanup job keeps the 5 newest images (`dataaxiom/ghcr-cleanup-action`, which treats an image and its child manifests as one).
+  - **Stamping:** the workflow passes `APP_VERSION` and `BUILD_COMMIT` as build args. The Dockerfile's frontend stage writes `client/frontend/version.txt` (`scripts/write-version.mjs`; generated, never committed), and `vite.config.ts` inlines it into the bundle (`src/version.ts`). The image also gets an `org.opencontainers.image.version` label.
+  - **In the web app:** the foot of the side menu shows `v0.3.42` with a button that copies `OpenWMS v0.3.42 (<commit>)` for bug reports. A local build has no version and shows its commit; a build with neither shows nothing.
 - `.github/workflows/ci.yml` runs `cargo test` (which includes the generated-client check, §15.8) and `cargo clippy -D clippy::correctness`; the web build and vitest; `flutter analyze` and `flutter test`; and builds the image.
 
 ### 15.2 Roles and permissions

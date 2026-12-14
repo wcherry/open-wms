@@ -13,6 +13,8 @@
 
 # Build output and archives
 client.tar
+# Written per image build by client/frontend/scripts/write-version.mjs
+client/frontend/version.txt
 client/mobile/build/
 
 # macOS
