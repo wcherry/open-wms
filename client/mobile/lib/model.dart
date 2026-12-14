@@ -227,13 +227,17 @@ class PalletLot {
   final int itemQty;
   final String status;
 
-  const PalletLot({required this.id, required this.sku, required this.itemQty, required this.status});
+  /// Why the lot is on hold, if it is (design.md §16.4)
+  final List<String> holds;
+
+  const PalletLot({required this.id, required this.sku, required this.itemQty, required this.status, this.holds = const []});
 
   factory PalletLot.fromJson(Map<String, dynamic> json) => PalletLot(
         id: json['id'] as int,
         sku: json['sku'] as String,
         itemQty: (json['itemQty'] as num).toInt(),
         status: json['status'] as String,
+        holds: [for (final h in (json['holds'] ?? []) as List<dynamic>) h as String],
       );
 }
 
@@ -276,6 +280,9 @@ class ScannedPallet {
   final StorageLocation? crossDockLane;
   final int crossDockRemainder;
 
+  /// When stock on it is held: e.g. "QC hold: take it to quarantine" (design.md §16.4).
+  final String? holdNote;
+
   const ScannedPallet({
     required this.id,
     required this.scanCode,
@@ -288,6 +295,7 @@ class ScannedPallet {
     this.crossDockSummary,
     this.crossDockLane,
     this.crossDockRemainder = 0,
+    this.holdNote,
   });
 
   factory ScannedPallet.fromJson(Map<String, dynamic> json) => ScannedPallet(
@@ -307,6 +315,7 @@ class ScannedPallet {
         crossDockSummary: (json['crossDock'] as Map<String, dynamic>?)?['summary'] as String?,
         crossDockLane: json['crossDock'] == null ? null : StorageLocation.fromJson((json['crossDock'] as Map<String, dynamic>)['lane'] as Map<String, dynamic>),
         crossDockRemainder: (((json['crossDock'] as Map<String, dynamic>?)?['remainder'] ?? 0) as num).toInt(),
+        holdNote: json['holdNote'] as String?,
       );
 }
 

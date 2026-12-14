@@ -40,8 +40,12 @@ pub mod txn_type {
     pub const DISPOSE: &str = "DISPOSE";
     /// A stock adjustment with a reason code was posted (design.md §16.3).
     pub const ADJUST: &str = "ADJUST";
+    /// A hold was placed on the lot (quantity unchanged; for the audit trail, design.md §16.4).
+    pub const HOLD: &str = "HOLD";
+    /// A hold on the lot was released (quantity unchanged).
+    pub const RELEASE: &str = "RELEASE";
 
-    pub const ALL: [&str; 8] = [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE, ADJUST];
+    pub const ALL: [&str; 10] = [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE, ADJUST, HOLD, RELEASE];
 }
 
 /// What a transaction points at (`ref_type`).
@@ -52,6 +56,7 @@ pub mod ref_type {
     pub const CYCLE_COUNT: &str = "CYCLE_COUNT";
     pub const EXCEPTION: &str = "EXCEPTION";
     pub const ADJUSTMENT: &str = "ADJUSTMENT";
+    pub const HOLD: &str = "HOLD";
 }
 
 /// The reason given to opening balances.
@@ -195,6 +200,36 @@ pub async fn record(conn: &mut SqliteConnection, cause: &Cause<'_>, before: &[Lo
         .await?;
     }
     Ok(changes.len())
+}
+
+/// Writes a row with no quantity change for each lot (a hold placed or released): the lot's
+/// quantity, status and location stay as they are, so the ledger still balances.
+pub async fn mark(conn: &mut SqliteConnection, cause: &Cause<'_>, lots: &[LotSnapshot]) -> Result<usize, DbError> {
+    for lot in lots {
+        query(
+            "INSERT INTO inventory_transactions
+                (warehouse_id, txn_type, sku, lot_id, qty, qty_delta, from_storage_id, to_storage_id, from_status, to_status,
+                 reason_code, ref_type, ref_id, note, created_by)
+            VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(lot.warehouse_id.unwrap_or_default())
+        .bind(cause.txn_type)
+        .bind(&lot.sku)
+        .bind(lot.id)
+        .bind(lot.item_qty)
+        .bind(lot.storage_id)
+        .bind(lot.storage_id)
+        .bind(&lot.status)
+        .bind(&lot.status)
+        .bind(cause.reason_code)
+        .bind(cause.ref_type)
+        .bind(cause.ref_id)
+        .bind(&cause.note)
+        .bind(cause.user_id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(lots.len())
 }
 
 /// Gives every on-hand lot with no ledger rows an opening balance (a RECEIVE row with reason

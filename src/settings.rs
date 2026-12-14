@@ -10,8 +10,9 @@ use sqlx::{query, query_as, query_scalar};
 use utoipa::ToSchema;
 
 /// Settings whose value is a whole number of minutes, days or attempts.
-const NUMBER_SETTINGS: [&str; 14] = [
+const NUMBER_SETTINGS: [&str; 15] = [
     "adjustment_approval_units",
+    "qc_overdue_hours",
     "adjustment_approval_value",
     "cross_dock_window_hours",
     "cross_dock_stale_hours",

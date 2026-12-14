@@ -55,4 +55,8 @@ pub struct ItemSummary {
     #[sqlx(skip)]
     #[serde(default)]
     pub qty_display: Option<String>,
+    /// Units on hold (design.md §16.4)
+    #[sqlx(default)]
+    #[serde(default)]
+    pub held_qty: i64,
 }

@@ -362,7 +362,7 @@ Phase 3 of `features-suggested.md`. Migration `0008_platform_integration.sql`; d
 | Role | Permissions |
 |---|---|
 | admin | everything |
-| supervisor | MANAGE_OPERATIONS, RESOLVE_EXCEPTIONS, MANAGE_COUNTS, MANAGE_MAINTENANCE, MANAGE_WORKFORCE, VIEW_FINANCIALS, FLOOR_WORK, APPROVE_ADJUSTMENTS |
+| supervisor | MANAGE_OPERATIONS, RESOLVE_EXCEPTIONS, MANAGE_COUNTS, MANAGE_MAINTENANCE, MANAGE_WORKFORCE, VIEW_FINANCIALS, FLOOR_WORK, APPROVE_ADJUSTMENTS, MANAGE_QUALITY |
 | receiver, picker | FLOOR_WORK |
 | maintenance | MANAGE_MAINTENANCE |
 | hr | MANAGE_WORKFORCE |
@@ -509,6 +509,53 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
   - Settings has a reasons editor; Reports has an Adjustments tab with CSV.
 - **Mobile:** Adjust stock (`/adjust`): scan the pallet, choose the lot, remove or add, a quantity and a reason. It is queued when offline.
 - **Not yet:** the mobile screen has no photo yet (the web and API take one); see KI-79.
+
+### 16.4 Holds, quarantine and QC (B4)
+- Migration `0019_holds_qc.sql`; code `src/quality/`; tests `src/tests/quality.rs`, `client/frontend/src/quality.test.tsx`, the QC test in `client/mobile/test/platform_test.dart`.
+- **Holds** (`inventory_holds`) cover stock by scope:
+  - `LOT`, `PALLET` or `LOCATION` (by `scope_id`);
+  - `SKU` (every lot of the item);
+  - `SKU_LOT_CODE` (every lot of the item with that lot code, i.e. `lots.scan_code`; for recalls).
+  - SKU scopes can cover one warehouse or all of them (`warehouse_id` 0).
+  - Reasons: QC_PENDING, QC_FAILED, DAMAGE, RECALL, CUSTOMER, INVESTIGATION, TEMPERATURE.
+  - A hold is ACTIVE until released; the same scope and reason can't be held twice (409).
+- **"On hold" is computed, never stored on the lot:** the view `lot_holds_v` joins active holds to the lots they cover, and every check reads it. A lot can be STORED and held at once.
+- **Held stock can't:**
+  - be allocated: FEFO skips it, and the shortage's reason says how much is on hold;
+  - be picked: confirming a pick on it is a 409;
+  - be cross-docked: the plan leaves it out;
+  - be shipped: completing a shipping load with held stock on it is a 409;
+  - be put away or moved anywhere but a `QUARANTINE` location, when the warehouse has one. Stock that isn't held is never suggested a quarantine location.
+  - Adjustments (§16.3) and counts still work on held stock.
+- **Placing** (`POST /inventory/holds`, MANAGE_QUALITY) writes a HOLD ledger row per covered lot (quantity 0, the reason code), so the audit trail shows it.
+  - Pending picks on newly held stock raise exception 19, `PICK_ON_HELD_STOCK` (entity PICK).
+  - Its actions: 190 cancels the pick and allocates the load again from free stock; 191 releases the lot's holds (MANAGE_QUALITY, else 400).
+- **Releasing** (`PUT /inventory/holds/{id}/release`, MANAGE_QUALITY, optional `{note}`) writes RELEASE rows. It closes the hold's QC_OVERDUE exception and any PICK_ON_HELD_STOCK exception whose lot is free again.
+- **QC rules** (`qc_rules`, MANAGE_QUALITY to edit):
+  - Scope: a SKU, a vendor (the item's preferred vendor) or ALL, for one warehouse or all.
+  - A sample: a quantity, or a percentage rounded up (at least 1, at most the lot).
+  - A checklist of 1–30 items, and `on_fail` HOLD or REJECT.
+  - The most specific active rule wins: SKU, then VENDOR, then ALL; a warehouse's own rule before an all-warehouse one.
+- **QC on receipt:**
+  - Receiving a pallet puts each received lot that a rule covers on a QC_PENDING hold, in the same transaction.
+  - The pallet scan then says "QC hold: take it to quarantine", and putaway suggests (and requires) a quarantine location.
+  - `GET /qc/pending` is the queue: oldest first, with the sample size, checklist and whether it is overdue.
+- **Inspection** (`POST /qc/inspections`, FLOOR_WORK): every checklist item answered once.
+  - All passed: the hold is released.
+  - Any failed: the hold becomes QC_FAILED (it leaves the queue and stays until someone releases it).
+  - Under a REJECT rule, a failure also removes `rejectQty` (default the whole lot) with a QUALITY_REJECT adjustment, which may wait for approval like any other (§16.3).
+  - A photo can be added (`PUT /qc/inspections/{id}/photo`, the inspector or MANAGE_QUALITY).
+- **Overdue:** a QC_PENDING hold older than `qc_overdue_hours` (default 24) raises exception 20, `QC_OVERDUE` (entity HOLD); inspecting the lot closes it.
+- **Temperature mismatch** (code 6) gets action 61, "Place lot on hold (TEMPERATURE)" (MANAGE_QUALITY).
+- **Events:** `inventory.hold_placed` and `inventory.hold_released`.
+- **Permission:** MANAGE_QUALITY, given to admin and supervisor.
+- **Web:**
+  - Inventory → Holds & QC (`/quality`), with tabs for holds (place, release), the QC queue (inspect), inspections and QC rules.
+  - Lots in the inventory dialog show hold chips and a Hold button; the inventory list has an On hold column.
+  - Storage locations can be of type QUARANTINE.
+- **Mobile:**
+  - QC inspect (`/inspect`): scan the pallet, choose the lot, pass or fail each item, a photo, record.
+  - The receive screen shows the hold note and each lot's holds.
 
 ## 17. Outbound (Group A)
 

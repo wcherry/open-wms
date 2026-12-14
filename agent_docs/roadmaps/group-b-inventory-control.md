@@ -26,6 +26,12 @@ It sets the build order, what each step adds to the schema, API, web and mobile 
   - *As built:* reasons are edited with `PUT /adjustment-reasons/{code}` (an upsert). COUNT_VARIANCE and EXPIRED can't be retired.
   - *As built:* counts and disposals keep their COUNT and DISPOSE ledger types, now with reason codes, and also record a POSTED adjustment.
   - *As built:* the mobile screen has no photo yet (KI-79).
+- **B4 (holds, quarantine and QC) is done** (design.md §16.4, 2026-12-13).
+  - *As built:* the exception codes are **19** PICK_ON_HELD_STOCK and **20** QC_OVERDUE (not 20 and 21), since codes run without gaps.
+  - *As built:* a hold's scope is stored as `scope_id`, `sku` and `lot_code` columns rather than one `scope_ref`. The lot code is `lots.scan_code`, the same code orders already use.
+  - *As built:* QC rules match a SKU, a vendor (the item's preferred vendor) or ALL; items have no category to match on. A failed inspection turns the hold into a new reason, QC_FAILED.
+  - *As built:* held stock may still be adjusted and counted. Cross-dock plans leave it out.
+  - *As built:* hold badges show on lots and the inventory list, not yet on storage location views (KI-80).
 - Design sections: Group B is design.md **§16** (built first), Group A is **§17**.
 
 ## 1. Where we start
@@ -198,12 +204,12 @@ B1 + B5 ────────────────────────
   - `qc_inspections`: lot, rule, sample size, a result per checklist item, PASS/FAIL, inspector, and photos.
 - **Behaviour:**
   - "On hold" is computed: a lot is held when any active hold covers it. One SQL view, `lot_holds_v`, is used everywhere.
-  - **Allocation** (FEFO), **pick confirmation**, **moves out of quarantine** (except to a quarantine or QC location) and **shipping** refuse held stock. An existing pending pick on newly held stock is flagged: exception code 20, PICK_ON_HELD_STOCK, with actions to re-allocate or release.
+  - **Allocation** (FEFO), **pick confirmation**, **moves out of quarantine** (except to a quarantine or QC location) and **shipping** refuse held stock. An existing pending pick on newly held stock is flagged: exception code 19 (as built), PICK_ON_HELD_STOCK, with actions to re-allocate or release.
   - Placing and releasing write HOLD and RELEASE ledger rows (quantity 0, for the audit trail).
   - **QC on receipt:**
     - Receiving a pallet whose lot matches a QC rule places a QC_PENDING hold and sends putaway to a location with `space_type = QUARANTINE` (or any location, if none exist).
     - The inspection screen records the result: a pass releases the hold, a fail keeps it (or rejects into a REJECT adjustment, B3).
-    - Exception code 21, QC_OVERDUE: pending longer than `qc_overdue_hours`.
+    - Exception code 20 (as built), QC_OVERDUE: pending longer than `qc_overdue_hours`.
   - Temperature mismatch (code 6) gets a "Place on hold" action.
 - **API:** `POST /inventory/holds`, `PUT /inventory/holds/{id}/release`, `GET /inventory/holds?...`, `GET/POST/PUT /qc-rules`, `GET /qc/pending`, `POST /qc/inspections`. A new permission, MANAGE_QUALITY, given to admin and supervisor; inspections need floor work.
 - **Web:**

@@ -36,6 +36,8 @@ pub struct StorageLocation {
     /// How many pallets are stored in it now
     pub occupied: i64,
     pub temperature: Option<f64>,
+    /// SHELF, RACK, FLOOR, CROSS_DOCK or QUARANTINE
+    pub space_type: Option<String>,
     #[serde(skip)]
     pub width: Option<f64>,
     #[serde(skip)]
@@ -69,6 +71,8 @@ pub struct ScannedPallet {
     pub storage: Option<StorageLocation>,
     /// For CROSS_DOCK: where the needed stock goes and for which orders (design.md §17.8)
     pub cross_dock: Option<super::cross_dock::CrossDockPlan>,
+    /// When stock on it is held, what the floor should know, e.g. "QC hold: take it to quarantine" (design.md §16.4)
+    pub hold_note: Option<String>,
 }
 
 /// The result of a putaway.
@@ -87,6 +91,7 @@ pub(super) const LOCATION_SELECT: &str = "SELECT ss.id, ss.name, ss.storage_regi
         (SELECT COUNT(DISTINCT l.pallet_id) FROM lots l
           WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active AND l.pallet_id IS NOT ?) AS occupied,
         CAST(ss.temperture AS FLOAT) AS temperature,
+        ss.space_type,
         CAST(ss.shelf_width AS FLOAT) AS width,
         CAST(ss.shelf_height AS FLOAT) AS height,
         CAST(ss.shelf_depth AS FLOAT) AS depth
@@ -225,6 +230,24 @@ fn check_ready_for_putaway(pallet: &Pallet, lots: &[Lot]) -> FlowResult<()> {
     Ok(())
 }
 
+/// Whether a location is a quarantine location.
+fn is_quarantine(loc: &StorageLocation) -> bool {
+    loc.space_type.as_deref() == Some(crate::quality::service::QUARANTINE)
+}
+
+/// Keeps the locations stock may go to (design.md §16.4): held stock only to quarantine
+/// locations when the warehouse has any, other stock never to them.
+async fn quarantine_rule(conn: &mut SqliteConnection, warehouse_id: i64, held: bool, locations: Vec<StorageLocation>) -> FlowResult<Vec<StorageLocation>> {
+    let quarantine = crate::quality::service::has_quarantine(conn, warehouse_id).await?;
+    Ok(locations.into_iter().filter(|loc| if held && quarantine { is_quarantine(loc) } else { !is_quarantine(loc) }).collect())
+}
+
+/// Whether any of the lots is held.
+async fn any_held(conn: &mut SqliteConnection, lots: &[Lot]) -> FlowResult<bool> {
+    let ids: Vec<i64> = lots.iter().filter_map(|l| l.id).collect();
+    Ok(!crate::quality::service::held_reasons(conn, &ids).await?.is_empty())
+}
+
 /// The locations that can take a received pallet, best first, and why the others can't
 /// (each reason with how many locations it applies to).
 pub async fn putaway_candidates(pallet_id: i64, app_state: &AppState) -> FlowResult<(Vec<StorageLocation>, HashMap<String, usize>)> {
@@ -237,7 +260,9 @@ pub async fn putaway_candidates(pallet_id: i64, app_state: &AppState) -> FlowRes
     let skus = distinct_skus(&lots);
     let needs = item_needs(&skus, &mut conn).await?;
     let region = preferred_region(&lots, app_state, &mut conn).await?;
-    let mut locations = find_locations(warehouse_id, Some(pallet_id), &mut conn).await?;
+    let held = any_held(&mut conn, &lots).await?;
+    let locations = find_locations(warehouse_id, Some(pallet_id), &mut conn).await?;
+    let mut locations = quarantine_rule(&mut conn, warehouse_id, held, locations).await?;
     // Preferred region first; the sort is stable, so ids stay in order within each group.
     locations.sort_by_key(|loc| region.is_none() || loc.storage_region != region);
 
@@ -300,6 +325,9 @@ pub async fn put_away_pallet(pallet_id: i64, storage_scan_code: &str, user: &Aut
     if let Some(reason) = unfit_reason(&location, &needs) {
         return Err(FlowError::Invalid(format!("Pallet {pallet_id} can't go there: {reason}")));
     }
+    if any_held(&mut trans, &lots).await? && !is_quarantine(&location) && crate::quality::service::has_quarantine(&mut trans, warehouse_id).await? {
+        return Err(FlowError::Conflict(format!("Pallet {pallet_id} is on hold: put it in a quarantine location")));
+    }
 
     let before = ledger::snapshot_pallet(&mut trans, pallet_id).await?;
     let result = query("UPDATE lots SET storage_id = ?, status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
@@ -330,7 +358,10 @@ pub async fn locations_for_lot(lot_id: i64, pool: &SqlitePool) -> FlowResult<Vec
         .await?
         .ok_or_else(|| FlowError::NotFound(format!("Lot {lot_id}")))?;
     let needs = item_needs(&[lot.sku.clone()], &mut conn).await?;
-    let mut fits: Vec<StorageLocation> = find_locations(lot.warehouse_id.unwrap_or_default(), Some(lot.pallet_id), &mut conn)
+    let warehouse_id = lot.warehouse_id.unwrap_or_default();
+    let held = any_held(&mut conn, std::slice::from_ref(&lot)).await?;
+    let locations = find_locations(warehouse_id, Some(lot.pallet_id), &mut conn).await?;
+    let mut fits: Vec<StorageLocation> = quarantine_rule(&mut conn, warehouse_id, held, locations)
         .await?
         .into_iter()
         .filter(|loc| Some(loc.id) != lot.storage_id && unfit_reason(loc, &needs).is_none())
@@ -390,9 +421,29 @@ pub async fn scan_pallet(scan_code: &str, app: &AppState) -> FlowResult<ScannedP
     let cross_dock = if next_step == "PUTAWAY" { super::cross_dock::plan(&mut conn, app, pallet_id, None).await? } else { None };
     let next_step = if cross_dock.is_some() { "CROSS_DOCK" } else { next_step };
     let (load_type, load_status) = load.unzip();
+    let ids: Vec<i64> = lots.iter().filter_map(|l| l.id).collect();
+    let mut held = crate::quality::service::held_reasons(&mut conn, &ids).await?;
+    let reasons: std::collections::BTreeSet<String> = held.values().flatten().cloned().collect();
+    let hold_note = if reasons.is_empty() {
+        None
+    } else {
+        let what = if reasons.contains(crate::quality::service::QC_PENDING) { "QC hold".to_string() } else { format!("On hold ({})", reasons.into_iter().collect::<Vec<_>>().join(", ")) };
+        let warehouse_id = pallet.warehouse_id.or(lots.first().and_then(|l| l.warehouse_id)).unwrap_or_default();
+        let to = if crate::quality::service::has_quarantine(&mut conn, warehouse_id).await? { ": take it to quarantine" } else { ": don't pick or ship it" };
+        Some(format!("{what}{to}"))
+    };
+    let lots: Vec<LotDto> = lots
+        .iter()
+        .map(|l| {
+            let mut dto = LotDto::from(l);
+            dto.holds = l.id.and_then(|id| held.remove(&id));
+            dto
+        })
+        .collect();
     Ok(ScannedPallet {
         cross_dock,
-        pallet: PalletDto::from(&pallet).add_lots(lots.iter().map(LotDto::from).collect()),
+        hold_note,
+        pallet: PalletDto::from(&pallet).add_lots(lots),
         load_type,
         load_status,
         next_step: next_step.to_string(),
@@ -414,6 +465,7 @@ mod tests {
             capacity,
             occupied,
             temperature,
+            space_type: None,
             width: Some(48.0),
             height: Some(48.0),
             depth: Some(48.0),

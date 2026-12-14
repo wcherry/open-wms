@@ -7,6 +7,8 @@ import InventoryMovements from './InventoryMovements';
 import ItemUnits from './ItemUnits';
 import ItemFreightForm from './ItemFreightForm';
 import { AdjustableLot, AdjustLotDialog } from './Adjustments';
+import { HoldChips, PlaceHoldDialog } from './Quality';
+import { useAuth } from './auth';
 
 
 interface InventoryDetailsModalProps extends BaseProps {
@@ -25,6 +27,8 @@ export default function InventoryDetailsModal({
   const [lots, setLots] = useState<Lot[]>([]);
   const [tab, setTab] = useState(0);
   const [adjusting, setAdjusting] = useState<AdjustableLot | null>(null);
+  const [holding, setHolding] = useState<number | null>(null);
+  const { can } = useAuth();
 
   const getInventoryLots = async () => {
     if(value){
@@ -71,11 +75,12 @@ export default function InventoryDetailsModal({
             {lots.map((it) => (
               <TableRow key={it.lotId}>
                 <TableCell component="th" scope="row">{it.id}</TableCell>
-                <TableCell>{(it as any).qtyDisplay ?? it.itemQty}</TableCell>
+                <TableCell>{(it as any).qtyDisplay ?? it.itemQty} <HoldChips holds={(it as any).holds} /></TableCell>
                 <TableCell>{it.palletId}</TableCell>
                 <TableCell>{formatShortDate(it.itemBestByDate)}</TableCell>
                 <TableCell>
                   <Button size="small" onClick={() => setAdjusting({ id: it.id, sku: value?.sku ?? '', qty: it.itemQty, scanCode: it.scanCode })}>Adjust</Button>
+                  {can('MANAGE_QUALITY') && <Button size="small" color="warning" onClick={() => setHolding(it.id)}>Hold</Button>}
                 </TableCell>
               </TableRow>
             ))}
@@ -85,6 +90,8 @@ export default function InventoryDetailsModal({
       </DialogContent>
       <AdjustLotDialog lot={adjusting} onClose={() => setAdjusting(null)}
         onDone={(a) => { setNotification?.(a.status === 'POSTED' ? `Adjusted ${a.sku} by ${a.qtyDelta}` : `The ${a.sku} adjustment waits for approval`); getInventoryLots(); }} />
+      <PlaceHoldDialog open={holding !== null} preset={{ scopeType: 'LOT', scopeId: holding ?? undefined }} onClose={() => setHolding(null)}
+        onDone={(h) => { setNotification?.(`Placed a hold on ${h.scopeLabel}`); getInventoryLots(); }} />
       <DialogActions>
         <Button variant="contained" color="primary" onClick={handleClose}>Close</Button>
       </DialogActions>

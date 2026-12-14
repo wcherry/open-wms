@@ -10,6 +10,7 @@ import 'package:mobile/api_models.dart';
 import 'package:mobile/device_settings.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/screens/adjust_screen.dart';
+import 'package:mobile/screens/inspect_screen.dart';
 import 'package:mobile/screens/next_task_screen.dart';
 import 'package:mobile/screens/receive_screen.dart';
 import 'package:mobile/screens/pick_screen.dart';
@@ -283,5 +284,58 @@ void main() {
     await tester.pumpAndSettle();
     expect(body, {'lotId': 1, 'qtyDelta': -3, 'reasonCode': 'DAMAGED'});
     expect(find.text('Adjusted S by -3: 37 now'), findsOneWidget);
+  });
+
+  testWidgets('A QC inspection answers the checklist, and receiving shows the hold', (tester) async {
+    Object? body;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/qc/pending')) {
+        expect(request.url.queryParameters['palletId'], '4');
+        return json([
+          {'holdId': 9, 'lotId': 1, 'sku': 'S', 'qty': 40, 'warehouseId': 1, 'waitingSince': '2026-12-13T08:00:00Z', 'overdue': false,
+           'sampleQty': 4, 'checklist': ['Seal intact', 'No mould'], 'onFail': 'HOLD'},
+        ]);
+      }
+      if (request.url.path.endsWith('/putaway')) return json({'id': 8, 'name': 'QC cage', 'scanCode': 'QC-1'});
+      if (request.method == 'POST') {
+        body = jsonDecode(request.body);
+        return json({'id': 12, 'warehouseId': 1, 'lotId': 1, 'sku': 'S', 'sampleQty': 4, 'results': [], 'result': 'FAIL',
+          'inspectedBy': 2, 'inspectedAt': '2026-12-13T09:00:00Z', 'hasPhoto': false});
+      }
+      return json({
+        'id': 4, 'scanCode': 'P-1', 'loadId': 2, 'loadType': 'RECEIVING', 'loadStatus': 'UNLOADING',
+        'lots': [{'id': 1, 'sku': 'S', 'itemQty': 40, 'status': 'RECEIVED', 'holds': ['QC_PENDING']}], 'nextStep': 'PUTAWAY',
+        'holdNote': 'QC hold: take it to quarantine',
+      });
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+
+    await tester.pumpWidget(MaterialApp(home: ReceiveScreen(service: service)));
+    await tester.enterText(find.byType(TextField).first, 'P-1');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.text('QC hold: take it to quarantine'), findsOneWidget);
+    expect(find.textContaining('on hold (qc pending)'), findsOneWidget);
+
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+        body: TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InspectScreen(service: service))), child: const Text('go'))))));
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('palletScan')), 'P-1');
+    await tester.tap(find.text('Find'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inspect 4 of 40 S'), findsOneWidget);
+    final record = find.widgetWithText(FilledButton, 'Record a pass');
+    expect(tester.widget<FilledButton>(record).onPressed, isNull, reason: 'every item must be answered');
+    await tester.tap(find.descendant(of: find.byKey(const Key('check-Seal intact')), matching: find.text('Pass')));
+    await tester.tap(find.descendant(of: find.byKey(const Key('check-No mould')), matching: find.text('Fail')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Record a fail'));
+    await tester.pumpAndSettle();
+    expect(body, {
+      'lotId': 1,
+      'results': [{'item': 'Seal intact', 'passed': true}, {'item': 'No mould', 'passed': false}],
+    });
+    expect(find.text('S failed QC: it stays on hold'), findsOneWidget);
   });
 }

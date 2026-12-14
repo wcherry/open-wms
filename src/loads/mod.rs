@@ -189,7 +189,10 @@ pub async fn put_load_receive_pallet(
 ) -> Result<HttpResponse, Error> {
     crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     let (load_id, pallet_id) = path.into_inner();
-    let received = receive_pallet_for_load(load_id, pallet_id, user.user_id, &app_state.pool).await?;
+    let (received, holds) = receive_pallet_for_load(load_id, pallet_id, user.user_id, &app_state.pool).await?;
+    for hold in holds {
+        crate::quality::service::after_placed(&app_state, hold).await?;
+    }
     info!("User {} received pallet {} on load {} ({} lots)", user.user_id, pallet_id, load_id, received);
     if received > 0 {
         crate::integrations::emit(&app_state, crate::integrations::event::PALLET_RECEIVED,

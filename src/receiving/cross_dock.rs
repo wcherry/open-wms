@@ -122,7 +122,10 @@ fn enabled(app: &AppState, warehouse_id: i64) -> bool {
 pub async fn plan(conn: &mut SqliteConnection, app: &AppState, pallet_id: i64, lane_scan: Option<&str>) -> FlowResult<Option<CrossDockPlan>> {
     let lots: Vec<ReceivedLot> = query_as(
         "SELECT id, warehouse_id, sku, item_qty, scan_code, item_best_by_date AS best_by FROM lots
-         WHERE pallet_id = ? AND active AND status = 'RECEIVED' AND item_qty > 0 ORDER BY item_best_by_date IS NULL, item_best_by_date, id",
+         WHERE pallet_id = ? AND active AND status = 'RECEIVED' AND item_qty > 0
+           -- Held stock isn't cross-docked (design.md §16.4)
+           AND NOT EXISTS (SELECT 1 FROM lot_holds_v h WHERE h.lot_id = lots.id)
+         ORDER BY item_best_by_date IS NULL, item_best_by_date, id",
     )
     .bind(pallet_id)
     .fetch_all(&mut *conn)

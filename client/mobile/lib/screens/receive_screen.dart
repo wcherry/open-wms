@@ -118,7 +118,14 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           if (p != null) ...[
             Text('Pallet ${p.scanCode} · load ${p.loadId} (${p.loadType.toLowerCase()}, ${p.loadStatus.toLowerCase().replaceAll('_', ' ')})',
                 style: Theme.of(context).textTheme.titleMedium),
-            for (final lot in p.lots) Text('${lot.itemQty} × ${lot.sku} · ${lot.status.toLowerCase()}'),
+            for (final lot in p.lots)
+              Text('${lot.itemQty} × ${lot.sku} · ${lot.status.toLowerCase()}${lot.holds.isEmpty ? '' : ' · on hold (${lot.holds.join(', ').toLowerCase().replaceAll('_', ' ')})'}'),
+            if (p.holdNote != null)
+              Card(
+                key: const Key('holdNote'),
+                color: Colors.orange.shade50,
+                child: Padding(padding: const EdgeInsets.all(12), child: Text(p.holdNote!, style: const TextStyle(fontWeight: FontWeight.bold))),
+              ),
             const SizedBox(height: 16),
             if (p.nextStep == PalletStep.receive)
               FilledButton(onPressed: busy ? null : _receive, child: const Text('Receive pallet')),

@@ -122,7 +122,8 @@ export default function WorkerDetailsModal({
             data-test-id="type-select"
           >
             {/* CROSS_DOCK: a lane for cross-docked stock, never a putaway suggestion (design.md §17.8) */}
-            {['SHELF', 'RACK', 'FLOOR', 'CROSS_DOCK'].map((t) => <MenuItem key={t} value={t}>{t.replace('_', '-')}</MenuItem>)}
+            {/* QUARANTINE: takes held stock only (design.md §16.4) */}
+            {['SHELF', 'RACK', 'FLOOR', 'CROSS_DOCK', 'QUARANTINE'].map((t) => <MenuItem key={t} value={t}>{t.replace('_', '-')}</MenuItem>)}
           </Select>
         </FormControl>   
         <FormControl fullWidth margin='normal'>

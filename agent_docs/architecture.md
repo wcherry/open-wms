@@ -68,6 +68,7 @@ src/
 ├── inventory/ledger.rs # the inventory ledger: every stock change goes through ledger::record (§16.1)
 ├── inventory/uom.rs # units of measure and GTINs; quantities converted to base units at the API edge (§16.2)
 ├── adjustments/ # stock adjustments with reason codes, approval, photo and report (§16.3)
+├── quality/ # holds (lot_holds_v), QC rules, QC on receipt and inspections (§16.4)
 ├── orders/          # customer orders, load planning; order status follows load lines and picks (§17)
 ├── packing/         # carton types, cartonization, SSCC, pack verification, weight check (§17.4)
 ├── shipping.rs      # the shipment notice (shipment.confirmed) of a completed load (§17.5)

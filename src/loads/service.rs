@@ -418,6 +418,11 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
         if pending > 0 {
             return Err(FlowError::Invalid(format!("Load {load_id} still has {pending} picks to make")));
         }
+        let lots: Vec<i64> = query_scalar("SELECT id FROM lots WHERE active AND pallet_id IN (SELECT id FROM pallets WHERE load_id = ?)")
+            .bind(load_id)
+            .fetch_all(&mut *trans)
+            .await?;
+        crate::quality::service::refuse_held(&mut trans, &lots, "shipped").await?;
         crate::packing::service::load_cartons(&mut trans, load_id, user.user_id).await?;
         let before = ledger::snapshot_load(&mut trans, load_id).await?;
         query("UPDATE lots SET status = ?, storage_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP
@@ -474,8 +479,9 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
 
 /// Receives a pallet: marks its `INCOMING` lots `RECEIVED`. The load must be an open
 /// receiving load; the first pallet received marks the load arrived and `UNLOADING`. Returns
-/// how many lots changed (0 if the pallet was already received).
-pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64, pool: &SqlitePool) -> FlowResult<u64> {
+/// how many lots changed (0 if the pallet was already received) and the QC holds placed on
+/// them (design.md §16.4; pass them to `quality::service::after_placed` once committed).
+pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64, pool: &SqlitePool) -> FlowResult<(u64, Vec<i64>)> {
     let mut trans = pool.begin().await?;
     let on_load: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM pallets WHERE id = ? AND load_id = ?)")
         .bind(pallet_id)
@@ -518,6 +524,7 @@ pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64,
         .execute(&mut *trans)
         .await?;
 
+    let holds = if result.rows_affected() > 0 { crate::quality::service::on_receipt(&mut trans, pallet_id, user_id).await? } else { Vec::new() };
     trans.commit().await?;
-    Ok(result.rows_affected())
+    Ok((result.rows_affected(), holds))
 }
