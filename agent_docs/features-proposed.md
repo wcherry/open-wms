@@ -70,7 +70,7 @@ Progress: the inventory ledger that all of Group B builds on (design.md §16.1) 
 | **Holds, quarantine and QC** | 🟡 | P1 | Lots have statuses (EXPIRED, REMOVED), but there is no hold. Infor supports holds by lot, location or license plate, plus inbound QC sampling. Add holds with a reason (allocation and picking skip held stock), QC-on-receipt sampling rules per item or vendor, and release or reject. |
 | **Units of measure and packaging** | ✅ | P1 | Done (design.md §16.2). Items have one quantity unit. Add an each/inner/case/pallet hierarchy with conversions, GTINs per level, and receive/pick in any level. |
 | **Serial number tracking** | 🆕 | P2 | Oracle, IBM and ShipStation track serialized units through receiving, picking and shipping, including which customer got which serial. Add `serials`, capture on receipt/pick for serialized items, and look up by serial. |
-| **License plates (LPN) and containers** | 🟡 | P2 | Pallets are close to LPNs. Generalize to nested containers (pallet → case → each, totes), so a whole LPN can move, pick or ship in one scan. |
+| **License plates (LPN) and containers** | ✅ | P2 | Done (B7, design.md §16.7): container types, cases and totes nested on pallets, SSCC-18 LPNs; receive, put away, move and hold a pallet of cases with one scan. Full-container picks and LPN labels are still open (KI-83). |
 | **Kitting and light assembly** | 🆕 | P3 | Build kits from components (bill of materials) as a work order, and break kits back down. |
 | **Inventory costing by lot** | 🟡 | P3 | Valuation uses one unit cost per item (KI-49). Add FIFO or average cost by receipt. |
 

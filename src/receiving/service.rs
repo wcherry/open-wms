@@ -88,8 +88,9 @@ pub struct PutawayResult {
 /// Stored pallets in each storage space, not counting `except_pallet` (so a pallet being
 /// moved doesn't block itself).
 pub(crate) const LOCATION_SELECT: &str = "SELECT ss.id, ss.name, ss.storage_region, ss.scan_code, ss.warehouse_id, ss.capacity,
-        (SELECT COUNT(DISTINCT l.pallet_id) FROM lots l
-          WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active AND l.pallet_id IS NOT ?) AS occupied,
+        -- A container inside another takes no slot of its own (design.md §16.7).
+        (SELECT COUNT(DISTINCT COALESCE(p.parent_id, l.pallet_id)) FROM lots l LEFT JOIN pallets p ON p.id = l.pallet_id
+          WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active AND COALESCE(p.parent_id, l.pallet_id) IS NOT ?) AS occupied,
         CAST(ss.temperture AS FLOAT) AS temperature,
         ss.space_type,
         CAST(ss.shelf_width AS FLOAT) AS width,
@@ -312,7 +313,8 @@ pub async fn suggest_putaway(pallet_id: i64, app_state: &AppState) -> FlowResult
 pub async fn put_away_pallet(pallet_id: i64, storage_scan_code: &str, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<PutawayResult> {
     let mut trans = pool.begin().await?;
     let pallet = find_pallet(pallet_id, &mut trans).await?;
-    let lots: Vec<Lot> = query_as("SELECT * FROM lots WHERE pallet_id = ? ORDER BY id")
+    // With the containers in it (design.md §16.7).
+    let lots: Vec<Lot> = query_as("SELECT * FROM lots WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) ORDER BY id")
         .bind(pallet_id)
         .fetch_all(&mut *trans)
         .await?;
@@ -331,7 +333,7 @@ pub async fn put_away_pallet(pallet_id: i64, storage_scan_code: &str, user: &Aut
 
     let before = ledger::snapshot_pallet(&mut trans, pallet_id).await?;
     let result = query("UPDATE lots SET storage_id = ?, status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE pallet_id = ? AND status IN (?, ?)")
+        WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) AND status IN (?, ?)")
         .bind(location.id)
         .bind(lot_status::STORED)
         .bind(user.user_id)

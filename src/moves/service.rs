@@ -132,7 +132,8 @@ async fn source_lots(conn: &mut SqliteConnection, source: Source) -> FlowResult<
     let lots: Vec<LotRow> = match source {
         Source::Lot { id, .. } => query_as(sql(format!("{LOT_ROW} WHERE id = ? AND active"))).bind(id).fetch_all(&mut *conn).await?,
         Source::Pallet(id) => {
-            query_as(sql(format!("{LOT_ROW} WHERE active AND item_qty > 0 AND pallet_id = ? ORDER BY id"))).bind(id).fetch_all(&mut *conn).await?
+            // With the containers in it (design.md §16.7).
+            query_as(sql(format!("{LOT_ROW} WHERE active AND item_qty > 0 AND pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) ORDER BY id"))).bind(id).fetch_all(&mut *conn).await?
         }
         Source::Location(id) => {
             query_as(sql(format!("{LOT_ROW} WHERE storage_id = ? AND status = ? AND active AND item_qty > 0 ORDER BY id")))
@@ -337,11 +338,15 @@ pub async fn move_in(conn: &mut SqliteConnection, source: Source, to_storage_id:
             dest = location(&mut *conn, dest.id, Some(id)).await?;
             slots = 1;
         }
-        Source::Location(_) => {
-            let mut pallets: Vec<i64> = lots.iter().map(|l| l.pallet_id).collect();
-            pallets.sort();
-            pallets.dedup();
-            slots = pallets.len() as i64;
+        Source::Location(from) => {
+            // One slot per outermost container (design.md §16.7).
+            slots = query_scalar(
+                "SELECT COUNT(DISTINCT COALESCE(p.parent_id, l.pallet_id)) FROM lots l LEFT JOIN pallets p ON p.id = l.pallet_id
+                 WHERE l.storage_id = ? AND l.status = 'STORED' AND l.active AND l.item_qty > 0",
+            )
+            .bind(from)
+            .fetch_one(&mut *conn)
+            .await?;
         }
     }
 
@@ -430,6 +435,15 @@ pub async fn move_in(conn: &mut SqliteConnection, source: Source, to_storage_id:
         .bind(id)
         .execute(&mut *conn)
         .await?;
+    }
+
+    // A container taken out of the one it was in is no longer nested (design.md §16.7).
+    if let Source::Pallet(id) = source {
+        query("UPDATE pallets SET parent_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND parent_id IS NOT NULL")
+            .bind(user_id)
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
     }
 
     let mut lots_after = Vec::new();

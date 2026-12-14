@@ -50,7 +50,8 @@ pub async fn find_all_pallets_for_load(load_id: i64, pool: &SqlitePool) -> Resul
 }
 
 pub async fn find_lots_for_pallet(pallet_id: i64, pool: &SqlitePool) -> Result<Vec<Lot>, DbError> {
-    let lots = query_as("SELECT * FROM lots WHERE pallet_id = ? ORDER BY id")
+    // With the containers in it (design.md §16.7).
+    let lots = query_as("SELECT * FROM lots WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) ORDER BY id")
         .bind(pallet_id)
         .fetch_all(pool)
         .await?;
@@ -504,7 +505,7 @@ pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64,
     let before = ledger::snapshot_pallet(&mut trans, pallet_id).await?;
     let result = query("UPDATE lots
         SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE pallet_id = ? AND status = ?")
+        WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) AND status = ?")
         .bind(lot_status::RECEIVED)
         .bind(user_id)
         .bind(pallet_id)

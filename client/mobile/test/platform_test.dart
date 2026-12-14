@@ -12,6 +12,7 @@ import 'package:mobile/offline_queue.dart';
 import 'package:mobile/screens/adjust_screen.dart';
 import 'package:mobile/screens/inspect_screen.dart';
 import 'package:mobile/screens/move_screen.dart';
+import 'package:mobile/screens/build_pallet_screen.dart';
 import 'package:mobile/screens/next_task_screen.dart';
 import 'package:mobile/screens/receive_screen.dart';
 import 'package:mobile/screens/pick_screen.dart';
@@ -398,5 +399,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(confirmed, {'toStorageScanCode': 'COOL-B'});
     expect(find.text('No move tasks waiting.'), findsOneWidget);
+  });
+
+  testWidgets('Building a pallet puts each scanned case on it', (tester) async {
+    Object? nested;
+    Map<String, dynamic> pallet(List<Map<String, dynamic>> children) =>
+        {'id': 5, 'lpn': 'P-LPN', 'containerType': 'PALLET', 'status': 'EMPTY', 'totalQty': 0, 'lots': [], 'children': children};
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/containers/P-LPN')) return json(pallet([]));
+      if (request.url.path.endsWith('/containers/C-LPN')) {
+        return json({'id': 7, 'lpn': 'C-LPN', 'containerType': 'CASE', 'status': 'INCOMING', 'totalQty': 40, 'lots': [], 'children': []});
+      }
+      expect(request.url.path, '/api/containers/7/nest');
+      nested = jsonDecode(request.body);
+      return json(pallet([{'id': 7, 'lpn': 'C-LPN', 'containerType': 'CASE', 'status': 'INCOMING', 'totalQty': 40, 'lots': [], 'children': []}]));
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: BuildPalletScreen(service: service)));
+    await tester.enterText(find.byKey(const Key('palletLpn')), 'P-LPN');
+    await tester.tap(find.text('Find'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('caseLpn')), 'C-LPN');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(nested, {'parentLpn': 'P-LPN'});
+    expect(find.text('• C-LPN (case, 40)'), findsOneWidget);
   });
 }

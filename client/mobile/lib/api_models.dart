@@ -1689,6 +1689,111 @@ class ConfirmedTask {
       };
 }
 
+class ContainerLot {
+  final String? lotCode;
+  final int lotId;
+  final int qty;
+  final String sku;
+  final String status;
+  final int? storageId;
+
+  const ContainerLot({
+    this.lotCode,
+    required this.lotId,
+    required this.qty,
+    required this.sku,
+    required this.status,
+    this.storageId,
+  });
+
+  factory ContainerLot.fromJson(Map<String, dynamic> json) => ContainerLot(
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] as String,
+        status: json['status'] as String,
+        storageId: json['storageId'] == null ? null : (json['storageId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lotCode': lotCode,
+        'lotId': lotId,
+        'qty': qty,
+        'sku': sku,
+        'status': status,
+        'storageId': storageId,
+      };
+}
+
+/// A container and what is in it.
+class ContainerView {
+  final List<ContainerView> children;
+  /// PALLET, CASE, TOTE or CARTON
+  final String containerType;
+  final int id;
+  final int? loadId;
+  final List<ContainerLot> lots;
+  final String lpn;
+  final int? parentId;
+  final String? parentLpn;
+  /// EMPTY, or the status of its stock (MIXED when its lots differ)
+  final String status;
+  /// Where its stock is, when stored
+  final int? storageId;
+  final String? storageName;
+  /// Base units in it, with the containers in it
+  final int totalQty;
+  final int? warehouseId;
+
+  const ContainerView({
+    required this.children,
+    required this.containerType,
+    required this.id,
+    this.loadId,
+    required this.lots,
+    required this.lpn,
+    this.parentId,
+    this.parentLpn,
+    required this.status,
+    this.storageId,
+    this.storageName,
+    required this.totalQty,
+    this.warehouseId,
+  });
+
+  factory ContainerView.fromJson(Map<String, dynamic> json) => ContainerView(
+        children: (json['children'] as List<dynamic>).map((e) => ContainerView.fromJson(e as Map<String, dynamic>)).toList(),
+        containerType: json['containerType'] as String,
+        id: (json['id'] as num).toInt(),
+        loadId: json['loadId'] == null ? null : (json['loadId'] as num).toInt(),
+        lots: (json['lots'] as List<dynamic>).map((e) => ContainerLot.fromJson(e as Map<String, dynamic>)).toList(),
+        lpn: json['lpn'] as String,
+        parentId: json['parentId'] == null ? null : (json['parentId'] as num).toInt(),
+        parentLpn: json['parentLpn'] == null ? null : json['parentLpn'] as String,
+        status: json['status'] as String,
+        storageId: json['storageId'] == null ? null : (json['storageId'] as num).toInt(),
+        storageName: json['storageName'] == null ? null : json['storageName'] as String,
+        totalQty: (json['totalQty'] as num).toInt(),
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'children': children.map((e) => e.toJson()).toList(),
+        'containerType': containerType,
+        'id': id,
+        'loadId': loadId,
+        'lots': lots.map((e) => e.toJson()).toList(),
+        'lpn': lpn,
+        'parentId': parentId,
+        'parentLpn': parentLpn,
+        'status': status,
+        'storageId': storageId,
+        'storageName': storageName,
+        'totalQty': totalQty,
+        'warehouseId': warehouseId,
+      };
+}
+
 /// Copies one week's shift assignments onto another.
 class CopyWeekDto {
   /// The first day of the week to copy
@@ -4618,6 +4723,54 @@ class MovedLot {
         'palletScanCode': palletScanCode,
         'qty': qty,
         'sku': sku,
+      };
+}
+
+class NestDto {
+  final String parentLpn;
+
+  const NestDto({
+    required this.parentLpn,
+  });
+
+  factory NestDto.fromJson(Map<String, dynamic> json) => NestDto(
+        parentLpn: json['parentLpn'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'parentLpn': parentLpn,
+      };
+}
+
+/// Creating containers: `count` new LPNs, optionally inside a pallet.
+class NewContainersDto {
+  /// PALLET, CASE, TOTE or CARTON
+  final String containerType;
+  /// 1 to 100; 1 when left out
+  final int? count;
+  /// Put them in this pallet
+  final String? parentLpn;
+  final int warehouseId;
+
+  const NewContainersDto({
+    required this.containerType,
+    this.count,
+    this.parentLpn,
+    required this.warehouseId,
+  });
+
+  factory NewContainersDto.fromJson(Map<String, dynamic> json) => NewContainersDto(
+        containerType: json['containerType'] as String,
+        count: json['count'] == null ? null : (json['count'] as num).toInt(),
+        parentLpn: json['parentLpn'] == null ? null : json['parentLpn'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'containerType': containerType,
+        'count': count,
+        'parentLpn': parentLpn,
+        'warehouseId': warehouseId,
       };
 }
 

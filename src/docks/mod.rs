@@ -291,7 +291,8 @@ pub async fn get_layout(path: web::Path<i64>, _user: AuthenticatedUser, app_stat
         .map_err(FlowError::from)?;
     let storage: Vec<MapStorage> = query_as("SELECT ss.id, ss.name, ss.storage_region, ss.space_type, ss.scan_code,
             CAST(ss.temperture AS FLOAT) AS temperature, ss.capacity,
-            (SELECT COUNT(DISTINCT l.pallet_id) FROM lots l WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active) AS occupied,
+            (SELECT COUNT(DISTINCT COALESCE(p.parent_id, l.pallet_id)) FROM lots l LEFT JOIN pallets p ON p.id = l.pallet_id
+                WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active) AS occupied,
             ss.map_x, ss.map_y, ss.map_width, ss.map_height
         FROM storage_space ss WHERE ss.warehouse_id = ? AND ss.active ORDER BY ss.storage_region, ss.id")
         .bind(warehouse_id)

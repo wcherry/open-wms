@@ -144,6 +144,10 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | POST | `/pick-faces` | `post_pick_face` | MANAGE_OPERATIONS | ✅ | `{storageId, sku, minQty, maxQty, uom?, replenishUom?}`; one per location (409) |
 | PUT | `/pick-faces/{id}` | `put_pick_face` | MANAGE_OPERATIONS | ✅ | |
 | DELETE | `/pick-faces/{id}` | `delete_pick_face` | MANAGE_OPERATIONS | ✅ | Retires it; cancels its open task |
+| GET | `/containers/{lpn}` | `get_container` | any | ✅ | The container, its lots, and the containers in it (design.md §16.7) |
+| POST | `/containers` | `post_containers` | FLOOR_WORK | ✅ | `{warehouseId, containerType, count?, parentLpn?}`: SSCC-18 LPNs |
+| PUT | `/containers/{id}/nest` | `put_nest` | FLOOR_WORK | ✅ | `{parentLpn}`; moves stored stock to the pallet's location |
+| PUT | `/containers/{id}/unnest` | `put_unnest` | FLOOR_WORK | ✅ | |
 | POST | `/replenishment/run` | `post_replenishment_run` | MANAGE_OPERATIONS | ✅ | `{warehouseId}`; `{created, noReserve}`; no reserve raises code 5 |
 | PUT | `/transfers/{id}/status` | `put_transfer_status` | MANAGE_OPERATIONS | ✅ | PICKING (shipping load, FEFO), IN_TRANSIT (TRANSFER_OUT, receiving load in the other warehouse) or CANCELLED |
 | POST | `/items` | `post_item` | admin | ✅ | Takes `unitCost` (for the valuation report) |
@@ -337,6 +341,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/quality` | `QualityPage` (`Quality.tsx`) | `GET`/`POST /inventory/holds`, `PUT /inventory/holds/{id}/release`, `GET /qc/pending`, `POST /qc/inspections`, `GET`/`POST`/`PUT /qc-rules` | ✅ Holds & QC under Inventory: holds (place, release), the QC queue with its inspection form, inspections, QC rules; lots in the inventory dialog show hold chips and a Hold button |
 | `/moves` | `MovesPage` (`Moves.tsx`) | `GET`/`POST /inventory/move-tasks`, `PUT /inventory/move-tasks/{id}/cancel`, `POST /inventory/moves` | ✅ Moves under Inventory: the move and replenish task queue, Ask for a move; stored lots in the inventory dialog have a Move button (`MoveLotDialog`) |
 | `/replenishment` | `ReplenishmentPage` (`Replenishment.tsx`) | `GET`/`POST`/`PUT`/`DELETE /pick-faces`, `POST /replenishment/run` | ✅ Replenishment under Inventory: pick faces with fill bars, editor, Retire, Replenish now |
+| `/containers` | `ContainersPage` (`Containers.tsx`) | `GET`/`POST /containers`, `PUT /containers/{id}/nest`, `PUT /containers/{id}/unnest` | ✅ Containers under Inventory: find an LPN, its tree, New LPNs, Put on, Take off |
 | `/transfers` | `TransfersPage` (`Transfers.tsx`) | `GET`/`POST /transfers`, `PUT /transfers/{id}/status` | ✅ Transfers under Inventory: create, start picking, ship, cancel; late ones are flagged |
 | `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest, VICS BOL and packing lists. Auto-refreshes every 30 seconds. |
 | `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. |
@@ -371,6 +376,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `/adjust` | `AdjustScreen` | `GET /pallets/scan/{code}`, `GET /adjustment-reasons`, `POST /inventory/adjustments` | ✅ Scan a pallet, choose the lot, remove or add a quantity with a reason that fits; queued offline. Opened from the landing screen (Adjust stock) |
 | `/inspect` | `InspectScreen` | `GET /pallets/scan/{code}`, `GET /qc/pending?palletId`, `POST /qc/inspections`, `PUT /qc/inspections/{id}/photo` | ✅ Scan a pallet, choose the lot waiting for QC, pass or fail each checklist item, an optional photo; online only. Opened from the landing screen (QC inspect). The receive screen shows a held pallet's note ("QC hold: take it to quarantine") |
 | `/move` | `MoveScreen` (`move_screen.dart`) | `GET /pallets/scan/{code}`, `POST /inventory/moves` | ✅ Scan a pallet, choose the lot, quantity (part of it splits), scan the destination; queued offline. Opened from the landing screen (Move stock) |
+| `/buildPallet` | `BuildPalletScreen` (`build_pallet_screen.dart`) | `GET /containers/{lpn}`, `PUT /containers/{id}/nest` | ✅ Scan a pallet LPN, then each case, tote or carton onto it; online only. Opened from the landing screen (Build pallet) |
 | `/moveTasks` | `MoveTasksScreen` (`move_screen.dart`) | `GET /mobile/move-tasks/next`, `PUT /inventory/move-tasks/{id}/confirm` | ✅ Claim the next move or replenish task, scan the destination, Done; confirmations are queued offline |
 
 ## 4. Background rules (`src/rules/`)

@@ -168,6 +168,8 @@ erDiagram
         varchar scan_code
         bigint warehouse_id FK
         bigint load_id FK
+        varchar container_type
+        bigint parent_id FK
     }
 
     load_pallets {
@@ -340,6 +342,7 @@ erDiagram
     warehouses ||--o{ transfers : "receives"
     transfers ||--o{ transfer_lines : "lists"
     storage_space ||--o| pick_faces : "is a pick face"
+    pallets ||--o{ pallets : "contains (parent_id)"
     transfers ||--o| loads : "ships and receives on"
     loads ||--o{ load_pallets : "linked via"
     loads ||--o{ schedule_pallets : "referenced in"

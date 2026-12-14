@@ -72,6 +72,7 @@ src/
 ├── moves/ # moves within a warehouse, MOVE/REPLENISH tasks (§16.5)
 ├── transfers/ # transfers between warehouses on shipping and receiving loads (§16.5)
 ├── replenishment/ # pick faces, min/max and urgent REPLENISH tasks (§16.6)
+├── containers/ # LPNs (SSCC-18) and nested containers on the pallets table (§16.7)
 ├── orders/          # customer orders, load planning; order status follows load lines and picks (§17)
 ├── packing/         # carton types, cartonization, SSCC, pack verification, weight check (§17.4)
 ├── shipping.rs      # the shipment notice (shipment.confirmed) of a completed load (§17.5)

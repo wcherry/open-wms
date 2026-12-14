@@ -6,7 +6,7 @@ import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:mobile/device_settings.dart';
-import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, MoveResult, MoveTask, PickTask, QcInspection, QcPending, ShortPickResult, WorkTask;
+import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, ContainerView, MoveResult, MoveTask, PickTask, QcInspection, QcPending, ShortPickResult, WorkTask;
 import 'package:mobile/model.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/token_store.dart';
@@ -310,6 +310,20 @@ class Service {
         },
         description: 'Move lot $lotId to $toStorageScanCode');
     return answer == null ? null : MoveResult.fromJson(answer as Map<String, dynamic>);
+  }
+
+  /// A container by LPN, with what is in it (design.md §16.7).
+  Future<ContainerView> getContainer(String lpn) async {
+    final response = await _client.get(Uri.parse('$hostName/api/containers/${Uri.encodeComponent(lpn.trim())}'), headers: _headers);
+    return ContainerView.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  /// Puts the container with LPN [lpn] on the pallet [palletLpn]; returns the pallet.
+  Future<ContainerView> nestContainer(String lpn, String palletLpn) async {
+    final child = await getContainer(lpn);
+    final response = await _client.put(Uri.parse('$hostName/api/containers/${child.id}/nest'),
+        headers: _headers, body: jsonEncode({'parentLpn': palletLpn.trim()}));
+    return ContainerView.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
   /// Claims the next move or replenish task, or null when there is none.

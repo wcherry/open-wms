@@ -605,6 +605,19 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
 - **Web:** Inventory → Replenishment (`/replenishment`): faces with fill bars (min marked), the editor, Retire, Replenish now. REPLENISH tasks are on the Moves page.
 - **Mobile:** REPLENISH tasks come through Move tasks (§16.5), most urgent first.
 
+### 16.7 License plates and nested containers (B7)
+- Migration `0022_containers.sql`; code `src/containers/`; tests `src/tests/containers.rs` (and an SSCC unit test), `client/frontend/src/containers.test.tsx`, the Build pallet test in `client/mobile/test/platform_test.dart`.
+- **`pallets` is the container table** (as built: no separate `containers` table, so every pallet endpoint, the mobile app and the ledger keep working). A container has a `container_type` (PALLET, the default for every existing pallet; CASE; TOTE; CARTON) and an optional `parent_id`. Its LPN is its `scan_code`.
+- **Nesting is two levels deep:** cases, totes and cartons go on a PALLET; a pallet can't go in anything, and a container with containers in it can't go in another.
+- **"Everything in it":** the view `pallet_tree_v (root_id, pallet_id)` gives a container and the containers in it. Receiving, putaway, the pallet scan, ledger snapshots, QC on receipt, moves of a pallet and PALLET holds (`lot_holds_v`) go through it, so one scan of the pallet's LPN covers its cases.
+- **Occupancy** counts outermost containers: `COUNT(DISTINCT COALESCE(parent_id, pallet_id))`. A pallet of cases takes one slot.
+- **LPNs:** `POST /containers {warehouseId, containerType, count?, parentLpn?}` (floor work) makes 1–100 empty containers with SSCC-18 LPNs: extension digit 1, the `gs1_company_prefix` setting, the container's id as the serial, the GS1 check digit. (Cartons, §17.4, use extension 0, so the two never clash.)
+- **Nest** (`PUT /containers/{id}/nest {parentLpn}`): when both hold stored stock in different locations, the container's lots move to the pallet's location (MOVE rows, ref CONTAINER, no room check); otherwise both must be in the same place (status and location), or one of them empty. An empty pallet takes the load and warehouse of what goes on it.
+- **Unnest** (`PUT /containers/{id}/unnest`): it stays where it is and takes a slot of its own. Moving a container out of its pallet (`POST /inventory/moves {palletId}`) unnests it.
+- **View** (`GET /containers/{lpn}`): the container, its lots, and the containers in it with theirs; a derived status (EMPTY, the lots' status, or MIXED), location and total quantity.
+- **Web:** Inventory → Containers (`/containers`): find an LPN, the tree of containers and lots, New LPNs, Put on, Take off.
+- **Mobile:** Build pallet (`/buildPallet`): scan the pallet LPN, then each case, tote or carton; online only.
+
 ## 17. Outbound (Group A)
 
 The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay the shipment:** an order is what a customer wants, a load is what leaves the dock, and orders are planned onto loads.

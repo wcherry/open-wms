@@ -65,6 +65,8 @@ pub mod ref_type {
     pub const MOVE: &str = "MOVE";
     pub const WORK_TASK: &str = "WORK_TASK";
     pub const TRANSFER: &str = "TRANSFER";
+    /// A container nested into another (`ref_id` = the outer container)
+    pub const CONTAINER: &str = "CONTAINER";
 }
 
 /// The reason given to opening balances.
@@ -105,9 +107,9 @@ pub async fn snapshot(conn: &mut SqliteConnection, ids: &[i64]) -> Result<Vec<Lo
     Ok(lots)
 }
 
-/// Snapshots of every lot on a pallet.
+/// Snapshots of every lot on a pallet and the containers in it.
 pub async fn snapshot_pallet(conn: &mut SqliteConnection, pallet_id: i64) -> Result<Vec<LotSnapshot>, DbError> {
-    Ok(query_as(dyn_sql(format!("{SNAPSHOT_SELECT} WHERE pallet_id = ? ORDER BY id"))).bind(pallet_id).fetch_all(conn).await?)
+    Ok(query_as(dyn_sql(format!("{SNAPSHOT_SELECT} WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) ORDER BY id"))).bind(pallet_id).fetch_all(conn).await?)
 }
 
 /// Snapshots of every lot on the pallets of a load.

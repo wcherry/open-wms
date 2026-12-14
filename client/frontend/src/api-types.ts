@@ -495,6 +495,36 @@ export interface ConfirmedTask {
   task: PickTask;
 }
 
+export interface ContainerLot {
+  lotCode?: string | null;
+  lotId: number;
+  qty: number;
+  sku: string;
+  status: string;
+  storageId?: number | null;
+}
+
+// A container and what is in it.
+export interface ContainerView {
+  children: ContainerView[];
+  // PALLET, CASE, TOTE or CARTON
+  containerType: string;
+  id: number;
+  loadId?: number | null;
+  lots: ContainerLot[];
+  lpn: string;
+  parentId?: number | null;
+  parentLpn?: string | null;
+  // EMPTY, or the status of its stock (MIXED when its lots differ)
+  status: string;
+  // Where its stock is, when stored
+  storageId?: number | null;
+  storageName?: string | null;
+  // Base units in it, with the containers in it
+  totalQty: number;
+  warehouseId?: number | null;
+}
+
 // Copies one week's shift assignments onto another.
 export interface CopyWeekDto {
   // The first day of the week to copy
@@ -1368,6 +1398,21 @@ export interface MovedLot {
   palletScanCode?: string | null;
   qty: number;
   sku: string;
+}
+
+export interface NestDto {
+  parentLpn: string;
+}
+
+// Creating containers: `count` new LPNs, optionally inside a pallet.
+export interface NewContainersDto {
+  // PALLET, CASE, TOTE or CARTON
+  containerType: string;
+  // 1 to 100; 1 when left out
+  count?: number | null;
+  // Put them in this pallet
+  parentLpn?: string | null;
+  warehouseId: number;
 }
 
 // An entry in the in-app feed.
