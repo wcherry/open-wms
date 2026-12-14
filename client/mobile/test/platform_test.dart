@@ -11,6 +11,9 @@ import 'package:mobile/device_settings.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/screens/adjust_screen.dart';
 import 'package:mobile/screens/inspect_screen.dart';
+import 'package:mobile/screens/move_screen.dart';
+import 'package:mobile/screens/build_pallet_screen.dart';
+import 'package:mobile/screens/kit_build_screen.dart';
 import 'package:mobile/screens/next_task_screen.dart';
 import 'package:mobile/screens/receive_screen.dart';
 import 'package:mobile/screens/pick_screen.dart';
@@ -337,5 +340,153 @@ void main() {
       'results': [{'item': 'Seal intact', 'passed': true}, {'item': 'No mould', 'passed': false}],
     });
     expect(find.text('S failed QC: it stays on hold'), findsOneWidget);
+  });
+
+  testWidgets('Moving part of a lot sends the quantity and the destination', (tester) async {
+    Object? body;
+    final client = MockClient((request) async {
+      if (request.method == 'POST') {
+        body = jsonDecode(request.body);
+        return json({
+          'lots': [{'lotId': 9, 'sku': 'S', 'qty': 15, 'palletId': 5, 'palletScanCode': 'MV-5'}],
+          'to': {'id': 2, 'name': 'Cooler B', 'scanCode': 'COOL-B', 'warehouseId': 1, 'spaceType': 'RACK', 'capacity': 2, 'occupied': 1},
+        });
+      }
+      return json({
+        'id': 4, 'scanCode': 'P-1', 'loadId': 2, 'loadType': 'RECEIVING', 'loadStatus': 'COMPLETED',
+        'lots': [{'id': 1, 'sku': 'S', 'itemQty': 40, 'status': 'STORED'}], 'nextStep': 'NONE',
+      });
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+        body: TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MoveScreen(service: service))), child: const Text('go'))))));
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('palletScan')), 'P-1');
+    await tester.tap(find.text('Find'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('qty')), '15');
+    await tester.enterText(find.byKey(const Key('toScan')), 'COOL-B');
+    await tester.pump();
+    await tester.tap(find.text('Move'));
+    await tester.pumpAndSettle();
+    expect(body, {'lotId': 1, 'qty': 15, 'toStorageScanCode': 'COOL-B'});
+    expect(find.text('Moved 15 S to Cooler B'), findsOneWidget);
+  });
+
+  testWidgets('A move task is claimed and confirmed at the destination scanned', (tester) async {
+    Object? confirmed;
+    var claimed = false;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/move-tasks/next')) {
+        if (claimed) return http.Response('', 204);
+        claimed = true;
+        return json({'id': 6, 'kind': 'MOVE', 'warehouseId': 1, 'lotId': 1, 'qty': 45, 'sku': 'S', 'palletScanCode': 'P-1',
+          'fromStorageName': 'Fresh', 'fromStorageScanCode': 'F-1', 'toStorageName': 'Cooler B', 'toStorageScanCode': 'COOL-B',
+          'priority': 2, 'status': 'ASSIGNED'});
+      }
+      confirmed = jsonDecode(request.body);
+      expect(request.url.path, '/api/inventory/move-tasks/6/confirm');
+      return json({'id': 6, 'kind': 'MOVE', 'warehouseId': 1, 'priority': 2, 'status': 'DONE'});
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: MoveTasksScreen(service: service, warehouseId: 1)));
+    await tester.pumpAndSettle();
+    expect(find.text('45 S from pallet P-1'), findsOneWidget);
+    expect(find.text('To Cooler B (COOL-B)'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('toScan')), 'COOL-B');
+    await tester.pump();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(confirmed, {'toStorageScanCode': 'COOL-B'});
+    expect(find.text('No move tasks waiting.'), findsOneWidget);
+  });
+
+  testWidgets('Building a pallet puts each scanned case on it', (tester) async {
+    Object? nested;
+    Map<String, dynamic> pallet(List<Map<String, dynamic>> children) =>
+        {'id': 5, 'lpn': 'P-LPN', 'containerType': 'PALLET', 'status': 'EMPTY', 'totalQty': 0, 'lots': [], 'children': children};
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/containers/P-LPN')) return json(pallet([]));
+      if (request.url.path.endsWith('/containers/C-LPN')) {
+        return json({'id': 7, 'lpn': 'C-LPN', 'containerType': 'CASE', 'status': 'INCOMING', 'totalQty': 40, 'lots': [], 'children': []});
+      }
+      expect(request.url.path, '/api/containers/7/nest');
+      nested = jsonDecode(request.body);
+      return json(pallet([{'id': 7, 'lpn': 'C-LPN', 'containerType': 'CASE', 'status': 'INCOMING', 'totalQty': 40, 'lots': [], 'children': []}]));
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: BuildPalletScreen(service: service)));
+    await tester.enterText(find.byKey(const Key('palletLpn')), 'P-LPN');
+    await tester.tap(find.text('Find'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('caseLpn')), 'C-LPN');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(nested, {'parentLpn': 'P-LPN'});
+    expect(find.text('• C-LPN (case, 40)'), findsOneWidget);
+  });
+
+  testWidgets('A serialized pick asks for one serial per unit, refusing repeats', (tester) async {
+    Object? confirmed;
+    final client = MockClient((request) async {
+      if (request.method == 'GET') {
+        return json({
+          'id': 8, 'warehouseId': 1, 'status': 'ASSIGNED', 'priority': 3, 'pickId': 80, 'loadId': 5, 'sku': 'S', 'qty': 2,
+          'lotId': 30, 'lotScanCode': 'LOT-A', 'storageName': 'Fresh', 'storageScanCode': 'LOC-1', 'serialTracking': 'FULL',
+        });
+      }
+      if (request.url.path.endsWith('/confirm')) confirmed = jsonDecode(request.body);
+      return json({});
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: PickScreen(service: service, taskId: 8)));
+    await tester.pumpAndSettle();
+    for (final (key, value) in [('scanLocation', 'LOC-1'), ('scanItem', 'S'), ('scanSerial', 'SN-1'), ('scanSerial', 'SN-1')]) {
+      await tester.enterText(find.byKey(Key(key)), value);
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pump();
+    }
+    expect(find.text('Serial SN-1 was already scanned'), findsOneWidget);
+    expect(find.text('Serials: 1 of 2'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('scanSerial')), 'SN-2');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('scanPallet')), 'OUT-1');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(confirmed, {'locationScan': 'LOC-1', 'itemScan': 'S', 'qty': 2, 'toScanCode': 'OUT-1', 'serials': ['SN-1', 'SN-2']});
+  });
+
+  testWidgets('A kit build is completed at its assembly location', (tester) async {
+    Object? sent;
+    var done = false;
+    Map<String, dynamic> wo(String status) => {
+          'id': 4, 'warehouseId': 1, 'direction': 'BUILD', 'kitSku': 'KIT-1', 'bomId': 1, 'qty': 10, 'status': status, 'assemblyStorageId': 9,
+          'assemblyName': 'ASM-1', 'assemblyScanCode': 'ASM-1', 'tasksOpen': 0, 'tasksDone': 2,
+          'lines': [{'sku': 'S-1', 'needed': 20, 'atAssembly': 20}],
+        };
+    final client = MockClient((request) async {
+      if (request.method == 'PUT') {
+        sent = jsonDecode(request.body);
+        done = true;
+        return json(wo('DONE'));
+      }
+      expect(request.url.queryParameters['status'], 'BUILDING');
+      return json(done ? [] : [wo('BUILDING')]);
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client);
+    await tester.pumpWidget(MaterialApp(home: KitBuildScreen(service: service, warehouseId: 1)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Build 10 KIT-1'));
+    await tester.pumpAndSettle();
+    expect(find.text('S-1: 20 of 20 there'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('assemblyScan')), 'ASM-1');
+    await tester.pump();
+    await tester.tap(find.text('Complete'));
+    await tester.pumpAndSettle();
+    expect(sent, {'status': 'DONE', 'assemblyScanCode': 'ASM-1'});
+    expect(find.text('Built 10 KIT-1'), findsOneWidget);
+    expect(find.text('No kit builds ready.'), findsOneWidget);
   });
 }

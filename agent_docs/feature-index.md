@@ -104,7 +104,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 |---|---|---|---|---|---|
 | GET | `/inventory?warehouseId` | `get_all_inventory` | any | ✅ | SKU summary: total qty, lot count, earliest best-by date |
 | GET | `/inventory/{sku}/lots` | `get_all_inventory_for_item` | any | ✅ | |
-| GET | `/inventory/transactions?warehouseId&sku&lotId&type&from&to&page&pageSize` | `get_inventory_transactions` | any | ✅ | The inventory ledger, newest first; `x-total_count` header (design.md §16.1) |
+| GET | `/inventory/transactions?warehouseId&sku&lotId&type&from&to&page&pageSize&format` | `get_inventory_transactions` | any (CSV: VIEW_FINANCIALS) | ✅ | The inventory ledger, newest first, with each row's unit and extended cost; `x-total_count` header (design.md §16.1). `format=csv` exports every matching row for the ERP (§16.10) |
 | GET | `/inventory/{sku}/ledger?warehouseId&limit` | `get_sku_ledger` | any | ✅ | Balances per warehouse (ledger vs lots) and the latest rows with the balance after each |
 | GET | `/items/{sku}/uoms` | `get_item_uoms` | any | ✅ | The item's units of measure, largest first (design.md §16.2) |
 | PUT | `/items/{sku}/uoms` | `put_item_uoms` | MANAGE_OPERATIONS | ✅ | Replaces the units; one base unit; 409 for a GTIN of another item or a base change with stock |
@@ -131,6 +131,37 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | POST | `/qc/inspections` | `post_qc_inspection` | FLOOR_WORK | ✅ | `{lotId, results:[{item, passed, note?}], note?, rejectQty?}`; a pass releases, a fail keeps it held (or rejects it under a REJECT rule) |
 | PUT | `/qc/inspections/{id}/photo` | `put_qc_photo` | inspector or MANAGE_QUALITY | ✅ | JPEG, PNG or WebP, up to 5 MB |
 | GET | `/qc/inspections/{id}/photo` | `get_qc_photo` | any | ✅ | |
+| POST | `/inventory/moves` | `post_move` | FLOOR_WORK | ✅ | `{lotId|palletId|storageId, qty?, toStorageScanCode, toPalletScanCode?, note?}`; checks room, temperature, size and holds; splits part of a lot; MOVE ledger rows (design.md §16.5) |
+| GET | `/inventory/move-tasks?warehouseId&status&kind&refType&refId` | `get_move_tasks` | any | ✅ | MOVE and REPLENISH tasks |
+| POST | `/inventory/move-tasks` | `post_move_task` | MANAGE_OPERATIONS | ✅ | `{lotId|palletId, qty?, toStorageId?, priority?, note?}`; a lot's quantity is reserved |
+| PUT | `/inventory/move-tasks/{id}/confirm` | `put_confirm_move_task` | FLOOR_WORK | ✅ | `{toStorageScanCode, qty?, toPalletScanCode?}`; must be the task's destination |
+| PUT | `/inventory/move-tasks/{id}/cancel` | `put_cancel_move_task` | MANAGE_OPERATIONS | ✅ | |
+| GET | `/mobile/move-tasks/next?warehouseId` | `get_next_move_task` | FLOOR_WORK | ✅ | Claims the next move task; 204 when none |
+| GET | `/transfers?warehouseId&status` | `get_transfers` | any | ✅ | To or from the warehouse, with lines and `overdue` |
+| GET | `/transfers/{id}` | `get_transfer` | any | ✅ | |
+| POST | `/transfers` | `post_transfer` | MANAGE_OPERATIONS | ✅ | A DRAFT transfer; lines in base units (or `uom`) |
+| GET | `/pick-faces?warehouseId&sku&storageId&all` | `get_pick_faces` | any | ✅ | With on hand, available and the live REPLENISH task (design.md §16.6) |
+| POST | `/pick-faces` | `post_pick_face` | MANAGE_OPERATIONS | ✅ | `{storageId, sku, minQty, maxQty, uom?, replenishUom?}`; one per location (409) |
+| PUT | `/pick-faces/{id}` | `put_pick_face` | MANAGE_OPERATIONS | ✅ | |
+| DELETE | `/pick-faces/{id}` | `delete_pick_face` | MANAGE_OPERATIONS | ✅ | Retires it; cancels its open task |
+| GET | `/reports/cost-of-goods-shipped?warehouseId&startDate&endDate&format` | `get_cost_of_goods_shipped` | VIEW_FINANCIALS | ✅ | SHIP ledger rows by SKU with their cost (design.md §16.10) |
+| GET | `/kits/{sku}/bom` | `get_bom` | any | ✅ | The bill of materials in effect (design.md §16.9) |
+| PUT | `/kits/{sku}/bom` | `put_bom` | MANAGE_OPERATIONS | ✅ | `{lines:[{componentSku, qty}]}`: a new version from now |
+| GET | `/kit-work-orders?warehouseId&status` | `get_work_orders` | any | ✅ | With lines (needed, at the assembly location) and moves |
+| GET | `/kit-work-orders/{id}` | `get_work_order` | any | ✅ | |
+| POST | `/kit-work-orders` | `post_work_order` | MANAGE_OPERATIONS | ✅ | `{warehouseId, direction?, kitSku, qty, assemblyStorageId, lotId?, dueAt?, note?}` |
+| PUT | `/kit-work-orders/{id}/status` | `put_work_order_status` | MANAGE_OPERATIONS (DONE: FLOOR_WORK) | ✅ | PICKING (MOVE tasks; 409 when short), DONE (KIT_BUILD/KIT_BREAK), CANCELLED |
+| GET | `/serials/{sku}/{serial}` | `get_serial` | any | ✅ | Where it is, or the order and customer, with its history (design.md §16.8) |
+| GET | `/serials?sku&status&lotId&serial` | `get_serials` | any | ✅ | Up to 500 |
+| POST | `/serials` | `post_serials` | FLOOR_WORK | ✅ | `{lotId, serials}` on a FULL item's lot: EXPECTED when incoming, else IN_STOCK; 409 for a known serial |
+| POST | `/serials/count` | `post_serial_count` | FLOOR_WORK | ✅ | `{lotId|storageId, serials}`: `{expected, counted, missing, unexpected}`; changes nothing |
+| PUT | `/items/{sku}/serial-tracking` | `put_serial_tracking` | MANAGE_OPERATIONS | ✅ | `{serialTracking: NONE|OUTBOUND|FULL}` |
+| GET | `/containers/{lpn}` | `get_container` | any | ✅ | The container, its lots, and the containers in it (design.md §16.7) |
+| POST | `/containers` | `post_containers` | FLOOR_WORK | ✅ | `{warehouseId, containerType, count?, parentLpn?}`: SSCC-18 LPNs |
+| PUT | `/containers/{id}/nest` | `put_nest` | FLOOR_WORK | ✅ | `{parentLpn}`; moves stored stock to the pallet's location |
+| PUT | `/containers/{id}/unnest` | `put_unnest` | FLOOR_WORK | ✅ | |
+| POST | `/replenishment/run` | `post_replenishment_run` | MANAGE_OPERATIONS | ✅ | `{warehouseId}`; `{created, noReserve}`; no reserve raises code 5 |
+| PUT | `/transfers/{id}/status` | `put_transfer_status` | MANAGE_OPERATIONS | ✅ | PICKING (shipping load, FEFO), IN_TRANSIT (TRANSFER_OUT, receiving load in the other warehouse) or CANCELLED |
 | POST | `/items` | `post_item` | admin | ✅ | Takes `unitCost` (for the valuation report) |
 | PATCH | `/items` | `patch_items` | admin | ✅ | Bulk upsert by SKU in one transaction. A repeated SKU: the last entry wins. New items get a new id and a base unit. Takes `unitCost`, and `uoms` (merged: units not sent are kept; design.md §16.2). |
 
@@ -182,8 +213,8 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | GET | `/pick-tasks/pickers` | `get_pickers` | any | ✅ | Floor users (FLOOR_WORK roles and workers) with their live task counts |
 | GET | `/pick-tasks/{id}` | `get_pick_task` | any | ✅ | Location, lot, pallet, order, quantity in the item's units |
 | PUT | `/pick-tasks/{id}/start` | `put_start_task` | floor work | ✅ | The caller's, IN_PROGRESS; 409 if someone else's or finished |
-| PUT | `/pick-tasks/{id}/confirm` | `put_confirm_task` | floor work | ✅ | `{locationScan, itemScan (SKU, GTIN or lot), qty, toScanCode}`; 400 names what to scan; runs the pick confirm. A batch task confirms its group (qty = the total; `picks` lists them all); a cluster task must go into its tote |
-| PUT | `/pick-tasks/{id}/short` | `put_short_task` | floor work | ✅ | `{qty, reason, locationScan, toScanCode, recount}`; picks what was found, re-allocates the rest, exception 14 |
+| PUT | `/pick-tasks/{id}/confirm` | `put_confirm_task` | floor work | ✅ | `{locationScan, itemScan (SKU, GTIN or lot), qty, toScanCode, serials?}`; 400 names what to scan; runs the pick confirm. A batch task confirms its group (qty = the total; `picks` lists them all); a cluster task must go into its tote |
+| PUT | `/pick-tasks/{id}/short` | `put_short_task` | floor work | ✅ | `{qty, reason, locationScan, toScanCode, recount, serials?}`; picks what was found, re-allocates the rest, exception 14 |
 | PUT | `/pick-tasks/{id}/assign` | `put_assign_task` | MANAGE_OPERATIONS | ✅ | `{userId}`; null puts it back in the queue |
 | PUT | `/pick-tasks/{id}/priority` | `put_task_priority` | MANAGE_OPERATIONS | ✅ | `{priority}` 1–5 |
 
@@ -229,7 +260,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
 | GET | `/dashboard?warehouseId` | `get_dashboard` | any | ✅ | KPIs (design.md §14.4); 0 = all warehouses |
-| GET | `/reports/inventory-valuation?warehouseId&format` | `get_inventory_valuation` | admin | ✅ | Quantity × unit cost per warehouse and SKU; `format=csv` downloads it |
+| GET | `/reports/inventory-valuation?warehouseId&byLot&format` | `get_inventory_valuation` | VIEW_FINANCIALS | ✅ | Value per warehouse and SKU (or lot, `byLot=true`) under the warehouse's costing method (§16.10); `format=csv` downloads it |
 | GET | `/reports/timesheets?startDate&endDate&format` | `get_timesheet_export` | admin | ✅ | CSV of every punch (at most a year); `format=json` for the rows |
 | GET | `/loads/{id}/manifest` | `get_load_manifest` | any | ✅ | Addresses, every lot on the load's pallets with weights, and totals |
 | GET | `/loads/{id}/bol` | `get_bill_of_lading` | any | ✅ | VICS-style bill of lading: master and one underlying bill per consignee, handling units, pieces, weights, freight class, NMFC, hazmat, trailer and seal (design.md §17.7); 409 for a receiving load |
@@ -320,6 +351,12 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/inventory` | `InventoryPage`, `InventoryDetailsModal`, `InventoryMovements`, `ItemUnits` | `GET /inventory`, `GET /inventory/{sku}/lots`, `GET /inventory/{sku}/ledger`, `GET`/`PUT /items/{sku}/uoms` | ✅ Quantities in units ("3 PL + 6 CS"); the dialog's Movements tab shows the SKU's ledger and its Units tab edits the units; each lot has an Adjust button (`AdjustLotDialog`) |
 | `/adjustments` | `AdjustmentsPage` (`Adjustments.tsx`) | `GET /inventory/adjustments`, `PUT /inventory/adjustments/{id}/approve\|reject` | ✅ Adjustments waiting for approval (Approve/Reject with APPROVE_ADJUSTMENTS) and the latest; under Inventory in the menu |
 | `/quality` | `QualityPage` (`Quality.tsx`) | `GET`/`POST /inventory/holds`, `PUT /inventory/holds/{id}/release`, `GET /qc/pending`, `POST /qc/inspections`, `GET`/`POST`/`PUT /qc-rules` | ✅ Holds & QC under Inventory: holds (place, release), the QC queue with its inspection form, inspections, QC rules; lots in the inventory dialog show hold chips and a Hold button |
+| `/moves` | `MovesPage` (`Moves.tsx`) | `GET`/`POST /inventory/move-tasks`, `PUT /inventory/move-tasks/{id}/cancel`, `POST /inventory/moves` | ✅ Moves under Inventory: the move and replenish task queue, Ask for a move; stored lots in the inventory dialog have a Move button (`MoveLotDialog`) |
+| `/replenishment` | `ReplenishmentPage` (`Replenishment.tsx`) | `GET`/`POST`/`PUT`/`DELETE /pick-faces`, `POST /replenishment/run` | ✅ Replenishment under Inventory: pick faces with fill bars, editor, Retire, Replenish now |
+| `/kitting` | `KittingPage` (`Kitting.tsx`) | `GET`/`POST /kit-work-orders`, `PUT /kit-work-orders/{id}/status`, `GET`/`PUT /kits/{sku}/bom` | ✅ Kitting under Inventory: work orders with progress, Plan, Release, Complete, Cancel; the bill of materials editor |
+| `/serials` | `SerialsPage` (`Serials.tsx`) | `GET /serials/{sku}/{serial}`, `GET`/`POST /serials`, `PUT /items/{sku}/serial-tracking` | ✅ Serials under Inventory: look up a serial (where, or which customer, and history), list an item's, register serials on a lot, set tracking |
+| `/containers` | `ContainersPage` (`Containers.tsx`) | `GET`/`POST /containers`, `PUT /containers/{id}/nest`, `PUT /containers/{id}/unnest` | ✅ Containers under Inventory: find an LPN, its tree, New LPNs, Put on, Take off |
+| `/transfers` | `TransfersPage` (`Transfers.tsx`) | `GET`/`POST /transfers`, `PUT /transfers/{id}/status` | ✅ Transfers under Inventory: create, start picking, ship, cancel; late ones are flagged |
 | `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest, VICS BOL and packing lists. Auto-refreshes every 30 seconds. |
 | `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. |
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
@@ -332,7 +369,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/companies` | `CompaniesPage` | `GET /companies?type=` | ✅ |
 | `/settings` | `SettingsPage` | `GET /settings`, `PUT /settings`, `DELETE /settings/…` | ✅ Global values or one warehouse's overrides; Save, Reset to global, Add; below, the adjustment reasons editor (`AdjustmentReasonsEditor`, `PUT /adjustment-reasons/{code}`) |
 | `/maintenance` | `MaintenancePage` | maintenance endpoints | ✅ Filters, Report issue (with photo), and a detail dialog to assign, resolve and view or replace the photo |
-| `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, CSV, print), Timesheets (CSV download), Manifest / BOL (simple or VICS format; print; `?tab=manifest&loadId=N&format=vics`), Packing lists (every order on a load; `?tab=packing&loadId=N`) |
+| `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, by lot, costing method, CSV, print), Cost of goods shipped (dates, CSV, ledger CSV; §16.10), Timesheets (CSV download), Manifest / BOL (simple or VICS format; print; `?tab=manifest&loadId=N&format=vics`), Packing lists (every order on a load; `?tab=packing&loadId=N`) |
 
 Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchBar`, `WarehouseDropdown`, `TimeFrameDropdown`, `BarCode`, `QRCode`.
 
@@ -352,6 +389,10 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `/reportIssue` | `ReportIssueScreen` | `GET /mobile/worker`, `POST /maintenance`, `PUT /maintenance/{id}/photo` | ✅ Type, priority, description and a photo (camera or gallery, `image_picker`), filed in the worker's default warehouse |
 | `/adjust` | `AdjustScreen` | `GET /pallets/scan/{code}`, `GET /adjustment-reasons`, `POST /inventory/adjustments` | ✅ Scan a pallet, choose the lot, remove or add a quantity with a reason that fits; queued offline. Opened from the landing screen (Adjust stock) |
 | `/inspect` | `InspectScreen` | `GET /pallets/scan/{code}`, `GET /qc/pending?palletId`, `POST /qc/inspections`, `PUT /qc/inspections/{id}/photo` | ✅ Scan a pallet, choose the lot waiting for QC, pass or fail each checklist item, an optional photo; online only. Opened from the landing screen (QC inspect). The receive screen shows a held pallet's note ("QC hold: take it to quarantine") |
+| `/move` | `MoveScreen` (`move_screen.dart`) | `GET /pallets/scan/{code}`, `POST /inventory/moves` | ✅ Scan a pallet, choose the lot, quantity (part of it splits), scan the destination; queued offline. Opened from the landing screen (Move stock) |
+| `/kitBuilds` | `KitBuildScreen` (`kit_build_screen.dart`) | `GET /kit-work-orders?status=BUILDING`, `PUT /kit-work-orders/{id}/status` | ✅ Kit work orders ready to complete; scan the assembly location, Complete; online only. Opened from the landing screen (Kit builds) |
+| `/buildPallet` | `BuildPalletScreen` (`build_pallet_screen.dart`) | `GET /containers/{lpn}`, `PUT /containers/{id}/nest` | ✅ Scan a pallet LPN, then each case, tote or carton onto it; online only. Opened from the landing screen (Build pallet) |
+| `/moveTasks` | `MoveTasksScreen` (`move_screen.dart`) | `GET /mobile/move-tasks/next`, `PUT /inventory/move-tasks/{id}/confirm` | ✅ Claim the next move or replenish task, scan the destination, Done; confirmations are queued offline |
 
 ## 4. Background rules (`src/rules/`)
 

@@ -49,6 +49,8 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
   // Putaway in progress: the pallet, the suggested location and the scanned code.
   const [putaway, setPutaway] = useState<{ pallet: Pallet, suggestion?: StorageLocation, code: string } | null>(null);
   const [pickPallet, setPickPallet] = useState<Record<number, string>>({});
+  // Serials of a serialized item, one per unit (design.md §16.8)
+  const [pickSerials, setPickSerials] = useState<Record<number, string>>({});
 
   const refresh = useCallback(async () => {
     if (!value) return;
@@ -139,7 +141,8 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
 
   const confirmPick = (pick: Pick) =>
     run(async () => {
-      await api('PUT', `/api/loads/${load!.id}/picks/${pick.id}`, { palletScanCode: pickPallet[pick.id] ?? '' });
+      const serials = (pickSerials[pick.id] ?? '').split(/[\s,]+/).filter(Boolean);
+      await api('PUT', `/api/loads/${load!.id}/picks/${pick.id}`, { palletScanCode: pickPallet[pick.id] ?? '', serials });
       return `Picked ${pick.qty} × ${pick.sku}`;
     });
 
@@ -246,8 +249,12 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
                     <TableCell>{pick.taskStatus ? `${statusLabel(pick.taskStatus)}${pick.assignedToName ? ` (${pick.assignedToName})` : ''}` : '–'}</TableCell>
                     <TableCell>
                       {pick.status === 'PENDING' && open ? (
-                        <TextField size="small" placeholder="Scan pallet" value={pickPallet[pick.id] ?? ''}
-                          onChange={(e) => setPickPallet({ ...pickPallet, [pick.id]: e.target.value })} />
+                        <>
+                          <TextField size="small" placeholder="Scan pallet" value={pickPallet[pick.id] ?? ''}
+                            onChange={(e) => setPickPallet({ ...pickPallet, [pick.id]: e.target.value })} />
+                          <TextField size="small" placeholder="Serials, if tracked" value={pickSerials[pick.id] ?? ''}
+                            onChange={(e) => setPickSerials({ ...pickSerials, [pick.id]: e.target.value })} />
+                        </>
                       ) : pick.palletScanCode}
                     </TableCell>
                     <TableCell>

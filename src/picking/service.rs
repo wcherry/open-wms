@@ -200,6 +200,14 @@ pub async fn allocate_in(
     let load = open_shipping_load(load_id, &mut *conn).await?;
     let excluded = format!(",{},", exclude_lots.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(","));
     let lines = find_lines(load_id, &mut *conn).await?;
+    // Lines this large come from reserve first; smaller ones from pick faces (design.md §16.6).
+    let reserve_threshold: i64 = query_scalar(
+        "SELECT CAST(value AS INTEGER) FROM settings WHERE name = 'pick_from_reserve_threshold' AND warehouse_id IN (?, 0) ORDER BY warehouse_id DESC LIMIT 1",
+    )
+    .bind(load.warehouse_id)
+    .fetch_optional(&mut *conn)
+    .await?
+    .unwrap_or(0);
 
     let mut new_picks = Vec::new();
     let mut shortages = Vec::new();
@@ -235,6 +243,9 @@ pub async fn allocate_in(
         let min_days = rules.as_ref().and_then(|r| r.min_days_to_expiry);
         let lots: Vec<AvailableLot> = query_as("SELECT l.id,
                 l.item_qty - COALESCE((SELECT SUM(p.qty) FROM picks p WHERE p.lot_id = l.id AND p.status = 'PENDING'), 0)
+                    -- Being moved by a live move, replenish or kit task (design.md §16.5)
+                    - COALESCE((SELECT SUM(COALESCE(t.qty, l.item_qty)) FROM work_tasks t WHERE t.lot_id = l.id AND t.kind IN ('MOVE', 'REPLENISH')
+                        AND t.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') AND t.active), 0)
                     -- Reported missing by a short pick, until the location is counted (design.md §17.3)
                     - COALESCE((SELECT SUM(t.short_qty) FROM work_tasks t WHERE t.lot_id = l.id AND t.status = 'SHORT' AND t.active
                         AND NOT EXISTS (SELECT 1 FROM cycle_counts c WHERE c.storage_id = l.storage_id AND c.status = 'COUNTED'
@@ -246,7 +257,8 @@ pub async fn allocate_in(
               -- Held stock isn't allocated (design.md §16.4)
               AND NOT EXISTS (SELECT 1 FROM lot_holds_v h WHERE h.lot_id = l.id)
               AND (? IS NULL OR (l.item_best_by_date IS NOT NULL AND datetime(l.item_best_by_date) >= datetime('now', '+' || ? || ' days')))
-            ORDER BY l.item_best_by_date IS NULL, datetime(l.item_best_by_date), l.status <> ?, l.id")
+            ORDER BY CASE WHEN EXISTS (SELECT 1 FROM pick_faces f WHERE f.storage_id = l.storage_id AND f.sku = l.sku AND f.active) THEN ? ELSE 1 END,
+                l.item_best_by_date IS NULL, datetime(l.item_best_by_date), l.status <> ?, l.id")
             .bind(load.warehouse_id)
             .bind(&line.sku)
             .bind(lot_status::STORED)
@@ -256,6 +268,7 @@ pub async fn allocate_in(
             .bind(&excluded)
             .bind(min_days)
             .bind(min_days)
+            .bind(if reserve_threshold > 0 && needed >= reserve_threshold { 2 } else { 0 })
             .bind(lot_status::STORED)
             .fetch_all(&mut *conn)
             .await?;
@@ -340,9 +353,11 @@ async fn outbound_pallet(load: &Load, scan_code: &str, user: &AuthenticatedUser,
 
 /// Confirms a pending pick onto the outbound pallet with `pallet_scan_code` (created on the
 /// load if new). A whole lot moves to the pallet; part of a lot is split off into a new lot.
-pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Pick> {
+pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, serials: &[String], user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Pick> {
     let mut trans = app_state.pool.begin().await?;
-    let pick = confirm_in(&mut trans, load_id, pick_id, pallet_scan_code, user).await?;
+    let mut serials = serials.to_vec();
+    let pick = confirm_in(&mut trans, load_id, pick_id, pallet_scan_code, &mut serials, user).await?;
+    crate::serials::service::refuse_leftovers(&serials)?;
     let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
     trans.commit().await?;
     crate::orders::service::emit_changes(app_state, &changes);
@@ -350,8 +365,9 @@ pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, us
 }
 
 /// [`confirm_pick`] inside the caller's transaction; closes the pick's task. The caller
-/// refreshes the orders.
-pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64, pallet_scan_code: &str, user: &AuthenticatedUser) -> FlowResult<Pick> {
+/// refreshes the orders. A serialized item's serials are taken from `serials` (design.md
+/// §16.8); the caller refuses any left over.
+pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64, pallet_scan_code: &str, serials: &mut Vec<String>, user: &AuthenticatedUser) -> FlowResult<Pick> {
     let load = open_shipping_load(load_id, &mut *conn).await?;
     let pick = find_pick(pick_id, &mut *conn)
         .await?
@@ -361,7 +377,7 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
         return Err(FlowError::Invalid(format!("Pick {pick_id} is {}", pick.status)));
     }
 
-    let (lot_qty, lot_status_now): (i64, String) = query_as("SELECT item_qty, status FROM lots WHERE id = ?")
+    let (lot_qty, lot_status_now, from_storage, sku): (i64, String, Option<i64>, String) = query_as("SELECT item_qty, status, storage_id, sku FROM lots WHERE id = ?")
         .bind(pick.lot_id)
         .fetch_one(&mut *conn)
         .await?;
@@ -391,8 +407,8 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
             .bind(pick.lot_id)
             .execute(&mut *conn)
             .await?;
-        query("INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by)
-            SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ? FROM lots WHERE id = ?")
+        query("INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by, unit_cost)
+            SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, unit_cost FROM lots WHERE id = ?")
             .bind(lot_status::PICKED)
             .bind(pick.qty)
             .bind(pallet_id)
@@ -404,6 +420,11 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
             .last_insert_rowid()
     };
 
+    let order_id: Option<i64> = query_scalar("SELECT ol.order_id FROM picks p JOIN order_lines ol ON ol.id = p.order_line_id WHERE p.id = ?")
+        .bind(pick_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    crate::serials::service::on_pick(&mut *conn, &sku, pick.lot_id, picked_lot_id, pick.qty, (pick_id, load_id, order_id), serials, user.user_id).await?;
     let after = ledger::snapshot(&mut *conn, &[pick.lot_id, picked_lot_id]).await?;
     let mut cause = ledger::Cause::new(ledger::txn_type::PICK, ledger::ref_type::PICK, pick_id, user.user_id).note(format!("Load {load_id}"));
     if picked_lot_id != pick.lot_id {
@@ -424,6 +445,8 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
 
     let pick = find_pick(pick_id, &mut *conn).await?.ok_or_else(|| FlowError::NotFound(format!("Pick {pick_id}")))?;
     crate::tasks::service::sync_pick_tasks(&mut *conn, user.user_id).await?;
+    // A face that fell below min is refilled (design.md §16.6).
+    crate::replenishment::service::after_pick(&mut *conn, from_storage, &sku, user.user_id).await?;
     Ok(pick)
 }
 

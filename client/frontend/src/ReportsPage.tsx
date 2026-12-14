@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
-  Alert, Box, Button, FormControl, InputLabel, MenuItem, Paper, Select, Stack, Tab, Table, TableBody, TableCell, TableHead,
+  Alert, Box, Button, FormControl, FormControlLabel, Switch, InputLabel, MenuItem, Paper, Select, Stack, Tab, Table, TableBody, TableCell, TableHead,
   TableRow, Tabs, TextField, Typography,
 } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
@@ -14,10 +14,10 @@ import QRCode from './components/QRCode';
 import PanelBar from './components/PanelBar';
 import Page from './components/Page';
 import { BolView, LoadPackingLists } from './FreightDocs';
-import type { BillOfLading } from './api-types';
+import type { BillOfLading, CostOfGoodsShipped } from './api-types';
 import { AdjustmentsReport } from './Adjustments';
 
-const TABS = ['labels', 'valuation', 'timesheets', 'manifest', 'packing', 'adjustments'] as const;
+const TABS = ['labels', 'valuation', 'cogs', 'timesheets', 'manifest', 'packing', 'adjustments'] as const;
 type TabId = typeof TABS[number];
 const money = (n?: number | null) => n == null ? '–' : n.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
 
@@ -139,18 +139,21 @@ function Labels({ warehouses, loads }: { warehouses: Warehouse[], loads: Load[] 
 
 function ValuationReport({ warehouses }: { warehouses: Warehouse[] }) {
   const [warehouseId, setWarehouseId] = useState(0);
+  const [byLot, setByLot] = useState(false);
   const [valuation, setValuation] = useState<Valuation | null>(null);
   const [error, setError] = useState('');
+  const query = `warehouseId=${warehouseId}&byLot=${byLot}`;
 
   useEffect(() => {
-    api<Valuation>('GET', `/api/reports/inventory-valuation?warehouseId=${warehouseId}`).then((v) => { setValuation(v); setError(''); }).catch((e) => setError(errorMessage(e)));
-  }, [warehouseId]);
+    api<Valuation>('GET', `/api/reports/inventory-valuation?${query}`).then((v) => { setValuation(v); setError(''); }).catch((e) => setError(errorMessage(e)));
+  }, [query]);
 
   return (
     <>
       <Stack direction="row" spacing={2} className="no-print" sx={{ mb: 2 }}>
         <WarehouseSelect warehouses={warehouses} value={warehouseId} onChange={setWarehouseId} allowAll />
-        <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/reports/inventory-valuation?warehouseId=${warehouseId}&format=csv`, 'inventory-valuation.csv').catch((e) => setError(errorMessage(e)))}>CSV</Button>
+        <FormControlLabel control={<Switch checked={byLot} onChange={(e) => setByLot(e.target.checked)} />} label="By lot" />
+        <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/reports/inventory-valuation?${query}&format=csv`, 'inventory-valuation.csv').catch((e) => setError(errorMessage(e)))}>CSV</Button>
         <Button startIcon={<PrintIcon />} disabled={!valuation} onClick={() => window.print()}>Print</Button>
       </Stack>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
@@ -158,16 +161,17 @@ function ValuationReport({ warehouses }: { warehouses: Warehouse[] }) {
         <Box className="print-area" sx={{ backgroundColor: 'white' }}>
           <Typography variant="h6">Inventory valuation · {new Date().toLocaleDateString()}</Typography>
           <Table size="small">
-            <TableHead><TableRow><TableCell>Warehouse</TableCell><TableCell>SKU</TableCell><TableCell>Item</TableCell><TableCell align="right">Qty</TableCell><TableCell align="right">Unit cost</TableCell><TableCell align="right">Value</TableCell></TableRow></TableHead>
+            <TableHead><TableRow><TableCell>Warehouse</TableCell><TableCell>SKU</TableCell><TableCell>Item</TableCell><TableCell>{byLot ? 'Lot' : ''}</TableCell><TableCell>Method</TableCell>
+              <TableCell align="right">Qty</TableCell><TableCell align="right">Unit cost</TableCell><TableCell align="right">Value</TableCell></TableRow></TableHead>
             <TableBody>
               {valuation.rows.map((r) => (
-                <TableRow key={`${r.warehouseId}-${r.sku}`}>
-                  <TableCell>{r.warehouse}</TableCell><TableCell>{r.sku}</TableCell><TableCell>{r.name}</TableCell>
-                  <TableCell align="right">{r.qty}</TableCell><TableCell align="right">{money(r.unitCost)}</TableCell><TableCell align="right">{money(r.value)}</TableCell>
+                <TableRow key={`${r.warehouseId}-${r.sku}-${r.lotId ?? ''}`}>
+                  <TableCell>{r.warehouse}</TableCell><TableCell>{r.sku}</TableCell><TableCell>{r.name}</TableCell><TableCell>{r.lotId ?? ''}</TableCell>
+                  <TableCell>{r.method.toLowerCase()}</TableCell><TableCell align="right">{r.qty}</TableCell><TableCell align="right">{money(r.unitCost)}</TableCell><TableCell align="right">{money(r.value)}</TableCell>
                 </TableRow>
               ))}
               <TableRow>
-                <TableCell colSpan={3}><b>Total</b></TableCell><TableCell align="right"><b>{valuation.totalQty}</b></TableCell>
+                <TableCell colSpan={5}><b>Total</b></TableCell><TableCell align="right"><b>{valuation.totalQty}</b></TableCell>
                 <TableCell /><TableCell align="right"><b>{money(valuation.totalValue)}</b></TableCell>
               </TableRow>
             </TableBody>
@@ -177,7 +181,60 @@ function ValuationReport({ warehouses }: { warehouses: Warehouse[] }) {
               {valuation.itemsWithoutCost} items have no unit cost and are left out of the total. Set <i>unitCost</i> when syncing items.
             </Alert>
           )}
+          <Typography variant="body2" color="text.secondary" className="no-print" sx={{ mt: 2 }}>
+            Each warehouse values stock by its <i>costing_method</i> setting: STANDARD (the item's unit cost), FIFO (what each lot cost) or AVERAGE.
+          </Typography>
         </Box>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Cost of goods shipped
+
+/** What was shipped between two dates and what it cost; and the ledger with costs, for the ERP. */
+export function CogsReport({ warehouses }: { warehouses: Warehouse[] }) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [warehouseId, setWarehouseId] = useState(0);
+  const [start, setStart] = useState(today.slice(0, 8) + '01');
+  const [end, setEnd] = useState(today);
+  const [report, setReport] = useState<CostOfGoodsShipped | null>(null);
+  const [error, setError] = useState('');
+  const query = `warehouseId=${warehouseId}&startDate=${start}&endDate=${end}`;
+
+  useEffect(() => {
+    if (!start || !end) return;
+    api<CostOfGoodsShipped>('GET', `/api/reports/cost-of-goods-shipped?${query}`).then((r) => { setReport(r); setError(''); }).catch((e) => setError(errorMessage(e)));
+  }, [query, start, end]);
+
+  return (
+    <>
+      <Stack direction="row" spacing={2} className="no-print" sx={{ mb: 2 }}>
+        <WarehouseSelect warehouses={warehouses} value={warehouseId} onChange={setWarehouseId} allowAll />
+        <TextField size="small" type="date" label="From" value={start} onChange={(e) => setStart(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+        <TextField size="small" type="date" label="To" value={end} onChange={(e) => setEnd(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+        <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/reports/cost-of-goods-shipped?${query}&format=csv`, 'cost-of-goods-shipped.csv').catch((e) => setError(errorMessage(e)))}>CSV</Button>
+        <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/inventory/transactions?warehouseId=${warehouseId}&from=${start}&to=${end}&format=csv`, `inventory-ledger-${start}-to-${end}.csv`).catch((e) => setError(errorMessage(e)))}>
+          Ledger CSV
+        </Button>
+      </Stack>
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {report && (
+        <Table size="small">
+          <TableHead><TableRow><TableCell>Warehouse</TableCell><TableCell>SKU</TableCell><TableCell>Item</TableCell><TableCell align="right">Shipped</TableCell><TableCell align="right">Cost</TableCell></TableRow></TableHead>
+          <TableBody>
+            {report.rows.length === 0 && <TableRow><TableCell colSpan={5}>Nothing shipped in these dates.</TableCell></TableRow>}
+            {report.rows.map((r) => (
+              <TableRow key={`${r.warehouseId}-${r.sku}`}>
+                <TableCell>{r.warehouse}</TableCell><TableCell>{r.sku}</TableCell><TableCell>{r.name}</TableCell><TableCell align="right">{r.qty}</TableCell>
+                <TableCell align="right">{money(r.cost)}{r.qtyWithoutCost > 0 ? ` (${r.qtyWithoutCost} without a cost)` : ''}</TableCell>
+              </TableRow>
+            ))}
+            <TableRow>
+              <TableCell colSpan={3}><b>Total</b></TableCell><TableCell align="right"><b>{report.totalQty}</b></TableCell><TableCell align="right"><b>{money(report.totalCost)}</b></TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
       )}
     </>
   );
@@ -345,6 +402,7 @@ export default function ReportsPage(_props: BaseProps) {
           <Tabs value={tab} onChange={(_, t) => setParams({ tab: t })}>
             <Tab value="labels" label="Labels & badges" />
             <Tab value="valuation" label="Inventory valuation" />
+            <Tab value="cogs" label="Cost of goods shipped" />
             <Tab value="timesheets" label="Timesheets" />
             <Tab value="manifest" label="Manifest / BOL" />
             <Tab value="packing" label="Packing lists" />
@@ -355,6 +413,7 @@ export default function ReportsPage(_props: BaseProps) {
       <Paper sx={{ p: 2 }}>
         {tab === 'labels' && <Labels warehouses={warehouses} loads={loads} />}
         {tab === 'valuation' && <ValuationReport warehouses={warehouses} />}
+        {tab === 'cogs' && <CogsReport warehouses={warehouses} />}
         {tab === 'timesheets' && <TimesheetExport />}
         {tab === 'manifest' && <ManifestReport loads={loads} initialLoadId={Number(params.get('loadId') ?? 0)} initialFormat={params.get('format') ?? ''} />}
         {tab === 'adjustments' && <AdjustmentsReport warehouses={warehouses} />}

@@ -119,6 +119,9 @@ pub struct LotDto {
     pub scan_code: Option<String>,
     pub pallet_id: Option<i64>,
     pub storage_id: Option<i64>,
+    /// What one base unit cost (design.md §16.10); absent means the item's standard cost
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_cost: Option<f64>,
     /// Why the lot is on hold, if it is (responses only; design.md §16.4)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holds: Option<Vec<String>>,
@@ -155,6 +158,7 @@ impl From<&Lot> for LotDto {
             gtin: None,
             uom: None,
             qty_display: None,
+            unit_cost: None,
             holds: None,
         }
     }

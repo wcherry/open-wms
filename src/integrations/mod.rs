@@ -47,8 +47,14 @@ pub mod event {
     pub const HOLD_PLACED: &str = "inventory.hold_placed";
     /// A hold was released
     pub const HOLD_RELEASED: &str = "inventory.hold_released";
+    /// Stock was moved to another location (design.md §16.5)
+    pub const INVENTORY_MOVED: &str = "inventory.moved";
+    /// A transfer left its warehouse
+    pub const TRANSFER_SHIPPED: &str = "transfer.shipped";
+    /// A transfer was received in full in the other warehouse
+    pub const TRANSFER_RECEIVED: &str = "transfer.received";
     pub const TEST: &str = "test";
-    pub const ALL: [&str; 14] = [
+    pub const ALL: [&str; 17] = [
         LOAD_CREATED,
         LOAD_STATUS_CHANGED,
         LOAD_COMPLETED,
@@ -63,6 +69,9 @@ pub mod event {
         INVENTORY_ADJUSTED,
         HOLD_PLACED,
         HOLD_RELEASED,
+        INVENTORY_MOVED,
+        TRANSFER_SHIPPED,
+        TRANSFER_RECEIVED,
     ];
 }
 
@@ -522,6 +531,9 @@ pub struct AsnLineDto {
     /// Lot or batch code, used as the lot's scan code
     #[serde(default)]
     pub lot: Option<String>,
+    /// What one base unit cost (design.md §16.10); absent means the item's standard cost
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_cost: Option<f64>,
 }
 
 pub fn asn_to_load(asn: AsnDto) -> FlowResult<CreateLoadDto> {
@@ -560,6 +572,7 @@ pub fn asn_to_load(asn: AsnDto) -> FlowResult<CreateLoadDto> {
                         gtin: l.gtin,
                         uom: l.uom,
                         qty_display: None,
+                        unit_cost: l.unit_cost,
                         holds: None,
                     })
                     .collect(),

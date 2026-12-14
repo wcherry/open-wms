@@ -93,6 +93,8 @@ pub struct PickTask {
     pub order_number: Option<String>,
     pub sku: String,
     pub item_name: Option<String>,
+    /// NONE, OUTBOUND or FULL: scan one serial per unit when not NONE (design.md §16.8)
+    pub serial_tracking: Option<String>,
     /// Base units to pick
     pub qty: i64,
     pub lot_id: i64,
@@ -133,7 +135,7 @@ pub struct PickTask {
 
 const TASK_SELECT: &str = "SELECT t.id, t.warehouse_id, t.status, t.priority, t.pick_id, t.load_id,
         ld.reference_number AS load_reference, ld.expected_delivery AS load_expected, o.order_number,
-        lo.sku, i.name AS item_name, p.qty, p.lot_id, lo.scan_code AS lot_scan_code, lo.item_best_by_date AS best_by,
+        lo.sku, i.name AS item_name, i.serial_tracking, p.qty, p.lot_id, lo.scan_code AS lot_scan_code, lo.item_best_by_date AS best_by,
         ss.id AS storage_id, ss.name AS storage_name, ss.scan_code AS storage_scan_code, ss.storage_region,
         pa.scan_code AS pallet_scan_code, t.assigned_to,
         CASE WHEN u.id IS NULL THEN NULL ELSE u.first_name || ' ' || u.last_name END AS assigned_to_name,
@@ -324,6 +326,9 @@ pub struct ConfirmTaskDto {
     pub qty: Option<i64>,
     /// The outbound pallet or tote the pick goes onto
     pub to_scan_code: String,
+    /// For a serialized item (design.md §16.8): one serial per unit
+    #[serde(default)]
+    pub serials: Vec<String>,
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -391,6 +396,7 @@ pub async fn confirm(conn: &mut SqliteConnection, id: i64, dto: &ConfirmTaskDto,
         return Err(FlowError::Invalid(format!("Pick all {total} (you entered {qty}), or report a short pick")));
     }
     let mut picks = Vec::new();
+    let mut serials = dto.serials.clone();
     for member in members {
         let t = live_task(conn, member, user).await?;
         query("UPDATE work_tasks SET assigned_to = ?, started_at = COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id = ?")
@@ -398,8 +404,9 @@ pub async fn confirm(conn: &mut SqliteConnection, id: i64, dto: &ConfirmTaskDto,
             .bind(member)
             .execute(&mut *conn)
             .await?;
-        picks.push(crate::picking::confirm_in(conn, t.load_id, t.pick_id, &dto.to_scan_code, user).await?);
+        picks.push(crate::picking::confirm_in(conn, t.load_id, t.pick_id, &dto.to_scan_code, &mut serials, user).await?);
     }
+    crate::serials::service::refuse_leftovers(&serials)?;
     Ok((find_task(conn, id).await?, picks))
 }
 
@@ -419,6 +426,9 @@ pub struct ShortTaskDto {
     /// Also schedule a count of the location today
     #[serde(default)]
     pub recount: bool,
+    /// For a serialized item: the serials of the units found
+    #[serde(default)]
+    pub serials: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -479,13 +489,25 @@ pub async fn short(conn: &mut SqliteConnection, id: i64, dto: &ShortTaskDto, use
             .bind(task.pick_id)
             .execute(&mut *conn)
             .await?;
-        crate::picking::confirm_in(conn, task.load_id, task.pick_id, to_scan.unwrap_or_default(), user).await?;
+        let mut serials = dto.serials.clone();
+        crate::picking::confirm_in(conn, task.load_id, task.pick_id, to_scan.unwrap_or_default(), &mut serials, user).await?;
+        crate::serials::service::refuse_leftovers(&serials)?;
     } else {
         query("UPDATE picks SET status = 'CANCELLED', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
             .bind(user.user_id)
             .bind(task.pick_id)
             .execute(&mut *conn)
             .await?;
+    }
+    // The face (if it is one) is refilled at once (design.md §16.6).
+    let (warehouse_id, sku, storage_id): (i64, String, Option<i64>) =
+        query_as("SELECT COALESCE(l.warehouse_id, 0), l.sku, t.from_storage_id FROM work_tasks t JOIN lots l ON l.id = ? WHERE t.id = ?")
+            .bind(task.lot_id)
+            .bind(id)
+            .fetch_one(&mut *conn)
+            .await?;
+    if storage_id.is_some() {
+        crate::replenishment::service::on_short(&mut *conn, warehouse_id, &sku, storage_id, user.user_id).await?;
     }
     let Allocation { picks, shortages } = crate::picking::allocate_in(conn, task.load_id, false, &[task.lot_id], None, user).await?;
     let line_id: i64 = query_scalar("SELECT load_line_id FROM picks WHERE id = ?").bind(task.pick_id).fetch_one(&mut *conn).await?;

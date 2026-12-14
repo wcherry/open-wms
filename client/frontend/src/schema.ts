@@ -550,7 +550,7 @@ export type CycleCountLine = {
 
 export type CycleCountDetail = CycleCount & { lines: CycleCountLine[] }
 
-export type ValuationRow = { warehouseId: number, warehouse: string, sku: string, name: string, qty: number, unitCost?: number | null, value?: number | null }
+export type ValuationRow = { warehouseId: number, warehouse: string, sku: string, name: string, lotId?: number | null, method: string, qty: number, unitCost?: number | null, value?: number | null }
 export type Valuation = { rows: ValuationRow[], totalQty: number, totalValue: number, itemsWithoutCost: number }
 
 // The manifest types are generated from the OpenAPI document (api-types.ts).

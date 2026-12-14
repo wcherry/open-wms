@@ -562,6 +562,118 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
   - QC inspect (`/inspect`): scan the pallet, choose the lot, pass or fail each item, a photo, record.
   - The receive screen shows the hold note and each lot's holds.
 
+### 16.5 Moves and transfers (B2)
+- Migration `0020_moves_transfers.sql`; code `src/moves/`, `src/transfers/`; tests `src/tests/moves.rs`, `client/frontend/src/moves.test.tsx`, the move tests in `client/mobile/test/platform_test.dart`.
+- **Moves within a warehouse** (`POST /inventory/moves`, floor work), done at once:
+  - The source is one of `lotId` (with an optional `qty`), `palletId` (everything on it) or `storageId` (everything in the location). Only STORED lots move.
+  - The destination is scanned (`toStorageScanCode`) and checked like putaway: room, temperature and size, in the same warehouse, never a CROSS_DOCK lane, and not where the stock already is. A refusal is a 400 with the reason.
+  - Holds (§16.4): held stock goes only to a QUARANTINE location when the warehouse has one (409), and stock that isn't held can't go there (400).
+  - A whole lot that is alone on its pallet keeps its pallet. Otherwise it goes onto `toPalletScanCode` (a pallet already in the destination) or a new pallet `MV-{id}`.
+  - Part of a lot splits it: the moved part becomes a new lot with the same SKU, lot code and best-by date. Only the free quantity can be split off: pending picks and live move tasks reserve the rest (409 "Only N of lot … is free").
+  - Each lot moved writes a MOVE ledger row (from and to location, the note); a split writes the pair of rows.
+  - Live PICK tasks on a lot moved whole follow it to its new location.
+  - Event `inventory.moved`.
+- **Move tasks** (`work_tasks` kind MOVE or REPLENISH, with `to_storage_id`, `qty`, `pallet_id`, `ref_type`, `ref_id`, `note`):
+  - `POST /inventory/move-tasks` (MANAGE_OPERATIONS): a lot (all or `qty`) or a whole pallet, an optional destination, a priority 1–5.
+  - A lot's task quantity is reserved: allocation and other moves don't take it.
+  - `GET /mobile/move-tasks/next?warehouseId` claims the next one (priority, then oldest); 204 when none. Move tasks have their own queue, apart from "Get next task".
+  - `PUT /inventory/move-tasks/{id}/confirm {toStorageScanCode, qty?, toPalletScanCode?}`: a task with a destination must be confirmed there ("Take it to …", 400); it runs the move and marks the task DONE. A REPLENISH task (B6) skips the room check and goes onto the pallet already in the face.
+  - `PUT /inventory/move-tasks/{id}/cancel` (MANAGE_OPERATIONS); `GET /inventory/move-tasks?warehouseId&status&kind&refType&refId`.
+- **Transfers between warehouses** (`transfers`, `transfer_lines`; MANAGE_OPERATIONS to change):
+  - `POST /transfers {fromWarehouseId, toWarehouseId, shipDate?, expectedDate?, carrier?, note?, lines:[{sku, qty, uom?}]}` makes a DRAFT; lines are converted to base units (§16.2). Lines carry no lot code.
+  - `PUT /transfers/{id}/status`:
+    - **PICKING** makes a SHIPPING load `TRANSFER-{id}` in the sending warehouse (`loads.transfer_id`) and allocates it by FEFO; the answer lists shortages. Pick tasks are made as for any load.
+    - **IN_TRANSIT** needs every pick made (400) and no held stock (409). The picked lots get status IN_TRANSIT and TRANSFER_OUT rows in the sending warehouse; the shipping load is COMPLETED. A RECEIVING load is made in the other warehouse (status IN_TRANSIT, `transfer_id`); the pallets move to it and their lots become INCOMING there, so the stock counts in neither warehouse while it travels.
+    - **CANCELLED** from DRAFT, or from PICKING before anything is picked (409); the shipping load is cancelled and its picks released.
+    - RECEIVED can't be set by hand.
+  - The receiving load is received like any other: each pallet writes TRANSFER_IN rows (not RECEIVE) and QC rules apply. When no INCOMING lot is left, the transfer becomes RECEIVED.
+  - `GET /transfers?warehouseId&status` (to or from the warehouse) and `GET /transfers/{id}`, with lines (asked, allocated, picked) and an `overdue` flag.
+  - Exception 21, `TRANSFER_OVERDUE` (entity TRANSFER, in the receiving warehouse): in transit past `expected_date` plus `transfer_overdue_grace_hours` (default 24). Receipt closes it.
+  - Events `transfer.shipped` and `transfer.received`.
+- **Web:** a Move button on stored lots in the inventory dialog; Inventory → Moves (`/moves`, the task queue, Ask for a move) and Inventory → Transfers (`/transfers`: create, start picking, ship, cancel).
+- **Mobile:** Move stock (`/move`: scan the pallet, choose the lot, quantity, scan the destination; queued offline) and Move tasks (`/moveTasks`: claim, scan the destination, Done; queued offline).
+
+### 16.6 Replenishment (B6)
+- Migration `0021_replenishment.sql`; code `src/replenishment/`; tests `src/tests/replenishment.rs` (and a unit test of the rounding), `client/frontend/src/replenishment.test.tsx`.
+- **Location roles (decision D1, as built):** roles are derived, with no `zone_type` column. A location is a **pick face** when it has an active `pick_faces` row; QUARANTINE and CROSS_DOCK stay space types; every other location is **reserve**.
+- **Pick faces** (`pick_faces`, MANAGE_OPERATIONS to edit): one SKU per location (a SKU may have several faces), `min_qty` and `max_qty` in base units (entered in any unit with `uom`), and `replenish_uom` to refill in whole units (e.g. CASE). A quarantine or cross-dock location can't be a face; a second face in one location is a 409. Retiring a face (`DELETE`) cancels its open task.
+- A face's **available** quantity is its STORED stock of the SKU less pending picks on it.
+- **Min/max:** below min, with no live REPLENISH task for the face, a REPLENISH task (§16.5, `ref_type` PICK_FACE, priority 2) moves stock toward max from the first reserve lot by FEFO that has free stock (STORED, unheld, unexpired, not reserved by picks or tasks).
+  - The quantity is what reaches max, rounded down to whole `replenish_uom`, at most the lot's free stock. An empty face takes one whole unit even if that passes max.
+  - One task per face; it moves one lot (the next check makes another if the face is still low).
+  - Checked by the rules engine for every face, by `POST /replenishment/run {warehouseId}` (MANAGE_OPERATIONS), and after each pick confirmed from a face.
+- **Urgent:** a short pick at a face replenishes it at once at priority 1, even above min (up to max); a live task for the face becomes priority 1.
+- **No reserve:** a face below min with nothing to refill it raises LOW_STOCK (code 5) for the item, naming the face (Error when the face is empty).
+- **Allocation prefers faces:** among the lots allocation may use, face stock comes first, then reserve by FEFO. An order line of at least `pick_from_reserve_threshold` base units (setting, default 0 = off) takes reserve first.
+- A done REPLENISH task writes MOVE rows with reason `REPLENISH`, skips the room check and goes onto the pallet already in the face.
+- **API:** `GET /pick-faces?warehouseId&sku&storageId&all` (with on hand, available and the live task), `POST /pick-faces`, `PUT /pick-faces/{id}`, `DELETE /pick-faces/{id}`, `POST /replenishment/run`. The tasks are `GET /inventory/move-tasks?kind=REPLENISH`.
+- **Web:** Inventory → Replenishment (`/replenishment`): faces with fill bars (min marked), the editor, Retire, Replenish now. REPLENISH tasks are on the Moves page.
+- **Mobile:** REPLENISH tasks come through Move tasks (§16.5), most urgent first.
+
+### 16.7 License plates and nested containers (B7)
+- Migration `0022_containers.sql`; code `src/containers/`; tests `src/tests/containers.rs` (and an SSCC unit test), `client/frontend/src/containers.test.tsx`, the Build pallet test in `client/mobile/test/platform_test.dart`.
+- **`pallets` is the container table** (as built: no separate `containers` table, so every pallet endpoint, the mobile app and the ledger keep working). A container has a `container_type` (PALLET, the default for every existing pallet; CASE; TOTE; CARTON) and an optional `parent_id`. Its LPN is its `scan_code`.
+- **Nesting is two levels deep:** cases, totes and cartons go on a PALLET; a pallet can't go in anything, and a container with containers in it can't go in another.
+- **"Everything in it":** the view `pallet_tree_v (root_id, pallet_id)` gives a container and the containers in it. Receiving, putaway, the pallet scan, ledger snapshots, QC on receipt, moves of a pallet and PALLET holds (`lot_holds_v`) go through it, so one scan of the pallet's LPN covers its cases.
+- **Occupancy** counts outermost containers: `COUNT(DISTINCT COALESCE(parent_id, pallet_id))`. A pallet of cases takes one slot.
+- **LPNs:** `POST /containers {warehouseId, containerType, count?, parentLpn?}` (floor work) makes 1–100 empty containers with SSCC-18 LPNs: extension digit 1, the `gs1_company_prefix` setting, the container's id as the serial, the GS1 check digit. (Cartons, §17.4, use extension 0, so the two never clash.)
+- **Nest** (`PUT /containers/{id}/nest {parentLpn}`): when both hold stored stock in different locations, the container's lots move to the pallet's location (MOVE rows, ref CONTAINER, no room check); otherwise both must be in the same place (status and location), or one of them empty. An empty pallet takes the load and warehouse of what goes on it.
+- **Unnest** (`PUT /containers/{id}/unnest`): it stays where it is and takes a slot of its own. Moving a container out of its pallet (`POST /inventory/moves {palletId}`) unnests it.
+- **View** (`GET /containers/{lpn}`): the container, its lots, and the containers in it with theirs; a derived status (EMPTY, the lots' status, or MIXED), location and total quantity.
+- **Web:** Inventory → Containers (`/containers`): find an LPN, the tree of containers and lots, New LPNs, Put on, Take off.
+- **Mobile:** Build pallet (`/buildPallet`): scan the pallet LPN, then each case, tote or carton; online only.
+
+### 16.8 Serial number tracking (B8)
+- Migration `0023_serials.sql`; code `src/serials/`; tests `src/tests/serials.rs`, `client/frontend/src/serials.test.tsx`, the serialized pick test in `client/mobile/test/platform_test.dart`.
+- **`items.serial_tracking`:** NONE (default), OUTBOUND (serials captured when picked) or FULL (every unit from receipt). Set with `PUT /items/{sku}/serial-tracking` (MANAGE_OPERATIONS); it applies from then on.
+- **`serials`** (one row per unit, unique per SKU): status EXPECTED (registered on a lot not yet received), IN_STOCK, PICKED, SHIPPED (RETURNED and SCRAPPED are reserved); the lot says where it is; `order_id` and `load_id` once picked. **`serial_events`** keeps each serial's history (REGISTERED, RECEIVED, MOVED, PICKED, SHIPPED) with what did it (lot, pallet, pick or load).
+- **FULL items:**
+  - Serials are registered on the lot (`POST /serials {lotId, serials}`, floor work): EXPECTED on an incoming lot, IN_STOCK on stock already on hand; never more than the lot's units; a serial already known is a 409.
+  - Receiving a pallet needs one EXPECTED serial per unit of each FULL lot on it (400 "needs N serials"); they become IN_STOCK.
+  - Moving part of a lot names the serials moved (`POST /inventory/moves {serials}`), one per unit, in stock in that lot; a whole lot keeps its serials.
+  - A pick names one serial per unit, in stock in the lot picked from.
+- **OUTBOUND items:** a pick names one serial per unit; each is created then (a serial already known is a 409).
+- **Picks** (`PUT /loads/{id}/picks/{pick}`, `PUT /pick-tasks/{id}/confirm`, and a short pick's found units) take `serials`; a batch task's list covers its group. Serials not used by the pick are a 400 ("not part of this pick"), so untracked items take none. Picked serials are PICKED in the picked lot, with the order and load.
+- **Ship:** completing a shipping load makes its picked serials SHIPPED.
+- **Lookup:** `GET /serials/{sku}/{serial}`: status, lot, location, pallet, or the order and customer (the customer company, else the ship-to name), and the history. `GET /serials?sku&status&lotId&serial` lists up to 500.
+- **Serial count** (`POST /serials/count {lotId | storageId, serials}`): compares what was scanned with the IN_STOCK serials there; reports missing and unexpected. It changes nothing.
+- `PickTask.serialTracking` tells the handheld to ask for serials.
+- **Web:** Inventory → Serials (`/serials`): look up a serial or list an item's, register serials on a lot, set an item's tracking. The load dialog's pick confirm has a Serials field.
+- **Mobile:** the pick screen asks for one serial per unit when the item is tracked (a repeat is refused), between the item and the pallet scans.
+
+### 16.9 Kitting and light assembly (B9)
+- Migration `0024_kitting.sql`; code `src/kitting/`; tests `src/tests/kitting.rs`, `client/frontend/src/kitting.test.tsx`, the kit build test in `client/mobile/test/platform_test.dart`.
+- **Bills of materials** (`kit_boms`, `kit_bom_lines`): a kit SKU's components, base units per kit, 1–50 lines, no repeats, never the kit itself. `PUT /kits/{sku}/bom` (MANAGE_OPERATIONS) saves a new version in effect from now; `GET /kits/{sku}/bom` gives the one in effect. A work order keeps the version it was planned with.
+- **Kit work orders** (`kit_work_orders`): BUILD or BREAK, a quantity of kits, an assembly location (not quarantine or cross-dock), an optional due date. PLANNED → PICKING → BUILDING → DONE, or CANCELLED before it is done.
+  - `POST /kit-work-orders` (MANAGE_OPERATIONS) plans it. A BREAK names the kit lot (`lotId`), stored in the warehouse with enough kits.
+  - **Release** (`PUT /kit-work-orders/{id}/status {status: PICKING}`, MANAGE_OPERATIONS): for each component (or the kit lot, for a break) not already at the assembly location, MOVE tasks (§16.5, ref KIT_WORK_ORDER, priority 2) bring it there from free, unheld, unexpired stored stock, first to expire first. A shortage is a 409 naming what is short, and nothing is created. With everything already there, the order goes straight to BUILDING.
+  - When its last move task is done, the order is BUILDING.
+  - **Complete** (`{status: DONE, assemblyScanCode?}`, floor work; the scan, when given, must be the assembly location): consumes what it needs from stored, unheld stock at the assembly location (FEFO), and makes the new lot there on a new pallet (`KIT-{id}` or `BRK-{id}`), lot code `WO{id}`. A built kit's best-by is its earliest component's; broken components take the kit's. KIT_BUILD or KIT_BREAK ledger rows (ref KIT_WORK_ORDER), for the lots consumed and made.
+  - **Cancel** (MANAGE_OPERATIONS) cancels its open move tasks; stock already moved stays at the assembly location.
+- `GET /kit-work-orders?warehouseId&status` and `GET /kit-work-orders/{id}` give each order's lines (needed, and at the assembly location now) and its moves (open, done).
+- **Web:** Inventory → Kitting (`/kitting`): work orders with progress, Plan, Release, Complete, Cancel, and the bill of materials editor.
+- **Mobile:** Kit builds (`/kitBuilds`): the BUILDING orders of the worker's warehouse; choose one, scan the assembly location, Complete. Component moves come through Move tasks.
+
+### 16.10 Costing by lot (B10)
+- Migration `0025_costing.sql`; code `src/costing/`, `src/reports/mod.rs`; tests `src/tests/costing.rs`, `client/frontend/src/costing.test.tsx`.
+- **Method** per warehouse, setting `costing_method` (warehouse row, else the global one; validated):
+  - **STANDARD** (default): the item's `unit_cost`, as before.
+  - **FIFO:** each lot's own cost (`lots.unit_cost`, else the item's). Since lots are the receipt layers and picking is FEFO, this is *specific identification*: the cost of the lot actually used (decision D3).
+  - **AVERAGE:** a running average per SKU and warehouse (`average_costs`), updated on each receipt: (on hand before × the average + received × its cost) ÷ on hand after. With no average yet, stock already there counts at the item's cost.
+- The view **`lot_costs_v`** gives every lot's cost under its warehouse's method (`unit_cost`) and what it cost when it came in (`receipt_cost`). The ledger, valuation and adjustments read it.
+- **Where cost comes from:**
+  - ASN and load lot lines take an optional `unitCost` (per base unit, 0 or more); otherwise the item's cost applies.
+  - Splits (moves, picks, cross-dock) copy the lot's cost.
+  - A transfer fixes each lot's cost at the sender's cost when it ships, so it arrives at that cost.
+  - A built kit costs the sum of what was consumed ÷ kits; broken components fall back to their item cost (KI-87).
+  - Adjustments are valued at the lot's cost.
+- **Ledger:** each row has `unit_cost` and `extended_cost` (`qty_delta` × cost, rounded to cents). Receipt rows (RECEIVE, TRANSFER_IN, and the lots KIT_BUILD and KIT_BREAK make) use what the stock cost; every other row uses the lot's cost under the method. Rows from before B10 have no cost.
+- **Reports** (VIEW_FINANCIALS):
+  - `GET /reports/inventory-valuation?warehouseId&byLot&format` adds the method, and one row per lot with `byLot=true`. Value is the sum of quantity × cost; unit cost is value ÷ quantity. A row with any lot lacking a cost has no value.
+  - `GET /reports/cost-of-goods-shipped?warehouseId&startDate&endDate&format`: SHIP rows by SKU, the quantity and its cost (rows without a cost are counted apart).
+  - `GET /inventory/transactions?…&format=csv` exports every matching ledger row (up to 100,000) with costs, for the ERP.
+- **Web:** Reports → Inventory valuation (By lot, Method column) and Cost of goods shipped (with the ledger CSV). The method is set on the Settings page.
+
 ## 17. Outbound (Group A)
 
 The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay the shipment:** an order is what a customer wants, a load is what leaves the dock, and orders are planned onto loads.

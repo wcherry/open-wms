@@ -87,9 +87,10 @@ pub struct PutawayResult {
 
 /// Stored pallets in each storage space, not counting `except_pallet` (so a pallet being
 /// moved doesn't block itself).
-pub(super) const LOCATION_SELECT: &str = "SELECT ss.id, ss.name, ss.storage_region, ss.scan_code, ss.warehouse_id, ss.capacity,
-        (SELECT COUNT(DISTINCT l.pallet_id) FROM lots l
-          WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active AND l.pallet_id IS NOT ?) AS occupied,
+pub(crate) const LOCATION_SELECT: &str = "SELECT ss.id, ss.name, ss.storage_region, ss.scan_code, ss.warehouse_id, ss.capacity,
+        -- A container inside another takes no slot of its own (design.md §16.7).
+        (SELECT COUNT(DISTINCT COALESCE(p.parent_id, l.pallet_id)) FROM lots l LEFT JOIN pallets p ON p.id = l.pallet_id
+          WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active AND COALESCE(p.parent_id, l.pallet_id) IS NOT ?) AS occupied,
         CAST(ss.temperture AS FLOAT) AS temperature,
         ss.space_type,
         CAST(ss.shelf_width AS FLOAT) AS width,
@@ -106,7 +107,7 @@ async fn find_locations(warehouse_id: i64, except_pallet: Option<i64>, conn: &mu
         .await
 }
 
-async fn find_location_by_scan_code(warehouse_id: i64, scan_code: &str, except_pallet: Option<i64>, conn: &mut SqliteConnection) -> FlowResult<StorageLocation> {
+pub(crate) async fn find_location_by_scan_code(warehouse_id: i64, scan_code: &str, except_pallet: Option<i64>, conn: &mut SqliteConnection) -> FlowResult<StorageLocation> {
     let location: Option<StorageLocation> = query_as(sqlx::AssertSqlSafe(format!("{LOCATION_SELECT} WHERE ss.warehouse_id = ? AND ss.scan_code = ? AND ss.active")))
         .bind(except_pallet)
         .bind(warehouse_id)
@@ -116,7 +117,7 @@ async fn find_location_by_scan_code(warehouse_id: i64, scan_code: &str, except_p
     location.ok_or_else(|| FlowError::NotFound(format!("Storage location {} in warehouse {warehouse_id}", scan_code.trim())))
 }
 
-async fn find_location(id: i64, conn: &mut SqliteConnection) -> Result<Option<StorageLocation>, sqlx::Error> {
+pub(crate) async fn find_location(id: i64, conn: &mut SqliteConnection) -> Result<Option<StorageLocation>, sqlx::Error> {
     query_as(sqlx::AssertSqlSafe(format!("{LOCATION_SELECT} WHERE ss.id = ?")))
         .bind(None::<i64>)
         .bind(id)
@@ -124,7 +125,7 @@ async fn find_location(id: i64, conn: &mut SqliteConnection) -> Result<Option<St
         .await
 }
 
-async fn item_needs(skus: &[String], conn: &mut SqliteConnection) -> Result<Vec<ItemNeeds>, sqlx::Error> {
+pub(crate) async fn item_needs(skus: &[String], conn: &mut SqliteConnection) -> Result<Vec<ItemNeeds>, sqlx::Error> {
     let mut needs = Vec::new();
     for sku in skus {
         let item: Option<ItemNeeds> = query_as("SELECT sku,
@@ -231,7 +232,7 @@ fn check_ready_for_putaway(pallet: &Pallet, lots: &[Lot]) -> FlowResult<()> {
 }
 
 /// Whether a location is a quarantine location.
-fn is_quarantine(loc: &StorageLocation) -> bool {
+pub(crate) fn is_quarantine(loc: &StorageLocation) -> bool {
     loc.space_type.as_deref() == Some(crate::quality::service::QUARANTINE)
 }
 
@@ -312,7 +313,8 @@ pub async fn suggest_putaway(pallet_id: i64, app_state: &AppState) -> FlowResult
 pub async fn put_away_pallet(pallet_id: i64, storage_scan_code: &str, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<PutawayResult> {
     let mut trans = pool.begin().await?;
     let pallet = find_pallet(pallet_id, &mut trans).await?;
-    let lots: Vec<Lot> = query_as("SELECT * FROM lots WHERE pallet_id = ? ORDER BY id")
+    // With the containers in it (design.md §16.7).
+    let lots: Vec<Lot> = query_as("SELECT * FROM lots WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) ORDER BY id")
         .bind(pallet_id)
         .fetch_all(&mut *trans)
         .await?;
@@ -331,7 +333,7 @@ pub async fn put_away_pallet(pallet_id: i64, storage_scan_code: &str, user: &Aut
 
     let before = ledger::snapshot_pallet(&mut trans, pallet_id).await?;
     let result = query("UPDATE lots SET storage_id = ?, status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE pallet_id = ? AND status IN (?, ?)")
+        WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) AND status IN (?, ?)")
         .bind(location.id)
         .bind(lot_status::STORED)
         .bind(user.user_id)

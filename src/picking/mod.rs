@@ -20,6 +20,9 @@ use service::*;
 pub struct ConfirmPickDto {
     /// Scan code of the outbound pallet; a new code builds a new pallet on the load
     pub pallet_scan_code: String,
+    /// For a serialized item (design.md §16.8): one serial per unit
+    #[serde(default)]
+    pub serials: Vec<String>,
 }
 
 fn db_error(err: sqlx::Error) -> ServiceError {
@@ -121,7 +124,7 @@ pub async fn put_confirm_pick(
 ) -> Result<HttpResponse, Error> {
     crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     let (load_id, pick_id) = path.into_inner();
-    let pick = confirm_pick(load_id, pick_id, &body.pallet_scan_code, &user, &app_state).await?;
+    let pick = confirm_pick(load_id, pick_id, &body.pallet_scan_code, &body.serials, &user, &app_state).await?;
     info!("User {} picked {} of {} onto pallet {:?} for load {}", user.user_id, pick.qty, pick.sku, pick.pallet_scan_code, load_id);
     Ok(HttpResponse::Ok().json(pick))
 }

@@ -60,19 +60,19 @@ The clearest gaps are:
 
 ## B. Inventory control
 
-Progress: the inventory ledger that all of Group B builds on (design.md §16.1) and units of measure (§16.2) are done; the steps are in `roadmaps/group-b-inventory-control.md`.
+Progress: Group B is done (design.md §16.1–§16.10); the steps and as-built notes are in `roadmaps/group-b-inventory-control.md`.
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
-| **Inventory moves and transfers** | 🟡 | P1 | Putaway moves lots, and exception actions can move a lot. There is no general move. Add a move by location, lot or pallet, a move between warehouses (in-transit status), and a mobile "move" screen, all audited. |
-| **Replenishment (min/max pick faces)** | 🟡 | P1 | Code 5 raises low stock, but nothing refills pick locations. Odoo, Infor and IBM define min/max per pick location (or demand-based replenishment) and create replenishment tasks from reserve. Add pick-face min/max settings, a replenishment task type in the work queue, and an on-demand trigger when a pick would short. |
+| **Inventory moves and transfers** | ✅ | P1 | Done (B2, design.md §16.5): moves by lot, pallet or location with the putaway checks, move tasks, transfers between warehouses on shipping and receiving loads, and mobile Move screens. |
+| **Replenishment (min/max pick faces)** | ✅ | P1 | Done (B6, design.md §16.6): pick faces with min/max, REPLENISH tasks from reserve by FEFO, urgent refills on a short pick, allocation preferring faces. Demand-based replenishment is still open (KI-82). |
 | **Inventory adjustments with reason codes** | 🆕 | P1 | Damage, found, lost, expired: an adjustment with a reason and an approval threshold, posted to history and sent to the ERP. Cycle-count acceptance becomes one kind of adjustment. |
 | **Holds, quarantine and QC** | 🟡 | P1 | Lots have statuses (EXPIRED, REMOVED), but there is no hold. Infor supports holds by lot, location or license plate, plus inbound QC sampling. Add holds with a reason (allocation and picking skip held stock), QC-on-receipt sampling rules per item or vendor, and release or reject. |
 | **Units of measure and packaging** | ✅ | P1 | Done (design.md §16.2). Items have one quantity unit. Add an each/inner/case/pallet hierarchy with conversions, GTINs per level, and receive/pick in any level. |
-| **Serial number tracking** | 🆕 | P2 | Oracle, IBM and ShipStation track serialized units through receiving, picking and shipping, including which customer got which serial. Add `serials`, capture on receipt/pick for serialized items, and look up by serial. |
-| **License plates (LPN) and containers** | 🟡 | P2 | Pallets are close to LPNs. Generalize to nested containers (pallet → case → each, totes), so a whole LPN can move, pick or ship in one scan. |
-| **Kitting and light assembly** | 🆕 | P3 | Build kits from components (bill of materials) as a work order, and break kits back down. |
-| **Inventory costing by lot** | 🟡 | P3 | Valuation uses one unit cost per item (KI-49). Add FIFO or average cost by receipt. |
+| **Serial number tracking** | ✅ | P2 | Done (B8, design.md §16.8): FULL and OUTBOUND tracking, serials required at receipt, split moves and picks, SHIPPED on ship, lookup to the customer, serial counts. Packing, returns and handheld capture at receipt are still open (KI-85). |
+| **License plates (LPN) and containers** | ✅ | P2 | Done (B7, design.md §16.7): container types, cases and totes nested on pallets, SSCC-18 LPNs; receive, put away, move and hold a pallet of cases with one scan. Full-container picks and LPN labels are still open (KI-83). |
+| **Kitting and light assembly** | ✅ | P3 | Done (B9, design.md §16.9): versioned bills of materials, build and break work orders with component moves by FEFO, kit lots with the earliest component best-by. Kits on demand are still open (KI-86). |
+| **Inventory costing by lot** | ✅ | P3 | Done (B10, design.md §16.10): STANDARD, FIFO (specific identification) or AVERAGE per warehouse; valued ledger, valuation by lot, cost of goods shipped. |
 
 ## C. Returns (reverse logistics)
 

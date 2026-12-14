@@ -44,8 +44,16 @@ pub mod txn_type {
     pub const HOLD: &str = "HOLD";
     /// A hold on the lot was released (quantity unchanged).
     pub const RELEASE: &str = "RELEASE";
+    /// A transfer left the sending warehouse: its lots went in transit (design.md §16.5).
+    pub const TRANSFER_OUT: &str = "TRANSFER_OUT";
+    /// A transferred pallet was received in the other warehouse.
+    pub const TRANSFER_IN: &str = "TRANSFER_IN";
+    /// A kit was built: components consumed, the kit lot made (design.md §16.9).
+    pub const KIT_BUILD: &str = "KIT_BUILD";
+    /// Kits were broken back into their components.
+    pub const KIT_BREAK: &str = "KIT_BREAK";
 
-    pub const ALL: [&str; 10] = [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE, ADJUST, HOLD, RELEASE];
+    pub const ALL: [&str; 14] = [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE, ADJUST, HOLD, RELEASE, TRANSFER_OUT, TRANSFER_IN, KIT_BUILD, KIT_BREAK];
 }
 
 /// What a transaction points at (`ref_type`).
@@ -57,6 +65,13 @@ pub mod ref_type {
     pub const EXCEPTION: &str = "EXCEPTION";
     pub const ADJUSTMENT: &str = "ADJUSTMENT";
     pub const HOLD: &str = "HOLD";
+    /// A move asked for on the handheld or the web (`ref_id` = the first lot moved)
+    pub const MOVE: &str = "MOVE";
+    pub const WORK_TASK: &str = "WORK_TASK";
+    pub const TRANSFER: &str = "TRANSFER";
+    /// A container nested into another (`ref_id` = the outer container)
+    pub const CONTAINER: &str = "CONTAINER";
+    pub const KIT_WORK_ORDER: &str = "KIT_WORK_ORDER";
 }
 
 /// The reason given to opening balances.
@@ -97,9 +112,9 @@ pub async fn snapshot(conn: &mut SqliteConnection, ids: &[i64]) -> Result<Vec<Lo
     Ok(lots)
 }
 
-/// Snapshots of every lot on a pallet.
+/// Snapshots of every lot on a pallet and the containers in it.
 pub async fn snapshot_pallet(conn: &mut SqliteConnection, pallet_id: i64) -> Result<Vec<LotSnapshot>, DbError> {
-    Ok(query_as(dyn_sql(format!("{SNAPSHOT_SELECT} WHERE pallet_id = ? ORDER BY id"))).bind(pallet_id).fetch_all(conn).await?)
+    Ok(query_as(dyn_sql(format!("{SNAPSHOT_SELECT} WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) ORDER BY id"))).bind(pallet_id).fetch_all(conn).await?)
 }
 
 /// Snapshots of every lot on the pallets of a load.
@@ -172,14 +187,30 @@ fn changes(before: &[LotSnapshot], after: &[LotSnapshot]) -> Vec<Change> {
 }
 
 /// Writes a ledger row for every lot that changed between the two snapshots; returns how many.
+/// Each row is valued (design.md §16.10): `unit_cost` is the lot's cost under its warehouse's
+/// costing method (a receipt: what it cost), `extended_cost` is `qty_delta` × that. Receipts
+/// then move the AVERAGE running cost.
 pub async fn record(conn: &mut SqliteConnection, cause: &Cause<'_>, before: &[LotSnapshot], after: &[LotSnapshot]) -> Result<usize, DbError> {
     let changes = changes(before, after);
+    // (warehouse, sku) → (qty received, its cost)
+    let mut received: Vec<((i64, String), (i64, f64))> = Vec::new();
     for change in &changes {
+        let unit_cost = crate::costing::row_cost(&mut *conn, change.lot.id, cause.txn_type, change.qty_delta).await.map_err(flow_to_db)?;
+        if change.qty_delta > 0 && crate::costing::RECEIPTS.contains(&cause.txn_type) && let Some(cost) = unit_cost {
+            let key = (change.lot.warehouse_id.unwrap_or_default(), change.lot.sku.clone());
+            match received.iter_mut().find(|r| r.0 == key) {
+                Some(r) => {
+                    r.1.0 += change.qty_delta;
+                    r.1.1 += change.qty_delta as f64 * cost;
+                }
+                None => received.push((key, (change.qty_delta, change.qty_delta as f64 * cost))),
+            }
+        }
         query(
             "INSERT INTO inventory_transactions
                 (warehouse_id, txn_type, sku, lot_id, qty, qty_delta, from_storage_id, to_storage_id, from_status, to_status,
-                 reason_code, ref_type, ref_id, note, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 reason_code, ref_type, ref_id, note, created_by, unit_cost, extended_cost)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(change.lot.warehouse_id.unwrap_or_default())
         .bind(cause.txn_type)
@@ -196,10 +227,22 @@ pub async fn record(conn: &mut SqliteConnection, cause: &Cause<'_>, before: &[Lo
         .bind(cause.ref_id)
         .bind(&cause.note)
         .bind(cause.user_id)
+        .bind(unit_cost)
+        .bind(unit_cost.map(|c| ((change.qty_delta as f64 * c) * 100.0).round() / 100.0))
         .execute(&mut *conn)
         .await?;
     }
+    for ((warehouse_id, sku), (qty, value)) in received {
+        crate::costing::receive_into_average(&mut *conn, warehouse_id, &sku, qty, value / qty as f64).await.map_err(flow_to_db)?;
+    }
     Ok(changes.len())
+}
+
+fn flow_to_db(e: crate::common::FlowError) -> DbError {
+    match e {
+        crate::common::FlowError::Db(e) => e,
+        other => format!("{other:?}").into(),
+    }
 }
 
 /// Writes a row with no quantity change for each lot (a hold placed or released): the lot's
@@ -305,6 +348,10 @@ pub struct InventoryTransaction {
     pub ref_type: Option<String>,
     pub ref_id: Option<i64>,
     pub note: Option<String>,
+    /// The cost per base unit the row is valued at (design.md §16.10)
+    pub unit_cost: Option<f64>,
+    /// `qtyDelta` × `unitCost`
+    pub extended_cost: Option<f64>,
     pub created_at: String,
     pub created_by: i64,
     pub created_by_name: Option<String>,
@@ -328,7 +375,7 @@ pub struct TransactionFilter {
 
 const TRANSACTION_SELECT: &str = "SELECT t.id, t.warehouse_id, t.txn_type, t.sku, t.lot_id, t.qty, t.qty_delta,
         t.from_storage_id, fs.name AS from_storage_name, t.to_storage_id, ts.name AS to_storage_name,
-        t.from_status, t.to_status, t.reason_code, t.ref_type, t.ref_id, t.note,
+        t.from_status, t.to_status, t.reason_code, t.ref_type, t.ref_id, t.note, t.unit_cost, t.extended_cost,
         strftime('%Y-%m-%dT%H:%M:%SZ', t.created_at) AS created_at, t.created_by,
         NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), '') AS created_by_name
     FROM inventory_transactions t

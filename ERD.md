@@ -168,6 +168,8 @@ erDiagram
         varchar scan_code
         bigint warehouse_id FK
         bigint load_id FK
+        varchar container_type
+        bigint parent_id FK
     }
 
     load_pallets {
@@ -186,6 +188,13 @@ erDiagram
         varchar scan_code
         bigint pallet_id FK
         bigint storage_id FK
+        real unit_cost
+    }
+
+    average_costs {
+        bigint warehouse_id PK
+        varchar sku PK
+        real avg_cost
     }
 
     companies {
@@ -269,6 +278,81 @@ erDiagram
         varchar value
     }
 
+    transfers {
+        int id PK
+        int from_warehouse_id FK
+        int to_warehouse_id FK
+        varchar status
+        datetime ship_date
+        datetime expected_date
+        varchar carrier
+        int shipping_load_id FK
+        int receiving_load_id FK
+    }
+
+    transfer_lines {
+        int id PK
+        int transfer_id FK
+        varchar sku
+        int qty
+    }
+
+    serials {
+        int id PK
+        varchar sku
+        varchar serial
+        int lot_id FK
+        varchar status
+        int order_id FK
+        int load_id FK
+    }
+
+    serial_events {
+        int id PK
+        int serial_id FK
+        varchar event
+        int lot_id
+        varchar ref_type
+        int ref_id
+    }
+
+    kit_boms {
+        int id PK
+        varchar kit_sku
+        datetime effective_from
+    }
+
+    kit_bom_lines {
+        int id PK
+        int bom_id FK
+        varchar component_sku
+        int qty
+    }
+
+    kit_work_orders {
+        int id PK
+        int warehouse_id FK
+        varchar direction
+        varchar kit_sku
+        int bom_id FK
+        int qty
+        varchar status
+        int assembly_storage_id FK
+        int source_lot_id FK
+        int result_lot_id FK
+    }
+
+    pick_faces {
+        int id PK
+        int warehouse_id FK
+        int storage_id FK
+        varchar sku
+        int min_qty
+        int max_qty
+        varchar replenish_uom
+        boolean active
+    }
+
     %% Auth & Identity
     users ||--o{ user_devices : "registered on"
     users ||--o{ auth_events : "generates"
@@ -306,6 +390,17 @@ erDiagram
 
     %% Loads & Pallets
     loads ||--o{ pallets : "contains"
+    warehouses ||--o{ transfers : "sends"
+    warehouses ||--o{ transfers : "receives"
+    transfers ||--o{ transfer_lines : "lists"
+    storage_space ||--o| pick_faces : "is a pick face"
+    pallets ||--o{ pallets : "contains (parent_id)"
+    lots ||--o{ serials : "holds"
+    serials ||--o{ serial_events : "history"
+    kit_boms ||--o{ kit_bom_lines : "lists"
+    kit_boms ||--o{ kit_work_orders : "used by"
+    storage_space ||--o{ kit_work_orders : "assembles"
+    transfers ||--o| loads : "ships and receives on"
     loads ||--o{ load_pallets : "linked via"
     loads ||--o{ schedule_pallets : "referenced in"
     loads ||--o{ container_loads : "transported via"

@@ -108,6 +108,26 @@ class _LandingScreenState extends State<LandingScreen> {
                 label: const Text('Adjust stock'),
               ),
               OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).pushNamed('/move'),
+                icon: const Icon(Icons.open_with),
+                label: const Text('Move stock'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).pushNamed('/kitBuilds', arguments: workerInfo?.defaultWarehouseId ?? 1),
+                icon: const Icon(Icons.handyman),
+                label: const Text('Kit builds'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).pushNamed('/buildPallet'),
+                icon: const Icon(Icons.view_in_ar),
+                label: const Text('Build pallet'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).pushNamed('/moveTasks', arguments: workerInfo?.defaultWarehouseId ?? 1),
+                icon: const Icon(Icons.swap_horiz),
+                label: const Text('Move tasks'),
+              ),
+              OutlinedButton.icon(
                 onPressed: () => Navigator.of(context).pushNamed('/reportIssue'),
                 icon: const Icon(Icons.build),
                 label: const Text('Report issue'),

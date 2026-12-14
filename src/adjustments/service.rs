@@ -185,7 +185,7 @@ struct LotRow {
 
 async fn lot_row(conn: &mut SqliteConnection, lot_id: i64) -> FlowResult<LotRow> {
     let l: Option<LotRow> = query_as(
-        "SELECT l.warehouse_id, l.sku, l.status, l.item_qty, l.storage_id, CAST(i.unit_cost AS REAL) AS unit_cost,
+        "SELECT l.warehouse_id, l.sku, l.status, l.item_qty, l.storage_id, (SELECT c.unit_cost FROM lot_costs_v c WHERE c.lot_id = l.id) AS unit_cost,
             (SELECT COALESCE(SUM(p.qty), 0) FROM picks p WHERE p.lot_id = l.id AND p.status = 'PENDING' AND p.active) AS allocated
          FROM lots l LEFT JOIN items i ON i.sku = l.sku AND i.active WHERE l.id = ? AND l.active",
     )
@@ -416,7 +416,7 @@ pub async fn record_posted(
     let id = query(
         "INSERT INTO adjustments (warehouse_id, lot_id, sku, storage_id, qty_before, qty_delta, qty_after, unit_cost, reason_code, status,
             ref_type, ref_id, requested_by, decided_by, decided_at, posted_at, created_by, updated_by)
-         SELECT l.warehouse_id, l.id, l.sku, ?, ?, ?, ?, i.unit_cost, ?, 'POSTED',
+         SELECT l.warehouse_id, l.id, l.sku, ?, ?, ?, ?, (SELECT c.unit_cost FROM lot_costs_v c WHERE c.lot_id = l.id), ?, 'POSTED',
             ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?
          FROM lots l LEFT JOIN items i ON i.sku = l.sku AND i.active WHERE l.id = ?",
     )

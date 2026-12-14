@@ -145,6 +145,8 @@ export interface AsnLineDto {
   qty: number;
   // May be left empty when `gtin` is given
   sku?: string;
+  // What one base unit cost (design.md §16.10); absent means the item's standard cost
+  unitCost?: number | null;
   // The unit the quantity is in (e.g. CS); absent means the item's base unit
   uom?: string | null;
 }
@@ -254,6 +256,23 @@ export interface BolStop {
   stop: number;
   // Gross weight: cartons as weighed, unpacked stock by item weight; null if any is unknown
   weight?: number | null;
+}
+
+export interface Bom {
+  effectiveFrom: string;
+  id: number;
+  kitSku: string;
+  lines: BomLine[];
+}
+
+export interface BomDto {
+  lines: BomLine[];
+}
+
+export interface BomLine {
+  componentSku: string;
+  // Base units in one kit
+  qty: number;
 }
 
 // The shift to build a load schedule for.
@@ -422,6 +441,19 @@ export interface CodeCount {
   name: string;
 }
 
+// What was shipped of one item in a warehouse between two dates, and what it cost (the SHIP
+// ledger rows' value; design.md §16.10).
+export interface CogsRow {
+  // The cost of what was shipped; rows with no cost are left out (see `qtyWithoutCost`)
+  cost: number;
+  name?: string | null;
+  qty: number;
+  qtyWithoutCost: number;
+  sku: string;
+  warehouse: string;
+  warehouseId: number;
+}
+
 export interface CompanyDto {
   // METADATA: Active flag
   active?: boolean | null;
@@ -458,10 +490,22 @@ export interface CompanyDto {
   updatedBy?: number | null;
 }
 
+// Confirming a move task: scan where it went.
+export interface ConfirmMoveTaskDto {
+  // Less than the task's quantity when that is all there was
+  qty?: number | null;
+  // For serialized items: the serials moved
+  serials?: string[] | null;
+  toPalletScanCode?: string | null;
+  toStorageScanCode: string;
+}
+
 // The outbound pallet a pick goes onto.
 export interface ConfirmPickDto {
   // Scan code of the outbound pallet; a new code builds a new pallet on the load
   palletScanCode: string;
+  // For a serialized item (design.md §16.8): one serial per unit
+  serials?: string[];
 }
 
 // What the picker scanned.
@@ -472,6 +516,8 @@ export interface ConfirmTaskDto {
   locationScan: string;
   // Base units picked; must be the full quantity (use a short pick otherwise). Default: all.
   qty?: number | null;
+  // For a serialized item (design.md §16.8): one serial per unit
+  serials?: string[];
   // The outbound pallet or tote the pick goes onto
   toScanCode: string;
 }
@@ -483,6 +529,36 @@ export interface ConfirmedTask {
   // Every pick made: the task's, and for a BATCH task those of its group
   picks: Pick[];
   task: PickTask;
+}
+
+export interface ContainerLot {
+  lotCode?: string | null;
+  lotId: number;
+  qty: number;
+  sku: string;
+  status: string;
+  storageId?: number | null;
+}
+
+// A container and what is in it.
+export interface ContainerView {
+  children: ContainerView[];
+  // PALLET, CASE, TOTE or CARTON
+  containerType: string;
+  id: number;
+  loadId?: number | null;
+  lots: ContainerLot[];
+  lpn: string;
+  parentId?: number | null;
+  parentLpn?: string | null;
+  // EMPTY, or the status of its stock (MIXED when its lots differ)
+  status: string;
+  // Where its stock is, when stored
+  storageId?: number | null;
+  storageName?: string | null;
+  // Base units in it, with the containers in it
+  totalQty: number;
+  warehouseId?: number | null;
 }
 
 // Copies one week's shift assignments onto another.
@@ -498,6 +574,12 @@ export interface CopyWeekDto {
 export interface CopyWeekResponse {
   // How many assignments were copied
   copied: number;
+}
+
+export interface CostOfGoodsShipped {
+  rows: CogsRow[];
+  totalCost: number;
+  totalQty: number;
 }
 
 // One counted lot.
@@ -708,7 +790,7 @@ export interface ExceptionCodeInfo {
   code: number;
   description: string;
   name: string;
-  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK or HOLD
+  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD or TRANSFER
   refKind: string;
 }
 
@@ -873,6 +955,8 @@ export interface InventoryTransaction {
   createdAt: string;
   createdBy: number;
   createdByName?: string | null;
+  // `qtyDelta` × `unitCost`
+  extendedCost?: number | null;
   fromStatus?: string | null;
   fromStorageId?: number | null;
   fromStorageName?: string | null;
@@ -893,6 +977,8 @@ export interface InventoryTransaction {
   toStorageName?: string | null;
   // RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT or DISPOSE
   txnType: string;
+  // The cost per base unit the row is valued at (design.md §16.10)
+  unitCost?: number | null;
   warehouseId: number;
 }
 
@@ -987,6 +1073,51 @@ export interface ItemUomDto {
   uomCode: string;
   weight?: number | null;
   width?: number | null;
+}
+
+export interface KitStatusDto {
+  // DONE: the assembly location scanned, checked when given
+  assemblyScanCode?: string | null;
+  // PICKING (release), DONE (complete) or CANCELLED
+  status: string;
+}
+
+export interface KitWorkOrder {
+  assemblyName: string;
+  assemblyScanCode: string;
+  assemblyStorageId: number;
+  bomId: number;
+  createdAt?: string | null;
+  // BUILD or BREAK
+  direction: string;
+  dueAt?: string | null;
+  finishedAt?: string | null;
+  id: number;
+  kitSku: string;
+  lines: WorkOrderLine[];
+  note?: string | null;
+  qty: number;
+  resultLotId?: number | null;
+  sourceLotId?: number | null;
+  // PLANNED, PICKING, BUILDING, DONE or CANCELLED
+  status: string;
+  tasksDone: number;
+  // Its MOVE tasks not yet done
+  tasksOpen: number;
+  warehouseId: number;
+}
+
+export interface KitWorkOrderDto {
+  assemblyStorageId: number;
+  // BUILD (default) or BREAK
+  direction?: string | null;
+  dueAt?: string | null;
+  kitSku: string;
+  // BREAK: the kit lot to break
+  lotId?: number | null;
+  note?: string | null;
+  qty: number;
+  warehouseId: number;
 }
 
 // The size of a warehouse's floor map.
@@ -1136,6 +1267,8 @@ export interface LotDto {
   sku?: string;
   status?: string | null;
   storageId?: number | null;
+  // What one base unit cost (design.md §16.10); absent means the item's standard cost
+  unitCost?: number | null;
   // The unit the quantity is in (e.g. CS); absent means the item's base unit
   uom?: string | null;
   warehouseId?: number | null;
@@ -1274,6 +1407,105 @@ export interface MeDto {
   permissions: Permission[];
   tenant: string;
   user: User;
+}
+
+// A move done at once (`POST /inventory/moves`). Give exactly one of `lotId`, `palletId` or
+// `storageId` (everything stored in that location).
+export interface MoveDto {
+  lotId?: number | null;
+  note?: string | null;
+  palletId?: number | null;
+  // For a lot: how much (base units); the whole lot when left out. Part of a lot is split off.
+  qty?: number | null;
+  // For serialized items (design.md §16.8): the serials moved, when part of a lot moves
+  serials?: string[] | null;
+  // Move everything stored in this location
+  storageId?: number | null;
+  // For a lot: put it onto this pallet, already in the destination (else a new pallet, unless
+  // the lot moves whole and is alone on its pallet)
+  toPalletScanCode?: string | null;
+  // Where it goes
+  toStorageScanCode: string;
+}
+
+// The result of a move.
+export interface MoveResult {
+  // The lots now in the destination (a split lot under its new id)
+  lots: MovedLot[];
+  to: StorageLocation;
+}
+
+// A MOVE or REPLENISH task.
+export interface MoveTask {
+  assignedTo?: number | null;
+  assignedToName?: string | null;
+  createdAt?: string | null;
+  finishedAt?: string | null;
+  fromStorageId?: number | null;
+  fromStorageName?: string | null;
+  fromStorageScanCode?: string | null;
+  id: number;
+  // MOVE or REPLENISH
+  kind: string;
+  lotId?: number | null;
+  lotScanCode?: string | null;
+  note?: string | null;
+  // For a whole-pallet move
+  palletId?: number | null;
+  // The pallet to take (the lot's, or the one moved whole)
+  palletScanCode?: string | null;
+  // 1 (most urgent) to 5
+  priority: number;
+  // Base units, for a lot (the whole lot when it was created without one)
+  qty?: number | null;
+  refId?: number | null;
+  // PICK_FACE (replenishment) or KIT_WORK_ORDER
+  refType?: string | null;
+  sku?: string | null;
+  // OPEN, ASSIGNED, IN_PROGRESS, DONE or CANCELLED
+  status: string;
+  // Where it goes; empty = wherever the worker scans
+  toStorageId?: number | null;
+  toStorageName?: string | null;
+  toStorageScanCode?: string | null;
+  warehouseId: number;
+}
+
+// A move task to create (`POST /inventory/move-tasks`). Give `lotId` or `palletId`.
+export interface MoveTaskDto {
+  lotId?: number | null;
+  note?: string | null;
+  palletId?: number | null;
+  // 1 (most urgent) to 5; 3 when left out
+  priority?: number | null;
+  // For a lot, base units (the whole lot when left out)
+  qty?: number | null;
+  // Where it goes; left out, the worker chooses
+  toStorageId?: number | null;
+}
+
+// A lot after a move.
+export interface MovedLot {
+  lotId: number;
+  palletId: number;
+  palletScanCode?: string | null;
+  qty: number;
+  sku: string;
+}
+
+export interface NestDto {
+  parentLpn: string;
+}
+
+// Creating containers: `count` new LPNs, optionally inside a pallet.
+export interface NewContainersDto {
+  // PALLET, CASE, TOTE or CARTON
+  containerType: string;
+  // 1 to 100; 1 when left out
+  count?: number | null;
+  // Put them in this pallet
+  parentLpn?: string | null;
+  warehouseId: number;
 }
 
 // An entry in the in-app feed.
@@ -1628,6 +1860,43 @@ export interface Pick {
   taskStatus?: string | null;
 }
 
+// A pick face with its fill level.
+export interface PickFace {
+  active: boolean;
+  // On hand less pending picks
+  available: number;
+  id: number;
+  itemName?: string | null;
+  maxQty: number;
+  // Base units
+  minQty: number;
+  // Stored in the face now
+  onHand: number;
+  // Replenished in whole units of this (e.g. CASE); empty = base units
+  replenishUom?: string | null;
+  sku: string;
+  storageId: number;
+  storageName: string;
+  storageScanCode: string;
+  // The live REPLENISH task, if any
+  taskId?: number | null;
+  taskQty?: number | null;
+  taskStatus?: string | null;
+  warehouseId: number;
+}
+
+// Creating or changing a pick face. Quantities are in `uom` (base units when left out).
+export interface PickFaceDto {
+  active?: boolean | null;
+  maxQty: number;
+  minQty: number;
+  replenishUom?: string | null;
+  sku: string;
+  storageId: number;
+  // The unit min and max are entered in
+  uom?: string | null;
+}
+
 // A pick task with everything a picker needs to see.
 export interface PickTask {
   assignedTo?: number | null;
@@ -1659,6 +1928,8 @@ export interface PickTask {
   qty: number;
   // The quantity in the item's units, e.g. "1 PL + 2 CS"
   qtyDisplay?: string | null;
+  // NONE, OUTBOUND or FULL: scan one serial per unit when not NONE (design.md §16.8)
+  serialTracking?: string | null;
   shortQty?: number | null;
   shortReason?: string | null;
   sku: string;
@@ -1860,12 +2131,22 @@ export interface RecentException {
   warehouseId: number;
 }
 
+// Registering serials on a FULL item's lot: EXPECTED on an incoming lot, else IN_STOCK.
+export interface RegisterSerialsDto {
+  lotId: number;
+  serials: string[];
+}
+
 export interface RegisterUserDto {
   email: string;
   firstName: string;
   lastName: string;
   password: string;
   username: string;
+}
+
+export interface Registered {
+  registered: number;
 }
 
 export interface ReleaseDto {
@@ -1876,6 +2157,14 @@ export interface ReleasedWave {
   // What couldn't be allocated
   shortages: Shortage[];
   wave: WaveDetail;
+}
+
+// What a replenishment run did.
+export interface ReplenishmentRun {
+  // REPLENISH tasks created
+  created: number[];
+  // Faces below min with no reserve stock to refill them
+  noReserve: PickFace[];
 }
 
 export interface ResolveAction {
@@ -1904,6 +2193,10 @@ export interface RoleInfo {
   description: string;
   permissions: Permission[];
   role: string;
+}
+
+export interface RunDto {
+  warehouseId: number;
 }
 
 // A pallet found by its scan code, with its lots and load.
@@ -1987,6 +2280,61 @@ export interface ScheduledWork {
   shiftWorkerId: number;
   startTime: string;
   workerId: number;
+}
+
+// A serial: where it is, or the customer it went to, and its history.
+export interface Serial {
+  customer?: string | null;
+  id: number;
+  loadId?: number | null;
+  lotCode?: string | null;
+  lotId?: number | null;
+  orderId?: number | null;
+  orderNumber?: string | null;
+  palletLpn?: string | null;
+  receivedAt?: string | null;
+  serial: string;
+  shippedAt?: string | null;
+  sku: string;
+  // EXPECTED, IN_STOCK, PICKED, SHIPPED, RETURNED or SCRAPPED
+  status: string;
+  storageName?: string | null;
+  warehouseId?: number | null;
+}
+
+export interface SerialCount {
+  counted: number;
+  expected: number;
+  // Should be there but weren't scanned
+  missing: string[];
+  // Scanned but not expected there
+  unexpected: string[];
+}
+
+// A serial count of a lot or a location: every unit scanned, compared with what should be there.
+export interface SerialCountDto {
+  lotId?: number | null;
+  serials: string[];
+  storageId?: number | null;
+}
+
+export interface SerialEvent {
+  createdAt?: string | null;
+  createdBy?: number | null;
+  event: string;
+  lotId?: number | null;
+  refId?: number | null;
+  refType?: string | null;
+}
+
+export interface SerialHistory {
+  events: SerialEvent[];
+  serial: Serial;
+}
+
+export interface SerialTrackingDto {
+  // NONE, OUTBOUND or FULL
+  serialTracking: string;
 }
 
 // A setting to save: global (`warehouseId` 0) or a warehouse's override.
@@ -2096,6 +2444,8 @@ export interface ShortTaskDto {
   reason: string;
   // Also schedule a count of the location today
   recount?: boolean;
+  // For a serialized item: the serials of the units found
+  serials?: string[];
   // Where the found quantity goes; needed when `qty` is above 0
   toScanCode?: string | null;
 }
@@ -2225,6 +2575,74 @@ export interface TaskPriorityDto {
   priority: number;
 }
 
+// A transfer between warehouses.
+export interface Transfer {
+  carrier?: string | null;
+  createdAt?: string | null;
+  expectedDate?: string | null;
+  fromWarehouseId: number;
+  fromWarehouseName?: string | null;
+  id: number;
+  lines: TransferLine[];
+  note?: string | null;
+  // Past its expected date and not yet received
+  overdue: boolean;
+  receivedAt?: string | null;
+  // The load it is received from in the other warehouse
+  receivingLoadId?: number | null;
+  shipDate?: string | null;
+  shippedAt?: string | null;
+  // The load it is picked onto in the sending warehouse
+  shippingLoadId?: number | null;
+  // DRAFT, PICKING, IN_TRANSIT, RECEIVED or CANCELLED
+  status: string;
+  toWarehouseId: number;
+  toWarehouseName?: string | null;
+}
+
+// The result of a status change.
+export interface TransferChange {
+  // What couldn't be allocated, when picking starts
+  shortages: Shortage[];
+  transfer: Transfer;
+}
+
+// A new transfer (`POST /transfers`).
+export interface TransferDto {
+  carrier?: string | null;
+  expectedDate?: string | null;
+  fromWarehouseId: number;
+  lines: TransferLineDto[];
+  note?: string | null;
+  shipDate?: string | null;
+  toWarehouseId: number;
+}
+
+export interface TransferLine {
+  // Allocated on the shipping load
+  allocated: number;
+  id: number;
+  name?: string | null;
+  // Picked onto the shipping load
+  picked: number;
+  // Base units asked for
+  qty: number;
+  sku: string;
+}
+
+// A line of a new transfer.
+export interface TransferLineDto {
+  qty: number;
+  sku: string;
+  // The unit `qty` is in (the base unit when left out)
+  uom?: string | null;
+}
+
+// A status change (`PUT /transfers/{id}/status`): PICKING, IN_TRANSIT or CANCELLED.
+export interface TransferStatusDto {
+  status: string;
+}
+
 export interface UpcomingLoad {
   dockName?: string | null;
   expectedDelivery: string;
@@ -2262,12 +2680,17 @@ export interface Valuation {
   totalValue: number;
 }
 
-// One item's on-hand stock (received, stored or picked) in a warehouse, and its value.
+// One item's (or, by lot, one lot's) on-hand stock (received, stored or picked) in a
+// warehouse, and its value under the warehouse's costing method (design.md §16.10).
 export interface ValuationRow {
+  // By lot only
+  lotId?: number | null;
+  // STANDARD, FIFO or AVERAGE
+  method: string;
   name: string;
   qty: number;
   sku: string;
-  // `None` when the item has no unit cost
+  // Value ÷ quantity; `None` when some of the stock has no cost
   unitCost?: number | null;
   value?: number | null;
   warehouse: string;
@@ -2432,6 +2855,14 @@ export interface WebhookDto {
   events?: string[];
   name: string;
   url: string;
+}
+
+// What a work order needs at its assembly location, and what is there.
+export interface WorkOrderLine {
+  // Stored at the assembly location now
+  atAssembly: number;
+  needed: number;
+  sku: string;
 }
 
 // A piece of floor work.

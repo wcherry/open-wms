@@ -47,10 +47,12 @@ pub enum ExceptionCode {
     PickOnHeldStock = 19,
     /// A lot has waited for its QC inspection longer than `qc_overdue_hours` (`ref_id` = hold id).
     QcOverdue = 20,
+    /// A transfer is still in transit past its expected date plus `transfer_overdue_grace_hours` (`ref_id` = transfer id).
+    TransferOverdue = 21,
 }
 
 impl ExceptionCode {
-    pub const ALL: [ExceptionCode; 20] = [
+    pub const ALL: [ExceptionCode; 21] = [
         Self::LotExpiry,
         Self::LoadOverdue,
         Self::NoDockAvailable,
@@ -71,6 +73,7 @@ impl ExceptionCode {
         Self::AdjustmentApproval,
         Self::PickOnHeldStock,
         Self::QcOverdue,
+        Self::TransferOverdue,
     ];
 
     pub fn from_i32(code: i32) -> Option<Self> {
@@ -100,6 +103,7 @@ impl ExceptionCode {
             Self::AdjustmentApproval => "ADJUSTMENT_APPROVAL",
             Self::PickOnHeldStock => "PICK_ON_HELD_STOCK",
             Self::QcOverdue => "QC_OVERDUE",
+            Self::TransferOverdue => "TRANSFER_OVERDUE",
         }
     }
 
@@ -126,6 +130,7 @@ impl ExceptionCode {
             Self::AdjustmentApproval => "A stock adjustment waits for approval",
             Self::PickOnHeldStock => "A pending pick is on stock that is on hold",
             Self::QcOverdue => "A lot has waited too long for its QC inspection",
+            Self::TransferOverdue => "A transfer between warehouses is late",
         }
     }
 
@@ -145,6 +150,7 @@ impl ExceptionCode {
             Self::AdjustmentApproval => "ADJUSTMENT",
             Self::PickOnHeldStock => "PICK",
             Self::QcOverdue => "HOLD",
+            Self::TransferOverdue => "TRANSFER",
         }
     }
 }
@@ -156,7 +162,7 @@ pub struct ExceptionCodeInfo {
     pub code: i32,
     pub name: &'static str,
     pub description: &'static str,
-    /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK or HOLD
+    /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD or TRANSFER
     pub ref_kind: &'static str,
 }
 

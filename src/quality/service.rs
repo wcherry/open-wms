@@ -634,7 +634,7 @@ pub fn sample_size(sample_qty: Option<i64>, sample_pct: Option<i64>, qty: i64) -
 pub async fn on_receipt(conn: &mut SqliteConnection, pallet_id: i64, user_id: i64) -> FlowResult<Vec<i64>> {
     let lots: Vec<(i64, i64, String, i64)> = query_as(
         "SELECT l.id, COALESCE(l.warehouse_id, 0), l.sku, l.item_qty FROM lots l
-         WHERE l.pallet_id = ? AND l.status = 'RECEIVED' AND l.active
+         WHERE l.pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) AND l.status = 'RECEIVED' AND l.active
            AND NOT EXISTS (SELECT 1 FROM lot_holds_v v WHERE v.lot_id = l.id AND v.reason IN ('QC_PENDING', 'QC_FAILED')) ORDER BY l.id",
     )
     .bind(pallet_id)
