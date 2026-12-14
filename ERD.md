@@ -309,6 +309,32 @@ erDiagram
         int ref_id
     }
 
+    kit_boms {
+        int id PK
+        varchar kit_sku
+        datetime effective_from
+    }
+
+    kit_bom_lines {
+        int id PK
+        int bom_id FK
+        varchar component_sku
+        int qty
+    }
+
+    kit_work_orders {
+        int id PK
+        int warehouse_id FK
+        varchar direction
+        varchar kit_sku
+        int bom_id FK
+        int qty
+        varchar status
+        int assembly_storage_id FK
+        int source_lot_id FK
+        int result_lot_id FK
+    }
+
     pick_faces {
         int id PK
         int warehouse_id FK
@@ -364,6 +390,9 @@ erDiagram
     pallets ||--o{ pallets : "contains (parent_id)"
     lots ||--o{ serials : "holds"
     serials ||--o{ serial_events : "history"
+    kit_boms ||--o{ kit_bom_lines : "lists"
+    kit_boms ||--o{ kit_work_orders : "used by"
+    storage_space ||--o{ kit_work_orders : "assembles"
     transfers ||--o| loads : "ships and receives on"
     loads ||--o{ load_pallets : "linked via"
     loads ||--o{ schedule_pallets : "referenced in"

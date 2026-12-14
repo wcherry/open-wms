@@ -6,7 +6,7 @@ import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:mobile/device_settings.dart';
-import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, ContainerView, MoveResult, MoveTask, PickTask, QcInspection, QcPending, ShortPickResult, WorkTask;
+import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, ContainerView, KitWorkOrder, MoveResult, MoveTask, PickTask, QcInspection, QcPending, ShortPickResult, WorkTask;
 import 'package:mobile/model.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/token_store.dart';
@@ -311,6 +311,19 @@ class Service {
         },
         description: 'Move lot $lotId to $toStorageScanCode');
     return answer == null ? null : MoveResult.fromJson(answer as Map<String, dynamic>);
+  }
+
+  /// Kit work orders of a warehouse ready to complete (design.md §16.9).
+  Future<List<KitWorkOrder>> getKitBuilds(int warehouseId) async {
+    final response = await _client.get(Uri.parse('$hostName/api/kit-work-orders?warehouseId=$warehouseId&status=BUILDING'), headers: _headers);
+    return [for (final w in _decode(response) as List<dynamic>) KitWorkOrder.fromJson(w as Map<String, dynamic>)];
+  }
+
+  /// Completes a kit work order at its assembly location (scanned). Online only.
+  Future<KitWorkOrder> completeKitBuild(int id, String assemblyScanCode) async {
+    final response = await _client.put(Uri.parse('$hostName/api/kit-work-orders/$id/status'),
+        headers: _headers, body: jsonEncode({'status': 'DONE', 'assemblyScanCode': assemblyScanCode.trim()}));
+    return KitWorkOrder.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
   /// A container by LPN, with what is in it (design.md §16.7).

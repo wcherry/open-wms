@@ -636,6 +636,19 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
 - **Web:** Inventory → Serials (`/serials`): look up a serial or list an item's, register serials on a lot, set an item's tracking. The load dialog's pick confirm has a Serials field.
 - **Mobile:** the pick screen asks for one serial per unit when the item is tracked (a repeat is refused), between the item and the pallet scans.
 
+### 16.9 Kitting and light assembly (B9)
+- Migration `0024_kitting.sql`; code `src/kitting/`; tests `src/tests/kitting.rs`, `client/frontend/src/kitting.test.tsx`, the kit build test in `client/mobile/test/platform_test.dart`.
+- **Bills of materials** (`kit_boms`, `kit_bom_lines`): a kit SKU's components, base units per kit, 1–50 lines, no repeats, never the kit itself. `PUT /kits/{sku}/bom` (MANAGE_OPERATIONS) saves a new version in effect from now; `GET /kits/{sku}/bom` gives the one in effect. A work order keeps the version it was planned with.
+- **Kit work orders** (`kit_work_orders`): BUILD or BREAK, a quantity of kits, an assembly location (not quarantine or cross-dock), an optional due date. PLANNED → PICKING → BUILDING → DONE, or CANCELLED before it is done.
+  - `POST /kit-work-orders` (MANAGE_OPERATIONS) plans it. A BREAK names the kit lot (`lotId`), stored in the warehouse with enough kits.
+  - **Release** (`PUT /kit-work-orders/{id}/status {status: PICKING}`, MANAGE_OPERATIONS): for each component (or the kit lot, for a break) not already at the assembly location, MOVE tasks (§16.5, ref KIT_WORK_ORDER, priority 2) bring it there from free, unheld, unexpired stored stock, first to expire first. A shortage is a 409 naming what is short, and nothing is created. With everything already there, the order goes straight to BUILDING.
+  - When its last move task is done, the order is BUILDING.
+  - **Complete** (`{status: DONE, assemblyScanCode?}`, floor work; the scan, when given, must be the assembly location): consumes what it needs from stored, unheld stock at the assembly location (FEFO), and makes the new lot there on a new pallet (`KIT-{id}` or `BRK-{id}`), lot code `WO{id}`. A built kit's best-by is its earliest component's; broken components take the kit's. KIT_BUILD or KIT_BREAK ledger rows (ref KIT_WORK_ORDER), for the lots consumed and made.
+  - **Cancel** (MANAGE_OPERATIONS) cancels its open move tasks; stock already moved stays at the assembly location.
+- `GET /kit-work-orders?warehouseId&status` and `GET /kit-work-orders/{id}` give each order's lines (needed, and at the assembly location now) and its moves (open, done).
+- **Web:** Inventory → Kitting (`/kitting`): work orders with progress, Plan, Release, Complete, Cancel, and the bill of materials editor.
+- **Mobile:** Kit builds (`/kitBuilds`): the BUILDING orders of the worker's warehouse; choose one, scan the assembly location, Complete. Component moves come through Move tasks.
+
 ## 17. Outbound (Group A)
 
 The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay the shipment:** an order is what a customer wants, a load is what leaves the dock, and orders are planned onto loads.

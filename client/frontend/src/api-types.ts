@@ -256,6 +256,23 @@ export interface BolStop {
   weight?: number | null;
 }
 
+export interface Bom {
+  effectiveFrom: string;
+  id: number;
+  kitSku: string;
+  lines: BomLine[];
+}
+
+export interface BomDto {
+  lines: BomLine[];
+}
+
+export interface BomLine {
+  componentSku: string;
+  // Base units in one kit
+  qty: number;
+}
+
 // The shift to build a load schedule for.
 export interface BuildScheduleDto {
   // The shift's code, `YYYY-MM-DD-N`
@@ -1031,6 +1048,51 @@ export interface ItemUomDto {
   uomCode: string;
   weight?: number | null;
   width?: number | null;
+}
+
+export interface KitStatusDto {
+  // DONE: the assembly location scanned, checked when given
+  assemblyScanCode?: string | null;
+  // PICKING (release), DONE (complete) or CANCELLED
+  status: string;
+}
+
+export interface KitWorkOrder {
+  assemblyName: string;
+  assemblyScanCode: string;
+  assemblyStorageId: number;
+  bomId: number;
+  createdAt?: string | null;
+  // BUILD or BREAK
+  direction: string;
+  dueAt?: string | null;
+  finishedAt?: string | null;
+  id: number;
+  kitSku: string;
+  lines: WorkOrderLine[];
+  note?: string | null;
+  qty: number;
+  resultLotId?: number | null;
+  sourceLotId?: number | null;
+  // PLANNED, PICKING, BUILDING, DONE or CANCELLED
+  status: string;
+  tasksDone: number;
+  // Its MOVE tasks not yet done
+  tasksOpen: number;
+  warehouseId: number;
+}
+
+export interface KitWorkOrderDto {
+  assemblyStorageId: number;
+  // BUILD (default) or BREAK
+  direction?: string | null;
+  dueAt?: string | null;
+  kitSku: string;
+  // BREAK: the kit lot to break
+  lotId?: number | null;
+  note?: string | null;
+  qty: number;
+  warehouseId: number;
 }
 
 // The size of a warehouse's floor map.
@@ -2761,6 +2823,14 @@ export interface WebhookDto {
   events?: string[];
   name: string;
   url: string;
+}
+
+// What a work order needs at its assembly location, and what is there.
+export interface WorkOrderLine {
+  // Stored at the assembly location now
+  atAssembly: number;
+  needed: number;
+  sku: string;
 }
 
 // A piece of floor work.

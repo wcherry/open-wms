@@ -144,6 +144,12 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | POST | `/pick-faces` | `post_pick_face` | MANAGE_OPERATIONS | ✅ | `{storageId, sku, minQty, maxQty, uom?, replenishUom?}`; one per location (409) |
 | PUT | `/pick-faces/{id}` | `put_pick_face` | MANAGE_OPERATIONS | ✅ | |
 | DELETE | `/pick-faces/{id}` | `delete_pick_face` | MANAGE_OPERATIONS | ✅ | Retires it; cancels its open task |
+| GET | `/kits/{sku}/bom` | `get_bom` | any | ✅ | The bill of materials in effect (design.md §16.9) |
+| PUT | `/kits/{sku}/bom` | `put_bom` | MANAGE_OPERATIONS | ✅ | `{lines:[{componentSku, qty}]}`: a new version from now |
+| GET | `/kit-work-orders?warehouseId&status` | `get_work_orders` | any | ✅ | With lines (needed, at the assembly location) and moves |
+| GET | `/kit-work-orders/{id}` | `get_work_order` | any | ✅ | |
+| POST | `/kit-work-orders` | `post_work_order` | MANAGE_OPERATIONS | ✅ | `{warehouseId, direction?, kitSku, qty, assemblyStorageId, lotId?, dueAt?, note?}` |
+| PUT | `/kit-work-orders/{id}/status` | `put_work_order_status` | MANAGE_OPERATIONS (DONE: FLOOR_WORK) | ✅ | PICKING (MOVE tasks; 409 when short), DONE (KIT_BUILD/KIT_BREAK), CANCELLED |
 | GET | `/serials/{sku}/{serial}` | `get_serial` | any | ✅ | Where it is, or the order and customer, with its history (design.md §16.8) |
 | GET | `/serials?sku&status&lotId&serial` | `get_serials` | any | ✅ | Up to 500 |
 | POST | `/serials` | `post_serials` | FLOOR_WORK | ✅ | `{lotId, serials}` on a FULL item's lot: EXPECTED when incoming, else IN_STOCK; 409 for a known serial |
@@ -346,6 +352,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/quality` | `QualityPage` (`Quality.tsx`) | `GET`/`POST /inventory/holds`, `PUT /inventory/holds/{id}/release`, `GET /qc/pending`, `POST /qc/inspections`, `GET`/`POST`/`PUT /qc-rules` | ✅ Holds & QC under Inventory: holds (place, release), the QC queue with its inspection form, inspections, QC rules; lots in the inventory dialog show hold chips and a Hold button |
 | `/moves` | `MovesPage` (`Moves.tsx`) | `GET`/`POST /inventory/move-tasks`, `PUT /inventory/move-tasks/{id}/cancel`, `POST /inventory/moves` | ✅ Moves under Inventory: the move and replenish task queue, Ask for a move; stored lots in the inventory dialog have a Move button (`MoveLotDialog`) |
 | `/replenishment` | `ReplenishmentPage` (`Replenishment.tsx`) | `GET`/`POST`/`PUT`/`DELETE /pick-faces`, `POST /replenishment/run` | ✅ Replenishment under Inventory: pick faces with fill bars, editor, Retire, Replenish now |
+| `/kitting` | `KittingPage` (`Kitting.tsx`) | `GET`/`POST /kit-work-orders`, `PUT /kit-work-orders/{id}/status`, `GET`/`PUT /kits/{sku}/bom` | ✅ Kitting under Inventory: work orders with progress, Plan, Release, Complete, Cancel; the bill of materials editor |
 | `/serials` | `SerialsPage` (`Serials.tsx`) | `GET /serials/{sku}/{serial}`, `GET`/`POST /serials`, `PUT /items/{sku}/serial-tracking` | ✅ Serials under Inventory: look up a serial (where, or which customer, and history), list an item's, register serials on a lot, set tracking |
 | `/containers` | `ContainersPage` (`Containers.tsx`) | `GET`/`POST /containers`, `PUT /containers/{id}/nest`, `PUT /containers/{id}/unnest` | ✅ Containers under Inventory: find an LPN, its tree, New LPNs, Put on, Take off |
 | `/transfers` | `TransfersPage` (`Transfers.tsx`) | `GET`/`POST /transfers`, `PUT /transfers/{id}/status` | ✅ Transfers under Inventory: create, start picking, ship, cancel; late ones are flagged |
@@ -382,6 +389,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `/adjust` | `AdjustScreen` | `GET /pallets/scan/{code}`, `GET /adjustment-reasons`, `POST /inventory/adjustments` | ✅ Scan a pallet, choose the lot, remove or add a quantity with a reason that fits; queued offline. Opened from the landing screen (Adjust stock) |
 | `/inspect` | `InspectScreen` | `GET /pallets/scan/{code}`, `GET /qc/pending?palletId`, `POST /qc/inspections`, `PUT /qc/inspections/{id}/photo` | ✅ Scan a pallet, choose the lot waiting for QC, pass or fail each checklist item, an optional photo; online only. Opened from the landing screen (QC inspect). The receive screen shows a held pallet's note ("QC hold: take it to quarantine") |
 | `/move` | `MoveScreen` (`move_screen.dart`) | `GET /pallets/scan/{code}`, `POST /inventory/moves` | ✅ Scan a pallet, choose the lot, quantity (part of it splits), scan the destination; queued offline. Opened from the landing screen (Move stock) |
+| `/kitBuilds` | `KitBuildScreen` (`kit_build_screen.dart`) | `GET /kit-work-orders?status=BUILDING`, `PUT /kit-work-orders/{id}/status` | ✅ Kit work orders ready to complete; scan the assembly location, Complete; online only. Opened from the landing screen (Kit builds) |
 | `/buildPallet` | `BuildPalletScreen` (`build_pallet_screen.dart`) | `GET /containers/{lpn}`, `PUT /containers/{id}/nest` | ✅ Scan a pallet LPN, then each case, tote or carton onto it; online only. Opened from the landing screen (Build pallet) |
 | `/moveTasks` | `MoveTasksScreen` (`move_screen.dart`) | `GET /mobile/move-tasks/next`, `PUT /inventory/move-tasks/{id}/confirm` | ✅ Claim the next move or replenish task, scan the destination, Done; confirmations are queued offline |
 

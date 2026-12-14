@@ -124,7 +124,12 @@ pub async fn put_confirm_move_task(path: web::Path<i64>, web::Json(body): web::J
 }
 
 /// What a finished task sets off: a kit work order whose components are all in (design.md §16.9).
-async fn after_task_done(_app: &AppState, _task: &MoveTask, _user_id: i64) -> Result<(), Error> {
+async fn after_task_done(app: &AppState, task: &MoveTask, user_id: i64) -> Result<(), Error> {
+    if let (Some(ledger::ref_type::KIT_WORK_ORDER), Some(wo)) = (task.ref_type.as_deref(), task.ref_id) {
+        let mut trans = app.pool.begin().await.map_err(internal)?;
+        crate::kitting::service::after_task(&mut trans, wo, user_id).await?;
+        trans.commit().await.map_err(internal)?;
+    }
     Ok(())
 }
 

@@ -30,3 +30,4 @@ mod moves;
 mod replenishment;
 mod containers;
 mod serials;
+mod kitting;

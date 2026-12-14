@@ -13,6 +13,7 @@ import 'package:mobile/screens/adjust_screen.dart';
 import 'package:mobile/screens/inspect_screen.dart';
 import 'package:mobile/screens/move_screen.dart';
 import 'package:mobile/screens/build_pallet_screen.dart';
+import 'package:mobile/screens/kit_build_screen.dart';
 import 'package:mobile/screens/next_task_screen.dart';
 import 'package:mobile/screens/receive_screen.dart';
 import 'package:mobile/screens/pick_screen.dart';
@@ -455,5 +456,37 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.go);
     await tester.pumpAndSettle();
     expect(confirmed, {'locationScan': 'LOC-1', 'itemScan': 'S', 'qty': 2, 'toScanCode': 'OUT-1', 'serials': ['SN-1', 'SN-2']});
+  });
+
+  testWidgets('A kit build is completed at its assembly location', (tester) async {
+    Object? sent;
+    var done = false;
+    Map<String, dynamic> wo(String status) => {
+          'id': 4, 'warehouseId': 1, 'direction': 'BUILD', 'kitSku': 'KIT-1', 'bomId': 1, 'qty': 10, 'status': status, 'assemblyStorageId': 9,
+          'assemblyName': 'ASM-1', 'assemblyScanCode': 'ASM-1', 'tasksOpen': 0, 'tasksDone': 2,
+          'lines': [{'sku': 'S-1', 'needed': 20, 'atAssembly': 20}],
+        };
+    final client = MockClient((request) async {
+      if (request.method == 'PUT') {
+        sent = jsonDecode(request.body);
+        done = true;
+        return json(wo('DONE'));
+      }
+      expect(request.url.queryParameters['status'], 'BUILDING');
+      return json(done ? [] : [wo('BUILDING')]);
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client);
+    await tester.pumpWidget(MaterialApp(home: KitBuildScreen(service: service, warehouseId: 1)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Build 10 KIT-1'));
+    await tester.pumpAndSettle();
+    expect(find.text('S-1: 20 of 20 there'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('assemblyScan')), 'ASM-1');
+    await tester.pump();
+    await tester.tap(find.text('Complete'));
+    await tester.pumpAndSettle();
+    expect(sent, {'status': 'DONE', 'assemblyScanCode': 'ASM-1'});
+    expect(find.text('Built 10 KIT-1'), findsOneWidget);
+    expect(find.text('No kit builds ready.'), findsOneWidget);
   });
 }

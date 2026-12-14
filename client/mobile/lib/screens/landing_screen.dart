@@ -113,6 +113,11 @@ class _LandingScreenState extends State<LandingScreen> {
                 label: const Text('Move stock'),
               ),
               OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).pushNamed('/kitBuilds', arguments: workerInfo?.defaultWarehouseId ?? 1),
+                icon: const Icon(Icons.handyman),
+                label: const Text('Kit builds'),
+              ),
+              OutlinedButton.icon(
                 onPressed: () => Navigator.of(context).pushNamed('/buildPallet'),
                 icon: const Icon(Icons.view_in_ar),
                 label: const Text('Build pallet'),

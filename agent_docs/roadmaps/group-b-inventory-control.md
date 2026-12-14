@@ -48,6 +48,9 @@ It sets the build order, what each step adds to the schema, API, web and mobile 
   - *As built:* serials are registered on the incoming lot (`POST /serials`) rather than passed to the receive call, so the receive endpoint and the handheld's receive screen are unchanged; receiving checks the count. ASN import doesn't take serials yet.
   - *As built:* serials point at a lot (the container is the lot's pallet), with an EXPECTED status for registered, not yet received, units.
   - *As built:* a serial count reports missing and unexpected serials but changes nothing; packing, adjustments and transfers don't take serials yet, and the handheld has no serial capture at receipt (KI-85).
+- **B9 (kitting and light assembly) is done** (design.md §16.9, 2026-12-13).
+  - *As built:* components come to the assembly location as MOVE tasks (ref KIT_WORK_ORDER), not pick tasks: they are stock moves inside the warehouse, not picks for a load.
+  - *As built:* the BOM editor is on the Kitting page, not in the item dialog. Kits built on demand (`kit_on_demand`) aren't built, and kit costs wait for B10 (KI-86).
   - *As built:* held stock may still be adjusted and counted. Cross-dock plans leave it out.
   - *As built:* hold badges show on lots and the inventory list, not yet on storage location views (KI-80).
 - Design sections: Group B is design.md **§16** (built first), Group A is **§17**.

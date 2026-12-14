@@ -48,8 +48,12 @@ pub mod txn_type {
     pub const TRANSFER_OUT: &str = "TRANSFER_OUT";
     /// A transferred pallet was received in the other warehouse.
     pub const TRANSFER_IN: &str = "TRANSFER_IN";
+    /// A kit was built: components consumed, the kit lot made (design.md §16.9).
+    pub const KIT_BUILD: &str = "KIT_BUILD";
+    /// Kits were broken back into their components.
+    pub const KIT_BREAK: &str = "KIT_BREAK";
 
-    pub const ALL: [&str; 12] = [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE, ADJUST, HOLD, RELEASE, TRANSFER_OUT, TRANSFER_IN];
+    pub const ALL: [&str; 14] = [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE, ADJUST, HOLD, RELEASE, TRANSFER_OUT, TRANSFER_IN, KIT_BUILD, KIT_BREAK];
 }
 
 /// What a transaction points at (`ref_type`).
@@ -67,6 +71,7 @@ pub mod ref_type {
     pub const TRANSFER: &str = "TRANSFER";
     /// A container nested into another (`ref_id` = the outer container)
     pub const CONTAINER: &str = "CONTAINER";
+    pub const KIT_WORK_ORDER: &str = "KIT_WORK_ORDER";
 }
 
 /// The reason given to opening balances.

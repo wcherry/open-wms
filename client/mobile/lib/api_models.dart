@@ -880,6 +880,71 @@ class BolStop {
       };
 }
 
+class Bom {
+  final DateTime effectiveFrom;
+  final int id;
+  final String kitSku;
+  final List<BomLine> lines;
+
+  const Bom({
+    required this.effectiveFrom,
+    required this.id,
+    required this.kitSku,
+    required this.lines,
+  });
+
+  factory Bom.fromJson(Map<String, dynamic> json) => Bom(
+        effectiveFrom: DateTime.parse(json['effectiveFrom'] as String),
+        id: (json['id'] as num).toInt(),
+        kitSku: json['kitSku'] as String,
+        lines: (json['lines'] as List<dynamic>).map((e) => BomLine.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'effectiveFrom': effectiveFrom.toUtc().toIso8601String(),
+        'id': id,
+        'kitSku': kitSku,
+        'lines': lines.map((e) => e.toJson()).toList(),
+      };
+}
+
+class BomDto {
+  final List<BomLine> lines;
+
+  const BomDto({
+    required this.lines,
+  });
+
+  factory BomDto.fromJson(Map<String, dynamic> json) => BomDto(
+        lines: (json['lines'] as List<dynamic>).map((e) => BomLine.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lines': lines.map((e) => e.toJson()).toList(),
+      };
+}
+
+class BomLine {
+  final String componentSku;
+  /// Base units in one kit
+  final int qty;
+
+  const BomLine({
+    required this.componentSku,
+    required this.qty,
+  });
+
+  factory BomLine.fromJson(Map<String, dynamic> json) => BomLine(
+        componentSku: json['componentSku'] as String,
+        qty: (json['qty'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'componentSku': componentSku,
+        'qty': qty,
+      };
+}
+
 /// The shift to build a load schedule for.
 class BuildScheduleDto {
   /// The shift's code, `YYYY-MM-DD-N`
@@ -3513,6 +3578,165 @@ class ItemUomDto {
         'uomCode': uomCode,
         'weight': weight,
         'width': width,
+      };
+}
+
+class KitStatusDto {
+  /// DONE: the assembly location scanned, checked when given
+  final String? assemblyScanCode;
+  /// PICKING (release), DONE (complete) or CANCELLED
+  final String status;
+
+  const KitStatusDto({
+    this.assemblyScanCode,
+    required this.status,
+  });
+
+  factory KitStatusDto.fromJson(Map<String, dynamic> json) => KitStatusDto(
+        assemblyScanCode: json['assemblyScanCode'] == null ? null : json['assemblyScanCode'] as String,
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'assemblyScanCode': assemblyScanCode,
+        'status': status,
+      };
+}
+
+class KitWorkOrder {
+  final String assemblyName;
+  final String assemblyScanCode;
+  final int assemblyStorageId;
+  final int bomId;
+  final DateTime? createdAt;
+  /// BUILD or BREAK
+  final String direction;
+  final DateTime? dueAt;
+  final DateTime? finishedAt;
+  final int id;
+  final String kitSku;
+  final List<WorkOrderLine> lines;
+  final String? note;
+  final int qty;
+  final int? resultLotId;
+  final int? sourceLotId;
+  /// PLANNED, PICKING, BUILDING, DONE or CANCELLED
+  final String status;
+  final int tasksDone;
+  /// Its MOVE tasks not yet done
+  final int tasksOpen;
+  final int warehouseId;
+
+  const KitWorkOrder({
+    required this.assemblyName,
+    required this.assemblyScanCode,
+    required this.assemblyStorageId,
+    required this.bomId,
+    this.createdAt,
+    required this.direction,
+    this.dueAt,
+    this.finishedAt,
+    required this.id,
+    required this.kitSku,
+    required this.lines,
+    this.note,
+    required this.qty,
+    this.resultLotId,
+    this.sourceLotId,
+    required this.status,
+    required this.tasksDone,
+    required this.tasksOpen,
+    required this.warehouseId,
+  });
+
+  factory KitWorkOrder.fromJson(Map<String, dynamic> json) => KitWorkOrder(
+        assemblyName: json['assemblyName'] as String,
+        assemblyScanCode: json['assemblyScanCode'] as String,
+        assemblyStorageId: (json['assemblyStorageId'] as num).toInt(),
+        bomId: (json['bomId'] as num).toInt(),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        direction: json['direction'] as String,
+        dueAt: json['dueAt'] == null ? null : DateTime.parse(json['dueAt'] as String),
+        finishedAt: json['finishedAt'] == null ? null : DateTime.parse(json['finishedAt'] as String),
+        id: (json['id'] as num).toInt(),
+        kitSku: json['kitSku'] as String,
+        lines: (json['lines'] as List<dynamic>).map((e) => WorkOrderLine.fromJson(e as Map<String, dynamic>)).toList(),
+        note: json['note'] == null ? null : json['note'] as String,
+        qty: (json['qty'] as num).toInt(),
+        resultLotId: json['resultLotId'] == null ? null : (json['resultLotId'] as num).toInt(),
+        sourceLotId: json['sourceLotId'] == null ? null : (json['sourceLotId'] as num).toInt(),
+        status: json['status'] as String,
+        tasksDone: (json['tasksDone'] as num).toInt(),
+        tasksOpen: (json['tasksOpen'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'assemblyName': assemblyName,
+        'assemblyScanCode': assemblyScanCode,
+        'assemblyStorageId': assemblyStorageId,
+        'bomId': bomId,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'direction': direction,
+        'dueAt': dueAt?.toUtc().toIso8601String(),
+        'finishedAt': finishedAt?.toUtc().toIso8601String(),
+        'id': id,
+        'kitSku': kitSku,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'note': note,
+        'qty': qty,
+        'resultLotId': resultLotId,
+        'sourceLotId': sourceLotId,
+        'status': status,
+        'tasksDone': tasksDone,
+        'tasksOpen': tasksOpen,
+        'warehouseId': warehouseId,
+      };
+}
+
+class KitWorkOrderDto {
+  final int assemblyStorageId;
+  /// BUILD (default) or BREAK
+  final String? direction;
+  final DateTime? dueAt;
+  final String kitSku;
+  /// BREAK: the kit lot to break
+  final int? lotId;
+  final String? note;
+  final int qty;
+  final int warehouseId;
+
+  const KitWorkOrderDto({
+    required this.assemblyStorageId,
+    this.direction,
+    this.dueAt,
+    required this.kitSku,
+    this.lotId,
+    this.note,
+    required this.qty,
+    required this.warehouseId,
+  });
+
+  factory KitWorkOrderDto.fromJson(Map<String, dynamic> json) => KitWorkOrderDto(
+        assemblyStorageId: (json['assemblyStorageId'] as num).toInt(),
+        direction: json['direction'] == null ? null : json['direction'] as String,
+        dueAt: json['dueAt'] == null ? null : DateTime.parse(json['dueAt'] as String),
+        kitSku: json['kitSku'] as String,
+        lotId: json['lotId'] == null ? null : (json['lotId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        qty: (json['qty'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'assemblyStorageId': assemblyStorageId,
+        'direction': direction,
+        'dueAt': dueAt?.toUtc().toIso8601String(),
+        'kitSku': kitSku,
+        'lotId': lotId,
+        'note': note,
+        'qty': qty,
+        'warehouseId': warehouseId,
       };
 }
 
@@ -9381,6 +9605,32 @@ class WebhookDto {
         'events': events,
         'name': name,
         'url': url,
+      };
+}
+
+/// What a work order needs at its assembly location, and what is there.
+class WorkOrderLine {
+  /// Stored at the assembly location now
+  final int atAssembly;
+  final int needed;
+  final String sku;
+
+  const WorkOrderLine({
+    required this.atAssembly,
+    required this.needed,
+    required this.sku,
+  });
+
+  factory WorkOrderLine.fromJson(Map<String, dynamic> json) => WorkOrderLine(
+        atAssembly: (json['atAssembly'] as num).toInt(),
+        needed: (json['needed'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'atAssembly': atAssembly,
+        'needed': needed,
+        'sku': sku,
       };
 }
 

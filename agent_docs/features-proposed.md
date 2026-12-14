@@ -71,7 +71,7 @@ Progress: the inventory ledger that all of Group B builds on (design.md §16.1) 
 | **Units of measure and packaging** | ✅ | P1 | Done (design.md §16.2). Items have one quantity unit. Add an each/inner/case/pallet hierarchy with conversions, GTINs per level, and receive/pick in any level. |
 | **Serial number tracking** | ✅ | P2 | Done (B8, design.md §16.8): FULL and OUTBOUND tracking, serials required at receipt, split moves and picks, SHIPPED on ship, lookup to the customer, serial counts. Packing, returns and handheld capture at receipt are still open (KI-85). |
 | **License plates (LPN) and containers** | ✅ | P2 | Done (B7, design.md §16.7): container types, cases and totes nested on pallets, SSCC-18 LPNs; receive, put away, move and hold a pallet of cases with one scan. Full-container picks and LPN labels are still open (KI-83). |
-| **Kitting and light assembly** | 🆕 | P3 | Build kits from components (bill of materials) as a work order, and break kits back down. |
+| **Kitting and light assembly** | ✅ | P3 | Done (B9, design.md §16.9): versioned bills of materials, build and break work orders with component moves by FEFO, kit lots with the earliest component best-by. Kits on demand are still open (KI-86). |
 | **Inventory costing by lot** | 🟡 | P3 | Valuation uses one unit cost per item (KI-49). Add FIFO or average cost by receipt. |
 
 ## C. Returns (reverse logistics)

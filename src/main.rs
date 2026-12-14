@@ -52,6 +52,7 @@ mod transfers;
 mod replenishment;
 mod containers;
 mod serials;
+mod kitting;
 mod waves;
 mod workers;
 
@@ -193,6 +194,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(replenishment::configure)
             .configure(containers::configure)
             .configure(serials::configure)
+            .configure(kitting::configure)
             .configure(inventory::configure)
             .configure(maintenance::configure)
             .configure(mobile::configure)

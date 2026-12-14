@@ -27,6 +27,7 @@ import TransfersPage from './Transfers';
 import ReplenishmentPage from './Replenishment';
 import ContainersPage from './Containers';
 import SerialsPage from './Serials';
+import KittingPage from './Kitting';
 import NavBar from './NavBar';
 import { Fab, Typography } from '@mui/material';
 import WorkersPage from './WorkersPage';
@@ -97,6 +98,7 @@ function Shell() {
           <Route path="/replenishment" element={page(<ReplenishmentPage setNotification={n} />)} />
           <Route path="/containers" element={page(<ContainersPage setNotification={n} />)} />
           <Route path="/serials" element={page(<SerialsPage setNotification={n} />)} />
+          <Route path="/kitting" element={page(<KittingPage setNotification={n} />)} />
           <Route path="/schedule" element={page(<SchedulePage setNotification={n} />)} />
           <Route path="/schedule/loads" element={page(<LoadSchedulePage setNotification={n} />)} />
           <Route path="/ship-receive" element={page(<ShipRecvPage setNotification={n} />)} />
