@@ -6,6 +6,13 @@ RUN npm install -g yarn@1.22.22
 COPY client/frontend/package.json client/frontend/yarn.lock ./
 RUN yarn install --frozen-lockfile
 COPY client/frontend/ ./
+# Stamp the image's identity into version.txt, which vite.config.ts inlines into the bundle for the
+# side menu's footer (design.md §15.1). Generated here, never committed: outside an image build there
+# is no version to report. Both are optional: an unstamped build shows no version rather than
+# failing, and this stage has no .git to fall back to. The publish workflow passes them.
+ARG APP_VERSION=""
+ARG BUILD_COMMIT=""
+RUN node scripts/write-version.mjs
 RUN yarn build
 
 # ---------- Backend (Rust) ----------
@@ -47,6 +54,8 @@ RUN apt-get update -y \
     && mkdir -p /data && chown openwms /data
 COPY --from=builder /app/target/release/open-wms open-wms
 COPY --from=frontend /app/client/frontend/build ./client/frontend/build
+ARG APP_VERSION=""
+LABEL org.opencontainers.image.title="OpenWMS" org.opencontainers.image.version="${APP_VERSION}"
 ENV APP_ENVIRONMENT=production
 ENV CLIENT_PATH=/app/client/frontend/build
 # The SQLite databases live on a volume. JWT_SECRET has no default: pass it at run time.

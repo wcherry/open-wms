@@ -3,13 +3,14 @@ import { Badge, Box, Collapse, Divider, IconButton, List, ListItemButton, ListIt
 import { NavLink } from 'react-router';
 import {
   Assessment, Build, ChevronLeft, ChevronRight, Dashboard, ExpandLess, ExpandMore, Error as ErrorIcon, Event, Inventory2,
-  Logout, Notifications, People, Settings, Factory, LocalShipping, FactCheck, Warehouse, ReceiptLong, Inventory,
+  Logout, Notifications, People, Settings, Factory, LocalShipping, FactCheck, Warehouse, ReceiptLong, Inventory, ContentCopy,
 } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './service';
 import { NOTIFICATIONS_CHANGED } from './NotificationsPage';
 import { useAuth } from './auth';
 import type { Permission } from './api-types';
+import { FULL_VERSION_LABEL, VERSION_LABEL } from './version';
 
 const POLL_MS = 60_000;
 const COLLAPSED_KEY = 'nav-collapsed';
@@ -80,6 +81,30 @@ function NavSection({ section, collapsed, onExpand }: { section: Section; collap
         </List>
       </Collapse>
     </>
+  );
+}
+
+/** The build's version at the foot of the menu, with a button that copies it for a bug report. */
+export function VersionFooter({ label, full }: { label: string; full: string }) {
+  const [copied, setCopied] = React.useState(false);
+  if (!label) return null;
+  const copy = () => {
+    navigator.clipboard?.writeText(`OpenWMS ${full}`).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    }, () => undefined);
+  };
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, px: 2, pt: 0.5 }}>
+      <Tooltip title={`OpenWMS ${full}`}>
+        <Typography variant="caption" color="text.secondary">{label}</Typography>
+      </Tooltip>
+      <Tooltip title={copied ? 'Copied' : 'Copy the version'}>
+        <IconButton aria-label="Copy the version" size="small" onClick={copy}>
+          <ContentCopy sx={{ fontSize: 14 }} />
+        </IconButton>
+      </Tooltip>
+    </Box>
   );
 }
 
@@ -160,6 +185,7 @@ function NavBar() {
       <List>
         <NavRow to="/logout" icon={<Logout />} label="Logout" collapsed={collapsed} />
       </List>
+      {!collapsed && <VersionFooter label={VERSION_LABEL} full={FULL_VERSION_LABEL} />}
     </Box>
   );
 }
