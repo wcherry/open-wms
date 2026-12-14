@@ -13,6 +13,7 @@ import BasicTable from './components/BasicTable';
 import { start } from 'repl';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import dayjs, { Dayjs } from 'dayjs';
+import Page from './components/Page';
 
 export default function InventoryPage(props : BaseProps) {
   const [loading, setLoading] = useState<boolean>(true);
@@ -80,7 +81,7 @@ export default function InventoryPage(props : BaseProps) {
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', width: "65%" }}>
+    <Page>
       {/* <InventoryDetailsModal value={selectedInventory} show={showDetailsModal} onCancel={handleCloseDetailsModal} setNotification={props.setNotification}/> */}
       <PanelBar title="Timesheet">
         <DatePicker value={startWeek}
@@ -88,6 +89,6 @@ export default function InventoryPage(props : BaseProps) {
         {/* <SearchBar /> */}
       </PanelBar>
       <BasicTable key='userId' loading={loading} refreshData={handleRefreshData} headers={headers} data={timesheets} onRowClick={() => {}}/>
-    </div>
+    </Page>
   );
 }

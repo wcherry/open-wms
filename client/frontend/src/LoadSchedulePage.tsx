@@ -57,7 +57,7 @@ export default function LoadSchedulePage({ setNotification }: BaseProps) {
   };
 
   return (
-    <Page display="column" width="calc(100% - 360px)">
+    <Page>
       <Paper sx={{ mt: 2 }}>
         <Title>Load Schedule</Title>
         <Stack direction="row" spacing={2} sx={{ p: 2, alignItems: 'center' }}>

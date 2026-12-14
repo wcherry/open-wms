@@ -1,21 +1,21 @@
 import React from 'react';
-import { Badge, Box, Collapse, Divider, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip, Typography } from '@mui/material';
-import { NavLink } from 'react-router';
 import {
-  Assessment, Build, ChevronLeft, ChevronRight, Dashboard, ExpandLess, ExpandMore, Error as ErrorIcon, Event, Inventory2,
-  Logout, Notifications, People, Settings, Factory, LocalShipping, FactCheck, Warehouse, ReceiptLong, Inventory, ContentCopy,
-} from '@mui/icons-material';
+  Avatar, Badge, Box, Divider, Drawer, IconButton, List, ListItemButton, ListItemText, ListSubheader, Menu, MenuItem,
+  Tooltip, Typography, useMediaQuery,
+} from '@mui/material';
+import { useTheme } from '@mui/material/styles';
+import { Link, useLocation } from 'react-router';
+import { ContentCopy, Inventory2, Logout, Menu as MenuIcon, Notifications, ReportProblem } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './service';
 import { NOTIFICATIONS_CHANGED } from './NotificationsPage';
 import { useAuth } from './auth';
 import type { Permission } from './api-types';
 import { FULL_VERSION_LABEL, VERSION_LABEL } from './version';
+import AppearanceMenu from './AppearanceMenu';
+import { useAppTheme } from './theme';
 
 const POLL_MS = 60_000;
-const COLLAPSED_KEY = 'nav-collapsed';
-const WIDTH = 264;
-const MINI = 64;
 
 /** The number of unread notifications, polled and refreshed when the feed changes. */
 function useUnreadCount() {
@@ -33,58 +33,64 @@ function useUnreadCount() {
   return query.data?.unread ?? 0;
 }
 
-type Entry = { to: string; label: string; end?: boolean; needs?: Permission };
-type Section = { label: string; icon: React.ReactNode; to?: string; end?: boolean; needs?: Permission; badge?: number; children?: Entry[] };
+/** A page in the menu. `match` lists other path prefixes that belong to it (a warehouse's own page). */
+type Entry = { to: string; label: string; end?: boolean; needs?: Permission; match?: string[] };
+/** A top-bar item. One with several pages shows them as tabs under the bar. */
+type Section = { label: string; children: Entry[] };
 
-function NavRow({ to, end, icon, label, collapsed, badge, nested }: { to: string; end?: boolean; icon?: React.ReactNode; label: string; collapsed: boolean; badge?: number; nested?: boolean }) {
-  const row = (
-    <ListItemButton
-      component={NavLink}
-      to={to}
-      end={end}
-      sx={{
-        borderRadius: 2, mx: 1, my: 0.25, pl: nested && !collapsed ? 7 : 1.5, minHeight: 44,
-        color: 'text.secondary',
-        '&.active': { color: 'primary.main', bgcolor: 'action.selected', fontWeight: 700 },
-        '&.active .MuiListItemIcon-root': { color: 'primary.main' },
-      }}
-    >
-      {icon && (
-        <ListItemIcon sx={{ minWidth: collapsed ? 0 : 40 }}>
-          <Badge color="error" badgeContent={badge} max={99} invisible={!badge}>{icon}</Badge>
-        </ListItemIcon>
-      )}
-      {!collapsed && <ListItemText primary={label} slotProps={{ primary: { sx: { fontWeight: 600, fontSize: 16 } } }} />}
-    </ListItemButton>
-  );
-  return collapsed ? <Tooltip title={label} placement="right">{row}</Tooltip> : row;
+export const SECTIONS: Section[] = [
+  { label: 'Dashboard', children: [{ to: '/', label: 'Dashboard', end: true }] },
+  { label: 'Orders', children: [{ to: '/orders', label: 'Orders' }, { to: '/packing', label: 'Packing', needs: 'FLOOR_WORK' }] },
+  {
+    label: 'Inventory', children: [
+      { to: '/inventory', label: 'Stock' }, { to: '/adjustments', label: 'Adjustments' }, { to: '/quality', label: 'Holds & QC' },
+      { to: '/moves', label: 'Moves' }, { to: '/transfers', label: 'Transfers' }, { to: '/replenishment', label: 'Replenishment' },
+      { to: '/containers', label: 'Containers' }, { to: '/serials', label: 'Serials' }, { to: '/kitting', label: 'Kitting' },
+      { to: '/cycle-counts', label: 'Cycle counts' },
+    ],
+  },
+  {
+    label: 'Ship & Receive', children: [
+      { to: '/ship-receive', label: 'Shipping & receiving' }, { to: '/schedule/loads', label: 'Load schedule' },
+      { to: '/gate', label: 'Gate', needs: 'FLOOR_WORK' },
+    ],
+  },
+  {
+    label: 'People', children: [
+      { to: '/schedule', end: true, label: 'Shift schedule' },
+      { to: '/workers', label: 'Workers', needs: 'MANAGE_WORKFORCE' },
+      { to: '/timesheets', label: 'Timesheets', needs: 'MANAGE_WORKFORCE' },
+      { to: '/reports?tab=timesheets', label: 'Timesheet export', needs: 'MANAGE_WORKFORCE' },
+      { to: '/users', label: 'Users & roles', needs: 'MANAGE_USERS' },
+    ],
+  },
+  { label: 'Reports', children: [{ to: '/reports', label: 'Reports & printables' }] },
+  {
+    label: 'Admin', children: [
+      { to: '/warehouses', label: 'Warehouses', match: ['/warehouse/'] }, { to: '/maintenance', label: 'Maintenance' },
+      { to: '/companies', label: 'Companies' }, { to: '/settings', label: 'Settings', needs: 'MANAGE_SETTINGS' },
+      { to: '/integrations', label: 'Integrations', needs: 'MANAGE_INTEGRATIONS' },
+    ],
+  },
+];
+
+/** How well a menu entry matches the address: the longest matching path wins, a matching query more so; -1 for none. */
+export function matchScore(entry: Entry, pathname: string, search: string): number {
+  const [path, query] = entry.to.split('?');
+  let best = -1;
+  if (entry.end || path === '/') {
+    if (pathname === path) best = path.length;
+  } else if (pathname === path || pathname.startsWith(`${path}/`)) {
+    best = path.length;
+  }
+  for (const prefix of entry.match ?? []) if (pathname.startsWith(prefix)) best = Math.max(best, prefix.length);
+  if (best < 0 || !query) return best;
+  const want = new URLSearchParams(query);
+  const have = new URLSearchParams(search);
+  return [...want].every(([k, v]) => have.get(k) === v) ? best + 1000 : -1;
 }
 
-function NavSection({ section, collapsed, onExpand }: { section: Section; collapsed: boolean; onExpand: () => void }) {
-  const [open, setOpen] = React.useState(false);
-  const header = (
-    <ListItemButton
-      onClick={() => (collapsed ? onExpand() : setOpen(!open))}
-      sx={{ borderRadius: 2, mx: 1, my: 0.25, pl: 1.5, minHeight: 44, color: open ? 'text.primary' : 'text.secondary' }}
-    >
-      <ListItemIcon sx={{ minWidth: collapsed ? 0 : 40 }}>{section.icon}</ListItemIcon>
-      {!collapsed && <ListItemText primary={section.label} slotProps={{ primary: { sx: { fontWeight: 600, fontSize: 16 } } }} />}
-      {!collapsed && (open ? <ExpandLess /> : <ExpandMore />)}
-    </ListItemButton>
-  );
-  return (
-    <>
-      {collapsed ? <Tooltip title={section.label} placement="right">{header}</Tooltip> : header}
-      <Collapse in={open && !collapsed} timeout="auto" unmountOnExit>
-        <List disablePadding>
-          {section.children!.map((c) => <NavRow key={c.to} to={c.to} end={c.end} label={c.label} collapsed={false} nested />)}
-        </List>
-      </Collapse>
-    </>
-  );
-}
-
-/** The build's version at the foot of the menu, with a button that copies it for a bug report. */
+/** The build's version, with a button that copies it for a bug report. */
 export function VersionFooter({ label, full }: { label: string; full: string }) {
   const [copied, setCopied] = React.useState(false);
   if (!label) return null;
@@ -108,84 +114,147 @@ export function VersionFooter({ label, full }: { label: string; full: string }) 
   );
 }
 
+function AccountMenu({ color }: { color: string }) {
+  const { session } = useAuth();
+  const [anchor, setAnchor] = React.useState<HTMLElement | null>(null);
+  if (!session) return null;
+  const { firstName, lastName, role } = session.user;
+  const initials = `${firstName?.[0] ?? ''}${lastName?.[0] ?? ''}`.toUpperCase() || '?';
+  return (
+    <>
+      <Tooltip title="Account">
+        <IconButton aria-label="Account menu" onClick={(e) => setAnchor(e.currentTarget)} sx={{ color, p: 0.5 }}>
+          <Avatar sx={{ width: 36, height: 36, fontSize: 14, fontWeight: 700, bgcolor: '#334155', color: '#FFFFFF' }}>{initials}</Avatar>
+        </IconButton>
+      </Tooltip>
+      <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
+        <Box sx={{ px: 2, py: 1 }}>
+          <Typography sx={{ fontWeight: 700 }}>{firstName} {lastName}</Typography>
+          <Typography variant="body2" color="text.secondary">{role}{session.tenant !== 'default' ? ` · ${session.tenant}` : ''}</Typography>
+        </Box>
+        <VersionFooter label={VERSION_LABEL} full={FULL_VERSION_LABEL} />
+        <Divider sx={{ my: 1 }} />
+        <MenuItem component={Link} to="/logout" onClick={() => setAnchor(null)} sx={{ gap: 1.5 }}>
+          <Logout fontSize="small" />Log out
+        </MenuItem>
+      </Menu>
+    </>
+  );
+}
+
 function NavBar() {
   const unread = useUnreadCount();
-  const { can, session } = useAuth();
-  const [collapsed, setCollapsed] = React.useState(() => localStorage.getItem(COLLAPSED_KEY) === 'true');
-  const toggle = (value: boolean) => {
-    localStorage.setItem(COLLAPSED_KEY, String(value));
-    setCollapsed(value);
-  };
+  const { can } = useAuth();
+  const { tokens, density, fonts } = useAppTheme();
+  const theme = useTheme();
+  const narrow = useMediaQuery(theme.breakpoints.down('md'));
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const { pathname, search } = useLocation();
+  const { nav, subnav } = tokens;
 
   const allowed = (needs?: Permission) => !needs || can(needs);
-  const sections: Section[] = ([
-    { label: 'Dashboard', icon: <Dashboard />, to: '/', end: true },
-    { label: 'Notifications', icon: <Notifications />, to: '/notifications', badge: unread },
-    { label: 'Exceptions', icon: <ErrorIcon />, to: '/exceptions' },
-    { label: 'Orders', icon: <ReceiptLong />, to: '/orders' },
-    { label: 'Packing', icon: <Inventory />, to: '/packing', needs: 'FLOOR_WORK' },
-    { label: 'Inventory', icon: <Inventory2 />, children: [{ to: '/inventory', end: true, label: 'Stock' }, { to: '/adjustments', label: 'Adjustments' }, { to: '/quality', label: 'Holds & QC' }, { to: '/moves', label: 'Moves' }, { to: '/transfers', label: 'Transfers' }, { to: '/replenishment', label: 'Replenishment' }, { to: '/containers', label: 'Containers' }, { to: '/serials', label: 'Serials' }, { to: '/kitting', label: 'Kitting' }] },
-    { label: 'Cycle Counts', icon: <FactCheck />, to: '/cycle-counts' },
-    { label: 'Shipping & Receiving', icon: <LocalShipping />, to: '/ship-receive' },
-    { label: 'Gate', icon: <Factory />, to: '/gate', needs: 'FLOOR_WORK' },
-    { label: 'Schedules', icon: <Event />, children: [{ to: '/schedule', end: true, label: 'Workers' }, { to: '/schedule/loads', label: 'Loads' }] },
-    { label: 'Reports & Printables', icon: <Assessment />, to: '/reports' },
-    { label: 'Maintenance', icon: <Build />, to: '/maintenance' },
-    { label: 'Warehouses', icon: <Warehouse />, to: '/warehouses' },
-    {
-      label: 'People', icon: <People />, children: [
-        { to: '/workers', label: 'Workers', needs: 'MANAGE_WORKFORCE' },
-        { to: '/users', label: 'Users & roles', needs: 'MANAGE_USERS' },
-        { to: '/timesheets', label: 'Timesheets', needs: 'MANAGE_WORKFORCE' },
-        { to: '/reports?tab=timesheets', label: 'Timesheet export', needs: 'MANAGE_WORKFORCE' },
-      ],
-    },
-    {
-      label: 'Settings', icon: <Settings />, children: [
-        { to: '/settings', label: 'Settings', needs: 'MANAGE_SETTINGS' },
-        { to: '/companies', label: 'Companies' },
-        { to: '/integrations', label: 'Integrations', needs: 'MANAGE_INTEGRATIONS' },
-      ],
-    },
-  ] as Section[])
-    .filter((s) => allowed(s.needs))
-    .map((s) => (s.children ? { ...s, children: s.children.filter((c) => allowed(c.needs)) } : s))
-    .filter((s) => !s.children || s.children.length > 0);
+  const sections = SECTIONS
+    .map((s) => ({ ...s, children: s.children.filter((c) => allowed(c.needs)) }))
+    .filter((s) => s.children.length > 0);
+
+  let active: { section: Section; entry: Entry } | null = null;
+  let bestScore = -1;
+  for (const section of sections) {
+    for (const entry of section.children) {
+      const score = matchScore(entry, pathname, search);
+      if (score > bestScore) { bestScore = score; active = { section, entry }; }
+    }
+  }
+
+  const topLink = (isActive: boolean) => ({
+    display: 'flex', alignItems: 'center', minHeight: density.navItemHeight, px: 2, borderRadius: `${theme.shape.borderRadius}px`,
+    color: isActive ? nav.activeText : nav.text, bgcolor: isActive ? nav.activeBackground : 'transparent',
+    textDecoration: 'none', fontWeight: 600, fontSize: '0.95rem', whiteSpace: 'nowrap',
+    '&:hover': { bgcolor: isActive ? nav.activeBackground : nav.hover, color: isActive ? nav.activeText : '#FFFFFF' },
+    '&:focus-visible': { outline: `2px solid ${nav.activeBackground}`, outlineOffset: 2 },
+  });
+  const iconLink = { color: nav.text, width: 44, height: 44, '&:hover': { bgcolor: nav.hover } };
 
   return (
-    <Box
-      component="nav"
-      className="no-print"
-      aria-label="Main menu"
-      sx={{
-        width: collapsed ? MINI : WIDTH, flexShrink: 0, m: 2, py: 1, height: 'calc(100vh - 32px)', overflowY: 'auto', overflowX: 'hidden',
-        bgcolor: 'lightyellow', borderRadius: 3, boxShadow: 1, transition: 'width 150ms ease', display: 'flex', flexDirection: 'column',
-      }}
-    >
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: collapsed ? 'center' : 'space-between', px: collapsed ? 0 : 2, py: 1 }}>
-        {!collapsed && <Typography variant="h5" sx={{ fontWeight: 800 }}>OpenWMS</Typography>}
-        <IconButton aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} onClick={() => toggle(!collapsed)} size="small">
-          {collapsed ? <ChevronRight /> : <ChevronLeft />}
-        </IconButton>
-      </Box>
-      {!collapsed && session && (
-        <Typography variant="caption" color="text.secondary" sx={{ px: 2, pb: 1 }}>
-          {session.user.firstName} {session.user.lastName} · {session.user.role}{session.tenant !== 'default' ? ` · ${session.tenant}` : ''}
-        </Typography>
-      )}
-      <Divider />
-      <List sx={{ flexGrow: 1 }}>
-        {sections.map((s) =>
-          s.children
-            ? <NavSection key={s.label} section={s} collapsed={collapsed} onExpand={() => toggle(false)} />
-            : <NavRow key={s.to} to={s.to!} end={s.end} icon={s.icon} label={s.label} collapsed={collapsed} badge={s.badge} />,
+    <Box component="header" className="no-print" sx={{ position: 'sticky', top: 0, zIndex: theme.zIndex.appBar }}>
+      <Box sx={{ bgcolor: nav.background, px: { xs: 1.5, md: 3 }, py: 1, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 3, rowGap: 1 }}>
+        {narrow && (
+          <IconButton aria-label="Open menu" onClick={() => setDrawerOpen(true)} sx={iconLink}><MenuIcon /></IconButton>
         )}
-      </List>
-      <Divider />
-      <List>
-        <NavRow to="/logout" icon={<Logout />} label="Logout" collapsed={collapsed} />
-      </List>
-      {!collapsed && <VersionFooter label={VERSION_LABEL} full={FULL_VERSION_LABEL} />}
+        <Box component={Link} to="/" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, textDecoration: 'none' }}>
+          <Box sx={{ width: 36, height: 36, borderRadius: '8px', bgcolor: tokens.accent, color: tokens.accentContrast, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Inventory2 sx={{ fontSize: 20 }} />
+          </Box>
+          <Typography component="span" sx={{ fontFamily: fonts.heading, fontWeight: 700, fontSize: 20, color: '#FFFFFF' }}>OpenWMS</Typography>
+        </Box>
+
+        {!narrow && (
+          <Box component="nav" aria-label="Main menu" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.25, flex: '1 1 480px' }}>
+            {sections.map((s) => {
+              const isActive = active?.section.label === s.label;
+              return (
+                <Box key={s.label} component={Link} to={s.children[0].to} aria-current={isActive ? 'page' : undefined} sx={topLink(isActive)}>
+                  {s.label}
+                </Box>
+              );
+            })}
+          </Box>
+        )}
+
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, ml: 'auto' }}>
+          <Tooltip title="Exceptions">
+            <IconButton component={Link} to="/exceptions" aria-label="Exceptions" sx={iconLink}><ReportProblem /></IconButton>
+          </Tooltip>
+          <Tooltip title="Notifications">
+            <IconButton component={Link} to="/notifications" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} sx={iconLink}>
+              <Badge badgeContent={unread} max={99} invisible={!unread}
+                sx={{ '& .MuiBadge-badge': { bgcolor: tokens.accent, color: tokens.accentContrast, fontWeight: 700 } }}>
+                <Notifications />
+              </Badge>
+            </IconButton>
+          </Tooltip>
+          <AppearanceMenu color={nav.text} />
+          <AccountMenu color={nav.text} />
+        </Box>
+      </Box>
+
+      {active && active.section.children.length > 1 && (
+        <Box component="nav" aria-label={`${active.section.label} pages`}
+          sx={{ bgcolor: subnav.background, borderBottom: `1px solid ${subnav.border}`, px: { xs: 1, md: 3 }, display: 'flex', overflowX: 'auto' }}>
+          {active.section.children.map((c) => {
+            const isActive = c === active!.entry;
+            return (
+              <Box key={c.to} component={Link} to={c.to} aria-current={isActive ? 'page' : undefined}
+                sx={{
+                  display: 'flex', alignItems: 'center', minHeight: density.navItemHeight, px: 2, whiteSpace: 'nowrap',
+                  textDecoration: 'none', fontWeight: 600, fontSize: '0.95rem',
+                  color: isActive ? subnav.activeText : subnav.text,
+                  borderBottom: `3px solid ${isActive ? subnav.indicator : 'transparent'}`,
+                  '&:hover': { color: subnav.activeText },
+                }}>
+                {c.label}
+              </Box>
+            );
+          })}
+        </Box>
+      )}
+
+      <Drawer open={narrow && drawerOpen} onClose={() => setDrawerOpen(false)}>
+        <Box component="nav" aria-label="Main menu" sx={{ width: 280 }}>
+          {sections.map((s) => (
+            <List key={s.label} dense={density.id === 'compact'}
+              subheader={<ListSubheader sx={{ fontWeight: 700, lineHeight: 2.5 }}>{s.label}</ListSubheader>}>
+              {s.children.map((c) => (
+                <ListItemButton key={c.to} component={Link} to={c.to} selected={c === active?.entry}
+                  onClick={() => setDrawerOpen(false)} sx={{ minHeight: density.navItemHeight }}>
+                  <ListItemText primary={c.label} />
+                </ListItemButton>
+              ))}
+            </List>
+          ))}
+        </Box>
+      </Drawer>
     </Box>
   );
 }

@@ -29,7 +29,8 @@ import ContainersPage from './Containers';
 import SerialsPage from './Serials';
 import KittingPage from './Kitting';
 import NavBar from './NavBar';
-import { Fab, Typography } from '@mui/material';
+import { Box, Typography } from '@mui/material';
+import { AppThemeProvider } from './theme';
 import WorkersPage from './WorkersPage';
 import SchedulePage from './SchedulePage';
 import { LocalizationProvider } from '@mui/x-date-pickers';
@@ -65,16 +66,10 @@ function Shell() {
   const only = (anyOf: Permission[], element: React.ReactNode) => <RequirePermission anyOf={anyOf}>{element}</RequirePermission>;
 
   return (
-      <div key={locale.dataUpdatedAt} style={{ display: 'flex', flexDirection: 'row', overflow: 'hidden',  }}>
-        {session ? (
-          <NavBar />
-        ) : ''}
+      <Box key={locale.dataUpdatedAt} sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+        {session ? <NavBar /> : null}
         <Notification message={notification} showNotification={popNotification} />
-        <div className="no-print" style={{position: "fixed", right: "24px", top: "24px"}}>
-          <Fab color="primary" aria-label="help" onClick={() => console.log("Help clicked")}>
-            <h1>?</h1>
-          </Fab>
-        </div>
+        <Box component="main" sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <Routes>
           <Route path="/" element={page(<LandingPage user={session?.user as unknown as AuthUser ?? null} />)} />
           <Route path="/login" element={<LoginPage setUser={setAuthUser} setNotification={n} />} />
@@ -110,7 +105,8 @@ function Shell() {
           <Route path="/timesheets" element={only(['MANAGE_WORKFORCE'], <TimesheetPage setNotification={n}/>)} />
           <Route path="*" element={page(<Typography sx={{ p: 4 }} variant="h5">Page not found</Typography>)} />
         </Routes>
-      </div>
+        </Box>
+      </Box>
   );
 }
 
@@ -119,6 +115,7 @@ const queryClient = makeQueryClient();
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
+    <AppThemeProvider>
     <LocalizationProvider dateAdapter={AdapterDayjs}>
     <Router>
       <AuthProvider>
@@ -126,6 +123,7 @@ function App() {
       </AuthProvider>
     </Router>
     </LocalizationProvider>
+    </AppThemeProvider>
     </QueryClientProvider>
   );
 }

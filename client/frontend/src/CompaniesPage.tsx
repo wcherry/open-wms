@@ -10,6 +10,7 @@ import MenuItem from '@mui/material/MenuItem';
 import SearchBar from './components/SearchBar';
 import { CheckBoxOutlineBlank } from '@mui/icons-material';
 import { CheckBoxOutlined } from '@mui/icons-material';
+import Page from './components/Page';
 
 export default function  CompaniesPage(props: BaseProps) {
     const [companies, setCompanies] = useState([]);
@@ -35,7 +36,7 @@ export default function  CompaniesPage(props: BaseProps) {
     } 
 
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', width: "65%" }}>
+        <Page>
         {/* <ExceptionsDetailsModal value={selectedException} show={showDetailsModal} onSubmit={handleExceptionResolved} onCancel={handleCloseDetailsModal} setNotification={props.setNotification}/> */}
         <PanelBar title="Companies">
           <FormControl style={{width: "10%", marginLeft: "24px"}}>
@@ -55,6 +56,6 @@ export default function  CompaniesPage(props: BaseProps) {
           <SearchBar />
           </PanelBar>
             <BasicTable headers={headers} data={companies.map((it: Company) => {return {...it, ...it.address}})} />
-        </div>
+        </Page>
     );
 };

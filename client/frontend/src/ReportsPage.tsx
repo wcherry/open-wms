@@ -16,6 +16,7 @@ import Page from './components/Page';
 import { BolView, LoadPackingLists } from './FreightDocs';
 import type { BillOfLading, CostOfGoodsShipped } from './api-types';
 import { AdjustmentsReport } from './Adjustments';
+import PaperBox from './components/PaperBox';
 
 const TABS = ['labels', 'valuation', 'cogs', 'timesheets', 'manifest', 'packing', 'adjustments'] as const;
 type TabId = typeof TABS[number];
@@ -128,9 +129,9 @@ function Labels({ warehouses, loads }: { warehouses: Warehouse[], loads: Load[] 
           : <WarehouseSelect warehouses={warehouses} value={warehouseId} onChange={setWarehouseId} />}
         <Button variant="contained" startIcon={<PrintIcon />} disabled={labels.length === 0} onClick={() => window.print()}>Print {labels.length}</Button>
       </Stack>
-      <Box className="print-area label-sheet" sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, backgroundColor: 'white', p: 1 }}>
+      <PaperBox className="print-area label-sheet" sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, p: 1 }}>
         {labels.length === 0 ? <Typography className="no-print">Nothing to print yet.</Typography> : labels}
-      </Box>
+      </PaperBox>
     </>
   );
 }
@@ -158,7 +159,7 @@ function ValuationReport({ warehouses }: { warehouses: Warehouse[] }) {
       </Stack>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {valuation && (
-        <Box className="print-area" sx={{ backgroundColor: 'white' }}>
+        <PaperBox className="print-area">
           <Typography variant="h6">Inventory valuation · {new Date().toLocaleDateString()}</Typography>
           <Table size="small">
             <TableHead><TableRow><TableCell>Warehouse</TableCell><TableCell>SKU</TableCell><TableCell>Item</TableCell><TableCell>{byLot ? 'Lot' : ''}</TableCell><TableCell>Method</TableCell>
@@ -184,7 +185,7 @@ function ValuationReport({ warehouses }: { warehouses: Warehouse[] }) {
           <Typography variant="body2" color="text.secondary" className="no-print" sx={{ mt: 2 }}>
             Each warehouse values stock by its <i>costing_method</i> setting: STANDARD (the item's unit cost), FIFO (what each lot cost) or AVERAGE.
           </Typography>
-        </Box>
+        </PaperBox>
       )}
     </>
   );
@@ -284,7 +285,7 @@ export function ManifestView({ manifest }: { manifest: Manifest }) {
   const { load } = manifest;
   const shipping = load.loadType === 'SHIPPING';
   return (
-    <Box className="print-area" sx={{ backgroundColor: 'white', p: 2 }}>
+    <PaperBox className="print-area" sx={{ p: 2 }}>
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
         <Box>
           <Typography variant="h5" sx={{ fontWeight: 800 }}>{shipping ? 'Bill of Lading' : 'Receiving Manifest'}</Typography>
@@ -325,7 +326,7 @@ export function ManifestView({ manifest }: { manifest: Manifest }) {
           <Box key={s} sx={{ flex: 1, borderTop: '1px solid black', pt: 0.5 }}><Typography variant="caption">{s}</Typography></Box>
         ))}
       </Stack>
-    </Box>
+    </PaperBox>
   );
 }
 

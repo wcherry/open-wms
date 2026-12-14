@@ -10,6 +10,7 @@ import { useNavigate, useParams } from "react-router";
 import { api, errorMessage, fetchOne } from './service';
 import Title from './components/Title';
 import FloorMap from './FloorMap';
+import Page from './components/Page';
 
 type DockForm = { id?: number, name: string, mapX: string, mapY: string, mapWidth: string, mapHeight: string };
 const toForm = (d?: Dock): DockForm => ({
@@ -75,7 +76,8 @@ export default function WarehousePage({ setNotification }: BaseProps) {
 
   const address = warehouse.address;
   return (
-    <Paper sx={{ mt: 2, width: 'calc(100% - 360px)' }}>
+    <Page>
+    <Paper>
       <Title>{warehouse.name}</Title>
       <Stack direction="row" spacing={2} sx={{ p: 2, alignItems: 'center' }}>
         <Typography sx={{ flexGrow: 1 }}>
@@ -147,5 +149,6 @@ export default function WarehousePage({ setNotification }: BaseProps) {
         </DialogActions>
       </Dialog>
     </Paper>
+    </Page>
   );
 }

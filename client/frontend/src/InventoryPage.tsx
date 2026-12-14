@@ -10,6 +10,7 @@ import Title from './components/Title';
 import SearchBar from './components/SearchBar';
 import PanelBar from './components/PanelBar';
 import BasicTable from './components/BasicTable';
+import Page from './components/Page';
 
 export default function InventoryPage(props : BaseProps) {
   const [loading, setLoading] = useState<boolean>(true);
@@ -72,7 +73,7 @@ export default function InventoryPage(props : BaseProps) {
   ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', width: "65%" }}>
+    <Page>
       <InventoryDetailsModal value={selectedInventory} show={showDetailsModal} onCancel={handleCloseDetailsModal} setNotification={props.setNotification}/>
       <PanelBar title="Inventory">
         <WarehouseDropdown onWarehouseChange={handleWarehouseChange}/>
@@ -80,6 +81,6 @@ export default function InventoryPage(props : BaseProps) {
         <SearchBar />
       </PanelBar>
       <BasicTable loading={loading} refreshData={handleRefreshData} headers={headers} data={inventory} onRowClick={handleInventoryDetails}/>
-    </div>
+    </Page>
   );
 }

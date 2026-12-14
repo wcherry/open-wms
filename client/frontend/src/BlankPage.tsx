@@ -16,7 +16,7 @@ export default function InventoryPage(props : BaseProps) {
   }
 
   return (
-      <div style={{marginTop: "24px", padding: "8px", width: "800px", backgroundColor: 'white'}}>
+      <div style={{marginTop: "24px", padding: "8px", width: "800px"}}>
         <Title>Name {window.location.pathname.slice(1)}</Title>
       </div>
   );

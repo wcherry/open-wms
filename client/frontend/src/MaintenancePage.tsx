@@ -231,7 +231,7 @@ export default function MaintenancePage({ setNotification }: BaseProps) {
   ];
 
   return (
-    <Page display="column" width="calc(100% - 360px)">
+    <Page>
       <ReportIssueDialog show={showReport} warehouses={warehouses} setNotification={setNotification}
         onClose={(created) => { setShowReport(false); if (created) refresh(); }} />
       <IssueDialog issue={selected} workers={workers} warehouseName={warehouseName} setNotification={setNotification}

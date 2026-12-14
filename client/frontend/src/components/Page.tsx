@@ -1,15 +1,21 @@
 import React from 'react'
 import Box from '@mui/material/Box';
+import { useAppTheme } from '../theme';
 
-const styles = {
-    column: { display: 'flex', flexDirection: 'column', width: "65%" },
-    row: { display: 'flex', flexDirection: 'row', marginTop: "20px", width: "70%" },
-} as const;
-
-/** A page's content area. `width` overrides the default width (65% for a column, 70% for a row). */
-export default function Page({display, width, children}: {display?: "row"|"column", width?: string, children: React.ReactNode}) {
-    const style = display === "row" ? styles.row : styles.column;
+/**
+ * A page's content area: the full width up to a comfortable maximum, padded by the density.
+ * `display="row"` lays the children side by side (wrapping on a narrow screen).
+ */
+export default function Page({display, children}: {display?: "row"|"column", children: React.ReactNode}) {
+    const { density } = useAppTheme();
     return (
-        <Box sx={width ? { ...style, width } : style}>{children}</Box>
+        <Box sx={{
+            width: '100%', maxWidth: 1600, mx: 'auto', boxSizing: 'border-box', minWidth: 0,
+            px: `${density.pagePaddingX}px`, py: `${density.pagePaddingY}px`,
+            display: 'flex', flexDirection: display === 'row' ? 'row' : 'column',
+            flexWrap: display === 'row' ? 'wrap' : 'nowrap', gap: display === 'row' ? 2 : 0,
+        }}>
+            {children}
+        </Box>
     )
 }
