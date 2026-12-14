@@ -1,6 +1,8 @@
 # Build outputs and dependencies
 target/
 **/node_modules/
+# Yarn's local install state and cache (the image installs its own)
+client/frontend/.yarn/
 client/frontend/build/
 client/frontend/version.txt
 client/mobile/
