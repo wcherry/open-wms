@@ -288,6 +288,17 @@ erDiagram
         int qty
     }
 
+    pick_faces {
+        int id PK
+        int warehouse_id FK
+        int storage_id FK
+        varchar sku
+        int min_qty
+        int max_qty
+        varchar replenish_uom
+        boolean active
+    }
+
     %% Auth & Identity
     users ||--o{ user_devices : "registered on"
     users ||--o{ auth_events : "generates"
@@ -328,6 +339,7 @@ erDiagram
     warehouses ||--o{ transfers : "sends"
     warehouses ||--o{ transfers : "receives"
     transfers ||--o{ transfer_lines : "lists"
+    storage_space ||--o| pick_faces : "is a pick face"
     transfers ||--o| loads : "ships and receives on"
     loads ||--o{ load_pallets : "linked via"
     loads ||--o{ schedule_pallets : "referenced in"

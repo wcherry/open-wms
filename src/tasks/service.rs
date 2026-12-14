@@ -487,6 +487,16 @@ pub async fn short(conn: &mut SqliteConnection, id: i64, dto: &ShortTaskDto, use
             .execute(&mut *conn)
             .await?;
     }
+    // The face (if it is one) is refilled at once (design.md §16.6).
+    let (warehouse_id, sku, storage_id): (i64, String, Option<i64>) =
+        query_as("SELECT COALESCE(l.warehouse_id, 0), l.sku, t.from_storage_id FROM work_tasks t JOIN lots l ON l.id = ? WHERE t.id = ?")
+            .bind(task.lot_id)
+            .bind(id)
+            .fetch_one(&mut *conn)
+            .await?;
+    if storage_id.is_some() {
+        crate::replenishment::service::on_short(&mut *conn, warehouse_id, &sku, storage_id, user.user_id).await?;
+    }
     let Allocation { picks, shortages } = crate::picking::allocate_in(conn, task.load_id, false, &[task.lot_id], None, user).await?;
     let line_id: i64 = query_scalar("SELECT load_line_id FROM picks WHERE id = ?").bind(task.pick_id).fetch_one(&mut *conn).await?;
     let still_short = shortages.iter().filter(|s| s.load_line_id == line_id).map(|s| s.qty).sum();

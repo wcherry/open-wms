@@ -35,7 +35,7 @@ fn mv(body: Value) -> test::TestRequest {
     test::TestRequest::post().uri("/api/inventory/moves").set_json(body)
 }
 
-async fn ledger_balanced(state: &AppState) {
+pub(super) async fn ledger_ok(state: &AppState) {
     let mut conn = state.pool.acquire().await.unwrap();
     assert!(crate::inventory::ledger::mismatches(&mut conn).await.unwrap().is_empty(), "the ledger matches the lots");
 }
@@ -110,7 +110,7 @@ async fn moves_check_the_destination_split_lots_and_keep_picks() {
     assert_eq!(all["lots"].as_array().unwrap().len(), 1);
     assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM lots WHERE storage_id = {cool} AND item_qty > 0")).await, 0);
     call(&app, mv(json!({ "storageId": cool, "toStorageScanCode": "123-123-123" })), &picker, StatusCode::BAD_REQUEST).await;
-    ledger_balanced(&state).await;
+    ledger_ok(&state).await;
 }
 
 #[actix_web::test]
@@ -159,7 +159,7 @@ async fn move_tasks_are_claimed_and_confirmed_at_their_destination() {
 
     let listed = call(&app, test::TestRequest::get().uri("/api/inventory/move-tasks?warehouseId=1&status=DONE,CANCELLED"), &picker, StatusCode::OK).await;
     assert_eq!(listed.as_array().unwrap().len(), 2);
-    ledger_balanced(&state).await;
+    ledger_ok(&state).await;
 }
 
 #[actix_web::test]
@@ -229,7 +229,7 @@ async fn a_transfer_leaves_one_warehouse_and_arrives_in_the_other() {
         let on_hand = scalar(&state, &format!("SELECT COALESCE(SUM(item_qty), 0) FROM lots WHERE warehouse_id = {wh} AND sku = '{STRAWBERRIES}' AND status IN ('RECEIVED', 'STORED', 'PICKED')")).await;
         assert_eq!(ledger, on_hand, "warehouse {wh}");
     }
-    ledger_balanced(&state).await;
+    ledger_ok(&state).await;
 
     // A draft can be cancelled; a received transfer can't.
     call(&app, status(id, "CANCELLED"), &admin, StatusCode::BAD_REQUEST).await;

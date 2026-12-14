@@ -5857,6 +5857,130 @@ class Pick {
       };
 }
 
+/// A pick face with its fill level.
+class PickFace {
+  final bool active;
+  /// On hand less pending picks
+  final int available;
+  final int id;
+  final String? itemName;
+  final int maxQty;
+  /// Base units
+  final int minQty;
+  /// Stored in the face now
+  final int onHand;
+  /// Replenished in whole units of this (e.g. CASE); empty = base units
+  final String? replenishUom;
+  final String sku;
+  final int storageId;
+  final String storageName;
+  final String storageScanCode;
+  /// The live REPLENISH task, if any
+  final int? taskId;
+  final int? taskQty;
+  final String? taskStatus;
+  final int warehouseId;
+
+  const PickFace({
+    required this.active,
+    required this.available,
+    required this.id,
+    this.itemName,
+    required this.maxQty,
+    required this.minQty,
+    required this.onHand,
+    this.replenishUom,
+    required this.sku,
+    required this.storageId,
+    required this.storageName,
+    required this.storageScanCode,
+    this.taskId,
+    this.taskQty,
+    this.taskStatus,
+    required this.warehouseId,
+  });
+
+  factory PickFace.fromJson(Map<String, dynamic> json) => PickFace(
+        active: json['active'] as bool,
+        available: (json['available'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        maxQty: (json['maxQty'] as num).toInt(),
+        minQty: (json['minQty'] as num).toInt(),
+        onHand: (json['onHand'] as num).toInt(),
+        replenishUom: json['replenishUom'] == null ? null : json['replenishUom'] as String,
+        sku: json['sku'] as String,
+        storageId: (json['storageId'] as num).toInt(),
+        storageName: json['storageName'] as String,
+        storageScanCode: json['storageScanCode'] as String,
+        taskId: json['taskId'] == null ? null : (json['taskId'] as num).toInt(),
+        taskQty: json['taskQty'] == null ? null : (json['taskQty'] as num).toInt(),
+        taskStatus: json['taskStatus'] == null ? null : json['taskStatus'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'available': available,
+        'id': id,
+        'itemName': itemName,
+        'maxQty': maxQty,
+        'minQty': minQty,
+        'onHand': onHand,
+        'replenishUom': replenishUom,
+        'sku': sku,
+        'storageId': storageId,
+        'storageName': storageName,
+        'storageScanCode': storageScanCode,
+        'taskId': taskId,
+        'taskQty': taskQty,
+        'taskStatus': taskStatus,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// Creating or changing a pick face. Quantities are in `uom` (base units when left out).
+class PickFaceDto {
+  final bool? active;
+  final int maxQty;
+  final int minQty;
+  final String? replenishUom;
+  final String sku;
+  final int storageId;
+  /// The unit min and max are entered in
+  final String? uom;
+
+  const PickFaceDto({
+    this.active,
+    required this.maxQty,
+    required this.minQty,
+    this.replenishUom,
+    required this.sku,
+    required this.storageId,
+    this.uom,
+  });
+
+  factory PickFaceDto.fromJson(Map<String, dynamic> json) => PickFaceDto(
+        active: json['active'] == null ? null : json['active'] as bool,
+        maxQty: (json['maxQty'] as num).toInt(),
+        minQty: (json['minQty'] as num).toInt(),
+        replenishUom: json['replenishUom'] == null ? null : json['replenishUom'] as String,
+        sku: json['sku'] as String,
+        storageId: (json['storageId'] as num).toInt(),
+        uom: json['uom'] == null ? null : json['uom'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'maxQty': maxQty,
+        'minQty': minQty,
+        'replenishUom': replenishUom,
+        'sku': sku,
+        'storageId': storageId,
+        'uom': uom,
+      };
+}
+
 /// A pick task with everything a picker needs to see.
 class PickTask {
   final int? assignedTo;
@@ -6686,6 +6810,29 @@ class ReleasedWave {
       };
 }
 
+/// What a replenishment run did.
+class ReplenishmentRun {
+  /// REPLENISH tasks created
+  final List<int> created;
+  /// Faces below min with no reserve stock to refill them
+  final List<PickFace> noReserve;
+
+  const ReplenishmentRun({
+    required this.created,
+    required this.noReserve,
+  });
+
+  factory ReplenishmentRun.fromJson(Map<String, dynamic> json) => ReplenishmentRun(
+        created: (json['created'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        noReserve: (json['noReserve'] as List<dynamic>).map((e) => PickFace.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'created': created,
+        'noReserve': noReserve.map((e) => e.toJson()).toList(),
+      };
+}
+
 class ResolveAction {
   final int actionId;
   final int refId;
@@ -6792,6 +6939,22 @@ class RoleInfo {
         'description': description,
         'permissions': permissions,
         'role': role,
+      };
+}
+
+class RunDto {
+  final int warehouseId;
+
+  const RunDto({
+    required this.warehouseId,
+  });
+
+  factory RunDto.fromJson(Map<String, dynamic> json) => RunDto(
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'warehouseId': warehouseId,
       };
 }
 

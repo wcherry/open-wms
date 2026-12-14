@@ -394,6 +394,11 @@ pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
         + cross_dock_stale(app_state).await?
         + qc_overdue(app_state).await?
         + transfer_overdue(app_state).await?;
+    let (replenished, no_reserve) = crate::replenishment::replenish_all(app_state).await?;
+    let added = added + no_reserve;
+    if replenished > 0 {
+        info!("......Created {replenished} replenishment tasks");
+    }
     let counts = crate::cycle_counts::schedule_due_counts(app_state).await?;
     crate::mobile::work::prune_requests(&app_state.pool).await?;
     info!("......Added {added} new exceptions and scheduled {counts} cycle counts");

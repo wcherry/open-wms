@@ -588,6 +588,23 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
 - **Web:** a Move button on stored lots in the inventory dialog; Inventory → Moves (`/moves`, the task queue, Ask for a move) and Inventory → Transfers (`/transfers`: create, start picking, ship, cancel).
 - **Mobile:** Move stock (`/move`: scan the pallet, choose the lot, quantity, scan the destination; queued offline) and Move tasks (`/moveTasks`: claim, scan the destination, Done; queued offline).
 
+### 16.6 Replenishment (B6)
+- Migration `0021_replenishment.sql`; code `src/replenishment/`; tests `src/tests/replenishment.rs` (and a unit test of the rounding), `client/frontend/src/replenishment.test.tsx`.
+- **Location roles (decision D1, as built):** roles are derived, with no `zone_type` column. A location is a **pick face** when it has an active `pick_faces` row; QUARANTINE and CROSS_DOCK stay space types; every other location is **reserve**.
+- **Pick faces** (`pick_faces`, MANAGE_OPERATIONS to edit): one SKU per location (a SKU may have several faces), `min_qty` and `max_qty` in base units (entered in any unit with `uom`), and `replenish_uom` to refill in whole units (e.g. CASE). A quarantine or cross-dock location can't be a face; a second face in one location is a 409. Retiring a face (`DELETE`) cancels its open task.
+- A face's **available** quantity is its STORED stock of the SKU less pending picks on it.
+- **Min/max:** below min, with no live REPLENISH task for the face, a REPLENISH task (§16.5, `ref_type` PICK_FACE, priority 2) moves stock toward max from the first reserve lot by FEFO that has free stock (STORED, unheld, unexpired, not reserved by picks or tasks).
+  - The quantity is what reaches max, rounded down to whole `replenish_uom`, at most the lot's free stock. An empty face takes one whole unit even if that passes max.
+  - One task per face; it moves one lot (the next check makes another if the face is still low).
+  - Checked by the rules engine for every face, by `POST /replenishment/run {warehouseId}` (MANAGE_OPERATIONS), and after each pick confirmed from a face.
+- **Urgent:** a short pick at a face replenishes it at once at priority 1, even above min (up to max); a live task for the face becomes priority 1.
+- **No reserve:** a face below min with nothing to refill it raises LOW_STOCK (code 5) for the item, naming the face (Error when the face is empty).
+- **Allocation prefers faces:** among the lots allocation may use, face stock comes first, then reserve by FEFO. An order line of at least `pick_from_reserve_threshold` base units (setting, default 0 = off) takes reserve first.
+- A done REPLENISH task writes MOVE rows with reason `REPLENISH`, skips the room check and goes onto the pallet already in the face.
+- **API:** `GET /pick-faces?warehouseId&sku&storageId&all` (with on hand, available and the live task), `POST /pick-faces`, `PUT /pick-faces/{id}`, `DELETE /pick-faces/{id}`, `POST /replenishment/run`. The tasks are `GET /inventory/move-tasks?kind=REPLENISH`.
+- **Web:** Inventory → Replenishment (`/replenishment`): faces with fill bars (min marked), the editor, Retire, Replenish now. REPLENISH tasks are on the Moves page.
+- **Mobile:** REPLENISH tasks come through Move tasks (§16.5), most urgent first.
+
 ## 17. Outbound (Group A)
 
 The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay the shipment:** an order is what a customer wants, a load is what leaves the dock, and orders are planned onto loads.

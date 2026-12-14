@@ -71,6 +71,7 @@ src/
 ├── quality/ # holds (lot_holds_v), QC rules, QC on receipt and inspections (§16.4)
 ├── moves/ # moves within a warehouse, MOVE/REPLENISH tasks (§16.5)
 ├── transfers/ # transfers between warehouses on shipping and receiving loads (§16.5)
+├── replenishment/ # pick faces, min/max and urgent REPLENISH tasks (§16.6)
 ├── orders/          # customer orders, load planning; order status follows load lines and picks (§17)
 ├── packing/         # carton types, cartonization, SSCC, pack verification, weight check (§17.4)
 ├── shipping.rs      # the shipment notice (shipment.confirmed) of a completed load (§17.5)

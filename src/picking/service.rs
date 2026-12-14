@@ -200,6 +200,14 @@ pub async fn allocate_in(
     let load = open_shipping_load(load_id, &mut *conn).await?;
     let excluded = format!(",{},", exclude_lots.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(","));
     let lines = find_lines(load_id, &mut *conn).await?;
+    // Lines this large come from reserve first; smaller ones from pick faces (design.md §16.6).
+    let reserve_threshold: i64 = query_scalar(
+        "SELECT CAST(value AS INTEGER) FROM settings WHERE name = 'pick_from_reserve_threshold' AND warehouse_id IN (?, 0) ORDER BY warehouse_id DESC LIMIT 1",
+    )
+    .bind(load.warehouse_id)
+    .fetch_optional(&mut *conn)
+    .await?
+    .unwrap_or(0);
 
     let mut new_picks = Vec::new();
     let mut shortages = Vec::new();
@@ -249,7 +257,8 @@ pub async fn allocate_in(
               -- Held stock isn't allocated (design.md §16.4)
               AND NOT EXISTS (SELECT 1 FROM lot_holds_v h WHERE h.lot_id = l.id)
               AND (? IS NULL OR (l.item_best_by_date IS NOT NULL AND datetime(l.item_best_by_date) >= datetime('now', '+' || ? || ' days')))
-            ORDER BY l.item_best_by_date IS NULL, datetime(l.item_best_by_date), l.status <> ?, l.id")
+            ORDER BY CASE WHEN EXISTS (SELECT 1 FROM pick_faces f WHERE f.storage_id = l.storage_id AND f.sku = l.sku AND f.active) THEN ? ELSE 1 END,
+                l.item_best_by_date IS NULL, datetime(l.item_best_by_date), l.status <> ?, l.id")
             .bind(load.warehouse_id)
             .bind(&line.sku)
             .bind(lot_status::STORED)
@@ -259,6 +268,7 @@ pub async fn allocate_in(
             .bind(&excluded)
             .bind(min_days)
             .bind(min_days)
+            .bind(if reserve_threshold > 0 && needed >= reserve_threshold { 2 } else { 0 })
             .bind(lot_status::STORED)
             .fetch_all(&mut *conn)
             .await?;
@@ -364,7 +374,7 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
         return Err(FlowError::Invalid(format!("Pick {pick_id} is {}", pick.status)));
     }
 
-    let (lot_qty, lot_status_now): (i64, String) = query_as("SELECT item_qty, status FROM lots WHERE id = ?")
+    let (lot_qty, lot_status_now, from_storage, sku): (i64, String, Option<i64>, String) = query_as("SELECT item_qty, status, storage_id, sku FROM lots WHERE id = ?")
         .bind(pick.lot_id)
         .fetch_one(&mut *conn)
         .await?;
@@ -427,6 +437,8 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
 
     let pick = find_pick(pick_id, &mut *conn).await?.ok_or_else(|| FlowError::NotFound(format!("Pick {pick_id}")))?;
     crate::tasks::service::sync_pick_tasks(&mut *conn, user.user_id).await?;
+    // A face that fell below min is refilled (design.md §16.6).
+    crate::replenishment::service::after_pick(&mut *conn, from_storage, &sku, user.user_id).await?;
     Ok(pick)
 }
 

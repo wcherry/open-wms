@@ -1722,6 +1722,43 @@ export interface Pick {
   taskStatus?: string | null;
 }
 
+// A pick face with its fill level.
+export interface PickFace {
+  active: boolean;
+  // On hand less pending picks
+  available: number;
+  id: number;
+  itemName?: string | null;
+  maxQty: number;
+  // Base units
+  minQty: number;
+  // Stored in the face now
+  onHand: number;
+  // Replenished in whole units of this (e.g. CASE); empty = base units
+  replenishUom?: string | null;
+  sku: string;
+  storageId: number;
+  storageName: string;
+  storageScanCode: string;
+  // The live REPLENISH task, if any
+  taskId?: number | null;
+  taskQty?: number | null;
+  taskStatus?: string | null;
+  warehouseId: number;
+}
+
+// Creating or changing a pick face. Quantities are in `uom` (base units when left out).
+export interface PickFaceDto {
+  active?: boolean | null;
+  maxQty: number;
+  minQty: number;
+  replenishUom?: string | null;
+  sku: string;
+  storageId: number;
+  // The unit min and max are entered in
+  uom?: string | null;
+}
+
 // A pick task with everything a picker needs to see.
 export interface PickTask {
   assignedTo?: number | null;
@@ -1972,6 +2009,14 @@ export interface ReleasedWave {
   wave: WaveDetail;
 }
 
+// What a replenishment run did.
+export interface ReplenishmentRun {
+  // REPLENISH tasks created
+  created: number[];
+  // Faces below min with no reserve stock to refill them
+  noReserve: PickFace[];
+}
+
 export interface ResolveAction {
   actionId: number;
   refId: number;
@@ -1998,6 +2043,10 @@ export interface RoleInfo {
   description: string;
   permissions: Permission[];
   role: string;
+}
+
+export interface RunDto {
+  warehouseId: number;
 }
 
 // A pallet found by its scan code, with its lots and load.

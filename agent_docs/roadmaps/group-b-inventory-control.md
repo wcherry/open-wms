@@ -36,6 +36,10 @@ It sets the build order, what each step adds to the schema, API, web and mobile 
   - *As built:* a whole lot alone on its pallet keeps the pallet; part of a lot goes onto a new `MV-{id}` pallet or one scanned in the destination.
   - *As built:* transfer lines carry no lot code. While in transit the lots are INCOMING on the receiving load in the other warehouse (no ledger row until received); the sending side writes TRANSFER_OUT when it ships.
   - *As built:* the web Move action is on the inventory dialog's lots only, not the location views (KI-81).
+- **B6 (replenishment) is done** (design.md §16.6, 2026-12-13). D1 is decided: roles are derived (see section 6).
+  - *As built:* allocation takes from faces and reserve alike (faces first), so a shortage at allocation means reserve is empty too: there is no on-demand task at allocation, and pick tasks never wait (no BLOCKED status). A short pick at a face makes an urgent task.
+  - *As built:* REPLENISH tasks are claimed through the handheld's Move tasks (urgent first), not "Get next task". The task list is `GET /inventory/move-tasks?kind=REPLENISH`; there is no separate `/replenishment/tasks`.
+  - *As built:* no bulk CSV import of faces, and fill levels aren't on the floor map: they will be a layer of the layout tool (KI-82).
   - *As built:* held stock may still be adjusted and counted. Cross-dock plans leave it out.
   - *As built:* hold badges show on lots and the inventory list, not yet on storage location views (KI-80).
 - Design sections: Group B is design.md **§16** (built first), Group A is **§17**.
@@ -428,7 +432,7 @@ Each step includes its share of these:
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D1 | Location roles (pick face, reserve, staging, quarantine): a new `zone_type` column, or reuse `space_type` | New `zone_type` column: `space_type` describes the physical slot (shelf, rack); its role is separate |
+| D1 | Location roles (pick face, reserve, staging, quarantine): a new `zone_type` column, or reuse `space_type` | **Decided (B6): derived roles.** A pick face is a location with a `pick_faces` row; QUARANTINE and CROSS_DOCK stay space types; everything else is reserve. No `zone_type` column. |
 | D2 | Capacity by container type (B7), or keep counting pallets | Add `capacity_type` (PALLET default) so current data is unchanged and shelves can count cases |
 | D3 | Costing under FEFO picking: specific identification (the cost of the lot actually picked) or strict FIFO layers regardless of which lot was picked | Specific identification: exact for lot-tracked goods, and needs no separate layer table |
 | D4 | Order of Group A and B | The interleaved sequence in section 3 (B1, B3, B4, B2, B5 before Group A's order work) |
