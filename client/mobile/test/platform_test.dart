@@ -425,4 +425,35 @@ void main() {
     expect(nested, {'parentLpn': 'P-LPN'});
     expect(find.text('• C-LPN (case, 40)'), findsOneWidget);
   });
+
+  testWidgets('A serialized pick asks for one serial per unit, refusing repeats', (tester) async {
+    Object? confirmed;
+    final client = MockClient((request) async {
+      if (request.method == 'GET') {
+        return json({
+          'id': 8, 'warehouseId': 1, 'status': 'ASSIGNED', 'priority': 3, 'pickId': 80, 'loadId': 5, 'sku': 'S', 'qty': 2,
+          'lotId': 30, 'lotScanCode': 'LOT-A', 'storageName': 'Fresh', 'storageScanCode': 'LOC-1', 'serialTracking': 'FULL',
+        });
+      }
+      if (request.url.path.endsWith('/confirm')) confirmed = jsonDecode(request.body);
+      return json({});
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: PickScreen(service: service, taskId: 8)));
+    await tester.pumpAndSettle();
+    for (final (key, value) in [('scanLocation', 'LOC-1'), ('scanItem', 'S'), ('scanSerial', 'SN-1'), ('scanSerial', 'SN-1')]) {
+      await tester.enterText(find.byKey(Key(key)), value);
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pump();
+    }
+    expect(find.text('Serial SN-1 was already scanned'), findsOneWidget);
+    expect(find.text('Serials: 1 of 2'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('scanSerial')), 'SN-2');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('scanPallet')), 'OUT-1');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(confirmed, {'locationScan': 'LOC-1', 'itemScan': 'S', 'qty': 2, 'toScanCode': 'OUT-1', 'serials': ['SN-1', 'SN-2']});
+  });
 }

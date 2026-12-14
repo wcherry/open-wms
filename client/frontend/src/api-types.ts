@@ -472,6 +472,8 @@ export interface ConfirmMoveTaskDto {
 export interface ConfirmPickDto {
   // Scan code of the outbound pallet; a new code builds a new pallet on the load
   palletScanCode: string;
+  // For a serialized item (design.md §16.8): one serial per unit
+  serials?: string[];
 }
 
 // What the picker scanned.
@@ -482,6 +484,8 @@ export interface ConfirmTaskDto {
   locationScan: string;
   // Base units picked; must be the full quantity (use a short pick otherwise). Default: all.
   qty?: number | null;
+  // For a serialized item (design.md §16.8): one serial per unit
+  serials?: string[];
   // The outbound pallet or tote the pick goes onto
   toScanCode: string;
 }
@@ -1835,6 +1839,8 @@ export interface PickTask {
   qty: number;
   // The quantity in the item's units, e.g. "1 PL + 2 CS"
   qtyDisplay?: string | null;
+  // NONE, OUTBOUND or FULL: scan one serial per unit when not NONE (design.md §16.8)
+  serialTracking?: string | null;
   shortQty?: number | null;
   shortReason?: string | null;
   sku: string;
@@ -2036,12 +2042,22 @@ export interface RecentException {
   warehouseId: number;
 }
 
+// Registering serials on a FULL item's lot: EXPECTED on an incoming lot, else IN_STOCK.
+export interface RegisterSerialsDto {
+  lotId: number;
+  serials: string[];
+}
+
 export interface RegisterUserDto {
   email: string;
   firstName: string;
   lastName: string;
   password: string;
   username: string;
+}
+
+export interface Registered {
+  registered: number;
 }
 
 export interface ReleaseDto {
@@ -2177,6 +2193,61 @@ export interface ScheduledWork {
   workerId: number;
 }
 
+// A serial: where it is, or the customer it went to, and its history.
+export interface Serial {
+  customer?: string | null;
+  id: number;
+  loadId?: number | null;
+  lotCode?: string | null;
+  lotId?: number | null;
+  orderId?: number | null;
+  orderNumber?: string | null;
+  palletLpn?: string | null;
+  receivedAt?: string | null;
+  serial: string;
+  shippedAt?: string | null;
+  sku: string;
+  // EXPECTED, IN_STOCK, PICKED, SHIPPED, RETURNED or SCRAPPED
+  status: string;
+  storageName?: string | null;
+  warehouseId?: number | null;
+}
+
+export interface SerialCount {
+  counted: number;
+  expected: number;
+  // Should be there but weren't scanned
+  missing: string[];
+  // Scanned but not expected there
+  unexpected: string[];
+}
+
+// A serial count of a lot or a location: every unit scanned, compared with what should be there.
+export interface SerialCountDto {
+  lotId?: number | null;
+  serials: string[];
+  storageId?: number | null;
+}
+
+export interface SerialEvent {
+  createdAt?: string | null;
+  createdBy?: number | null;
+  event: string;
+  lotId?: number | null;
+  refId?: number | null;
+  refType?: string | null;
+}
+
+export interface SerialHistory {
+  events: SerialEvent[];
+  serial: Serial;
+}
+
+export interface SerialTrackingDto {
+  // NONE, OUTBOUND or FULL
+  serialTracking: string;
+}
+
 // A setting to save: global (`warehouseId` 0) or a warehouse's override.
 export interface SettingDto {
   name: string;
@@ -2284,6 +2355,8 @@ export interface ShortTaskDto {
   reason: string;
   // Also schedule a count of the location today
   recount?: boolean;
+  // For a serialized item: the serials of the units found
+  serials?: string[];
   // Where the found quantity goes; needed when `qty` is above 0
   toScanCode?: string | null;
 }

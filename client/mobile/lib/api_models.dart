@@ -1615,17 +1615,22 @@ class ConfirmMoveTaskDto {
 class ConfirmPickDto {
   /// Scan code of the outbound pallet; a new code builds a new pallet on the load
   final String palletScanCode;
+  /// For a serialized item (design.md §16.8): one serial per unit
+  final List<String>? serials;
 
   const ConfirmPickDto({
     required this.palletScanCode,
+    this.serials,
   });
 
   factory ConfirmPickDto.fromJson(Map<String, dynamic> json) => ConfirmPickDto(
         palletScanCode: json['palletScanCode'] as String,
+        serials: json['serials'] == null ? null : (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
       );
 
   Map<String, dynamic> toJson() => {
         'palletScanCode': palletScanCode,
+        'serials': serials,
       };
 }
 
@@ -1637,6 +1642,8 @@ class ConfirmTaskDto {
   final String locationScan;
   /// Base units picked; must be the full quantity (use a short pick otherwise). Default: all.
   final int? qty;
+  /// For a serialized item (design.md §16.8): one serial per unit
+  final List<String>? serials;
   /// The outbound pallet or tote the pick goes onto
   final String toScanCode;
 
@@ -1644,6 +1651,7 @@ class ConfirmTaskDto {
     required this.itemScan,
     required this.locationScan,
     this.qty,
+    this.serials,
     required this.toScanCode,
   });
 
@@ -1651,6 +1659,7 @@ class ConfirmTaskDto {
         itemScan: json['itemScan'] as String,
         locationScan: json['locationScan'] as String,
         qty: json['qty'] == null ? null : (json['qty'] as num).toInt(),
+        serials: json['serials'] == null ? null : (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
         toScanCode: json['toScanCode'] as String,
       );
 
@@ -1658,6 +1667,7 @@ class ConfirmTaskDto {
         'itemScan': itemScan,
         'locationScan': locationScan,
         'qty': qty,
+        'serials': serials,
         'toScanCode': toScanCode,
       };
 }
@@ -6165,6 +6175,8 @@ class PickTask {
   final int qty;
   /// The quantity in the item's units, e.g. "1 PL + 2 CS"
   final String? qtyDisplay;
+  /// NONE, OUTBOUND or FULL: scan one serial per unit when not NONE (design.md §16.8)
+  final String? serialTracking;
   final int? shortQty;
   final String? shortReason;
   final String sku;
@@ -6207,6 +6219,7 @@ class PickTask {
     required this.priority,
     required this.qty,
     this.qtyDisplay,
+    this.serialTracking,
     this.shortQty,
     this.shortReason,
     required this.sku,
@@ -6245,6 +6258,7 @@ class PickTask {
         priority: (json['priority'] as num).toInt(),
         qty: (json['qty'] as num).toInt(),
         qtyDisplay: json['qtyDisplay'] == null ? null : json['qtyDisplay'] as String,
+        serialTracking: json['serialTracking'] == null ? null : json['serialTracking'] as String,
         shortQty: json['shortQty'] == null ? null : (json['shortQty'] as num).toInt(),
         shortReason: json['shortReason'] == null ? null : json['shortReason'] as String,
         sku: json['sku'] as String,
@@ -6283,6 +6297,7 @@ class PickTask {
         'priority': priority,
         'qty': qty,
         'qtyDisplay': qtyDisplay,
+        'serialTracking': serialTracking,
         'shortQty': shortQty,
         'shortReason': shortReason,
         'sku': sku,
@@ -6894,6 +6909,27 @@ class RecentException {
       };
 }
 
+/// Registering serials on a FULL item's lot: EXPECTED on an incoming lot, else IN_STOCK.
+class RegisterSerialsDto {
+  final int lotId;
+  final List<String> serials;
+
+  const RegisterSerialsDto({
+    required this.lotId,
+    required this.serials,
+  });
+
+  factory RegisterSerialsDto.fromJson(Map<String, dynamic> json) => RegisterSerialsDto(
+        lotId: (json['lotId'] as num).toInt(),
+        serials: (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lotId': lotId,
+        'serials': serials,
+      };
+}
+
 class RegisterUserDto {
   final String email;
   final String firstName;
@@ -6923,6 +6959,22 @@ class RegisterUserDto {
         'lastName': lastName,
         'password': password,
         'username': username,
+      };
+}
+
+class Registered {
+  final int registered;
+
+  const Registered({
+    required this.registered,
+  });
+
+  factory Registered.fromJson(Map<String, dynamic> json) => Registered(
+        registered: (json['registered'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'registered': registered,
       };
 }
 
@@ -7349,6 +7401,208 @@ class ScheduledWork {
       };
 }
 
+/// A serial: where it is, or the customer it went to, and its history.
+class Serial {
+  final String? customer;
+  final int id;
+  final int? loadId;
+  final String? lotCode;
+  final int? lotId;
+  final int? orderId;
+  final String? orderNumber;
+  final String? palletLpn;
+  final DateTime? receivedAt;
+  final String serial;
+  final DateTime? shippedAt;
+  final String sku;
+  /// EXPECTED, IN_STOCK, PICKED, SHIPPED, RETURNED or SCRAPPED
+  final String status;
+  final String? storageName;
+  final int? warehouseId;
+
+  const Serial({
+    this.customer,
+    required this.id,
+    this.loadId,
+    this.lotCode,
+    this.lotId,
+    this.orderId,
+    this.orderNumber,
+    this.palletLpn,
+    this.receivedAt,
+    required this.serial,
+    this.shippedAt,
+    required this.sku,
+    required this.status,
+    this.storageName,
+    this.warehouseId,
+  });
+
+  factory Serial.fromJson(Map<String, dynamic> json) => Serial(
+        customer: json['customer'] == null ? null : json['customer'] as String,
+        id: (json['id'] as num).toInt(),
+        loadId: json['loadId'] == null ? null : (json['loadId'] as num).toInt(),
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lotId: json['lotId'] == null ? null : (json['lotId'] as num).toInt(),
+        orderId: json['orderId'] == null ? null : (json['orderId'] as num).toInt(),
+        orderNumber: json['orderNumber'] == null ? null : json['orderNumber'] as String,
+        palletLpn: json['palletLpn'] == null ? null : json['palletLpn'] as String,
+        receivedAt: json['receivedAt'] == null ? null : DateTime.parse(json['receivedAt'] as String),
+        serial: json['serial'] as String,
+        shippedAt: json['shippedAt'] == null ? null : DateTime.parse(json['shippedAt'] as String),
+        sku: json['sku'] as String,
+        status: json['status'] as String,
+        storageName: json['storageName'] == null ? null : json['storageName'] as String,
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'customer': customer,
+        'id': id,
+        'loadId': loadId,
+        'lotCode': lotCode,
+        'lotId': lotId,
+        'orderId': orderId,
+        'orderNumber': orderNumber,
+        'palletLpn': palletLpn,
+        'receivedAt': receivedAt?.toUtc().toIso8601String(),
+        'serial': serial,
+        'shippedAt': shippedAt?.toUtc().toIso8601String(),
+        'sku': sku,
+        'status': status,
+        'storageName': storageName,
+        'warehouseId': warehouseId,
+      };
+}
+
+class SerialCount {
+  final int counted;
+  final int expected;
+  /// Should be there but weren't scanned
+  final List<String> missing;
+  /// Scanned but not expected there
+  final List<String> unexpected;
+
+  const SerialCount({
+    required this.counted,
+    required this.expected,
+    required this.missing,
+    required this.unexpected,
+  });
+
+  factory SerialCount.fromJson(Map<String, dynamic> json) => SerialCount(
+        counted: (json['counted'] as num).toInt(),
+        expected: (json['expected'] as num).toInt(),
+        missing: (json['missing'] as List<dynamic>).map((e) => e as String).toList(),
+        unexpected: (json['unexpected'] as List<dynamic>).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'counted': counted,
+        'expected': expected,
+        'missing': missing,
+        'unexpected': unexpected,
+      };
+}
+
+/// A serial count of a lot or a location: every unit scanned, compared with what should be there.
+class SerialCountDto {
+  final int? lotId;
+  final List<String> serials;
+  final int? storageId;
+
+  const SerialCountDto({
+    this.lotId,
+    required this.serials,
+    this.storageId,
+  });
+
+  factory SerialCountDto.fromJson(Map<String, dynamic> json) => SerialCountDto(
+        lotId: json['lotId'] == null ? null : (json['lotId'] as num).toInt(),
+        serials: (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
+        storageId: json['storageId'] == null ? null : (json['storageId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lotId': lotId,
+        'serials': serials,
+        'storageId': storageId,
+      };
+}
+
+class SerialEvent {
+  final DateTime? createdAt;
+  final int? createdBy;
+  final String event;
+  final int? lotId;
+  final int? refId;
+  final String? refType;
+
+  const SerialEvent({
+    this.createdAt,
+    this.createdBy,
+    required this.event,
+    this.lotId,
+    this.refId,
+    this.refType,
+  });
+
+  factory SerialEvent.fromJson(Map<String, dynamic> json) => SerialEvent(
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        event: json['event'] as String,
+        lotId: json['lotId'] == null ? null : (json['lotId'] as num).toInt(),
+        refId: json['refId'] == null ? null : (json['refId'] as num).toInt(),
+        refType: json['refType'] == null ? null : json['refType'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'createdBy': createdBy,
+        'event': event,
+        'lotId': lotId,
+        'refId': refId,
+        'refType': refType,
+      };
+}
+
+class SerialHistory {
+  final List<SerialEvent> events;
+  final Serial serial;
+
+  const SerialHistory({
+    required this.events,
+    required this.serial,
+  });
+
+  factory SerialHistory.fromJson(Map<String, dynamic> json) => SerialHistory(
+        events: (json['events'] as List<dynamic>).map((e) => SerialEvent.fromJson(e as Map<String, dynamic>)).toList(),
+        serial: Serial.fromJson(json['serial'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'events': events.map((e) => e.toJson()).toList(),
+        'serial': serial.toJson(),
+      };
+}
+
+class SerialTrackingDto {
+  /// NONE, OUTBOUND or FULL
+  final String serialTracking;
+
+  const SerialTrackingDto({
+    required this.serialTracking,
+  });
+
+  factory SerialTrackingDto.fromJson(Map<String, dynamic> json) => SerialTrackingDto(
+        serialTracking: json['serialTracking'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'serialTracking': serialTracking,
+      };
+}
+
 /// A setting to save: global (`warehouseId` 0) or a warehouse's override.
 class SettingDto {
   final String name;
@@ -7702,6 +7956,8 @@ class ShortTaskDto {
   final String reason;
   /// Also schedule a count of the location today
   final bool? recount;
+  /// For a serialized item: the serials of the units found
+  final List<String>? serials;
   /// Where the found quantity goes; needed when `qty` is above 0
   final String? toScanCode;
 
@@ -7710,6 +7966,7 @@ class ShortTaskDto {
     required this.qty,
     required this.reason,
     this.recount,
+    this.serials,
     this.toScanCode,
   });
 
@@ -7718,6 +7975,7 @@ class ShortTaskDto {
         qty: (json['qty'] as num).toInt(),
         reason: json['reason'] as String,
         recount: json['recount'] == null ? null : json['recount'] as bool,
+        serials: json['serials'] == null ? null : (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
         toScanCode: json['toScanCode'] == null ? null : json['toScanCode'] as String,
       );
 
@@ -7726,6 +7984,7 @@ class ShortTaskDto {
         'qty': qty,
         'reason': reason,
         'recount': recount,
+        'serials': serials,
         'toScanCode': toScanCode,
       };
 }

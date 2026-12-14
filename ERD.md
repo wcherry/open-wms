@@ -290,6 +290,25 @@ erDiagram
         int qty
     }
 
+    serials {
+        int id PK
+        varchar sku
+        varchar serial
+        int lot_id FK
+        varchar status
+        int order_id FK
+        int load_id FK
+    }
+
+    serial_events {
+        int id PK
+        int serial_id FK
+        varchar event
+        int lot_id
+        varchar ref_type
+        int ref_id
+    }
+
     pick_faces {
         int id PK
         int warehouse_id FK
@@ -343,6 +362,8 @@ erDiagram
     transfers ||--o{ transfer_lines : "lists"
     storage_space ||--o| pick_faces : "is a pick face"
     pallets ||--o{ pallets : "contains (parent_id)"
+    lots ||--o{ serials : "holds"
+    serials ||--o{ serial_events : "history"
     transfers ||--o| loads : "ships and receives on"
     loads ||--o{ load_pallets : "linked via"
     loads ||--o{ schedule_pallets : "referenced in"

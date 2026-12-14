@@ -29,3 +29,4 @@ mod quality;
 mod moves;
 mod replenishment;
 mod containers;
+mod serials;

@@ -224,9 +224,10 @@ class Service {
 
   /// Confirms a pick after the scans. Returns false when it was queued offline; the server
   /// checks the scans again when it arrives.
-  Future<bool> confirmPickTask(int id, {required String locationScan, required String itemScan, required int qty, required String toScanCode}) async {
+  Future<bool> confirmPickTask(int id,
+      {required String locationScan, required String itemScan, required int qty, required String toScanCode, List<String> serials = const []}) async {
     final answer = await sendOrQueue('PUT', '/api/pick-tasks/$id/confirm',
-        body: {'locationScan': locationScan, 'itemScan': itemScan, 'qty': qty, 'toScanCode': toScanCode},
+        body: {'locationScan': locationScan, 'itemScan': itemScan, 'qty': qty, 'toScanCode': toScanCode, if (serials.isNotEmpty) 'serials': serials},
         description: 'Pick task $id onto $toScanCode');
     return answer != null;
   }

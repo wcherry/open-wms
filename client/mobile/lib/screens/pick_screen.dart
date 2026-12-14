@@ -17,13 +17,14 @@ class PickScreen extends StatefulWidget {
   State<PickScreen> createState() => _PickScreenState();
 }
 
-enum PickStep { location, item, pallet, done }
+enum PickStep { location, item, serials, pallet, done }
 
 class _PickScreenState extends State<PickScreen> {
   PickTask? task;
   PickStep step = PickStep.location;
   String? locationScan;
   String? itemScan;
+  final List<String> serials = [];
   String? message;
   String? error;
   bool busy = false;
@@ -81,13 +82,30 @@ class _PickScreenState extends State<PickScreen> {
     setState(() {
       itemScan = code;
       error = null;
-      step = PickStep.pallet;
+      step = (t.serialTracking ?? 'NONE') == 'NONE' ? PickStep.pallet : PickStep.serials;
+    });
+  }
+
+  /// One serial per unit (design.md §16.8); a repeat is refused here, the rest by the server.
+  void _scanSerial(String code) {
+    final t = task!;
+    final s = code.trim();
+    if (s.isEmpty) return;
+    if (serials.contains(s)) {
+      setState(() => error = 'Serial $s was already scanned');
+      return;
+    }
+    setState(() {
+      serials.add(s);
+      error = null;
+      if (serials.length >= (t.groupQty ?? t.qty)) step = PickStep.pallet;
     });
   }
 
   Future<void> _confirm(String toScanCode) => _run(() async {
         final t = task!;
-        final sent = await widget.service.confirmPickTask(t.id, locationScan: locationScan!, itemScan: itemScan!, qty: t.groupQty ?? t.qty, toScanCode: toScanCode);
+        final sent = await widget.service
+            .confirmPickTask(t.id, locationScan: locationScan!, itemScan: itemScan!, qty: t.groupQty ?? t.qty, toScanCode: toScanCode, serials: serials);
         setState(() {
           step = PickStep.done;
           message = sent ? 'Picked ${t.groupQty ?? t.qtyDisplay ?? t.qty} ${t.sku} onto $toScanCode' : 'Saved offline; it will be sent when the network is back';
@@ -165,6 +183,10 @@ class _PickScreenState extends State<PickScreen> {
                 const SizedBox(height: 16),
                 if (step == PickStep.location) ScanField(key: const Key('scanLocation'), label: 'Scan the location ($_where)', onSubmitted: _scanLocation, enabled: !busy),
                 if (step == PickStep.item) ScanField(key: const Key('scanItem'), label: 'Scan the item or lot', onSubmitted: _scanItem, enabled: !busy),
+                if (step == PickStep.serials) ...[
+                  Text('Serials: ${serials.length} of ${t.groupQty ?? t.qty}', key: const Key('serialCount')),
+                  ScanField(key: const Key('scanSerial'), label: 'Scan each serial', onSubmitted: _scanSerial, enabled: !busy),
+                ],
                 if (step == PickStep.pallet) ScanField(key: const Key('scanPallet'), label: t.toteScanCode != null ? 'Scan tote ${t.toteScanCode}' : 'Scan the pallet or tote to put ${t.groupQty ?? t.qty} on', onSubmitted: _confirm, enabled: !busy),
                 if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, key: const Key('pickError'), style: const TextStyle(color: Colors.red))),
                 if (message != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(message!, key: const Key('pickMessage'))),

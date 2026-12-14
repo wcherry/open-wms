@@ -44,6 +44,10 @@ It sets the build order, what each step adds to the schema, API, web and mobile 
   - *As built:* `pallets` stays the container table, with `container_type` and `parent_id` (two levels), instead of a new `containers` table and a compatibility view: nothing had to migrate, and existing endpoints are the container endpoints.
   - *As built:* there is no CONTAINER hold scope: a PALLET hold covers the containers in it. Moving a container is `POST /inventory/moves {palletId}`; there is no `PUT /containers/{id}/move`.
   - *As built:* D2 is deferred: capacity still counts outermost containers (a pallet of cases is one), with no `capacity_type` yet. Cartons (A5) aren't migrated to CARTON containers, full-container picks and LPN label printing aren't built (KI-83).
+- **B8 (serial number tracking) is done** (design.md §16.8, 2026-12-13).
+  - *As built:* serials are registered on the incoming lot (`POST /serials`) rather than passed to the receive call, so the receive endpoint and the handheld's receive screen are unchanged; receiving checks the count. ASN import doesn't take serials yet.
+  - *As built:* serials point at a lot (the container is the lot's pallet), with an EXPECTED status for registered, not yet received, units.
+  - *As built:* a serial count reports missing and unexpected serials but changes nothing; packing, adjustments and transfers don't take serials yet, and the handheld has no serial capture at receipt (KI-85).
   - *As built:* held stock may still be adjusted and counted. Cross-dock plans leave it out.
   - *As built:* hold badges show on lots and the inventory list, not yet on storage location views (KI-80).
 - Design sections: Group B is design.md **§16** (built first), Group A is **§17**.

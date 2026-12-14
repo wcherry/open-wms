@@ -144,6 +144,11 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | POST | `/pick-faces` | `post_pick_face` | MANAGE_OPERATIONS | ✅ | `{storageId, sku, minQty, maxQty, uom?, replenishUom?}`; one per location (409) |
 | PUT | `/pick-faces/{id}` | `put_pick_face` | MANAGE_OPERATIONS | ✅ | |
 | DELETE | `/pick-faces/{id}` | `delete_pick_face` | MANAGE_OPERATIONS | ✅ | Retires it; cancels its open task |
+| GET | `/serials/{sku}/{serial}` | `get_serial` | any | ✅ | Where it is, or the order and customer, with its history (design.md §16.8) |
+| GET | `/serials?sku&status&lotId&serial` | `get_serials` | any | ✅ | Up to 500 |
+| POST | `/serials` | `post_serials` | FLOOR_WORK | ✅ | `{lotId, serials}` on a FULL item's lot: EXPECTED when incoming, else IN_STOCK; 409 for a known serial |
+| POST | `/serials/count` | `post_serial_count` | FLOOR_WORK | ✅ | `{lotId|storageId, serials}`: `{expected, counted, missing, unexpected}`; changes nothing |
+| PUT | `/items/{sku}/serial-tracking` | `put_serial_tracking` | MANAGE_OPERATIONS | ✅ | `{serialTracking: NONE|OUTBOUND|FULL}` |
 | GET | `/containers/{lpn}` | `get_container` | any | ✅ | The container, its lots, and the containers in it (design.md §16.7) |
 | POST | `/containers` | `post_containers` | FLOOR_WORK | ✅ | `{warehouseId, containerType, count?, parentLpn?}`: SSCC-18 LPNs |
 | PUT | `/containers/{id}/nest` | `put_nest` | FLOOR_WORK | ✅ | `{parentLpn}`; moves stored stock to the pallet's location |
@@ -201,8 +206,8 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | GET | `/pick-tasks/pickers` | `get_pickers` | any | ✅ | Floor users (FLOOR_WORK roles and workers) with their live task counts |
 | GET | `/pick-tasks/{id}` | `get_pick_task` | any | ✅ | Location, lot, pallet, order, quantity in the item's units |
 | PUT | `/pick-tasks/{id}/start` | `put_start_task` | floor work | ✅ | The caller's, IN_PROGRESS; 409 if someone else's or finished |
-| PUT | `/pick-tasks/{id}/confirm` | `put_confirm_task` | floor work | ✅ | `{locationScan, itemScan (SKU, GTIN or lot), qty, toScanCode}`; 400 names what to scan; runs the pick confirm. A batch task confirms its group (qty = the total; `picks` lists them all); a cluster task must go into its tote |
-| PUT | `/pick-tasks/{id}/short` | `put_short_task` | floor work | ✅ | `{qty, reason, locationScan, toScanCode, recount}`; picks what was found, re-allocates the rest, exception 14 |
+| PUT | `/pick-tasks/{id}/confirm` | `put_confirm_task` | floor work | ✅ | `{locationScan, itemScan (SKU, GTIN or lot), qty, toScanCode, serials?}`; 400 names what to scan; runs the pick confirm. A batch task confirms its group (qty = the total; `picks` lists them all); a cluster task must go into its tote |
+| PUT | `/pick-tasks/{id}/short` | `put_short_task` | floor work | ✅ | `{qty, reason, locationScan, toScanCode, recount, serials?}`; picks what was found, re-allocates the rest, exception 14 |
 | PUT | `/pick-tasks/{id}/assign` | `put_assign_task` | MANAGE_OPERATIONS | ✅ | `{userId}`; null puts it back in the queue |
 | PUT | `/pick-tasks/{id}/priority` | `put_task_priority` | MANAGE_OPERATIONS | ✅ | `{priority}` 1–5 |
 
@@ -341,6 +346,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/quality` | `QualityPage` (`Quality.tsx`) | `GET`/`POST /inventory/holds`, `PUT /inventory/holds/{id}/release`, `GET /qc/pending`, `POST /qc/inspections`, `GET`/`POST`/`PUT /qc-rules` | ✅ Holds & QC under Inventory: holds (place, release), the QC queue with its inspection form, inspections, QC rules; lots in the inventory dialog show hold chips and a Hold button |
 | `/moves` | `MovesPage` (`Moves.tsx`) | `GET`/`POST /inventory/move-tasks`, `PUT /inventory/move-tasks/{id}/cancel`, `POST /inventory/moves` | ✅ Moves under Inventory: the move and replenish task queue, Ask for a move; stored lots in the inventory dialog have a Move button (`MoveLotDialog`) |
 | `/replenishment` | `ReplenishmentPage` (`Replenishment.tsx`) | `GET`/`POST`/`PUT`/`DELETE /pick-faces`, `POST /replenishment/run` | ✅ Replenishment under Inventory: pick faces with fill bars, editor, Retire, Replenish now |
+| `/serials` | `SerialsPage` (`Serials.tsx`) | `GET /serials/{sku}/{serial}`, `GET`/`POST /serials`, `PUT /items/{sku}/serial-tracking` | ✅ Serials under Inventory: look up a serial (where, or which customer, and history), list an item's, register serials on a lot, set tracking |
 | `/containers` | `ContainersPage` (`Containers.tsx`) | `GET`/`POST /containers`, `PUT /containers/{id}/nest`, `PUT /containers/{id}/unnest` | ✅ Containers under Inventory: find an LPN, its tree, New LPNs, Put on, Take off |
 | `/transfers` | `TransfersPage` (`Transfers.tsx`) | `GET`/`POST /transfers`, `PUT /transfers/{id}/status` | ✅ Transfers under Inventory: create, start picking, ship, cancel; late ones are flagged |
 | `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest, VICS BOL and packing lists. Auto-refreshes every 30 seconds. |

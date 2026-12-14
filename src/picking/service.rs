@@ -353,9 +353,11 @@ async fn outbound_pallet(load: &Load, scan_code: &str, user: &AuthenticatedUser,
 
 /// Confirms a pending pick onto the outbound pallet with `pallet_scan_code` (created on the
 /// load if new). A whole lot moves to the pallet; part of a lot is split off into a new lot.
-pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Pick> {
+pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, serials: &[String], user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Pick> {
     let mut trans = app_state.pool.begin().await?;
-    let pick = confirm_in(&mut trans, load_id, pick_id, pallet_scan_code, user).await?;
+    let mut serials = serials.to_vec();
+    let pick = confirm_in(&mut trans, load_id, pick_id, pallet_scan_code, &mut serials, user).await?;
+    crate::serials::service::refuse_leftovers(&serials)?;
     let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
     trans.commit().await?;
     crate::orders::service::emit_changes(app_state, &changes);
@@ -363,8 +365,9 @@ pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, us
 }
 
 /// [`confirm_pick`] inside the caller's transaction; closes the pick's task. The caller
-/// refreshes the orders.
-pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64, pallet_scan_code: &str, user: &AuthenticatedUser) -> FlowResult<Pick> {
+/// refreshes the orders. A serialized item's serials are taken from `serials` (design.md
+/// §16.8); the caller refuses any left over.
+pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64, pallet_scan_code: &str, serials: &mut Vec<String>, user: &AuthenticatedUser) -> FlowResult<Pick> {
     let load = open_shipping_load(load_id, &mut *conn).await?;
     let pick = find_pick(pick_id, &mut *conn)
         .await?
@@ -417,6 +420,11 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
             .last_insert_rowid()
     };
 
+    let order_id: Option<i64> = query_scalar("SELECT ol.order_id FROM picks p JOIN order_lines ol ON ol.id = p.order_line_id WHERE p.id = ?")
+        .bind(pick_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    crate::serials::service::on_pick(&mut *conn, &sku, pick.lot_id, picked_lot_id, pick.qty, (pick_id, load_id, order_id), serials, user.user_id).await?;
     let after = ledger::snapshot(&mut *conn, &[pick.lot_id, picked_lot_id]).await?;
     let mut cause = ledger::Cause::new(ledger::txn_type::PICK, ledger::ref_type::PICK, pick_id, user.user_id).note(format!("Load {load_id}"));
     if picked_lot_id != pick.lot_id {

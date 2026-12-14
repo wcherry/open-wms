@@ -433,6 +433,7 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
             .bind(load_id)
             .execute(&mut *trans)
             .await?;
+        crate::serials::service::on_ship(&mut trans, load_id, user.user_id).await?;
         let after = ledger::snapshot_load(&mut trans, load_id).await?;
         let cause = ledger::Cause::new(ledger::txn_type::SHIP, ledger::ref_type::LOAD, load_id, user.user_id);
         ledger::record(&mut trans, &cause, &before, &after).await?;
@@ -502,6 +503,13 @@ pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64,
         return Err(FlowError::Invalid(format!("Load {load_id} is {status}")));
     }
 
+    // Serial-tracked lots need their serials (design.md §16.8).
+    let incoming: Vec<i64> = query_scalar("SELECT id FROM lots WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) AND status = ?")
+        .bind(pallet_id)
+        .bind(lot_status::INCOMING)
+        .fetch_all(&mut *trans)
+        .await?;
+    crate::serials::service::on_receive(&mut trans, &incoming, pallet_id, user_id).await?;
     let before = ledger::snapshot_pallet(&mut trans, pallet_id).await?;
     let result = query("UPDATE lots
         SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP

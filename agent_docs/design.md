@@ -618,6 +618,24 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
 - **Web:** Inventory → Containers (`/containers`): find an LPN, the tree of containers and lots, New LPNs, Put on, Take off.
 - **Mobile:** Build pallet (`/buildPallet`): scan the pallet LPN, then each case, tote or carton; online only.
 
+### 16.8 Serial number tracking (B8)
+- Migration `0023_serials.sql`; code `src/serials/`; tests `src/tests/serials.rs`, `client/frontend/src/serials.test.tsx`, the serialized pick test in `client/mobile/test/platform_test.dart`.
+- **`items.serial_tracking`:** NONE (default), OUTBOUND (serials captured when picked) or FULL (every unit from receipt). Set with `PUT /items/{sku}/serial-tracking` (MANAGE_OPERATIONS); it applies from then on.
+- **`serials`** (one row per unit, unique per SKU): status EXPECTED (registered on a lot not yet received), IN_STOCK, PICKED, SHIPPED (RETURNED and SCRAPPED are reserved); the lot says where it is; `order_id` and `load_id` once picked. **`serial_events`** keeps each serial's history (REGISTERED, RECEIVED, MOVED, PICKED, SHIPPED) with what did it (lot, pallet, pick or load).
+- **FULL items:**
+  - Serials are registered on the lot (`POST /serials {lotId, serials}`, floor work): EXPECTED on an incoming lot, IN_STOCK on stock already on hand; never more than the lot's units; a serial already known is a 409.
+  - Receiving a pallet needs one EXPECTED serial per unit of each FULL lot on it (400 "needs N serials"); they become IN_STOCK.
+  - Moving part of a lot names the serials moved (`POST /inventory/moves {serials}`), one per unit, in stock in that lot; a whole lot keeps its serials.
+  - A pick names one serial per unit, in stock in the lot picked from.
+- **OUTBOUND items:** a pick names one serial per unit; each is created then (a serial already known is a 409).
+- **Picks** (`PUT /loads/{id}/picks/{pick}`, `PUT /pick-tasks/{id}/confirm`, and a short pick's found units) take `serials`; a batch task's list covers its group. Serials not used by the pick are a 400 ("not part of this pick"), so untracked items take none. Picked serials are PICKED in the picked lot, with the order and load.
+- **Ship:** completing a shipping load makes its picked serials SHIPPED.
+- **Lookup:** `GET /serials/{sku}/{serial}`: status, lot, location, pallet, or the order and customer (the customer company, else the ship-to name), and the history. `GET /serials?sku&status&lotId&serial` lists up to 500.
+- **Serial count** (`POST /serials/count {lotId | storageId, serials}`): compares what was scanned with the IN_STOCK serials there; reports missing and unexpected. It changes nothing.
+- `PickTask.serialTracking` tells the handheld to ask for serials.
+- **Web:** Inventory → Serials (`/serials`): look up a serial or list an item's, register serials on a lot, set an item's tracking. The load dialog's pick confirm has a Serials field.
+- **Mobile:** the pick screen asks for one serial per unit when the item is tracked (a repeat is refused), between the item and the pallet scans.
+
 ## 17. Outbound (Group A)
 
 The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay the shipment:** an order is what a customer wants, a load is what leaves the dock, and orders are planned onto loads.

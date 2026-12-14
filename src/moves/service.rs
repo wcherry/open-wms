@@ -386,6 +386,8 @@ pub async fn move_in(conn: &mut SqliteConnection, source: Source, to_storage_id:
             };
             if let Some(qty) = split_qty {
                 let new_id = split_lot(&mut *conn, id, qty, lot_status::STORED, pallet_id, Some(dest.id), user_id).await?;
+                // The serials named go with the part moved (design.md §16.8).
+                crate::serials::service::follow_split(&mut *conn, id, new_id, qty, opts.serials.as_deref(), user_id).await?;
                 moved_ids = vec![new_id];
             } else {
                 query("UPDATE lots SET storage_id = ?, pallet_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
