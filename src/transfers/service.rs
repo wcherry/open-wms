@@ -282,7 +282,9 @@ async fn ship(conn: &mut SqliteConnection, t: &Transfer, user: &AuthenticatedUse
     }
     crate::quality::service::refuse_held(&mut *conn, &lots, "shipped").await?;
 
-    // Out of the sending warehouse: in transit, on hand nowhere.
+    // Out of the sending warehouse: in transit, on hand nowhere. The lots take their cost here
+    // with them (design.md §16.10).
+    crate::costing::fix_cost(&mut *conn, &lots).await?;
     let before = ledger::snapshot(&mut *conn, &lots).await?;
     for id in &lots {
         query("UPDATE lots SET status = 'IN_TRANSIT', storage_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")

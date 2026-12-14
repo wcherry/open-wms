@@ -407,8 +407,8 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
             .bind(pick.lot_id)
             .execute(&mut *conn)
             .await?;
-        query("INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by)
-            SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ? FROM lots WHERE id = ?")
+        query("INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by, unit_cost)
+            SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, unit_cost FROM lots WHERE id = ?")
             .bind(lot_status::PICKED)
             .bind(pick.qty)
             .bind(pallet_id)

@@ -484,6 +484,8 @@ class AsnLineDto {
   final int qty;
   /// May be left empty when `gtin` is given
   final String? sku;
+  /// What one base unit cost (design.md §16.10); absent means the item's standard cost
+  final double? unitCost;
   /// The unit the quantity is in (e.g. CS); absent means the item's base unit
   final String? uom;
 
@@ -493,6 +495,7 @@ class AsnLineDto {
     this.lot,
     required this.qty,
     this.sku,
+    this.unitCost,
     this.uom,
   });
 
@@ -502,6 +505,7 @@ class AsnLineDto {
         lot: json['lot'] == null ? null : json['lot'] as String,
         qty: (json['qty'] as num).toInt(),
         sku: json['sku'] == null ? null : json['sku'] as String,
+        unitCost: json['unitCost'] == null ? null : (json['unitCost'] as num).toDouble(),
         uom: json['uom'] == null ? null : json['uom'] as String,
       );
 
@@ -511,6 +515,7 @@ class AsnLineDto {
         'lot': lot,
         'qty': qty,
         'sku': sku,
+        'unitCost': unitCost,
         'uom': uom,
       };
 }
@@ -1549,6 +1554,49 @@ class CodeCount {
       };
 }
 
+/// What was shipped of one item in a warehouse between two dates, and what it cost (the SHIP
+/// ledger rows' value; design.md §16.10).
+class CogsRow {
+  /// The cost of what was shipped; rows with no cost are left out (see `qtyWithoutCost`)
+  final double cost;
+  final String? name;
+  final int qty;
+  final int qtyWithoutCost;
+  final String sku;
+  final String warehouse;
+  final int warehouseId;
+
+  const CogsRow({
+    required this.cost,
+    this.name,
+    required this.qty,
+    required this.qtyWithoutCost,
+    required this.sku,
+    required this.warehouse,
+    required this.warehouseId,
+  });
+
+  factory CogsRow.fromJson(Map<String, dynamic> json) => CogsRow(
+        cost: (json['cost'] as num).toDouble(),
+        name: json['name'] == null ? null : json['name'] as String,
+        qty: (json['qty'] as num).toInt(),
+        qtyWithoutCost: (json['qtyWithoutCost'] as num).toInt(),
+        sku: json['sku'] as String,
+        warehouse: json['warehouse'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cost': cost,
+        'name': name,
+        'qty': qty,
+        'qtyWithoutCost': qtyWithoutCost,
+        'sku': sku,
+        'warehouse': warehouse,
+        'warehouseId': warehouseId,
+      };
+}
+
 class CompanyDto {
   /// METADATA: Active flag
   final bool? active;
@@ -1911,6 +1959,30 @@ class CopyWeekResponse {
 
   Map<String, dynamic> toJson() => {
         'copied': copied,
+      };
+}
+
+class CostOfGoodsShipped {
+  final List<CogsRow> rows;
+  final double totalCost;
+  final int totalQty;
+
+  const CostOfGoodsShipped({
+    required this.rows,
+    required this.totalCost,
+    required this.totalQty,
+  });
+
+  factory CostOfGoodsShipped.fromJson(Map<String, dynamic> json) => CostOfGoodsShipped(
+        rows: (json['rows'] as List<dynamic>).map((e) => CogsRow.fromJson(e as Map<String, dynamic>)).toList(),
+        totalCost: (json['totalCost'] as num).toDouble(),
+        totalQty: (json['totalQty'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'rows': rows.map((e) => e.toJson()).toList(),
+        'totalCost': totalCost,
+        'totalQty': totalQty,
       };
 }
 
@@ -3162,6 +3234,8 @@ class InventoryTransaction {
   final String createdAt;
   final int createdBy;
   final String? createdByName;
+  /// `qtyDelta` × `unitCost`
+  final double? extendedCost;
   final String? fromStatus;
   final int? fromStorageId;
   final String? fromStorageName;
@@ -3182,6 +3256,8 @@ class InventoryTransaction {
   final String? toStorageName;
   /// RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT or DISPOSE
   final String txnType;
+  /// The cost per base unit the row is valued at (design.md §16.10)
+  final double? unitCost;
   final int warehouseId;
 
   const InventoryTransaction({
@@ -3189,6 +3265,7 @@ class InventoryTransaction {
     required this.createdAt,
     required this.createdBy,
     this.createdByName,
+    this.extendedCost,
     this.fromStatus,
     this.fromStorageId,
     this.fromStorageName,
@@ -3205,6 +3282,7 @@ class InventoryTransaction {
     this.toStorageId,
     this.toStorageName,
     required this.txnType,
+    this.unitCost,
     required this.warehouseId,
   });
 
@@ -3213,6 +3291,7 @@ class InventoryTransaction {
         createdAt: json['createdAt'] as String,
         createdBy: (json['createdBy'] as num).toInt(),
         createdByName: json['createdByName'] == null ? null : json['createdByName'] as String,
+        extendedCost: json['extendedCost'] == null ? null : (json['extendedCost'] as num).toDouble(),
         fromStatus: json['fromStatus'] == null ? null : json['fromStatus'] as String,
         fromStorageId: json['fromStorageId'] == null ? null : (json['fromStorageId'] as num).toInt(),
         fromStorageName: json['fromStorageName'] == null ? null : json['fromStorageName'] as String,
@@ -3229,6 +3308,7 @@ class InventoryTransaction {
         toStorageId: json['toStorageId'] == null ? null : (json['toStorageId'] as num).toInt(),
         toStorageName: json['toStorageName'] == null ? null : json['toStorageName'] as String,
         txnType: json['txnType'] as String,
+        unitCost: json['unitCost'] == null ? null : (json['unitCost'] as num).toDouble(),
         warehouseId: (json['warehouseId'] as num).toInt(),
       );
 
@@ -3237,6 +3317,7 @@ class InventoryTransaction {
         'createdAt': createdAt,
         'createdBy': createdBy,
         'createdByName': createdByName,
+        'extendedCost': extendedCost,
         'fromStatus': fromStatus,
         'fromStorageId': fromStorageId,
         'fromStorageName': fromStorageName,
@@ -3253,6 +3334,7 @@ class InventoryTransaction {
         'toStorageId': toStorageId,
         'toStorageName': toStorageName,
         'txnType': txnType,
+        'unitCost': unitCost,
         'warehouseId': warehouseId,
       };
 }
@@ -4163,6 +4245,8 @@ class LotDto {
   final String? sku;
   final String? status;
   final int? storageId;
+  /// What one base unit cost (design.md §16.10); absent means the item's standard cost
+  final double? unitCost;
   /// The unit the quantity is in (e.g. CS); absent means the item's base unit
   final String? uom;
   final int? warehouseId;
@@ -4179,6 +4263,7 @@ class LotDto {
     this.sku,
     this.status,
     this.storageId,
+    this.unitCost,
     this.uom,
     this.warehouseId,
   });
@@ -4195,6 +4280,7 @@ class LotDto {
         sku: json['sku'] == null ? null : json['sku'] as String,
         status: json['status'] == null ? null : json['status'] as String,
         storageId: json['storageId'] == null ? null : (json['storageId'] as num).toInt(),
+        unitCost: json['unitCost'] == null ? null : (json['unitCost'] as num).toDouble(),
         uom: json['uom'] == null ? null : json['uom'] as String,
         warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
       );
@@ -4211,6 +4297,7 @@ class LotDto {
         'sku': sku,
         'status': status,
         'storageId': storageId,
+        'unitCost': unitCost,
         'uom': uom,
         'warehouseId': warehouseId,
       };
@@ -8995,18 +9082,25 @@ class Valuation {
       };
 }
 
-/// One item's on-hand stock (received, stored or picked) in a warehouse, and its value.
+/// One item's (or, by lot, one lot's) on-hand stock (received, stored or picked) in a
+/// warehouse, and its value under the warehouse's costing method (design.md §16.10).
 class ValuationRow {
+  /// By lot only
+  final int? lotId;
+  /// STANDARD, FIFO or AVERAGE
+  final String method;
   final String name;
   final int qty;
   final String sku;
-  /// `None` when the item has no unit cost
+  /// Value ÷ quantity; `None` when some of the stock has no cost
   final double? unitCost;
   final double? value;
   final String warehouse;
   final int warehouseId;
 
   const ValuationRow({
+    this.lotId,
+    required this.method,
     required this.name,
     required this.qty,
     required this.sku,
@@ -9017,6 +9111,8 @@ class ValuationRow {
   });
 
   factory ValuationRow.fromJson(Map<String, dynamic> json) => ValuationRow(
+        lotId: json['lotId'] == null ? null : (json['lotId'] as num).toInt(),
+        method: json['method'] as String,
         name: json['name'] as String,
         qty: (json['qty'] as num).toInt(),
         sku: json['sku'] as String,
@@ -9027,6 +9123,8 @@ class ValuationRow {
       );
 
   Map<String, dynamic> toJson() => {
+        'lotId': lotId,
+        'method': method,
         'name': name,
         'qty': qty,
         'sku': sku,

@@ -649,6 +649,26 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
 - **Web:** Inventory → Kitting (`/kitting`): work orders with progress, Plan, Release, Complete, Cancel, and the bill of materials editor.
 - **Mobile:** Kit builds (`/kitBuilds`): the BUILDING orders of the worker's warehouse; choose one, scan the assembly location, Complete. Component moves come through Move tasks.
 
+### 16.10 Costing by lot (B10)
+- Migration `0025_costing.sql`; code `src/costing/`, `src/reports/mod.rs`; tests `src/tests/costing.rs`, `client/frontend/src/costing.test.tsx`.
+- **Method** per warehouse, setting `costing_method` (warehouse row, else the global one; validated):
+  - **STANDARD** (default): the item's `unit_cost`, as before.
+  - **FIFO:** each lot's own cost (`lots.unit_cost`, else the item's). Since lots are the receipt layers and picking is FEFO, this is *specific identification*: the cost of the lot actually used (decision D3).
+  - **AVERAGE:** a running average per SKU and warehouse (`average_costs`), updated on each receipt: (on hand before × the average + received × its cost) ÷ on hand after. With no average yet, stock already there counts at the item's cost.
+- The view **`lot_costs_v`** gives every lot's cost under its warehouse's method (`unit_cost`) and what it cost when it came in (`receipt_cost`). The ledger, valuation and adjustments read it.
+- **Where cost comes from:**
+  - ASN and load lot lines take an optional `unitCost` (per base unit, 0 or more); otherwise the item's cost applies.
+  - Splits (moves, picks, cross-dock) copy the lot's cost.
+  - A transfer fixes each lot's cost at the sender's cost when it ships, so it arrives at that cost.
+  - A built kit costs the sum of what was consumed ÷ kits; broken components fall back to their item cost (KI-87).
+  - Adjustments are valued at the lot's cost.
+- **Ledger:** each row has `unit_cost` and `extended_cost` (`qty_delta` × cost, rounded to cents). Receipt rows (RECEIVE, TRANSFER_IN, and the lots KIT_BUILD and KIT_BREAK make) use what the stock cost; every other row uses the lot's cost under the method. Rows from before B10 have no cost.
+- **Reports** (VIEW_FINANCIALS):
+  - `GET /reports/inventory-valuation?warehouseId&byLot&format` adds the method, and one row per lot with `byLot=true`. Value is the sum of quantity × cost; unit cost is value ÷ quantity. A row with any lot lacking a cost has no value.
+  - `GET /reports/cost-of-goods-shipped?warehouseId&startDate&endDate&format`: SHIP rows by SKU, the quantity and its cost (rows without a cost are counted apart).
+  - `GET /inventory/transactions?…&format=csv` exports every matching ledger row (up to 100,000) with costs, for the ERP.
+- **Web:** Reports → Inventory valuation (By lot, Method column) and Cost of goods shipped (with the ledger CSV). The method is set on the Settings page.
+
 ## 17. Outbound (Group A)
 
 The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay the shipment:** an order is what a customer wants, a load is what leaves the dock, and orders are planned onto loads.

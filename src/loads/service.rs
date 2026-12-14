@@ -297,9 +297,12 @@ pub async fn save_load(user: &AuthenticatedUser, mut create: CreateLoadDto, app_
 }
 
 async fn save_lot(user: &AuthenticatedUser, lot: &super::LotDto, conn: &mut SqliteConnection) -> IdResult {
+    if lot.unit_cost.is_some_and(|c| !c.is_finite() || c < 0.0) {
+        return Err(format!("{}: the unit cost can't be below 0", lot.sku.trim()).into());
+    }
     let result = query("INSERT INTO lots
-    (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by)
-    VALUES(?,?,?,?,?,?,?,?,?);")
+    (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by, unit_cost)
+    VALUES(?,?,?,?,?,?,?,?,?,?);")
         .bind(lot_status::INCOMING)
         .bind(lot.warehouse_id)
         .bind(lot.sku.trim())
@@ -309,6 +312,7 @@ async fn save_lot(user: &AuthenticatedUser, lot: &super::LotDto, conn: &mut Sqli
         .bind(lot.pallet_id)
         .bind(user.user_id)
         .bind(user.user_id)
+        .bind(lot.unit_cost)
         .execute(conn)
         .await?;
 

@@ -50,7 +50,10 @@ It sets the build order, what each step adds to the schema, API, web and mobile 
   - *As built:* a serial count reports missing and unexpected serials but changes nothing; packing, adjustments and transfers don't take serials yet, and the handheld has no serial capture at receipt (KI-85).
 - **B9 (kitting and light assembly) is done** (design.md §16.9, 2026-12-13).
   - *As built:* components come to the assembly location as MOVE tasks (ref KIT_WORK_ORDER), not pick tasks: they are stock moves inside the warehouse, not picks for a load.
-  - *As built:* the BOM editor is on the Kitting page, not in the item dialog. Kits built on demand (`kit_on_demand`) aren't built, and kit costs wait for B10 (KI-86).
+  - *As built:* the BOM editor is on the Kitting page, not in the item dialog. Kits built on demand (`kit_on_demand`) aren't built (KI-86).
+- **B10 (costing by lot) is done** (design.md §16.10, 2026-12-13). D3 is decided: specific identification. **Group B is complete.**
+  - *As built:* one view, `lot_costs_v`, gives each lot's cost under its warehouse's method; nothing stores a lot's value.
+  - *As built:* the ledger export is `format=csv` on `GET /inventory/transactions`; the adjustment value report is the existing adjustments report, now at the lot's cost. The purchase-order integration doesn't send costs yet; ASNs and loads do (KI-87).
   - *As built:* held stock may still be adjusted and counted. Cross-dock plans leave it out.
   - *As built:* hold badges show on lots and the inventory list, not yet on storage location views (KI-80).
 - Design sections: Group B is design.md **§16** (built first), Group A is **§17**.
@@ -445,7 +448,7 @@ Each step includes its share of these:
 |---|---|---|
 | D1 | Location roles (pick face, reserve, staging, quarantine): a new `zone_type` column, or reuse `space_type` | **Decided (B6): derived roles.** A pick face is a location with a `pick_faces` row; QUARANTINE and CROSS_DOCK stay space types; everything else is reserve. No `zone_type` column. |
 | D2 | Capacity by container type (B7), or keep counting pallets | Add `capacity_type` (PALLET default) so current data is unchanged and shelves can count cases. **Deferred (B7):** capacity counts outermost containers; `capacity_type` is planned with the layout tool's generator (KI-83). |
-| D3 | Costing under FEFO picking: specific identification (the cost of the lot actually picked) or strict FIFO layers regardless of which lot was picked | Specific identification: exact for lot-tracked goods, and needs no separate layer table |
+| D3 | Costing under FEFO picking: specific identification (the cost of the lot actually picked) or strict FIFO layers regardless of which lot was picked | **Decided (B10): specific identification.** The FIFO method values each lot at its own cost; no layer table. |
 | D4 | Order of Group A and B | The interleaved sequence in section 3 (B1, B3, B4, B2, B5 before Group A's order work) |
 | D5 | Delivery | One PR per step, or bundles: {B1, B3}, {B4}, {B2}, {B5}, {B6}, {B7, B8}, {B9, B10} |
 

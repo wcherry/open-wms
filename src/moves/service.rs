@@ -239,8 +239,8 @@ pub async fn split_lot(
         return Err(FlowError::Conflict(format!("Lot {lot_id} no longer has more than {qty}")));
     }
     Ok(query(
-        "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, storage_id, created_by, updated_by)
-         SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, ? FROM lots WHERE id = ?",
+        "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, storage_id, created_by, updated_by, unit_cost)
+         SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, ?, unit_cost FROM lots WHERE id = ?",
     )
     .bind(status)
     .bind(qty)

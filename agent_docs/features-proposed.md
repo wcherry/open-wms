@@ -60,7 +60,7 @@ The clearest gaps are:
 
 ## B. Inventory control
 
-Progress: the inventory ledger that all of Group B builds on (design.md §16.1) and units of measure (§16.2) are done; the steps are in `roadmaps/group-b-inventory-control.md`.
+Progress: Group B is done (design.md §16.1–§16.10); the steps and as-built notes are in `roadmaps/group-b-inventory-control.md`.
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
@@ -72,7 +72,7 @@ Progress: the inventory ledger that all of Group B builds on (design.md §16.1) 
 | **Serial number tracking** | ✅ | P2 | Done (B8, design.md §16.8): FULL and OUTBOUND tracking, serials required at receipt, split moves and picks, SHIPPED on ship, lookup to the customer, serial counts. Packing, returns and handheld capture at receipt are still open (KI-85). |
 | **License plates (LPN) and containers** | ✅ | P2 | Done (B7, design.md §16.7): container types, cases and totes nested on pallets, SSCC-18 LPNs; receive, put away, move and hold a pallet of cases with one scan. Full-container picks and LPN labels are still open (KI-83). |
 | **Kitting and light assembly** | ✅ | P3 | Done (B9, design.md §16.9): versioned bills of materials, build and break work orders with component moves by FEFO, kit lots with the earliest component best-by. Kits on demand are still open (KI-86). |
-| **Inventory costing by lot** | 🟡 | P3 | Valuation uses one unit cost per item (KI-49). Add FIFO or average cost by receipt. |
+| **Inventory costing by lot** | ✅ | P3 | Done (B10, design.md §16.10): STANDARD, FIFO (specific identification) or AVERAGE per warehouse; valued ledger, valuation by lot, cost of goods shipped. |
 
 ## C. Returns (reverse logistics)
 

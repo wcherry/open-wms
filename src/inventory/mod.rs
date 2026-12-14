@@ -136,6 +136,7 @@ pub async fn patch_items(
         ("to" = Option<String>, Query, description = "Last day, YYYY-MM-DD"),
         ("page" = Option<i64>, Query, description = "From 0"),
         ("pageSize" = Option<i64>, Query, description = "1 to 500, default 50"),
+        ("format" = Option<String>, Query, description = "csv: every matching row (up to 100,000), with costs, for the ERP; needs VIEW_FINANCIALS"),
     ),
     responses(
         (status = 200, body = Vec<ledger::InventoryTransaction>, description = "One page of ledger rows; the x-total_count header holds the number matching the filter"),
@@ -145,9 +146,13 @@ pub async fn patch_items(
 #[get("/inventory/transactions")]
 pub async fn get_inventory_transactions(
     web::Query(query): web::Query<HashMap<String, String>>,
-    _jwt: AuthenticatedUser,
+    jwt: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
+    let csv = crate::reports::wants_csv(&query);
+    if csv {
+        crate::auth::rbac::require(&jwt, crate::auth::rbac::Permission::ViewFinancials)?;
+    }
     let text = |key: &str| query.get(key).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let txn_type = text("type").map(|t| t.to_uppercase());
     if let Some(t) = &txn_type {
@@ -172,6 +177,34 @@ pub async fn get_inventory_transactions(
         from: day("from")?,
         to: day("to")?,
     };
+    if csv {
+        let (rows, _) = ledger::find_transactions(&app_state.pool, &filter, 0, 100_000)
+            .await
+            .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+        let mut body = crate::reports::csv_row(
+            &["Id", "When", "Warehouse", "Type", "SKU", "Lot", "Qty change", "Unit cost", "Extended cost", "From", "To", "Reason", "Ref type", "Ref id"].map(String::from),
+        );
+        let opt = |v: Option<String>| v.unwrap_or_default();
+        for r in rows {
+            body.push_str(&crate::reports::csv_row(&[
+                r.id.to_string(),
+                r.created_at,
+                r.warehouse_id.to_string(),
+                r.txn_type,
+                r.sku,
+                r.lot_id.to_string(),
+                r.qty_delta.to_string(),
+                opt(r.unit_cost.map(|c| format!("{c:.4}"))),
+                opt(r.extended_cost.map(|c| format!("{c:.2}"))),
+                opt(r.from_storage_name),
+                opt(r.to_storage_name),
+                opt(r.reason_code),
+                opt(r.ref_type),
+                opt(r.ref_id.map(|i| i.to_string())),
+            ]));
+        }
+        return Ok(crate::reports::csv_response("inventory-ledger.csv", body));
+    }
     let page = query_i64(&query, "page", 0)?.max(0);
     let page_size = query_i64(&query, "pageSize", 50)?;
     if !(1..=500).contains(&page_size) {

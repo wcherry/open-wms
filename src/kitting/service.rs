@@ -404,6 +404,13 @@ async fn complete(conn: &mut SqliteConnection, wo: &KitWorkOrder, user: &Authent
     )))
     .fetch_one(&mut *conn)
     .await?;
+    // A kit costs what its components cost (design.md §16.10); unknown when any of them is.
+    let mut kit_cost = Some(0.0);
+    for (id, take) in &takes {
+        let (cost, _) = crate::costing::lot_cost(&mut *conn, *id).await?;
+        kit_cost = kit_cost.zip(cost).map(|(sum, c)| sum + c * *take as f64);
+    }
+    let kit_cost = if wo.direction == BUILD { kit_cost.map(|total| total / wo.qty as f64) } else { None };
     let before = ledger::snapshot(&mut *conn, &consumed).await?;
     for (id, take) in &takes {
         query("UPDATE lots SET item_qty = item_qty - ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
@@ -423,8 +430,8 @@ async fn complete(conn: &mut SqliteConnection, wo: &KitWorkOrder, user: &Authent
     for (sku, qty) in made {
         new_lots.push(
             query(
-                "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, storage_id, created_by, updated_by)
-                 VALUES ('STORED', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, storage_id, created_by, updated_by, unit_cost)
+                 VALUES ('STORED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(wo.warehouse_id)
             .bind(&sku)
@@ -435,6 +442,7 @@ async fn complete(conn: &mut SqliteConnection, wo: &KitWorkOrder, user: &Authent
             .bind(wo.assembly_storage_id)
             .bind(user.user_id)
             .bind(user.user_id)
+            .bind(kit_cost)
             .execute(&mut *conn)
             .await?
             .last_insert_rowid(),

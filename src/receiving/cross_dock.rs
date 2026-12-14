@@ -266,8 +266,8 @@ pub async fn cross_dock(conn: &mut SqliteConnection, app: &AppState, pallet_id: 
                 .execute(&mut *conn)
                 .await?;
             let id = query(
-                "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, storage_id, created_by, updated_by)
-                 SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, ? FROM lots WHERE id = ?",
+                "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, storage_id, created_by, updated_by, unit_cost)
+                 SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, ?, unit_cost FROM lots WHERE id = ?",
             )
             .bind(lot_status::STORED)
             .bind(taken)

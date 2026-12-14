@@ -531,6 +531,9 @@ pub struct AsnLineDto {
     /// Lot or batch code, used as the lot's scan code
     #[serde(default)]
     pub lot: Option<String>,
+    /// What one base unit cost (design.md §16.10); absent means the item's standard cost
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit_cost: Option<f64>,
 }
 
 pub fn asn_to_load(asn: AsnDto) -> FlowResult<CreateLoadDto> {
@@ -569,6 +572,7 @@ pub fn asn_to_load(asn: AsnDto) -> FlowResult<CreateLoadDto> {
                         gtin: l.gtin,
                         uom: l.uom,
                         qty_display: None,
+                        unit_cost: l.unit_cost,
                         holds: None,
                     })
                     .collect(),

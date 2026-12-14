@@ -145,6 +145,8 @@ export interface AsnLineDto {
   qty: number;
   // May be left empty when `gtin` is given
   sku?: string;
+  // What one base unit cost (design.md §16.10); absent means the item's standard cost
+  unitCost?: number | null;
   // The unit the quantity is in (e.g. CS); absent means the item's base unit
   uom?: string | null;
 }
@@ -439,6 +441,19 @@ export interface CodeCount {
   name: string;
 }
 
+// What was shipped of one item in a warehouse between two dates, and what it cost (the SHIP
+// ledger rows' value; design.md §16.10).
+export interface CogsRow {
+  // The cost of what was shipped; rows with no cost are left out (see `qtyWithoutCost`)
+  cost: number;
+  name?: string | null;
+  qty: number;
+  qtyWithoutCost: number;
+  sku: string;
+  warehouse: string;
+  warehouseId: number;
+}
+
 export interface CompanyDto {
   // METADATA: Active flag
   active?: boolean | null;
@@ -559,6 +574,12 @@ export interface CopyWeekDto {
 export interface CopyWeekResponse {
   // How many assignments were copied
   copied: number;
+}
+
+export interface CostOfGoodsShipped {
+  rows: CogsRow[];
+  totalCost: number;
+  totalQty: number;
 }
 
 // One counted lot.
@@ -934,6 +955,8 @@ export interface InventoryTransaction {
   createdAt: string;
   createdBy: number;
   createdByName?: string | null;
+  // `qtyDelta` × `unitCost`
+  extendedCost?: number | null;
   fromStatus?: string | null;
   fromStorageId?: number | null;
   fromStorageName?: string | null;
@@ -954,6 +977,8 @@ export interface InventoryTransaction {
   toStorageName?: string | null;
   // RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT or DISPOSE
   txnType: string;
+  // The cost per base unit the row is valued at (design.md §16.10)
+  unitCost?: number | null;
   warehouseId: number;
 }
 
@@ -1242,6 +1267,8 @@ export interface LotDto {
   sku?: string;
   status?: string | null;
   storageId?: number | null;
+  // What one base unit cost (design.md §16.10); absent means the item's standard cost
+  unitCost?: number | null;
   // The unit the quantity is in (e.g. CS); absent means the item's base unit
   uom?: string | null;
   warehouseId?: number | null;
@@ -2653,12 +2680,17 @@ export interface Valuation {
   totalValue: number;
 }
 
-// One item's on-hand stock (received, stored or picked) in a warehouse, and its value.
+// One item's (or, by lot, one lot's) on-hand stock (received, stored or picked) in a
+// warehouse, and its value under the warehouse's costing method (design.md §16.10).
 export interface ValuationRow {
+  // By lot only
+  lotId?: number | null;
+  // STANDARD, FIFO or AVERAGE
+  method: string;
   name: string;
   qty: number;
   sku: string;
-  // `None` when the item has no unit cost
+  // Value ÷ quantity; `None` when some of the stock has no cost
   unitCost?: number | null;
   value?: number | null;
   warehouse: string;

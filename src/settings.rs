@@ -77,6 +77,9 @@ pub fn validate_setting(name: &str, value: &str) -> Result<(), String> {
     if name == "parcel_length_unit" && !["IN", "CM"].contains(&value) {
         return Err("parcel_length_unit must be IN or CM: the unit carton sizes are in".to_string());
     }
+    if name == "costing_method" && !crate::costing::METHODS.contains(&value) {
+        return Err("costing_method must be STANDARD, FIFO or AVERAGE".to_string());
+    }
     if name == "gs1_company_prefix" && !((7..=10).contains(&value.len()) && value.chars().all(|c| c.is_ascii_digit())) {
         return Err("gs1_company_prefix must be your GS1 company prefix: 7 to 10 digits".to_string());
     }

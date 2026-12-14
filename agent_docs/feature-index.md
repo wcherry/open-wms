@@ -104,7 +104,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 |---|---|---|---|---|---|
 | GET | `/inventory?warehouseId` | `get_all_inventory` | any | ✅ | SKU summary: total qty, lot count, earliest best-by date |
 | GET | `/inventory/{sku}/lots` | `get_all_inventory_for_item` | any | ✅ | |
-| GET | `/inventory/transactions?warehouseId&sku&lotId&type&from&to&page&pageSize` | `get_inventory_transactions` | any | ✅ | The inventory ledger, newest first; `x-total_count` header (design.md §16.1) |
+| GET | `/inventory/transactions?warehouseId&sku&lotId&type&from&to&page&pageSize&format` | `get_inventory_transactions` | any (CSV: VIEW_FINANCIALS) | ✅ | The inventory ledger, newest first, with each row's unit and extended cost; `x-total_count` header (design.md §16.1). `format=csv` exports every matching row for the ERP (§16.10) |
 | GET | `/inventory/{sku}/ledger?warehouseId&limit` | `get_sku_ledger` | any | ✅ | Balances per warehouse (ledger vs lots) and the latest rows with the balance after each |
 | GET | `/items/{sku}/uoms` | `get_item_uoms` | any | ✅ | The item's units of measure, largest first (design.md §16.2) |
 | PUT | `/items/{sku}/uoms` | `put_item_uoms` | MANAGE_OPERATIONS | ✅ | Replaces the units; one base unit; 409 for a GTIN of another item or a base change with stock |
@@ -144,6 +144,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | POST | `/pick-faces` | `post_pick_face` | MANAGE_OPERATIONS | ✅ | `{storageId, sku, minQty, maxQty, uom?, replenishUom?}`; one per location (409) |
 | PUT | `/pick-faces/{id}` | `put_pick_face` | MANAGE_OPERATIONS | ✅ | |
 | DELETE | `/pick-faces/{id}` | `delete_pick_face` | MANAGE_OPERATIONS | ✅ | Retires it; cancels its open task |
+| GET | `/reports/cost-of-goods-shipped?warehouseId&startDate&endDate&format` | `get_cost_of_goods_shipped` | VIEW_FINANCIALS | ✅ | SHIP ledger rows by SKU with their cost (design.md §16.10) |
 | GET | `/kits/{sku}/bom` | `get_bom` | any | ✅ | The bill of materials in effect (design.md §16.9) |
 | PUT | `/kits/{sku}/bom` | `put_bom` | MANAGE_OPERATIONS | ✅ | `{lines:[{componentSku, qty}]}`: a new version from now |
 | GET | `/kit-work-orders?warehouseId&status` | `get_work_orders` | any | ✅ | With lines (needed, at the assembly location) and moves |
@@ -259,7 +260,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
 | GET | `/dashboard?warehouseId` | `get_dashboard` | any | ✅ | KPIs (design.md §14.4); 0 = all warehouses |
-| GET | `/reports/inventory-valuation?warehouseId&format` | `get_inventory_valuation` | admin | ✅ | Quantity × unit cost per warehouse and SKU; `format=csv` downloads it |
+| GET | `/reports/inventory-valuation?warehouseId&byLot&format` | `get_inventory_valuation` | VIEW_FINANCIALS | ✅ | Value per warehouse and SKU (or lot, `byLot=true`) under the warehouse's costing method (§16.10); `format=csv` downloads it |
 | GET | `/reports/timesheets?startDate&endDate&format` | `get_timesheet_export` | admin | ✅ | CSV of every punch (at most a year); `format=json` for the rows |
 | GET | `/loads/{id}/manifest` | `get_load_manifest` | any | ✅ | Addresses, every lot on the load's pallets with weights, and totals |
 | GET | `/loads/{id}/bol` | `get_bill_of_lading` | any | ✅ | VICS-style bill of lading: master and one underlying bill per consignee, handling units, pieces, weights, freight class, NMFC, hazmat, trailer and seal (design.md §17.7); 409 for a receiving load |
@@ -368,7 +369,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/companies` | `CompaniesPage` | `GET /companies?type=` | ✅ |
 | `/settings` | `SettingsPage` | `GET /settings`, `PUT /settings`, `DELETE /settings/…` | ✅ Global values or one warehouse's overrides; Save, Reset to global, Add; below, the adjustment reasons editor (`AdjustmentReasonsEditor`, `PUT /adjustment-reasons/{code}`) |
 | `/maintenance` | `MaintenancePage` | maintenance endpoints | ✅ Filters, Report issue (with photo), and a detail dialog to assign, resolve and view or replace the photo |
-| `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, CSV, print), Timesheets (CSV download), Manifest / BOL (simple or VICS format; print; `?tab=manifest&loadId=N&format=vics`), Packing lists (every order on a load; `?tab=packing&loadId=N`) |
+| `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, by lot, costing method, CSV, print), Cost of goods shipped (dates, CSV, ledger CSV; §16.10), Timesheets (CSV download), Manifest / BOL (simple or VICS format; print; `?tab=manifest&loadId=N&format=vics`), Packing lists (every order on a load; `?tab=packing&loadId=N`) |
 
 Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchBar`, `WarehouseDropdown`, `TimeFrameDropdown`, `BarCode`, `QRCode`.
 

@@ -188,6 +188,13 @@ erDiagram
         varchar scan_code
         bigint pallet_id FK
         bigint storage_id FK
+        real unit_cost
+    }
+
+    average_costs {
+        bigint warehouse_id PK
+        varchar sku PK
+        real avg_cost
     }
 
     companies {

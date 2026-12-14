@@ -401,8 +401,8 @@ async fn valuation_and_timesheets_are_admin_reports() {
     assert!(resp.headers().get("content-type").unwrap().to_str().unwrap().starts_with("text/csv"));
     assert!(resp.headers().get("content-disposition").unwrap().to_str().unwrap().contains("inventory-valuation.csv"));
     let csv = String::from_utf8(test::read_body(resp).await.to_vec()).unwrap();
-    assert!(csv.starts_with("Warehouse,SKU,Item,Quantity,Unit cost,Value\r\n"), "{csv}");
-    assert!(csv.contains("1000-1000-01,Strawberries 10lb,110,24.50,2695.00"), "{csv}");
+    assert!(csv.starts_with("Warehouse,SKU,Item,Lot,Method,Quantity,Unit cost,Value\r\n"), "{csv}");
+    assert!(csv.contains("1000-1000-01,Strawberries 10lb,,STANDARD,110,24.50,2695.00"), "{csv}");
 
     call(&app, test::TestRequest::get().uri("/api/reports/timesheets"), &admin, StatusCode::BAD_REQUEST).await;
     call(&app, test::TestRequest::get().uri("/api/reports/timesheets?startDate=2024-02-10&endDate=2024-02-01"), &admin, StatusCode::BAD_REQUEST).await;

@@ -102,6 +102,8 @@ async fn a_kit_build_brings_components_by_fefo_and_makes_the_kit_lot() {
     assert_eq!((done["status"].as_str(), done["lines"][0]["atAssembly"].as_i64()), (Some("DONE"), Some(0)));
     let (sku, qty, storage): (String, i64, i64) = sqlx::query_as("SELECT sku, item_qty, storage_id FROM lots WHERE id = ?").bind(kit_lot).fetch_one(&state.pool).await.unwrap();
     assert_eq!((sku.as_str(), qty, storage), (KIT, 10, asm));
+    let kit_cost: f64 = sqlx::query_scalar("SELECT unit_cost FROM lots WHERE id = ?").bind(kit_lot).fetch_one(&state.pool).await.unwrap();
+    assert_eq!(kit_cost, 81.0, "a kit costs its components: 2 × 24.50 + 32.00");
     let same_best_by = scalar(&state, &format!("SELECT (SELECT item_best_by_date FROM lots WHERE id = {kit_lot}) = (SELECT item_best_by_date FROM lots WHERE id = {blue})")).await;
     assert_eq!(same_best_by, 1, "the earliest component's best-by");
     let deltas: Vec<(String, i64)> = sqlx::query_as("SELECT sku, SUM(qty_delta) FROM inventory_transactions WHERE txn_type = 'KIT_BUILD' AND ref_id = ? GROUP BY sku ORDER BY sku")

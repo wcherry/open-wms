@@ -75,6 +75,7 @@ src/
 ├── containers/ # LPNs (SSCC-18) and nested containers on the pallets table (§16.7)
 ├── serials/ # serial tracking: registration, receipt, moves, picks, ship, lookup, count (§16.8)
 ├── kitting/ # bills of materials and kit work orders (build, break) (§16.9)
+├── costing/ # costing methods (STANDARD, FIFO, AVERAGE), lot costs, running averages (§16.10)
 ├── orders/          # customer orders, load planning; order status follows load lines and picks (§17)
 ├── packing/         # carton types, cartonization, SSCC, pack verification, weight check (§17.4)
 ├── shipping.rs      # the shipment notice (shipment.confirmed) of a completed load (§17.5)
