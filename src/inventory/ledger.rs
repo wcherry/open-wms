@@ -44,8 +44,12 @@ pub mod txn_type {
     pub const HOLD: &str = "HOLD";
     /// A hold on the lot was released (quantity unchanged).
     pub const RELEASE: &str = "RELEASE";
+    /// A transfer left the sending warehouse: its lots went in transit (design.md §16.5).
+    pub const TRANSFER_OUT: &str = "TRANSFER_OUT";
+    /// A transferred pallet was received in the other warehouse.
+    pub const TRANSFER_IN: &str = "TRANSFER_IN";
 
-    pub const ALL: [&str; 10] = [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE, ADJUST, HOLD, RELEASE];
+    pub const ALL: [&str; 12] = [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE, ADJUST, HOLD, RELEASE, TRANSFER_OUT, TRANSFER_IN];
 }
 
 /// What a transaction points at (`ref_type`).
@@ -57,6 +61,10 @@ pub mod ref_type {
     pub const EXCEPTION: &str = "EXCEPTION";
     pub const ADJUSTMENT: &str = "ADJUSTMENT";
     pub const HOLD: &str = "HOLD";
+    /// A move asked for on the handheld or the web (`ref_id` = the first lot moved)
+    pub const MOVE: &str = "MOVE";
+    pub const WORK_TASK: &str = "WORK_TASK";
+    pub const TRANSFER: &str = "TRANSFER";
 }
 
 /// The reason given to opening balances.

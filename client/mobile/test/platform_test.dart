@@ -11,6 +11,7 @@ import 'package:mobile/device_settings.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/screens/adjust_screen.dart';
 import 'package:mobile/screens/inspect_screen.dart';
+import 'package:mobile/screens/move_screen.dart';
 import 'package:mobile/screens/next_task_screen.dart';
 import 'package:mobile/screens/receive_screen.dart';
 import 'package:mobile/screens/pick_screen.dart';
@@ -337,5 +338,65 @@ void main() {
       'results': [{'item': 'Seal intact', 'passed': true}, {'item': 'No mould', 'passed': false}],
     });
     expect(find.text('S failed QC: it stays on hold'), findsOneWidget);
+  });
+
+  testWidgets('Moving part of a lot sends the quantity and the destination', (tester) async {
+    Object? body;
+    final client = MockClient((request) async {
+      if (request.method == 'POST') {
+        body = jsonDecode(request.body);
+        return json({
+          'lots': [{'lotId': 9, 'sku': 'S', 'qty': 15, 'palletId': 5, 'palletScanCode': 'MV-5'}],
+          'to': {'id': 2, 'name': 'Cooler B', 'scanCode': 'COOL-B', 'warehouseId': 1, 'spaceType': 'RACK', 'capacity': 2, 'occupied': 1},
+        });
+      }
+      return json({
+        'id': 4, 'scanCode': 'P-1', 'loadId': 2, 'loadType': 'RECEIVING', 'loadStatus': 'COMPLETED',
+        'lots': [{'id': 1, 'sku': 'S', 'itemQty': 40, 'status': 'STORED'}], 'nextStep': 'NONE',
+      });
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+        body: TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MoveScreen(service: service))), child: const Text('go'))))));
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('palletScan')), 'P-1');
+    await tester.tap(find.text('Find'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('qty')), '15');
+    await tester.enterText(find.byKey(const Key('toScan')), 'COOL-B');
+    await tester.pump();
+    await tester.tap(find.text('Move'));
+    await tester.pumpAndSettle();
+    expect(body, {'lotId': 1, 'qty': 15, 'toStorageScanCode': 'COOL-B'});
+    expect(find.text('Moved 15 S to Cooler B'), findsOneWidget);
+  });
+
+  testWidgets('A move task is claimed and confirmed at the destination scanned', (tester) async {
+    Object? confirmed;
+    var claimed = false;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/move-tasks/next')) {
+        if (claimed) return http.Response('', 204);
+        claimed = true;
+        return json({'id': 6, 'kind': 'MOVE', 'warehouseId': 1, 'lotId': 1, 'qty': 45, 'sku': 'S', 'palletScanCode': 'P-1',
+          'fromStorageName': 'Fresh', 'fromStorageScanCode': 'F-1', 'toStorageName': 'Cooler B', 'toStorageScanCode': 'COOL-B',
+          'priority': 2, 'status': 'ASSIGNED'});
+      }
+      confirmed = jsonDecode(request.body);
+      expect(request.url.path, '/api/inventory/move-tasks/6/confirm');
+      return json({'id': 6, 'kind': 'MOVE', 'warehouseId': 1, 'priority': 2, 'status': 'DONE'});
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: MoveTasksScreen(service: service, warehouseId: 1)));
+    await tester.pumpAndSettle();
+    expect(find.text('45 S from pallet P-1'), findsOneWidget);
+    expect(find.text('To Cooler B (COOL-B)'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('toScan')), 'COOL-B');
+    await tester.pump();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(confirmed, {'toStorageScanCode': 'COOL-B'});
+    expect(find.text('No move tasks waiting.'), findsOneWidget);
   });
 }

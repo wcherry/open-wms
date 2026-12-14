@@ -458,6 +458,16 @@ export interface CompanyDto {
   updatedBy?: number | null;
 }
 
+// Confirming a move task: scan where it went.
+export interface ConfirmMoveTaskDto {
+  // Less than the task's quantity when that is all there was
+  qty?: number | null;
+  // For serialized items: the serials moved
+  serials?: string[] | null;
+  toPalletScanCode?: string | null;
+  toStorageScanCode: string;
+}
+
 // The outbound pallet a pick goes onto.
 export interface ConfirmPickDto {
   // Scan code of the outbound pallet; a new code builds a new pallet on the load
@@ -708,7 +718,7 @@ export interface ExceptionCodeInfo {
   code: number;
   description: string;
   name: string;
-  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK or HOLD
+  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD or TRANSFER
   refKind: string;
 }
 
@@ -1274,6 +1284,90 @@ export interface MeDto {
   permissions: Permission[];
   tenant: string;
   user: User;
+}
+
+// A move done at once (`POST /inventory/moves`). Give exactly one of `lotId`, `palletId` or
+// `storageId` (everything stored in that location).
+export interface MoveDto {
+  lotId?: number | null;
+  note?: string | null;
+  palletId?: number | null;
+  // For a lot: how much (base units); the whole lot when left out. Part of a lot is split off.
+  qty?: number | null;
+  // For serialized items (design.md §16.8): the serials moved, when part of a lot moves
+  serials?: string[] | null;
+  // Move everything stored in this location
+  storageId?: number | null;
+  // For a lot: put it onto this pallet, already in the destination (else a new pallet, unless
+  // the lot moves whole and is alone on its pallet)
+  toPalletScanCode?: string | null;
+  // Where it goes
+  toStorageScanCode: string;
+}
+
+// The result of a move.
+export interface MoveResult {
+  // The lots now in the destination (a split lot under its new id)
+  lots: MovedLot[];
+  to: StorageLocation;
+}
+
+// A MOVE or REPLENISH task.
+export interface MoveTask {
+  assignedTo?: number | null;
+  assignedToName?: string | null;
+  createdAt?: string | null;
+  finishedAt?: string | null;
+  fromStorageId?: number | null;
+  fromStorageName?: string | null;
+  fromStorageScanCode?: string | null;
+  id: number;
+  // MOVE or REPLENISH
+  kind: string;
+  lotId?: number | null;
+  lotScanCode?: string | null;
+  note?: string | null;
+  // For a whole-pallet move
+  palletId?: number | null;
+  // The pallet to take (the lot's, or the one moved whole)
+  palletScanCode?: string | null;
+  // 1 (most urgent) to 5
+  priority: number;
+  // Base units, for a lot (the whole lot when it was created without one)
+  qty?: number | null;
+  refId?: number | null;
+  // PICK_FACE (replenishment) or KIT_WORK_ORDER
+  refType?: string | null;
+  sku?: string | null;
+  // OPEN, ASSIGNED, IN_PROGRESS, DONE or CANCELLED
+  status: string;
+  // Where it goes; empty = wherever the worker scans
+  toStorageId?: number | null;
+  toStorageName?: string | null;
+  toStorageScanCode?: string | null;
+  warehouseId: number;
+}
+
+// A move task to create (`POST /inventory/move-tasks`). Give `lotId` or `palletId`.
+export interface MoveTaskDto {
+  lotId?: number | null;
+  note?: string | null;
+  palletId?: number | null;
+  // 1 (most urgent) to 5; 3 when left out
+  priority?: number | null;
+  // For a lot, base units (the whole lot when left out)
+  qty?: number | null;
+  // Where it goes; left out, the worker chooses
+  toStorageId?: number | null;
+}
+
+// A lot after a move.
+export interface MovedLot {
+  lotId: number;
+  palletId: number;
+  palletScanCode?: string | null;
+  qty: number;
+  sku: string;
 }
 
 // An entry in the in-app feed.
@@ -2223,6 +2317,74 @@ export interface SuggestedItem {
 export interface TaskPriorityDto {
   // 1 (most urgent) to 5
   priority: number;
+}
+
+// A transfer between warehouses.
+export interface Transfer {
+  carrier?: string | null;
+  createdAt?: string | null;
+  expectedDate?: string | null;
+  fromWarehouseId: number;
+  fromWarehouseName?: string | null;
+  id: number;
+  lines: TransferLine[];
+  note?: string | null;
+  // Past its expected date and not yet received
+  overdue: boolean;
+  receivedAt?: string | null;
+  // The load it is received from in the other warehouse
+  receivingLoadId?: number | null;
+  shipDate?: string | null;
+  shippedAt?: string | null;
+  // The load it is picked onto in the sending warehouse
+  shippingLoadId?: number | null;
+  // DRAFT, PICKING, IN_TRANSIT, RECEIVED or CANCELLED
+  status: string;
+  toWarehouseId: number;
+  toWarehouseName?: string | null;
+}
+
+// The result of a status change.
+export interface TransferChange {
+  // What couldn't be allocated, when picking starts
+  shortages: Shortage[];
+  transfer: Transfer;
+}
+
+// A new transfer (`POST /transfers`).
+export interface TransferDto {
+  carrier?: string | null;
+  expectedDate?: string | null;
+  fromWarehouseId: number;
+  lines: TransferLineDto[];
+  note?: string | null;
+  shipDate?: string | null;
+  toWarehouseId: number;
+}
+
+export interface TransferLine {
+  // Allocated on the shipping load
+  allocated: number;
+  id: number;
+  name?: string | null;
+  // Picked onto the shipping load
+  picked: number;
+  // Base units asked for
+  qty: number;
+  sku: string;
+}
+
+// A line of a new transfer.
+export interface TransferLineDto {
+  qty: number;
+  sku: string;
+  // The unit `qty` is in (the base unit when left out)
+  uom?: string | null;
+}
+
+// A status change (`PUT /transfers/{id}/status`): PICKING, IN_TRANSIT or CANCELLED.
+export interface TransferStatusDto {
+  status: string;
 }
 
 export interface UpcomingLoad {

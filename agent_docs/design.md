@@ -557,6 +557,37 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
   - QC inspect (`/inspect`): scan the pallet, choose the lot, pass or fail each item, a photo, record.
   - The receive screen shows the hold note and each lot's holds.
 
+### 16.5 Moves and transfers (B2)
+- Migration `0020_moves_transfers.sql`; code `src/moves/`, `src/transfers/`; tests `src/tests/moves.rs`, `client/frontend/src/moves.test.tsx`, the move tests in `client/mobile/test/platform_test.dart`.
+- **Moves within a warehouse** (`POST /inventory/moves`, floor work), done at once:
+  - The source is one of `lotId` (with an optional `qty`), `palletId` (everything on it) or `storageId` (everything in the location). Only STORED lots move.
+  - The destination is scanned (`toStorageScanCode`) and checked like putaway: room, temperature and size, in the same warehouse, never a CROSS_DOCK lane, and not where the stock already is. A refusal is a 400 with the reason.
+  - Holds (§16.4): held stock goes only to a QUARANTINE location when the warehouse has one (409), and stock that isn't held can't go there (400).
+  - A whole lot that is alone on its pallet keeps its pallet. Otherwise it goes onto `toPalletScanCode` (a pallet already in the destination) or a new pallet `MV-{id}`.
+  - Part of a lot splits it: the moved part becomes a new lot with the same SKU, lot code and best-by date. Only the free quantity can be split off: pending picks and live move tasks reserve the rest (409 "Only N of lot … is free").
+  - Each lot moved writes a MOVE ledger row (from and to location, the note); a split writes the pair of rows.
+  - Live PICK tasks on a lot moved whole follow it to its new location.
+  - Event `inventory.moved`.
+- **Move tasks** (`work_tasks` kind MOVE or REPLENISH, with `to_storage_id`, `qty`, `pallet_id`, `ref_type`, `ref_id`, `note`):
+  - `POST /inventory/move-tasks` (MANAGE_OPERATIONS): a lot (all or `qty`) or a whole pallet, an optional destination, a priority 1–5.
+  - A lot's task quantity is reserved: allocation and other moves don't take it.
+  - `GET /mobile/move-tasks/next?warehouseId` claims the next one (priority, then oldest); 204 when none. Move tasks have their own queue, apart from "Get next task".
+  - `PUT /inventory/move-tasks/{id}/confirm {toStorageScanCode, qty?, toPalletScanCode?}`: a task with a destination must be confirmed there ("Take it to …", 400); it runs the move and marks the task DONE. A REPLENISH task (B6) skips the room check and goes onto the pallet already in the face.
+  - `PUT /inventory/move-tasks/{id}/cancel` (MANAGE_OPERATIONS); `GET /inventory/move-tasks?warehouseId&status&kind&refType&refId`.
+- **Transfers between warehouses** (`transfers`, `transfer_lines`; MANAGE_OPERATIONS to change):
+  - `POST /transfers {fromWarehouseId, toWarehouseId, shipDate?, expectedDate?, carrier?, note?, lines:[{sku, qty, uom?}]}` makes a DRAFT; lines are converted to base units (§16.2). Lines carry no lot code.
+  - `PUT /transfers/{id}/status`:
+    - **PICKING** makes a SHIPPING load `TRANSFER-{id}` in the sending warehouse (`loads.transfer_id`) and allocates it by FEFO; the answer lists shortages. Pick tasks are made as for any load.
+    - **IN_TRANSIT** needs every pick made (400) and no held stock (409). The picked lots get status IN_TRANSIT and TRANSFER_OUT rows in the sending warehouse; the shipping load is COMPLETED. A RECEIVING load is made in the other warehouse (status IN_TRANSIT, `transfer_id`); the pallets move to it and their lots become INCOMING there, so the stock counts in neither warehouse while it travels.
+    - **CANCELLED** from DRAFT, or from PICKING before anything is picked (409); the shipping load is cancelled and its picks released.
+    - RECEIVED can't be set by hand.
+  - The receiving load is received like any other: each pallet writes TRANSFER_IN rows (not RECEIVE) and QC rules apply. When no INCOMING lot is left, the transfer becomes RECEIVED.
+  - `GET /transfers?warehouseId&status` (to or from the warehouse) and `GET /transfers/{id}`, with lines (asked, allocated, picked) and an `overdue` flag.
+  - Exception 21, `TRANSFER_OVERDUE` (entity TRANSFER, in the receiving warehouse): in transit past `expected_date` plus `transfer_overdue_grace_hours` (default 24). Receipt closes it.
+  - Events `transfer.shipped` and `transfer.received`.
+- **Web:** a Move button on stored lots in the inventory dialog; Inventory → Moves (`/moves`, the task queue, Ask for a move) and Inventory → Transfers (`/transfers`: create, start picking, ship, cancel).
+- **Mobile:** Move stock (`/move`: scan the pallet, choose the lot, quantity, scan the destination; queued offline) and Move tasks (`/moveTasks`: claim, scan the destination, Done; queued offline).
+
 ## 17. Outbound (Group A)
 
 The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay the shipment:** an order is what a customer wants, a load is what leaves the dock, and orders are planned onto loads.

@@ -30,6 +30,12 @@ It sets the build order, what each step adds to the schema, API, web and mobile 
   - *As built:* the exception codes are **19** PICK_ON_HELD_STOCK and **20** QC_OVERDUE (not 20 and 21), since codes run without gaps.
   - *As built:* a hold's scope is stored as `scope_id`, `sku` and `lot_code` columns rather than one `scope_ref`. The lot code is `lots.scan_code`, the same code orders already use.
   - *As built:* QC rules match a SKU, a vendor (the item's preferred vendor) or ALL; items have no category to match on. A failed inspection turns the hold into a new reason, QC_FAILED.
+- **B2 (moves and transfers) is done** (design.md §16.5, 2026-12-13).
+  - *As built:* the exception code is **21** TRANSFER_OVERDUE (not 18), since codes run without gaps.
+  - *As built:* moves done on the web from the inventory dialog happen at once; "Ask for a move" makes a MOVE task. Move tasks have their own handheld queue (Move tasks), not "Get next task".
+  - *As built:* a whole lot alone on its pallet keeps the pallet; part of a lot goes onto a new `MV-{id}` pallet or one scanned in the destination.
+  - *As built:* transfer lines carry no lot code. While in transit the lots are INCOMING on the receiving load in the other warehouse (no ledger row until received); the sending side writes TRANSFER_OUT when it ships.
+  - *As built:* the web Move action is on the inventory dialog's lots only, not the location views (KI-81).
   - *As built:* held stock may still be adjusted and counted. Cross-dock plans leave it out.
   - *As built:* hold badges show on lots and the inventory list, not yet on storage location views (KI-80).
 - Design sections: Group B is design.md **§16** (built first), Group A is **§17**.

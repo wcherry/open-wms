@@ -235,6 +235,9 @@ pub async fn allocate_in(
         let min_days = rules.as_ref().and_then(|r| r.min_days_to_expiry);
         let lots: Vec<AvailableLot> = query_as("SELECT l.id,
                 l.item_qty - COALESCE((SELECT SUM(p.qty) FROM picks p WHERE p.lot_id = l.id AND p.status = 'PENDING'), 0)
+                    -- Being moved by a live move, replenish or kit task (design.md §16.5)
+                    - COALESCE((SELECT SUM(COALESCE(t.qty, l.item_qty)) FROM work_tasks t WHERE t.lot_id = l.id AND t.kind IN ('MOVE', 'REPLENISH')
+                        AND t.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') AND t.active), 0)
                     -- Reported missing by a short pick, until the location is counted (design.md §17.3)
                     - COALESCE((SELECT SUM(t.short_qty) FROM work_tasks t WHERE t.lot_id = l.id AND t.status = 'SHORT' AND t.active
                         AND NOT EXISTS (SELECT 1 FROM cycle_counts c WHERE c.storage_id = l.storage_id AND c.status = 'COUNTED'

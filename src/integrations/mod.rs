@@ -47,8 +47,14 @@ pub mod event {
     pub const HOLD_PLACED: &str = "inventory.hold_placed";
     /// A hold was released
     pub const HOLD_RELEASED: &str = "inventory.hold_released";
+    /// Stock was moved to another location (design.md §16.5)
+    pub const INVENTORY_MOVED: &str = "inventory.moved";
+    /// A transfer left its warehouse
+    pub const TRANSFER_SHIPPED: &str = "transfer.shipped";
+    /// A transfer was received in full in the other warehouse
+    pub const TRANSFER_RECEIVED: &str = "transfer.received";
     pub const TEST: &str = "test";
-    pub const ALL: [&str; 14] = [
+    pub const ALL: [&str; 17] = [
         LOAD_CREATED,
         LOAD_STATUS_CHANGED,
         LOAD_COMPLETED,
@@ -63,6 +69,9 @@ pub mod event {
         INVENTORY_ADJUSTED,
         HOLD_PLACED,
         HOLD_RELEASED,
+        INVENTORY_MOVED,
+        TRANSFER_SHIPPED,
+        TRANSFER_RECEIVED,
     ];
 }
 

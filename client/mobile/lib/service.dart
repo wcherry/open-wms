@@ -6,7 +6,7 @@ import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:mobile/device_settings.dart';
-import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, PickTask, QcInspection, QcPending, ShortPickResult, WorkTask;
+import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, MoveResult, MoveTask, PickTask, QcInspection, QcPending, ShortPickResult, WorkTask;
 import 'package:mobile/model.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/token_store.dart';
@@ -297,6 +297,33 @@ class Service {
         body: {'lotId': lotId, 'qtyDelta': qtyDelta, 'reasonCode': reasonCode, if (note != null && note.isNotEmpty) 'note': note},
         description: 'Adjust lot $lotId by $qtyDelta ($reasonCode)');
     return answer == null ? null : Adjustment.fromJson(answer as Map<String, dynamic>);
+  }
+
+  /// Moves a lot (all or [qty] of it) to the location scanned (design.md §16.5). Null when queued offline.
+  Future<MoveResult?> moveLot({required int lotId, int? qty, required String toStorageScanCode, String? toPalletScanCode}) async {
+    final answer = await sendOrQueue('POST', '/api/inventory/moves',
+        body: {
+          'lotId': lotId,
+          'qty': ?qty,
+          'toStorageScanCode': toStorageScanCode,
+          if (toPalletScanCode != null && toPalletScanCode.isNotEmpty) 'toPalletScanCode': toPalletScanCode,
+        },
+        description: 'Move lot $lotId to $toStorageScanCode');
+    return answer == null ? null : MoveResult.fromJson(answer as Map<String, dynamic>);
+  }
+
+  /// Claims the next move or replenish task, or null when there is none.
+  Future<MoveTask?> nextMoveTask(int warehouseId) async {
+    final response = await _client.get(Uri.parse('$hostName/api/mobile/move-tasks/next?warehouseId=$warehouseId'), headers: _headers);
+    if (response.statusCode == 204) return null;
+    return MoveTask.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  /// Confirms a move task at the location scanned. Null when queued offline.
+  Future<MoveTask?> confirmMoveTask(int id, {required String toStorageScanCode, int? qty}) async {
+    final answer = await sendOrQueue('PUT', '/api/inventory/move-tasks/$id/confirm',
+        body: {'toStorageScanCode': toStorageScanCode, 'qty': ?qty}, description: 'Confirm move task $id');
+    return answer == null ? null : MoveTask.fromJson(answer as Map<String, dynamic>);
   }
 
   /// Lots on a pallet waiting for their QC inspection, with what to check (design.md §16.4).

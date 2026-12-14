@@ -87,7 +87,7 @@ pub struct PutawayResult {
 
 /// Stored pallets in each storage space, not counting `except_pallet` (so a pallet being
 /// moved doesn't block itself).
-pub(super) const LOCATION_SELECT: &str = "SELECT ss.id, ss.name, ss.storage_region, ss.scan_code, ss.warehouse_id, ss.capacity,
+pub(crate) const LOCATION_SELECT: &str = "SELECT ss.id, ss.name, ss.storage_region, ss.scan_code, ss.warehouse_id, ss.capacity,
         (SELECT COUNT(DISTINCT l.pallet_id) FROM lots l
           WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active AND l.pallet_id IS NOT ?) AS occupied,
         CAST(ss.temperture AS FLOAT) AS temperature,
@@ -106,7 +106,7 @@ async fn find_locations(warehouse_id: i64, except_pallet: Option<i64>, conn: &mu
         .await
 }
 
-async fn find_location_by_scan_code(warehouse_id: i64, scan_code: &str, except_pallet: Option<i64>, conn: &mut SqliteConnection) -> FlowResult<StorageLocation> {
+pub(crate) async fn find_location_by_scan_code(warehouse_id: i64, scan_code: &str, except_pallet: Option<i64>, conn: &mut SqliteConnection) -> FlowResult<StorageLocation> {
     let location: Option<StorageLocation> = query_as(sqlx::AssertSqlSafe(format!("{LOCATION_SELECT} WHERE ss.warehouse_id = ? AND ss.scan_code = ? AND ss.active")))
         .bind(except_pallet)
         .bind(warehouse_id)
@@ -116,7 +116,7 @@ async fn find_location_by_scan_code(warehouse_id: i64, scan_code: &str, except_p
     location.ok_or_else(|| FlowError::NotFound(format!("Storage location {} in warehouse {warehouse_id}", scan_code.trim())))
 }
 
-async fn find_location(id: i64, conn: &mut SqliteConnection) -> Result<Option<StorageLocation>, sqlx::Error> {
+pub(crate) async fn find_location(id: i64, conn: &mut SqliteConnection) -> Result<Option<StorageLocation>, sqlx::Error> {
     query_as(sqlx::AssertSqlSafe(format!("{LOCATION_SELECT} WHERE ss.id = ?")))
         .bind(None::<i64>)
         .bind(id)
@@ -124,7 +124,7 @@ async fn find_location(id: i64, conn: &mut SqliteConnection) -> Result<Option<St
         .await
 }
 
-async fn item_needs(skus: &[String], conn: &mut SqliteConnection) -> Result<Vec<ItemNeeds>, sqlx::Error> {
+pub(crate) async fn item_needs(skus: &[String], conn: &mut SqliteConnection) -> Result<Vec<ItemNeeds>, sqlx::Error> {
     let mut needs = Vec::new();
     for sku in skus {
         let item: Option<ItemNeeds> = query_as("SELECT sku,
@@ -231,7 +231,7 @@ fn check_ready_for_putaway(pallet: &Pallet, lots: &[Lot]) -> FlowResult<()> {
 }
 
 /// Whether a location is a quarantine location.
-fn is_quarantine(loc: &StorageLocation) -> bool {
+pub(crate) fn is_quarantine(loc: &StorageLocation) -> bool {
     loc.space_type.as_deref() == Some(crate::quality::service::QUARANTINE)
 }
 

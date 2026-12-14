@@ -479,9 +479,10 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
 
 /// Receives a pallet: marks its `INCOMING` lots `RECEIVED`. The load must be an open
 /// receiving load; the first pallet received marks the load arrived and `UNLOADING`. Returns
-/// how many lots changed (0 if the pallet was already received) and the QC holds placed on
-/// them (design.md §16.4; pass them to `quality::service::after_placed` once committed).
-pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64, pool: &SqlitePool) -> FlowResult<(u64, Vec<i64>)> {
+/// how many lots changed (0 if the pallet was already received), the QC holds placed on them
+/// (design.md §16.4; pass them to `quality::service::after_placed` once committed), and the
+/// transfer received in full by this pallet, if any (design.md §16.5).
+pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64, pool: &SqlitePool) -> FlowResult<(u64, Vec<i64>, Option<i64>)> {
     let mut trans = pool.begin().await?;
     let on_load: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM pallets WHERE id = ? AND load_id = ?)")
         .bind(pallet_id)
@@ -511,7 +512,13 @@ pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64,
         .execute(&mut *trans)
         .await?;
     let after = ledger::snapshot_pallet(&mut trans, pallet_id).await?;
-    let cause = ledger::Cause::new(ledger::txn_type::RECEIVE, ledger::ref_type::PALLET, pallet_id, user_id).note(format!("Load {load_id}"));
+    // A transferred pallet comes in as TRANSFER_IN (design.md §16.5).
+    let transfer: Option<i64> = query_scalar("SELECT transfer_id FROM loads WHERE id = ?").bind(load_id).fetch_one(&mut *trans).await?;
+    let (txn, note) = match transfer {
+        Some(t) => (ledger::txn_type::TRANSFER_IN, format!("Load {load_id}, transfer {t}")),
+        None => (ledger::txn_type::RECEIVE, format!("Load {load_id}")),
+    };
+    let cause = ledger::Cause::new(txn, ledger::ref_type::PALLET, pallet_id, user_id).note(note);
     ledger::record(&mut trans, &cause, &before, &after).await?;
 
     query("UPDATE loads SET
@@ -525,6 +532,7 @@ pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64,
         .await?;
 
     let holds = if result.rows_affected() > 0 { crate::quality::service::on_receipt(&mut trans, pallet_id, user_id).await? } else { Vec::new() };
+    let received = if transfer.is_some() { crate::transfers::service::after_receipt(&mut trans, load_id, user_id).await? } else { None };
     trans.commit().await?;
-    Ok((result.rows_affected(), holds))
+    Ok((result.rows_affected(), holds, received))
 }

@@ -131,6 +131,16 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | POST | `/qc/inspections` | `post_qc_inspection` | FLOOR_WORK | ✅ | `{lotId, results:[{item, passed, note?}], note?, rejectQty?}`; a pass releases, a fail keeps it held (or rejects it under a REJECT rule) |
 | PUT | `/qc/inspections/{id}/photo` | `put_qc_photo` | inspector or MANAGE_QUALITY | ✅ | JPEG, PNG or WebP, up to 5 MB |
 | GET | `/qc/inspections/{id}/photo` | `get_qc_photo` | any | ✅ | |
+| POST | `/inventory/moves` | `post_move` | FLOOR_WORK | ✅ | `{lotId|palletId|storageId, qty?, toStorageScanCode, toPalletScanCode?, note?}`; checks room, temperature, size and holds; splits part of a lot; MOVE ledger rows (design.md §16.5) |
+| GET | `/inventory/move-tasks?warehouseId&status&kind&refType&refId` | `get_move_tasks` | any | ✅ | MOVE and REPLENISH tasks |
+| POST | `/inventory/move-tasks` | `post_move_task` | MANAGE_OPERATIONS | ✅ | `{lotId|palletId, qty?, toStorageId?, priority?, note?}`; a lot's quantity is reserved |
+| PUT | `/inventory/move-tasks/{id}/confirm` | `put_confirm_move_task` | FLOOR_WORK | ✅ | `{toStorageScanCode, qty?, toPalletScanCode?}`; must be the task's destination |
+| PUT | `/inventory/move-tasks/{id}/cancel` | `put_cancel_move_task` | MANAGE_OPERATIONS | ✅ | |
+| GET | `/mobile/move-tasks/next?warehouseId` | `get_next_move_task` | FLOOR_WORK | ✅ | Claims the next move task; 204 when none |
+| GET | `/transfers?warehouseId&status` | `get_transfers` | any | ✅ | To or from the warehouse, with lines and `overdue` |
+| GET | `/transfers/{id}` | `get_transfer` | any | ✅ | |
+| POST | `/transfers` | `post_transfer` | MANAGE_OPERATIONS | ✅ | A DRAFT transfer; lines in base units (or `uom`) |
+| PUT | `/transfers/{id}/status` | `put_transfer_status` | MANAGE_OPERATIONS | ✅ | PICKING (shipping load, FEFO), IN_TRANSIT (TRANSFER_OUT, receiving load in the other warehouse) or CANCELLED |
 | POST | `/items` | `post_item` | admin | ✅ | Takes `unitCost` (for the valuation report) |
 | PATCH | `/items` | `patch_items` | admin | ✅ | Bulk upsert by SKU in one transaction. A repeated SKU: the last entry wins. New items get a new id and a base unit. Takes `unitCost`, and `uoms` (merged: units not sent are kept; design.md §16.2). |
 
@@ -320,6 +330,8 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/inventory` | `InventoryPage`, `InventoryDetailsModal`, `InventoryMovements`, `ItemUnits` | `GET /inventory`, `GET /inventory/{sku}/lots`, `GET /inventory/{sku}/ledger`, `GET`/`PUT /items/{sku}/uoms` | ✅ Quantities in units ("3 PL + 6 CS"); the dialog's Movements tab shows the SKU's ledger and its Units tab edits the units; each lot has an Adjust button (`AdjustLotDialog`) |
 | `/adjustments` | `AdjustmentsPage` (`Adjustments.tsx`) | `GET /inventory/adjustments`, `PUT /inventory/adjustments/{id}/approve\|reject` | ✅ Adjustments waiting for approval (Approve/Reject with APPROVE_ADJUSTMENTS) and the latest; under Inventory in the menu |
 | `/quality` | `QualityPage` (`Quality.tsx`) | `GET`/`POST /inventory/holds`, `PUT /inventory/holds/{id}/release`, `GET /qc/pending`, `POST /qc/inspections`, `GET`/`POST`/`PUT /qc-rules` | ✅ Holds & QC under Inventory: holds (place, release), the QC queue with its inspection form, inspections, QC rules; lots in the inventory dialog show hold chips and a Hold button |
+| `/moves` | `MovesPage` (`Moves.tsx`) | `GET`/`POST /inventory/move-tasks`, `PUT /inventory/move-tasks/{id}/cancel`, `POST /inventory/moves` | ✅ Moves under Inventory: the move and replenish task queue, Ask for a move; stored lots in the inventory dialog have a Move button (`MoveLotDialog`) |
+| `/transfers` | `TransfersPage` (`Transfers.tsx`) | `GET`/`POST /transfers`, `PUT /transfers/{id}/status` | ✅ Transfers under Inventory: create, start picking, ship, cancel; late ones are flagged |
 | `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest, VICS BOL and packing lists. Auto-refreshes every 30 seconds. |
 | `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. |
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
@@ -352,6 +364,8 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `/reportIssue` | `ReportIssueScreen` | `GET /mobile/worker`, `POST /maintenance`, `PUT /maintenance/{id}/photo` | ✅ Type, priority, description and a photo (camera or gallery, `image_picker`), filed in the worker's default warehouse |
 | `/adjust` | `AdjustScreen` | `GET /pallets/scan/{code}`, `GET /adjustment-reasons`, `POST /inventory/adjustments` | ✅ Scan a pallet, choose the lot, remove or add a quantity with a reason that fits; queued offline. Opened from the landing screen (Adjust stock) |
 | `/inspect` | `InspectScreen` | `GET /pallets/scan/{code}`, `GET /qc/pending?palletId`, `POST /qc/inspections`, `PUT /qc/inspections/{id}/photo` | ✅ Scan a pallet, choose the lot waiting for QC, pass or fail each checklist item, an optional photo; online only. Opened from the landing screen (QC inspect). The receive screen shows a held pallet's note ("QC hold: take it to quarantine") |
+| `/move` | `MoveScreen` (`move_screen.dart`) | `GET /pallets/scan/{code}`, `POST /inventory/moves` | ✅ Scan a pallet, choose the lot, quantity (part of it splits), scan the destination; queued offline. Opened from the landing screen (Move stock) |
+| `/moveTasks` | `MoveTasksScreen` (`move_screen.dart`) | `GET /mobile/move-tasks/next`, `PUT /inventory/move-tasks/{id}/confirm` | ✅ Claim the next move or replenish task, scan the destination, Done; confirmations are queued offline |
 
 ## 4. Background rules (`src/rules/`)
 

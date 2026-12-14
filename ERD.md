@@ -269,6 +269,25 @@ erDiagram
         varchar value
     }
 
+    transfers {
+        int id PK
+        int from_warehouse_id FK
+        int to_warehouse_id FK
+        varchar status
+        datetime ship_date
+        datetime expected_date
+        varchar carrier
+        int shipping_load_id FK
+        int receiving_load_id FK
+    }
+
+    transfer_lines {
+        int id PK
+        int transfer_id FK
+        varchar sku
+        int qty
+    }
+
     %% Auth & Identity
     users ||--o{ user_devices : "registered on"
     users ||--o{ auth_events : "generates"
@@ -306,6 +325,10 @@ erDiagram
 
     %% Loads & Pallets
     loads ||--o{ pallets : "contains"
+    warehouses ||--o{ transfers : "sends"
+    warehouses ||--o{ transfers : "receives"
+    transfers ||--o{ transfer_lines : "lists"
+    transfers ||--o| loads : "ships and receives on"
     loads ||--o{ load_pallets : "linked via"
     loads ||--o{ schedule_pallets : "referenced in"
     loads ||--o{ container_loads : "transported via"

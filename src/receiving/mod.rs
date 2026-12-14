@@ -2,7 +2,7 @@
 //! putaway suggestion, and confirm the storage location (agent_docs/design.md §13).
 //! Receiving itself is `PUT /api/loads/{load_id}/receive/{pallet_id}` in `loads`.
 
-mod service;
+pub mod service;
 pub mod cross_dock;
 
 use actix_web::{get, put, web, Error, HttpResponse};

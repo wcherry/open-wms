@@ -232,7 +232,7 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                 }
             }
             Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | Some(ExceptionCode::LedgerMismatch) | Some(ExceptionCode::CrossDockStale)
-            | Some(ExceptionCode::QcOverdue) | None => {}
+            | Some(ExceptionCode::QcOverdue) | Some(ExceptionCode::TransferOverdue) | None => {}
         }
     }
     actions.push(ResolveAction::new(action::MANUAL, 0, "Resolved manually, no further action required"));

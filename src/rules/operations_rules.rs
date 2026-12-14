@@ -351,6 +351,34 @@ async fn qc_overdue(app_state: &AppState) -> Result<usize, DbError> {
     raise(app_state, exceptions).await
 }
 
+/// Transfers still in transit past their expected date plus `transfer_overdue_grace_hours`
+/// (design.md §16.5). Raised in the receiving warehouse.
+async fn transfer_overdue(app_state: &AppState) -> Result<usize, DbError> {
+    let transfers: Vec<(i64, i64, i64, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+        "SELECT id, from_warehouse_id, to_warehouse_id, expected_date FROM transfers
+         WHERE status = 'IN_TRANSIT' AND active AND expected_date IS NOT NULL",
+    )
+    .fetch_all(&app_state.pool)
+    .await?;
+    let now = chrono::Utc::now();
+    let exceptions = transfers
+        .into_iter()
+        .filter(|(_, _, to, expected)| {
+            *expected + chrono::Duration::hours(app_state.get_setting_as_i64_or_default(*to, "transfer_overdue_grace_hours", 24)) < now
+        })
+        .map(|(id, from, to, expected)| {
+            ExceptionDto::new(
+                format!("Transfer {id} from warehouse {from} was expected {}", expected.format("%Y-%m-%d %H:%M")),
+                to,
+                ExceptionLevel::Warning,
+                ExceptionCode::TransferOverdue,
+                id,
+            )
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
 pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
     info!("..Running Operations Rules");
     let added = low_stock(app_state).await?
@@ -364,7 +392,8 @@ pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
         + order_late(app_state).await?
         + wave_at_risk(app_state).await?
         + cross_dock_stale(app_state).await?
-        + qc_overdue(app_state).await?;
+        + qc_overdue(app_state).await?
+        + transfer_overdue(app_state).await?;
     let counts = crate::cycle_counts::schedule_due_counts(app_state).await?;
     crate::mobile::work::prune_requests(&app_state.pool).await?;
     info!("......Added {added} new exceptions and scheduled {counts} cycle counts");
