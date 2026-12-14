@@ -7,6 +7,7 @@ import { BaseProps, Setting, Warehouse } from './schema';
 import { api, errorMessage, fetchAll } from './service';
 import Title from './components/Title';
 import { AdjustmentReasonsEditor } from './Adjustments';
+import Page from './components/Page';
 
 /**
  * Edits the settings. Global settings (warehouse 0) apply everywhere; a warehouse can override
@@ -64,8 +65,8 @@ export default function SettingsPage({ setNotification }: BaseProps) {
   };
 
   return (
-    <>
-    <Paper sx={{ mt: 2, width: 900 }}>
+    <Page>
+    <Paper sx={{ maxWidth: 900 }}>
       <Title>Settings</Title>
       <Stack direction="row" spacing={2} sx={{ p: 2, alignItems: 'center' }}>
         <FormControl sx={{ minWidth: 240 }}>
@@ -117,6 +118,6 @@ export default function SettingsPage({ setNotification }: BaseProps) {
       </Table>
     </Paper>
     <AdjustmentReasonsEditor setNotification={setNotification} />
-    </>
+    </Page>
   );
 }

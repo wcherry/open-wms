@@ -6,6 +6,7 @@ import { api, errorMessage, fetchAll } from './service';
 import { calcThisWeekEndDate, calcThisWeekStartDate } from './helper';
 import { DatePicker } from '@mui/x-date-pickers';
 import dayjs from 'dayjs';
+import Page from './components/Page';
 
 const SHIFT_COLORS = ['default', 'primary', 'secondary', 'warning'] as const;
 
@@ -166,8 +167,8 @@ export default function SchedulePage(props : BaseProps) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', width: "65%" }}>
-      <div style={{display: "flex", backgroundColor: 'white', padding:"8px", marginBottom: "8px", marginTop: "20px"}}>
+    <Page>
+      <div style={{display: "flex", padding:"8px", marginBottom: "8px"}}>
       <div style={{width: "30%"}}>
       <FormControl style={{width: "100%"}}>
           <InputLabel id="demo-simple-select-label">Date</InputLabel>
@@ -276,6 +277,6 @@ export default function SchedulePage(props : BaseProps) {
           </TableBody>
         </Table>
       </TableContainer>
-    </div>
+    </Page>
   );
 }

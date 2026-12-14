@@ -9,7 +9,9 @@ Requires Rust edition 2021 or later
 
 1. Clone the project locally
 2. Build the backend: run `cargo build --release`
-3. Build the frontend: run `cd ./client/frontend` and then `yarn build`
+3. Build the frontend: run `cd ./client/frontend`, then `yarn install` and `yarn build`. The frontend uses
+   Yarn 4, at the version `packageManager` in its `package.json` names: run `corepack enable` once (Node
+   25 and later: `npm install -g corepack` first) and `yarn` picks it up.
 
 ### Docker
 

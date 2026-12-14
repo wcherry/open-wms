@@ -102,7 +102,7 @@ export default function LoginPage(props : LoginPageProps) {
             backgroundImage: 'url("images/landing_background.png")',
             backgroundSize: 'cover',
             backgroundRepeat: 'no-repeat'}}>
-            <Card style={{ backgroundColor: 'lightyellow', width: 380 }}>
+            <Card sx={{ width: 380, maxWidth: 'calc(100vw - 32px)' }}>
                 <CardHeader title={"Login to OpenWMS"} />
                 <CardContent>
                     {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}

@@ -4,6 +4,14 @@
 /node_modules
 /.pnp
 .pnp.js
+/.pnp.*
+
+# Yarn 4: its own state and cache. Yarn itself comes from corepack (packageManager in package.json).
+/.yarn/*
+!/.yarn/patches
+!/.yarn/plugins
+!/.yarn/sdks
+!/.yarn/versions
 
 # testing
 /coverage

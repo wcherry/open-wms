@@ -51,12 +51,12 @@ export default function ShipRecvPage({ setNotification }: BaseProps) {
   ];
 
   return (
-    <Page display="column" width="calc(100% - 360px)">
+    <Page>
       <LoadDetailsModal value={selectedLoad} show={showDetails} onClose={() => setShowDetails(false)}
         onChanged={refreshData} setNotification={setNotification} />
       <CreateLoadModal show={showCreate} setNotification={setNotification}
         onClose={(created) => { setShowCreate(false); if (created) refreshData(); }} />
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mt: 2, mb: 1, p: 1, backgroundColor: 'white' }}>
+      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mt: 2, mb: 1, p: 1, bgcolor: 'background.paper', borderRadius: 1 }}>
         <Button variant="contained" onClick={() => setShowCreate(true)}>New load</Button>
         <FormControlLabel control={<Switch checked={showFinished} onChange={(e) => setShowFinished(e.target.checked)} />} label="Show completed and cancelled" />
         <span style={{ flexGrow: 1 }} />

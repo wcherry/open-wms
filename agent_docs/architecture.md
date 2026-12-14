@@ -224,10 +224,11 @@ The full column list is in `ERD.md`.
 ### Web admin (`client/frontend`)
 - CRA + TypeScript, React Router v6 and MUI. `package.json` `proxy` → `http://127.0.0.1:8080/` for dev.
 - `App.tsx` holds the auth user (persisted in `localStorage`), a global `Notification` snackbar and the route table. `NavBar` appears only when the user is logged in.
+- Look and layout: `src/theme/` builds the MUI theme from three choices the user makes in the top bar's Appearance menu (kept per browser in `localStorage` under `appearance`): a theme (`ThemeDefinition`: fonts, radius, colour tokens for light and dark), a colour mode (light, dark or system) and a density (compact, normal, spacious: spacing, type and control sizes). To add a theme, write a definition in `src/theme/themes/` and list it in `THEMES` (`registry.ts`). Components take colours from the theme (`useAppTheme()` for the tokens), never hex values. `NavBar` is a top bar of sections with the current section's pages as tabs (a drawer on narrow screens); pages sit in `components/Page` and head with `PanelBar`; print previews use `components/PaperBox`, which stays light in dark mode.
 - `service.ts` is a thin `fetch` wrapper (`fetchAll`, `fetchOne`, `create`, `update`, `patch`, `remove`). On a 401 it clears storage and redirects to `/login`. Auth relies on the `token` **cookie** that `/api/login` sets.
 - `schema.ts` holds hand-written TypeScript mirrors of the backend DTOs; `api-types.ts` is generated from the OpenAPI document (`cargo run -- --generate-clients`, checked by `cargo test`), and new code uses it.
 - Phase 3 shell (design.md §15.10): `QueryClientProvider` (React Query) → `Router` → `AuthProvider` (`auth.tsx`: session with permissions and tenant, refreshed from `/api/me`) → routes wrapped in `RequireAuth`/`RequirePermission`. `locale.ts` formats dates in the warehouse time zone.
-- Printing: `index.css` prints only the `.print-area` and hides `.no-print` (the nav bar, the help button and the report controls), so the Reports page and manifests print as labels or documents.
+- Printing: `index.css` prints only the `.print-area` and hides `.no-print` (the nav bar and the report controls), so the Reports page and manifests print as labels or documents.
 - Tests: `npx vitest run` (`loadCsv.test.ts`, `ExceptionDetailsModal.test.tsx`, `platform.test.tsx`).
 - Page components are under `src/*.tsx`, shared components under `src/components/`. Each page takes `BaseProps { setNotification }`.
 

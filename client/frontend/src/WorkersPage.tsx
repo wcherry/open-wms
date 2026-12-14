@@ -12,6 +12,7 @@ import Phone from '@mui/icons-material/MobileScreenShareRounded';
 import { visuallyHidden } from '@mui/utils';
 import UserRegisterModal from './UserDeviceRegisterModal';
 import { WifiPassword } from '@mui/icons-material';
+import Page from './components/Page';
 
 export default function WorkersPage(props : BaseProps) {
   const [loading, setLoading] = useState<boolean>(true);
@@ -85,10 +86,10 @@ export default function WorkersPage(props : BaseProps) {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', width: "65%" }}>
+    <Page>
       <WorkerDetailsModal value={selectedWorker} show={showDetailsModal} onClose={handleCloseDetailsModal} setNotification={props.setNotification}/>
       {selectedWorker ? <UserRegisterModal value={selectedWorker} show={visible} onCancel={() => setVisible(false)} /> : ''}
-      <div style={{display: "flex", backgroundColor: 'white', padding:"8px", marginBottom: "8px", marginTop: "20px"}}>
+      <div style={{display: "flex", padding:"8px", marginBottom: "8px"}}>
         <FormControl style={{width: "45%"}}>
           <InputLabel id="demo-simple-select-label">Warehouse</InputLabel>
           <Select
@@ -140,6 +141,6 @@ export default function WorkersPage(props : BaseProps) {
           </TableBody>
         </Table>
       </TableContainer>
-    </div>
+    </Page>
   );
 }

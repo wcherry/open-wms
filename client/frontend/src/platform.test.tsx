@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
 import { AuthProvider, RequireAuth, RequirePermission, Session } from './auth';
 import { configureLocale, formatDate, formatDateTime, formatTime } from './locale';
-import NavBar from './NavBar';
+import NavBar, { SECTIONS, matchScore } from './NavBar';
 import GatePage from './GatePage';
 
 function respond(body: unknown, status = 200) {
@@ -75,20 +75,35 @@ describe('locale', () => {
 describe('NavBar', () => {
   afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
 
-  it('lists only what the role may use and collapses to icons', async () => {
+  it('lists only what the role may use, with the current section\'s pages as tabs', async () => {
     vi.spyOn(window, 'fetch').mockImplementation(() => respond({ unread: 3, notifications: [] }));
-    wrap(<NavBar />, floor);
-    expect(screen.getByText('Gate')).toBeInTheDocument();
-    // People and Settings sections: workers, users and settings need other permissions.
-    expect(screen.queryByText('People')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByText('Settings'));
-    expect(screen.getByText('Companies')).toBeInTheDocument();
-    expect(screen.queryByText('Integrations')).not.toBeInTheDocument();
+    wrap(<NavBar />, floor, '/ship-receive');
+    const main = screen.getByRole('navigation', { name: 'Main menu' });
+    expect(main).toHaveTextContent('Ship & Receive');
+    expect(screen.getByRole('link', { name: 'Ship & Receive' })).toHaveAttribute('aria-current', 'page');
+    // The section's pages, Gate included for floor work.
+    const tabs = screen.getByRole('navigation', { name: 'Ship & Receive pages' });
+    expect(tabs).toHaveTextContent('Gate');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Collapse menu' }));
-    expect(screen.queryByText('Gate')).not.toBeInTheDocument();
-    expect(localStorage.getItem('nav-collapsed')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Expand menu' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: 'Admin' }));
+    const admin = screen.getByRole('navigation', { name: 'Admin pages' });
+    expect(admin).toHaveTextContent('Companies');
+    // Settings and integrations need other permissions.
+    expect(admin).not.toHaveTextContent('Integrations');
+    expect(admin).not.toHaveTextContent('Settings');
+    expect(await screen.findByRole('link', { name: 'Notifications, 3 unread' })).toBeInTheDocument();
+  });
+
+  it('marks a warehouse\'s own page and the timesheet export as theirs', () => {
+    const entries = SECTIONS.flatMap((s) => s.children);
+    const best = (path: string, search = '') =>
+      entries.reduce((a, e) => (matchScore(e, path, search) > matchScore(a, path, search) ? e : a)).label;
+    expect(best('/warehouse/3')).toBe('Warehouses');
+    expect(best('/reports', '?tab=timesheets')).toBe('Timesheet export');
+    expect(best('/reports')).toBe('Reports & printables');
+    expect(best('/schedule/loads')).toBe('Load schedule');
+    expect(best('/schedule')).toBe('Shift schedule');
+    expect(best('/')).toBe('Dashboard');
   });
 });
 
