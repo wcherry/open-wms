@@ -6227,6 +6227,27 @@ class ParcelShipment {
       };
 }
 
+/// A new password for the caller (`PUT /api/me/password`): the current one proves it's them.
+class PasswordChangeDto {
+  final String currentPassword;
+  final String newPassword;
+
+  const PasswordChangeDto({
+    required this.currentPassword,
+    required this.newPassword,
+  });
+
+  factory PasswordChangeDto.fromJson(Map<String, dynamic> json) => PasswordChangeDto(
+        currentPassword: json['currentPassword'] as String,
+        newPassword: json['newPassword'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      };
+}
+
 abstract final class Permission {
   static const manageUsers = 'MANAGE_USERS';
   static const manageSettings = 'MANAGE_SETTINGS';
@@ -6766,6 +6787,31 @@ class PlannedLoad {
         'orderIds': orderIds,
         'orderNumbers': orderNumbers,
         'qty': qty,
+      };
+}
+
+/// The caller's own name and email (`PUT /api/me`).
+class ProfileUpdateDto {
+  final String emailAddress;
+  final String firstName;
+  final String lastName;
+
+  const ProfileUpdateDto({
+    required this.emailAddress,
+    required this.firstName,
+    required this.lastName,
+  });
+
+  factory ProfileUpdateDto.fromJson(Map<String, dynamic> json) => ProfileUpdateDto(
+        emailAddress: json['emailAddress'] as String,
+        firstName: json['firstName'] as String,
+        lastName: json['lastName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'emailAddress': emailAddress,
+        'firstName': firstName,
+        'lastName': lastName,
       };
 }
 

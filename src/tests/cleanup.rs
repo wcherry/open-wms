@@ -160,7 +160,7 @@ async fn the_openapi_document_lists_every_route() {
         ("get", "/api/dashboard"),
         ("get", "/api/reports/inventory-valuation"), ("get", "/api/reports/timesheets"), ("get", "/api/loads/{id}/manifest"),
         ("get", "/api/history/{entity}/{id}"),
-        ("get", "/api/me"), ("get", "/api/roles"), ("put", "/api/users/{id}/role"),
+        ("get", "/api/me"), ("put", "/api/me"), ("put", "/api/me/password"), ("get", "/api/roles"), ("put", "/api/users/{id}/role"),
         ("get", "/api/api-keys"), ("post", "/api/api-keys"), ("delete", "/api/api-keys/{id}"),
         ("get", "/api/sso/config"), ("get", "/api/sso/login"), ("get", "/api/sso/callback"),
         ("get", "/api/integrations/events"), ("get", "/api/integrations/webhooks"), ("post", "/api/integrations/webhooks"),

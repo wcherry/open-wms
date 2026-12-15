@@ -100,6 +100,69 @@ async fn admins_change_roles_but_not_their_own() {
     call(&app, test::TestRequest::put().uri("/api/users/3/role").set_json(json!({"role": "admin"})), &user, StatusCode::FORBIDDEN).await;
 }
 
+// ------------------------------------------------------------------------------ own account
+
+#[actix_web::test]
+async fn users_change_their_own_name_and_email() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let user = login_user(&app).await;
+    let body = json!({"firstName": " Jo ", "lastName": "Black", "emailAddress": "jo.black@example.com"});
+    let me = call(&app, test::TestRequest::put().uri("/api/me").set_json(body), &user, StatusCode::OK).await;
+    assert_eq!(me["user"]["firstName"], "Jo");
+    assert_eq!(me["user"]["emailAddress"], "jo.black@example.com");
+    assert!(me["user"]["password"].is_null());
+
+    let blank = json!({"firstName": "", "lastName": "Black", "emailAddress": "jo@example.com"});
+    call(&app, test::TestRequest::put().uri("/api/me").set_json(blank), &user, StatusCode::BAD_REQUEST).await;
+    let bad_email = json!({"firstName": "Jo", "lastName": "Black", "emailAddress": "not-an-email"});
+    call(&app, test::TestRequest::put().uri("/api/me").set_json(bad_email), &user, StatusCode::BAD_REQUEST).await;
+
+    let admin_email: String = sqlx::query_scalar("SELECT email_address FROM users WHERE id = 1").fetch_one(&state.pool).await.unwrap();
+    let taken = json!({"firstName": "Jo", "lastName": "Black", "emailAddress": admin_email.to_uppercase()});
+    call(&app, test::TestRequest::put().uri("/api/me").set_json(taken), &user, StatusCode::CONFLICT).await;
+}
+
+#[actix_web::test]
+async fn users_change_their_own_password() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let user = login_user(&app).await;
+    let change = |current: &str, new: &str| {
+        test::TestRequest::put().uri("/api/me/password").set_json(json!({"currentPassword": current, "newPassword": new}))
+    };
+    call(&app, change("wrong-password", "a-new-password"), &user, StatusCode::BAD_REQUEST).await;
+    call(&app, change(TEST_PASSWORD, "short"), &user, StatusCode::BAD_REQUEST).await;
+    call(&app, change(TEST_PASSWORD, TEST_PASSWORD), &user, StatusCode::BAD_REQUEST).await;
+    call(&app, change(TEST_PASSWORD, "a-new-password"), &user, StatusCode::OK).await;
+
+    let login = |password: &str| {
+        test::TestRequest::post().uri("/api/login").set_json(json!({"username": USER_USERNAME, "password": password})).to_request()
+    };
+    expect_status(test::call_service(&app, login(TEST_PASSWORD)).await, StatusCode::BAD_REQUEST).await;
+    expect_status(test::call_service(&app, login("a-new-password")).await, StatusCode::OK).await;
+    let changes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM auth_events WHERE user_id = 2 AND type = 'PASSWORD_CHANGE'")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(changes, 1);
+}
+
+#[actix_web::test]
+async fn api_keys_cant_change_an_account() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let created = call(&app, test::TestRequest::post().uri("/api/api-keys").set_json(json!({"name": "ERP", "role": "supervisor"})), &admin, StatusCode::OK).await;
+    let key = created["key"].as_str().unwrap().to_string();
+    let req = test::TestRequest::put()
+        .uri("/api/me/password")
+        .insert_header(("X-Api-Key", key))
+        .set_json(json!({"currentPassword": TEST_PASSWORD, "newPassword": "a-new-password"}))
+        .to_request();
+    expect_status(test::call_service(&app, req).await, StatusCode::FORBIDDEN).await;
+}
+
 // ------------------------------------------------------------------------------ API keys
 
 #[actix_web::test]

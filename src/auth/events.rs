@@ -15,6 +15,7 @@ use crate::common::{AppState, DbError};
 pub const LOGIN: &str = "LOGIN";
 pub const FAILED: &str = "FAILED";
 pub const ACCOUNT_LOCKED: &str = "ACCOUNT_LOCKED";
+pub const PASSWORD_CHANGE: &str = "PASSWORD_CHANGE";
 
 fn setting(app_state: &AppState, name: &str, default: i64) -> i64 {
     app_state.get_setting_as_i64_or_default(0, name, default)
