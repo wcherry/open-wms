@@ -19,11 +19,11 @@ function Group({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-/** Theme, colour mode and density: a button for the top bar with the choices in a popover. */
-function AppearanceControls() {
+/** Theme, colour mode and density choices: in the top bar's popover and on the account settings page. */
+export function AppearanceControls({ width = 320 }: { width?: number | string }) {
   const { settings, update } = useAppearance();
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, p: 2, width: 320, maxWidth: '100%' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, p: 2, width, maxWidth: '100%', boxSizing: 'border-box' }}>
       {THEMES.length > 1 && (
         <Group label="Theme">
           <ToggleButtonGroup exclusive fullWidth value={settings.themeId} onChange={(_, v) => v && update({ themeId: v })}>
@@ -45,6 +45,7 @@ function AppearanceControls() {
   );
 }
 
+/** Theme, colour mode and density: a button for the top bar with the choices in a popover. */
 export default function AppearanceMenu({ color }: { color?: string }) {
   const hasAppearance = useHasAppearance();
   const [anchor, setAnchor] = React.useState<HTMLElement | null>(null);

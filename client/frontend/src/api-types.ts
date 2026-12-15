@@ -1830,6 +1830,12 @@ export interface ParcelShipment {
   warehouseId: number;
 }
 
+// A new password for the caller (`PUT /api/me/password`): the current one proves it's them.
+export interface PasswordChangeDto {
+  currentPassword: string;
+  newPassword: string;
+}
+
 export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIONS' | 'MANAGE_OPERATIONS' | 'RESOLVE_EXCEPTIONS' | 'MANAGE_COUNTS' | 'MANAGE_MAINTENANCE' | 'MANAGE_WORKFORCE' | 'VIEW_FINANCIALS' | 'FLOOR_WORK' | 'APPROVE_ADJUSTMENTS' | 'MANAGE_QUALITY';
 
 export interface Pick {
@@ -1996,6 +2002,13 @@ export interface PlannedLoad {
   orderNumbers: string[];
   // Base units still to plan
   qty: number;
+}
+
+// The caller's own name and email (`PUT /api/me`).
+export interface ProfileUpdateDto {
+  emailAddress: string;
+  firstName: string;
+  lastName: string;
 }
 
 // The storage location a pallet was put in.

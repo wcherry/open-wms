@@ -263,6 +263,11 @@ async fn get_all_users(auth_user: jwt_auth::AuthenticatedUser, web::Query(query)
 )]
 #[get("/me")]
 pub async fn get_me(auth_user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    Ok(HttpResponse::Ok().json(me(&auth_user, &app).await?))
+}
+
+/// The caller's profile, permissions and tenant.
+async fn me(auth_user: &AuthenticatedUser, app: &AppState) -> Result<dto::MeDto, Error> {
     let mut user = service::find_user_by_id(auth_user.user_id, &app.pool)
         .await
         .map_err(internal)?
@@ -271,9 +276,133 @@ pub async fn get_me(auth_user: AuthenticatedUser, app: web::Data<AppState>) -> R
     if auth_user.api_key_id.is_some() {
         user.role = auth_user.role.clone();
     }
-    let permissions = rbac::effective_permissions(&auth_user, &app.pool).await?;
-    let is_worker = rbac::is_worker(&auth_user, &app.pool).await?;
-    Ok(HttpResponse::Ok().json(dto::MeDto { user, permissions, tenant: app.tenant.clone(), is_worker }))
+    let permissions = rbac::effective_permissions(auth_user, &app.pool).await?;
+    let is_worker = rbac::is_worker(auth_user, &app.pool).await?;
+    Ok(dto::MeDto { user, permissions, tenant: app.tenant.clone(), is_worker })
+}
+
+/// The shortest password `PUT /api/me/password` accepts.
+pub const MIN_PASSWORD_LENGTH: usize = 8;
+
+/// Refuses an API key: it acts for the admin who made it, and must not change their account.
+fn require_own_login(auth_user: &AuthenticatedUser) -> Result<(), Error> {
+    if auth_user.api_key_id.is_some() {
+        return Err(ServiceError::Forbidden("An API key can't change an account".to_string()).into());
+    }
+    Ok(())
+}
+
+///
+/// Change the caller's own name and email.
+///
+#[utoipa::path(
+    put,
+    tag = "Authentication",
+    path = "/api/me",
+    request_body = dto::ProfileUpdateDto,
+    responses(
+        (status = 200, body = dto::MeDto),
+        (status = 400, description = "A blank name or a bad email address"),
+        (status = 401, description = "Not logged in"),
+        (status = 403, description = "The caller is an API key"),
+        (status = 409, description = "Another user has that email address"),
+    ),
+)]
+#[put("/me")]
+pub async fn put_me(
+    web::Json(body): web::Json<dto::ProfileUpdateDto>,
+    auth_user: AuthenticatedUser,
+    app: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    require_own_login(&auth_user)?;
+    let first_name = body.first_name.trim();
+    let last_name = body.last_name.trim();
+    let email = body.email_address.trim();
+    if first_name.is_empty() || last_name.is_empty() {
+        return Err(ServiceError::BadRequest("First and last name are required".to_string()).into());
+    }
+    let valid_email = email.split_once('@').is_some_and(|(local, domain)| !local.is_empty() && domain.contains('.') && !email.contains(char::is_whitespace));
+    if !valid_email {
+        return Err(ServiceError::BadRequest(format!("{email} is not an email address")).into());
+    }
+    let taken: Option<i64> = sqlx::query_scalar("SELECT id FROM users WHERE lower(email_address) = lower(?) AND id <> ?")
+        .bind(email)
+        .bind(auth_user.user_id)
+        .fetch_optional(&app.pool)
+        .await
+        .map_err(internal)?;
+    if taken.is_some() {
+        return Err(ServiceError::Conflict("Another user has that email address".to_string()).into());
+    }
+    let changed = sqlx::query(
+        "UPDATE users SET first_name = ?, last_name = ?, email_address = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND active",
+    )
+    .bind(first_name)
+    .bind(last_name)
+    .bind(email)
+    .bind(auth_user.user_id)
+    .bind(auth_user.user_id)
+    .execute(&app.pool)
+    .await
+    .map_err(internal)?
+    .rows_affected();
+    if changed == 0 {
+        return Err(ServiceError::NotFound(format!("User {}", auth_user.user_id)).into());
+    }
+    Ok(HttpResponse::Ok().json(me(&auth_user, &app).await?))
+}
+
+///
+/// Change the caller's own password. A wrong current password counts as a failed login.
+///
+#[utoipa::path(
+    put,
+    tag = "Authentication",
+    path = "/api/me/password",
+    request_body = dto::PasswordChangeDto,
+    responses(
+        (status = 200, body = crate::dto::CreateResponseDto),
+        (status = 400, description = "Wrong current password, or the new one is too short or the same"),
+        (status = 401, description = "Not logged in"),
+        (status = 403, description = "The caller is an API key"),
+        (status = 429, description = "Locked out after too many failed attempts"),
+    ),
+)]
+#[put("/me/password")]
+pub async fn put_my_password(
+    web::Json(body): web::Json<dto::PasswordChangeDto>,
+    auth_user: AuthenticatedUser,
+    app: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    require_own_login(&auth_user)?;
+    let id = auth_user.user_id;
+    if events::is_locked_out(&app, id).await.map_err(internal)? {
+        return Ok(too_many_attempts());
+    }
+    let user = service::find_user_by_id(id, &app.pool)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| ServiceError::NotFound(format!("User {id}")))?;
+    if !verify_secret(&body.current_password, user.password.as_deref()) {
+        events::record_failure(&app, Some(id), false, None).await.map_err(internal)?;
+        return Err(ServiceError::BadRequest("The current password is wrong".to_string()).into());
+    }
+    if body.new_password.chars().count() < MIN_PASSWORD_LENGTH {
+        return Err(ServiceError::BadRequest(format!("The new password needs at least {MIN_PASSWORD_LENGTH} characters")).into());
+    }
+    if body.new_password == body.current_password {
+        return Err(ServiceError::BadRequest("The new password is the same as the current one".to_string()).into());
+    }
+    sqlx::query("UPDATE users SET password = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind(service::hash_secret(&body.new_password))
+        .bind(id)
+        .bind(id)
+        .execute(&app.pool)
+        .await
+        .map_err(internal)?;
+    events::record(&app, Some(id), events::PASSWORD_CHANGE, false, None).await.map_err(internal)?;
+    info!("User {id} changed their password");
+    Ok(HttpResponse::Ok().json(crate::dto::CreateResponseDto { id, message: "Password changed".to_string() }))
 }
 
 ///
@@ -392,6 +521,8 @@ pub async fn delete_api_key(path: web::Path<i64>, auth_user: AuthenticatedUser, 
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf
         .service(get_me)
+        .service(put_me)
+        .service(put_my_password)
         .service(get_roles)
         .service(put_user_role)
         .service(get_api_keys)

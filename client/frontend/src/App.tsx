@@ -20,6 +20,7 @@ import CycleCountsPage from './CycleCountsPage';
 import OrdersPage from './OrdersPage';
 import PackingPage from './PackingPage';
 import SettingsPage from './SettingsPage';
+import AccountSettingsPage from './AccountSettingsPage';
 import AdjustmentsPage from './Adjustments';
 import QualityPage from './Quality';
 import MovesPage from './Moves';
@@ -78,6 +79,7 @@ function Shell() {
           <Route path="/notifications" element={page(<NotificationsPage setNotification={n} />)} />
           <Route path="/cycle-counts" element={page(<CycleCountsPage setNotification={n} />)} />
           <Route path="/maintenance" element={page(<MaintenancePage setNotification={n} />)} />
+          <Route path="/account" element={page(<AccountSettingsPage setNotification={n} />)} />
           <Route path="/settings" element={only(['MANAGE_SETTINGS'], <SettingsPage setNotification={n} />)} />
           <Route path="/warehouses" element={page(<WarehousesPage setNotification={n} />)} />
           <Route path="/warehouse/:warehouseId/storage" element={page(<WarehouseStoragePage setNotification={n} />)} />

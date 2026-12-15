@@ -5,7 +5,7 @@ import {
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { Link, useLocation } from 'react-router';
-import { ContentCopy, Inventory2, Logout, Menu as MenuIcon, Notifications, ReportProblem } from '@mui/icons-material';
+import { ContentCopy, Inventory2, Logout, ManageAccounts, Menu as MenuIcon, Notifications, ReportProblem } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './service';
 import { NOTIFICATIONS_CHANGED } from './NotificationsPage';
@@ -135,6 +135,9 @@ function AccountMenu({ color }: { color: string }) {
         </Box>
         <VersionFooter label={VERSION_LABEL} full={FULL_VERSION_LABEL} />
         <Divider sx={{ my: 1 }} />
+        <MenuItem component={Link} to="/account" onClick={() => setAnchor(null)} sx={{ gap: 1.5 }}>
+          <ManageAccounts fontSize="small" />Settings
+        </MenuItem>
         <MenuItem component={Link} to="/logout" onClick={() => setAnchor(null)} sx={{ gap: 1.5 }}>
           <Logout fontSize="small" />Log out
         </MenuItem>

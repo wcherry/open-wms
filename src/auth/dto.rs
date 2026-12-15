@@ -65,3 +65,20 @@ pub struct MeDto {
 pub struct RoleChangeDto {
     pub role: String,
 }
+
+/// The caller's own name and email (`PUT /api/me`).
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileUpdateDto {
+    pub first_name: String,
+    pub last_name: String,
+    pub email_address: String,
+}
+
+/// A new password for the caller (`PUT /api/me/password`): the current one proves it's them.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PasswordChangeDto {
+    pub current_password: String,
+    pub new_password: String,
+}
