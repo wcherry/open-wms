@@ -56,6 +56,7 @@ It sets the build order, what each step adds to the schema, API, web and mobile 
   - *As built:* the ledger export is `format=csv` on `GET /inventory/transactions`; the adjustment value report is the existing adjustments report, now at the lot's cost. The purchase-order integration doesn't send costs yet; ASNs and loads do (KI-87).
   - *As built:* held stock may still be adjusted and counted. Cross-dock plans leave it out.
   - *As built:* hold badges show on lots and the inventory list, not yet on storage location views (KI-80).
+- **Layout tool:** the visual warehouse layout tool has its own roadmap, [layout-tool.md](layout-tool.md). Group B finished first, so the tool picks up what B6 and B7 deferred: pick face fill levels become a live overlay (L4, KI-82) and the location generator (L2) sets `capacity_type` (D2, KI-83).
 - Design sections: Group B is design.md **§16** (built first), Group A is **§17**.
 
 ## 1. Where we start
@@ -322,7 +323,7 @@ B1 + B5 ────────────────────────
   - A container's location is its own `storage_id`. The lots inside follow it: moving a container is one ledger row per lot inside, with `ref_type = container`.
   - Scanning an LPN anywhere a lot or pallet is accepted means "everything in it": move, pick a full container, ship, hold (B4 gets a CONTAINER scope).
   - Breaking a container (taking out part) splits the lots as today. Nesting means putting cases on a pallet, or cartons on an outbound pallet.
-  - Capacity can count containers by type (a location holds 2 PALLET or 40 CASE). This needs a `capacity_type` column next to `capacity`; *decision D2*.
+  - Capacity can count containers by type (a location holds 2 PALLET or 40 CASE). This needs a `capacity_type` column next to `capacity`; *decision D2*. When the layout tool's location generator (L2) has landed, it sets `capacity_type` too (PALLET for rack runs and floor blocks, CASE for shelf bins).
   - Group A's cartons (A5) become CARTON containers; when A5 has already landed, migrate them.
 - **API:**
   - `GET /containers/{lpn}` (tree with contents), `POST /containers` (create or print LPN labels).
