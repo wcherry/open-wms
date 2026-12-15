@@ -14,6 +14,8 @@ Most of these sources are vendor marketing, so they show *what* systems offer, n
 Status column:
 - 🆕 not in OpenWMS.
 - 🟡 partly there (the note says what exists).
+- ✅ done.
+- ⛔ not planned.
 
 Priority:
 - **P1**: expected of any WMS; its absence blocks real use.
@@ -76,6 +78,8 @@ Progress: Group B is done (design.md §16.1–§16.10); the steps and as-built n
 
 ## C. Returns (reverse logistics)
 
+Planned: `roadmaps/group-c-returns.md` (decisions made 2026-12-14; one PR).
+
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
 | **RMA and returns receiving** | 🆕 | P1 | Returns processing is in every baseline checklist, as well as in Manhattan, ERPNext, OpenBoxes and Shopify. Add an RMA (authorized items, reason, original order), a mobile returns receipt, and inspection with a disposition per unit: restock, quarantine, refurbish, return to vendor, dispose. Notify the ERP. |
@@ -83,6 +87,8 @@ Progress: Group B is done (design.md §16.1–§16.10); the steps and as-built n
 | **Recalls** | 🟡 | P2 | Lot history exists. Add a recall by item and lot range that places a hold, lists where the stock is and where it shipped (customers), and tracks recovery. |
 
 ## D. Dock, yard and inbound planning
+
+Planned: `roadmaps/group-d-dock-yard-inbound.md` (decisions made 2026-12-14; one PR).
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
@@ -93,6 +99,8 @@ Progress: Group B is done (design.md §16.1–§16.10); the steps and as-built n
 
 ## E. Slotting and space
 
+Planned: `roadmaps/group-e-slotting-space.md` (decisions made 2026-12-14; one PR). The visual layout editor that earlier work deferred to "the layout tool" is planned as a group of its own.
+
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
 | **ABC velocity analysis** | 🆕 | P2 | Classify items by picks or units over N days. It drives slotting, cycle-count frequency (A items counted more often) and replenishment. |
@@ -101,14 +109,18 @@ Progress: Group B is done (design.md §16.1–§16.10); the steps and as-built n
 
 ## F. Labor and tasks
 
+Planned: `roadmaps/group-f-labor-tasks.md` (decisions made 2026-12-14; one PR). Gamification is not planned.
+
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
 | **Unified task management** | 🟡 | P1 | "Get next task" computes tasks on the fly. Persist tasks (pick, putaway, replenish, move, count, yard move) with priority, assignment, start/finish and status, so supervisors can see, reassign and reprioritize work, and the system can interleave tasks (a putaway on the way to a pick). |
 | **Labor productivity** | 🆕 | P2 | Manhattan, Infor and the checklists include labor management: units/tasks per hour per worker, compared with engineered or historical standards, plus a supervisor view of who is doing what. Built on timeclock + task times. |
-| **Gamification and feedback** | 🆕 | P3 | Manhattan adds goals and leaderboards on the mobile app. |
+| **Gamification and feedback** | ⛔ | P3 | Manhattan adds goals and leaderboards on the mobile app. **Not planned** (Group F, decision D4); workers keep their own progress on the handheld. |
 | **Labor planning** | 🟡 | P3 | The load schedule exists. Forecast hours needed per shift from inbound appointments and order volume against scheduled workers. |
 
 ## G. 3PL (third-party logistics), if that is a target market
+
+**Not planned** (decided 2026-12-14): 3PL is not a target market for now.
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
@@ -118,12 +130,16 @@ Progress: Group B is done (design.md §16.1–§16.10); the steps and as-built n
 
 ## H. Analytics and reporting
 
+Planned: `roadmaps/group-h-analytics-reporting.md` (decisions made 2026-12-14; one PR).
+
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
 | **Standard warehouse KPIs** | 🟡 | P2 | The dashboard shows counts. Add the standard measures: dock-to-stock time, order cycle time, on-time shipment, pick rate, order and inventory accuracy (from counts), and fill rate, with trends over time per warehouse. |
 | **Report builder and exports** | 🟡 | P3 | CSV exists for some reports. Add scheduled reports by email, and a read-only reporting database or view for BI tools. |
 
 ## I. Hardware and automation
+
+Planned: `roadmaps/group-i-hardware-automation.md` (decisions made 2026-12-14; one PR for ZPL printing and scales; RFID and the automation interface planned but not scheduled).
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
@@ -134,9 +150,11 @@ Progress: Group B is done (design.md §16.1–§16.10); the steps and as-built n
 
 ## J. Platform carry-overs (from known-issues)
 
+Planned: `roadmaps/group-j-platform.md` (decisions made 2026-12-14; one PR).
+
 These come from the open items left by Phases 2–3 rather than from other systems:
 - Postgres port (KI-60; plan in design.md §15.10).
-- Webhook retries with backoff (KI-56).
+- Webhook retries with backoff (KI-56). ✅ (A6, design.md §17.5); retention remains, in Group J's J1.
 - ID token signature check through JWKS (KI-53).
 - Real mobile push through FCM/APNs (KI-45).
 - History and delivery retention (KI-48, KI-56).
@@ -173,10 +191,10 @@ If this list is accepted, it could become `features-suggested.md` Phases 4–6:
   - ZPL printing.
   - The platform carry-overs.
 - **Phase 6: Markets and automation (P3).**
-  - 3PL owners, billing and portal.
+  - 3PL owners, billing and portal. (Not planned.)
   - Kitting.
   - Lot costing.
-  - Gamification and labor planning.
+  - Labor planning. (Gamification is not planned.)
   - Scales, RFID and the automation interface.
 
 ## Sources
