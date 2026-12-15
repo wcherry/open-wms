@@ -56,7 +56,8 @@ pub async fn authenticate(key: &str, pool: &SqlitePool) -> Result<Option<Authent
     if !key.starts_with(KEY_PREFIX) {
         return Ok(None);
     }
-    let found: Option<(i64, i64, String)> = query_as("SELECT id, created_by, role FROM api_keys WHERE key_hash = ? AND active")
+    let found: Option<(i64, i64, String)> = query_as("SELECT id, created_by, role FROM api_keys WHERE key_hash = ? AND active
+         AND created_by IN (SELECT id FROM users WHERE active)")
         .bind(hash_key(key))
         .fetch_optional(pool)
         .await?;

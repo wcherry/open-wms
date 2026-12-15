@@ -183,6 +183,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
                 Err::<actix_web::HttpResponse, _>(common::ServiceError::NotFound("Endpoint".to_string()))
             }))
             .configure(auth::configure)
+            .configure(auth::users::configure)
             .configure(sso::configure)
             .configure(integrations::configure)
             .configure(gate::configure)

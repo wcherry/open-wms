@@ -46,7 +46,19 @@ impl FromRequest for AuthenticatedUser {
         Box::pin(async move {
             let state = state.ok_or_else(|| actix_web::error::ErrorInternalServerError("application state is missing"))?;
             let user = match (token, api_key) {
-                (Some(token), _) => from_token(&token, &state)?,
+                (Some(token), _) => {
+                    let user = from_token(&token, &state)?;
+                    // A user disabled since the token was issued is logged out at once.
+                    let active: Option<bool> = sqlx::query_scalar("SELECT active FROM users WHERE id = ?")
+                        .bind(user.user_id)
+                        .fetch_optional(&state.pool)
+                        .await
+                        .map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
+                    if active != Some(true) {
+                        return Err(unauthorized("Your account is disabled"));
+                    }
+                    user
+                }
                 (None, Some(key)) => super::api_keys::authenticate(&key, &state.pool)
                     .await
                     .map_err(|e| ServiceError::InternalServerError(e.to_string()))?

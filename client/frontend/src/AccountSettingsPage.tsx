@@ -4,13 +4,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { BaseProps } from './schema';
 import type { MeDto } from './api-types';
 import { api, errorMessage } from './service';
-import { useAuth } from './auth';
+import { MIN_PASSWORD_LENGTH, useAuth } from './auth';
 import { useHasAppearance } from './theme';
 import { AppearanceControls } from './AppearanceMenu';
 import Page from './components/Page';
 
-/** Matches the server's minimum (MIN_PASSWORD_LENGTH in src/auth/mod.rs). */
-export const MIN_PASSWORD_LENGTH = 8;
 
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   const id = `account-${title.toLowerCase().replace(/\W+/g, '-')}`;

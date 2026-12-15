@@ -1508,6 +1508,16 @@ export interface NewContainersDto {
   warehouseId: number;
 }
 
+// A new user (`POST /api/users`).
+export interface NewUserDto {
+  emailAddress: string;
+  firstName: string;
+  lastName: string;
+  password: string;
+  role: string;
+  username: string;
+}
+
 // An entry in the in-app feed.
 export interface Notification {
   code: number;
@@ -1834,6 +1844,11 @@ export interface ParcelShipment {
 export interface PasswordChangeDto {
   currentPassword: string;
   newPassword: string;
+}
+
+// A new password set by an admin (`PUT /api/users/{id}/password`).
+export interface PasswordResetDto {
+  password: string;
 }
 
 export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIONS' | 'MANAGE_OPERATIONS' | 'RESOLVE_EXCEPTIONS' | 'MANAGE_COUNTS' | 'MANAGE_MAINTENANCE' | 'MANAGE_WORKFORCE' | 'VIEW_FINANCIALS' | 'FLOOR_WORK' | 'APPROVE_ADJUSTMENTS' | 'MANAGE_QUALITY';
@@ -2683,6 +2698,33 @@ export interface User {
   // METADATA: Updated by user id
   updatedBy?: number | null;
   username: string;
+}
+
+// A user as the Users page shows them, with when they last logged in and whether they are
+// locked out after too many failed logins.
+export interface UserAccount {
+  active: boolean;
+  createdAt?: string | null;
+  emailAddress: string;
+  firstName?: string | null;
+  id: number;
+  lastLoginAt?: string | null;
+  lastName?: string | null;
+  locked: boolean;
+  role: string;
+  username: string;
+}
+
+// Disable or enable a user (`PUT /api/users/{id}/active`).
+export interface UserActiveDto {
+  active: boolean;
+}
+
+// A user's name and email (`PUT /api/users/{id}`).
+export interface UserDetailsDto {
+  emailAddress: string;
+  firstName: string;
+  lastName: string;
 }
 
 export interface Valuation {
