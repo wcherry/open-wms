@@ -5,8 +5,8 @@ pub mod service;
 pub mod domain;
 pub mod rbac;
 pub mod api_keys;
+pub mod users;
 
-use std::collections::HashMap;
 use log::{info, warn};
 
 use actix_web::{
@@ -144,7 +144,11 @@ async fn login_user_handler(
     app_state: web::Data<AppState>,
     web::Json(body): web::Json<LoginRequestDto>,
 ) -> Result<HttpResponse, Error> {
-    let user = find_user_by_username(&app_state.pool, &body.username).await.map_err(internal)?;
+    // A disabled user is refused like an unknown one.
+    let user = find_user_by_username(&app_state.pool, &body.username)
+        .await
+        .map_err(internal)?
+        .filter(|u| u.active.unwrap_or(true));
 
     if let Some(user) = &user {
         if events::is_locked_out(&app_state, user.id).await.map_err(internal)? {
@@ -230,29 +234,6 @@ async fn logout_handler(_: jwt_auth::AuthenticatedUser, app_state: web::Data<App
 }
 
 ///
-/// List users. Admin only.
-///
-#[utoipa::path(
-    get,
-    tag = "Authentication",
-    path = "/api/users",
-    responses(
-        (status = 200, description = "Successfully returned users"),
-        (status = 403, description = "The caller is not an admin"),
-    )
-)]
-#[get("/users")]
-async fn get_all_users(auth_user: jwt_auth::AuthenticatedUser, web::Query(query): web::Query<HashMap<String, String>>, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
-    crate::auth::rbac::require(&auth_user, crate::auth::rbac::Permission::ManageUsers)?;
-    let mut filter = query.get("filter").unwrap_or(&String::from("none")).to_string();
-    let users =service::find_all_users(&mut filter, &app.pool)
-        .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
-    Ok(HttpResponse::Ok().json(users))
-}
-
-
-///
 /// The caller: their user record, permissions and tenant.
 ///
 #[utoipa::path(
@@ -281,7 +262,7 @@ async fn me(auth_user: &AuthenticatedUser, app: &AppState) -> Result<dto::MeDto,
     Ok(dto::MeDto { user, permissions, tenant: app.tenant.clone(), is_worker })
 }
 
-/// The shortest password `PUT /api/me/password` accepts.
+/// The shortest password a user or an admin may set.
 pub const MIN_PASSWORD_LENGTH: usize = 8;
 
 /// Refuses an API key: it acts for the admin who made it, and must not change their account.
@@ -531,6 +512,5 @@ pub fn configure(conf: &mut web::ServiceConfig) {
         .service(register_user_handler)
         .service(login_user_handler)
         .service(pin_login_handler)
-        .service(get_all_users)
         .service(logout_handler);
 }

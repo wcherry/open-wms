@@ -5095,6 +5095,43 @@ class NewContainersDto {
       };
 }
 
+/// A new user (`POST /api/users`).
+class NewUserDto {
+  final String emailAddress;
+  final String firstName;
+  final String lastName;
+  final String password;
+  final String role;
+  final String username;
+
+  const NewUserDto({
+    required this.emailAddress,
+    required this.firstName,
+    required this.lastName,
+    required this.password,
+    required this.role,
+    required this.username,
+  });
+
+  factory NewUserDto.fromJson(Map<String, dynamic> json) => NewUserDto(
+        emailAddress: json['emailAddress'] as String,
+        firstName: json['firstName'] as String,
+        lastName: json['lastName'] as String,
+        password: json['password'] as String,
+        role: json['role'] as String,
+        username: json['username'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'emailAddress': emailAddress,
+        'firstName': firstName,
+        'lastName': lastName,
+        'password': password,
+        'role': role,
+        'username': username,
+      };
+}
+
 /// An entry in the in-app feed.
 class Notification {
   final int code;
@@ -6245,6 +6282,23 @@ class PasswordChangeDto {
   Map<String, dynamic> toJson() => {
         'currentPassword': currentPassword,
         'newPassword': newPassword,
+      };
+}
+
+/// A new password set by an admin (`PUT /api/users/{id}/password`).
+class PasswordResetDto {
+  final String password;
+
+  const PasswordResetDto({
+    required this.password,
+  });
+
+  factory PasswordResetDto.fromJson(Map<String, dynamic> json) => PasswordResetDto(
+        password: json['password'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'password': password,
       };
 }
 
@@ -9096,6 +9150,102 @@ class User {
         'updatedAt': updatedAt?.toUtc().toIso8601String(),
         'updatedBy': updatedBy,
         'username': username,
+      };
+}
+
+/// A user as the Users page shows them, with when they last logged in and whether they are
+/// locked out after too many failed logins.
+class UserAccount {
+  final bool active;
+  final DateTime? createdAt;
+  final String emailAddress;
+  final String? firstName;
+  final int id;
+  final DateTime? lastLoginAt;
+  final String? lastName;
+  final bool locked;
+  final String role;
+  final String username;
+
+  const UserAccount({
+    required this.active,
+    this.createdAt,
+    required this.emailAddress,
+    this.firstName,
+    required this.id,
+    this.lastLoginAt,
+    this.lastName,
+    required this.locked,
+    required this.role,
+    required this.username,
+  });
+
+  factory UserAccount.fromJson(Map<String, dynamic> json) => UserAccount(
+        active: json['active'] as bool,
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        emailAddress: json['emailAddress'] as String,
+        firstName: json['firstName'] == null ? null : json['firstName'] as String,
+        id: (json['id'] as num).toInt(),
+        lastLoginAt: json['lastLoginAt'] == null ? null : DateTime.parse(json['lastLoginAt'] as String),
+        lastName: json['lastName'] == null ? null : json['lastName'] as String,
+        locked: json['locked'] as bool,
+        role: json['role'] as String,
+        username: json['username'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'emailAddress': emailAddress,
+        'firstName': firstName,
+        'id': id,
+        'lastLoginAt': lastLoginAt?.toUtc().toIso8601String(),
+        'lastName': lastName,
+        'locked': locked,
+        'role': role,
+        'username': username,
+      };
+}
+
+/// Disable or enable a user (`PUT /api/users/{id}/active`).
+class UserActiveDto {
+  final bool active;
+
+  const UserActiveDto({
+    required this.active,
+  });
+
+  factory UserActiveDto.fromJson(Map<String, dynamic> json) => UserActiveDto(
+        active: json['active'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+      };
+}
+
+/// A user's name and email (`PUT /api/users/{id}`).
+class UserDetailsDto {
+  final String emailAddress;
+  final String firstName;
+  final String lastName;
+
+  const UserDetailsDto({
+    required this.emailAddress,
+    required this.firstName,
+    required this.lastName,
+  });
+
+  factory UserDetailsDto.fromJson(Map<String, dynamic> json) => UserDetailsDto(
+        emailAddress: json['emailAddress'] as String,
+        firstName: json['firstName'] as String,
+        lastName: json['lastName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'emailAddress': emailAddress,
+        'firstName': firstName,
+        'lastName': lastName,
       };
 }
 

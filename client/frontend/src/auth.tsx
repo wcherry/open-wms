@@ -42,6 +42,9 @@ export function saveSession(session: Session | null) {
   }
 }
 
+/** The shortest password the server accepts (MIN_PASSWORD_LENGTH in src/auth/mod.rs). */
+export const MIN_PASSWORD_LENGTH = 8;
+
 export const ALL_PERMISSIONS: Permission[] = [
   'MANAGE_USERS', 'MANAGE_SETTINGS', 'MANAGE_INTEGRATIONS', 'MANAGE_OPERATIONS', 'RESOLVE_EXCEPTIONS',
   'MANAGE_COUNTS', 'MANAGE_MAINTENANCE', 'MANAGE_WORKFORCE', 'VIEW_FINANCIALS', 'FLOOR_WORK', 'APPROVE_ADJUSTMENTS', 'MANAGE_QUALITY',

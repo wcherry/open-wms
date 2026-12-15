@@ -61,14 +61,14 @@ export const SECTIONS: Section[] = [
       { to: '/workers', label: 'Workers', needs: 'MANAGE_WORKFORCE' },
       { to: '/timesheets', label: 'Timesheets', needs: 'MANAGE_WORKFORCE' },
       { to: '/reports?tab=timesheets', label: 'Timesheet export', needs: 'MANAGE_WORKFORCE' },
-      { to: '/users', label: 'Users & roles', needs: 'MANAGE_USERS' },
     ],
   },
   { label: 'Reports', children: [{ to: '/reports', label: 'Reports & printables' }] },
   {
     label: 'Admin', children: [
       { to: '/warehouses', label: 'Warehouses', match: ['/warehouse/'] }, { to: '/maintenance', label: 'Maintenance' },
-      { to: '/companies', label: 'Companies' }, { to: '/settings', label: 'Settings', needs: 'MANAGE_SETTINGS' },
+      { to: '/companies', label: 'Companies' }, { to: '/users', label: 'Users', needs: 'MANAGE_USERS' },
+      { to: '/settings', label: 'Settings', needs: 'MANAGE_SETTINGS' },
       { to: '/integrations', label: 'Integrations', needs: 'MANAGE_INTEGRATIONS' },
     ],
   },

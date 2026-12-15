@@ -25,7 +25,7 @@ pub async fn find_user_by_badge(pool: &SqlitePool, badge_code: &str, device_id: 
             .fetch_optional(pool)
             .await?;
     let Some((user_id, pin_hash)) = pin_hash else { return Ok(None) };
-    let user: Option<User> = query_as("SELECT * FROM users WHERE id = ?").bind(user_id).fetch_optional(pool).await?;
+    let user: Option<User> = query_as("SELECT * FROM users WHERE id = ? AND active").bind(user_id).fetch_optional(pool).await?;
     Ok(user.map(|user| (user, pin_hash)))
 }
 
@@ -72,48 +72,6 @@ pub async fn hash_plaintext_pins(pool: &SqlitePool) -> Result<u64, DbError> {
     Ok(plain.len() as u64)
 }
 
-pub async fn find_all_users(filter: &String, pool: &SqlitePool) -> Result<Vec<User>, DbError> {
-    // if ALLOWED_FILTERS.contains(&filter.as_str()) {
-    //     filter = &mut String::from("none");
-    // }
-    let users = if filter == "workers" {
-        query_as("SELECT 
-        id
-        ,username
-        ,'' AS password
-        ,email_address
-        ,first_name
-        ,last_name
-        ,role
-        ,created_at
-        ,updated_at
-        ,created_by
-        ,updated_by
-        ,active
-         FROM users u WHERE id NOT IN (SELECT user_id FROM workers)")
-        .fetch_all(pool)
-        .await?    
-
-    } else {
-     query_as("SELECT
-        id
-        ,username
-        ,'' AS password
-        ,email_address
-        ,first_name
-        ,last_name
-        ,role
-        ,created_at
-        ,updated_at
-        ,created_by
-        ,updated_by
-        ,active
-        FROM users u")
-        .fetch_all(pool)
-        .await?    
-    };
-    Ok(users)
-}
 //
 // Create a new user given a username, email, and password (unhashed)
 // returns a user object

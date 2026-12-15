@@ -16,6 +16,8 @@ pub const LOGIN: &str = "LOGIN";
 pub const FAILED: &str = "FAILED";
 pub const ACCOUNT_LOCKED: &str = "ACCOUNT_LOCKED";
 pub const PASSWORD_CHANGE: &str = "PASSWORD_CHANGE";
+pub const ACCOUNT_UNLOCKED: &str = "ACCOUNT_UNLOCKED";
+pub const PASSWORD_RESET: &str = "PASSWORD_RESET";
 
 fn setting(app_state: &AppState, name: &str, default: i64) -> i64 {
     app_state.get_setting_as_i64_or_default(0, name, default)
@@ -42,21 +44,25 @@ pub async fn record(
     Ok(())
 }
 
-/// Whether the user was locked out within the last `login_lockout_min` minutes.
+/// Whether the user was locked out within the last `login_lockout_min` minutes, and no admin
+/// has unlocked them since.
 pub async fn is_locked_out(app_state: &AppState, user_id: i64) -> Result<bool, DbError> {
     let lockout = setting(app_state, "login_lockout_min", 15);
     Ok(query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM auth_events WHERE user_id = ? AND type = ? AND datetime(created_at) > datetime('now', ?))",
+        "SELECT EXISTS(SELECT 1 FROM auth_events WHERE user_id = ? AND type = ? AND datetime(created_at) > datetime('now', ?)
+            AND id > COALESCE((SELECT MAX(id) FROM auth_events WHERE user_id = ? AND type = ?), 0))",
     )
     .bind(user_id)
     .bind(ACCOUNT_LOCKED)
     .bind(minutes_ago(lockout))
+    .bind(user_id)
+    .bind(ACCOUNT_UNLOCKED)
     .fetch_one(&app_state.pool)
     .await?)
 }
 
 /// Records a failed login. If it is the user's `max_failed_login_attempts`-th failure within
-/// the window since their last successful login or lockout, locks the user out.
+/// the window since their last successful login, lockout or unlock, locks the user out.
 pub async fn record_failure(
     app_state: &AppState,
     user_id: Option<i64>,
@@ -71,7 +77,7 @@ pub async fn record_failure(
     let failures: i64 = query_scalar(
         "SELECT COUNT(*) FROM auth_events
          WHERE user_id = ? AND type = ? AND datetime(created_at) > datetime('now', ?)
-           AND id > COALESCE((SELECT MAX(id) FROM auth_events WHERE user_id = ? AND type IN (?, ?)), 0)",
+           AND id > COALESCE((SELECT MAX(id) FROM auth_events WHERE user_id = ? AND type IN (?, ?, ?)), 0)",
     )
     .bind(user_id)
     .bind(FAILED)
@@ -79,6 +85,7 @@ pub async fn record_failure(
     .bind(user_id)
     .bind(LOGIN)
     .bind(ACCOUNT_LOCKED)
+    .bind(ACCOUNT_UNLOCKED)
     .fetch_one(&app_state.pool)
     .await?;
 
