@@ -47,7 +47,7 @@ Typical stories:
 
 ## Scope
 
-Editing happens on a 2D plan; the 3D view shows a layout but does not edit it. Precise placement is far easier from above, and this keeps the 3D work to drawing.
+Editing happens on a 2D plan; the 3D view allows only simple edits (move or rotate a selected object, L-D14). Precise placement is far easier from above, and this keeps most of the 3D work to drawing.
 
 ### What can be placed
 

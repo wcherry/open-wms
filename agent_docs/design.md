@@ -966,3 +966,18 @@ A rack run, shelf unit, floor block, staging lane or quarantine area makes `stor
 | REPLENISHMENT | a pick face's on-hand as % of its max (B6) | the lowest | ALERT empty, WARN at or below its min |
 
 "In stock" for expiry, holds, temperature and value means not SHIPPED, EXPIRED or REMOVED. Web: on the published version an **Overlay** menu (Occupancy by default, or None) and a period for pick activity; the plan shades each object (occupancy and pick faces fill it from the bottom like a gauge, activity and value tint it relative to the busiest object, the rest tint it by level), a legend sits under the plan, and it refreshes every 30 seconds. With nothing selected the panel counts the locations at each level; a selected object lists its locations, worst first (the first 50).
+
+### 25.8 3D view (L3)
+- **Where:** the layout page's **2D plan / 3D view** switch, for any version and any user. three.js through `@react-three/fiber` and drei (L-D7) loads only when 3D is opened: `layout/View3D.tsx` is its own chunk, so the main bundle doesn't grow.
+- **The model** (`layout/geometry3d.ts`): every location is a box, worked out from the plan exactly as the server generates it (`generate.rs`): the same bay, level and position numbers (side B of a back-to-back run continues after side A), the same place and the same name. A rack's levels stack by their level heights. Racks, shelves, floor blocks and lanes are drawn as boxes. Walls and columns stand to their height, or the clear height (9 m without one). Zones and aisles lie flat on the floor, and dock doors stand as panels. All the locations are one instanced mesh (one draw call), and each object's boxes are kept until the object changes: 50,000 locations are worked out in about 60 ms.
+- **Looking:**
+  - Orbit, pan and zoom.
+  - **Walk:** first person at eye height (1.7 m). Click to look with the mouse, W A S D to move, Shift to go faster, Esc to stop.
+  - A **levels** slider hides the levels above the one chosen.
+  - Objects are labelled with their names (up to 80 objects).
+- **Overlays** (§25.7) colour each location by its own value. Heat maps fade from the floor colour to the full colour with the value. Locations without a value are grey. With no overlay, boxes take their object's colour.
+- **Clicking:**
+  - A location selects its object and shows the location: its name, bay, level and position, and the overlay's label. On the published version, *Open the location* goes to `/warehouse/:id/storage?storage=<id>`, which now opens that location's details. In a draft it says the location is made on publishing.
+  - A selected object is outlined, and its boxes are brightened, not recoloured, so an overlay stays readable.
+- **Simple edits (L-D14):** in a draft, drag a selected object across the floor (snapping as on the plan; one drag is one undo step), R to rotate, the arrows to nudge. The properties panel works as on the plan. Placing, resizing and deleting with the mouse stay on the 2D plan.
+- No WebGL: the 3D view says so and the 2D plan still works.

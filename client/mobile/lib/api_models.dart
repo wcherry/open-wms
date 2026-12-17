@@ -4676,6 +4676,7 @@ class LocationOverlay {
   final String name;
   /// The layout object it belongs to: the one that generated it, or the SPACE object it is placed as
   final String? objectKey;
+  final SlotRef? slot;
   final int storageId;
   final double value;
 
@@ -4684,6 +4685,7 @@ class LocationOverlay {
     required this.level,
     required this.name,
     this.objectKey,
+    this.slot,
     required this.storageId,
     required this.value,
   });
@@ -4693,6 +4695,7 @@ class LocationOverlay {
         level: json['level'] as String,
         name: json['name'] as String,
         objectKey: json['objectKey'] == null ? null : json['objectKey'] as String,
+        slot: json['slot'] == null ? null : SlotRef.fromJson(json['slot'] as Map<String, dynamic>),
         storageId: (json['storageId'] as num).toInt(),
         value: (json['value'] as num).toDouble(),
       );
@@ -4702,6 +4705,7 @@ class LocationOverlay {
         'level': level,
         'name': name,
         'objectKey': objectKey,
+        'slot': slot?.toJson(),
         'storageId': storageId,
         'value': value,
       };
@@ -9163,6 +9167,31 @@ class SkuLedger {
         'balances': balances.map((e) => e.toJson()).toList(),
         'sku': sku,
         'transactions': transactions.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// Where a generated location sits in its object.
+class SlotRef {
+  final int bay;
+  final int level;
+  final int position;
+
+  const SlotRef({
+    required this.bay,
+    required this.level,
+    required this.position,
+  });
+
+  factory SlotRef.fromJson(Map<String, dynamic> json) => SlotRef(
+        bay: (json['bay'] as num).toInt(),
+        level: (json['level'] as num).toInt(),
+        position: (json['position'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bay': bay,
+        'level': level,
+        'position': position,
       };
 }
 

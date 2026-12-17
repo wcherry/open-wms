@@ -11,6 +11,19 @@ import PlanCanvas from './PlanCanvas';
 import LayoutPage from './LayoutPage';
 import { footprint, PlanObject, previewNames, renderTemplate, rotate, slotCount } from './shapes';
 import { fromDisplay, snap, toDisplay } from './units';
+import type { View3DProps } from './View3D';
+
+// jsdom has no WebGL: a stand-in shows what the 3D view was given and can pick a slot.
+vi.mock('./View3D', () => ({
+  default: (p: View3DProps) => (
+    <div data-testid="view-3d">
+      {p.objects.length} objects, overlay {p.overlay?.kind ?? 'none'}, {p.editable ? 'editable' : 'read-only'}
+      <button onClick={() => p.onPickSlot?.({ objectKey: 'r1', bay: 1, level: 1, position: 1, name: 'A-01-1A', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 0, h: 1, overlayLabel: '2 of 2 pallet places' })}>
+        pick a slot
+      </button>
+    </div>
+  ),
+}));
 
 const rack = (over: Partial<PlanObject> = {}): PlanObject => ({
   objectKey: 'r1', kind: 'RACK_RUN', name: 'Run A', x: 1000, y: 1000, rotation: 0, width: 27_000, depth: 1100, height: 7500, region: null,
@@ -234,5 +247,30 @@ describe('LayoutPage', () => {
     await screen.findByTestId('shade-r1');
     await userEvent.setup().click(screen.getByLabelText('Overlay'));
     expect(screen.getByRole('option', { name: 'Value' })).toBeInTheDocument();
+  });
+  it('switches to the 3D view, which gets the overlay and links a picked slot to its location', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/api/warehouses/3/layouts')) return respond([version({ status: 'PUBLISHED' })]);
+      if (url.endsWith('/api/layouts/5')) return respond({ version: version({ status: 'PUBLISHED' }), objects: [rack()] });
+      if (url.includes('/layout/overlay')) return respond(overlayOf('OCCUPANCY'));
+      if (url.endsWith('/layout')) return respond({ warehouseId: 3, storage: [{ id: 41, name: 'A-01-1A', scanCode: 'A', capacity: 2, occupied: 2, layoutObjectKey: 'r1' }], docks: [] });
+      return respond({ name: 'San Jose' });
+    });
+    wrap(['FLOOR_WORK']);
+    const user = userEvent.setup();
+    await screen.findByTestId('shade-r1');
+    await user.click(screen.getByRole('button', { name: '3D view' }));
+    const view = await screen.findByTestId('view-3d');
+    expect(view).toHaveTextContent('1 objects, overlay OCCUPANCY, read-only');
+    await user.click(screen.getByRole('button', { name: 'pick a slot' }));
+    const panel = screen.getByLabelText('Selected location');
+    expect(panel).toHaveTextContent('A-01-1A');
+    expect(panel).toHaveTextContent('Bay 1, level 1, position 1');
+    expect(panel).toHaveTextContent('2 of 2 pallet places');
+    expect(screen.getByRole('link', { name: 'Open the location' })).toHaveAttribute('href', '/warehouse/3/storage?storage=41');
+    await user.click(screen.getByRole('button', { name: '2D plan' }));
+    expect(screen.queryByTestId('view-3d')).toBeNull();
+    expect(screen.getByTestId('shade-r1')).toBeInTheDocument();
   });
 });

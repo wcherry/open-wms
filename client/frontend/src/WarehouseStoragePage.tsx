@@ -1,6 +1,6 @@
 import React, {useState, useEffect} from 'react';
 import { BaseProps, Storage } from './schema';
-import { useParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import { Button } from '@mui/material';
 import UserRegisterModal from './UserDeviceRegisterModal';
 import Title from './components/Title';
@@ -13,6 +13,9 @@ import StorageDetailsModal from './StorageDetailsModal';
 
 export default function WarehouseStoragePage(props : BaseProps) {
   const { warehouseId } = useParams();
+  // ?storage=<id> opens that location (the layout's 3D view links here).
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openId = Number(searchParams.get('storage')) || null;
 
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -23,12 +26,19 @@ export default function WarehouseStoragePage(props : BaseProps) {
   const getWarehouseStorage = async () => {
     const s : Storage[] = await fetchAll(`/api/warehouses/${warehouseId}/storage`);
     setStorages(s);
+    return s;
   };
 
   useEffect(() => {
     console.log('Loading...');
-    let p1 = getWarehouseStorage();
-    Promise.all([p1]).then(() => setLoading(false));
+    getWarehouseStorage().then((s) => {
+      setLoading(false);
+      const linked = openId ? s.find((x) => x.id === openId) : undefined;
+      if (linked) {
+        setSelected(linked);
+        setShowDetailsModal(true);
+      }
+    });
     console.log('Loading done', warehouseId);
   }, [warehouseId]);
 
@@ -56,6 +66,7 @@ export default function WarehouseStoragePage(props : BaseProps) {
   
   const handleCloseDetailsModal = () => {
     setShowDetailsModal(false);
+    if (openId) setSearchParams({}, { replace: true });
     getWarehouseStorage();
   }
   

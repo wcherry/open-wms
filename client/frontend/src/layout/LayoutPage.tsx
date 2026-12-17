@@ -6,7 +6,7 @@
 import React from 'react';
 import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, List, ListItemButton,
-  ListItemText, MenuItem, Paper, Stack, TextField, Tooltip, Typography,
+  ListItemText, MenuItem, Paper, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import { Check, CloudUpload, Download, Edit, Publish, Redo, Save, Undo, Upload, DeleteOutlined, ContentCopy } from '@mui/icons-material';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,6 +19,10 @@ import { formatDateTime } from '../locale';
 import Page from '../components/Page';
 import PanelBar from '../components/PanelBar';
 import PlanCanvas from './PlanCanvas';
+import type { PickedSlot } from './View3D';
+
+// three.js is large: it loads only when the 3D tab opens.
+const View3D = React.lazy(() => import('./View3D'));
 import PropertiesPanel from './PropertiesPanel';
 import { useHistory } from './history';
 import { OverlayKind, OverlayLegend, OverlayLocations, OverlayPicker, OverlaySummary, shadesOf } from './overlays';
@@ -78,6 +82,8 @@ export default function LayoutPage({ setNotification }: BaseProps) {
   const [dirty, setDirty] = React.useState(false);
   const [selected, setSelected] = React.useState<string[]>([]);
   const [placing, setPlacing] = React.useState<ShapeTemplate | null>(null);
+  const [view, setView] = React.useState<'2D' | '3D'>('2D');
+  const [picked, setPicked] = React.useState<PickedSlot | null>(null);
   const [check, setCheck] = React.useState<LayoutCheck | null>(null);
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -93,6 +99,7 @@ export default function LayoutPage({ setNotification }: BaseProps) {
       setRevision(detail.data.version.revision);
       setDirty(false);
       setSelected([]);
+      setPicked(null);
       setCheck(null);
     }
   }, [detail.data, history.reset]);
@@ -279,6 +286,8 @@ export default function LayoutPage({ setNotification }: BaseProps) {
   const flagged = React.useMemo(() => new Set(check?.problems.filter((p) => p.severity === 'ERROR').flatMap((p) => p.objectKeys) ?? []), [check]);
   const problemsFor = (key: string) => check?.problems.filter((p) => p.objectKeys.includes(key)).map((p) => p.message) ?? [];
   const totalLocations = plan?.objects.reduce((n, o) => n + slotCount(o), 0) ?? 0;
+  // Published locations by name, to open a slot clicked in 3D.
+  const storageByName = React.useMemo(() => new Map((floorMap.data?.storage ?? []).map((st) => [st.name, st])), [floorMap.data]);
   const spaces = (floorMap.data?.storage ?? []).filter((st) => !st.layoutObjectKey).map((st) => ({ id: st.id, name: st.name }));
   const dockOptions = (docks.data ?? []).map((d) => ({ id: d.id, name: d.name }));
 
@@ -342,6 +351,11 @@ export default function LayoutPage({ setNotification }: BaseProps) {
               {plan.objects.length} objects · {totalLocations.toLocaleString()} generated locations
               {editing && dirty ? ' · unsaved changes' : ''}
             </Typography>
+            <ToggleButtonGroup size="small" exclusive value={view} aria-label="View"
+              onChange={(_, v) => { if (v) { setView(v); setPlacing(null); setPicked(null); } }}>
+              <ToggleButton value="2D">2D plan</ToggleButton>
+              <ToggleButton value="3D">3D view</ToggleButton>
+            </ToggleButtonGroup>
             {!editing && shown.status === 'PUBLISHED' && (
               <OverlayPicker kind={overlayKind} period={period} onKind={setOverlayKind} onPeriod={setPeriod} canSeeValue={can('VIEW_FINANCIALS')} />
             )}
@@ -366,8 +380,8 @@ export default function LayoutPage({ setNotification }: BaseProps) {
             )}
           </Stack>
 
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: editing ? '200px 1fr 340px' : '1fr 320px' }, minHeight: 600 }}>
-            {editing && (
+          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: editing && view === '2D' ? '200px 1fr 340px' : '1fr 340px' }, minHeight: 600 }}>
+            {editing && view === '2D' && (
               <Box sx={{ borderRight: { lg: 1 }, borderColor: 'divider', maxHeight: 640, overflowY: 'auto' }} aria-label="Shapes">
                 <Typography variant="caption" sx={{ px: 2, pt: 1.5, display: 'block', fontWeight: 700, color: 'text.secondary', textTransform: 'uppercase' }}>
                   Shapes: click, then click the plan, or drag
@@ -388,6 +402,23 @@ export default function LayoutPage({ setNotification }: BaseProps) {
               </Box>
             )}
             <Box sx={{ p: 1.5, minWidth: 0 }}>
+              {view === '3D' ? (
+                <React.Suspense fallback={<Box sx={{ height: 600, display: 'grid', placeItems: 'center' }}><Typography color="text.secondary">Loading the 3D view…</Typography></Box>}>
+                  <View3D
+                    floor={{ width: plan.floorWidth, depth: plan.floorDepth }}
+                    clearHeight={plan.clearHeight}
+                    objects={plan.objects}
+                    units={units}
+                    selected={selected}
+                    onSelect={setSelected}
+                    editable={editing}
+                    onChange={(objects, commit) => setObjects(objects, commit)}
+                    overlay={liveOverlay}
+                    onPickSlot={setPicked}
+                    height={600}
+                  />
+                </React.Suspense>
+              ) : (
               <PlanCanvas
                 floor={{ width: plan.floorWidth, depth: plan.floorDepth }}
                 objects={plan.objects}
@@ -403,14 +434,18 @@ export default function LayoutPage({ setNotification }: BaseProps) {
                 shade={live ? shade : undefined}
                 height={600}
               />
+              )}
               {live && <OverlayLegend overlay={liveOverlay} error={overlay.error ? errorMessage(overlay.error) : undefined} />}
-              {editing && (
+              {editing && view === '2D' && (
                 <Typography variant="caption" color="text.secondary">
                   Drag to move, corners to resize, R to rotate, arrows to nudge ({toDisplay(snapStep(units), units)} {unitLabel(units)}; Shift for 10×), Delete to remove, Ctrl+C / Ctrl+V to copy.
                 </Typography>
               )}
             </Box>
             <Box sx={{ borderLeft: { lg: 1 }, borderColor: 'divider', maxHeight: 640, overflowY: 'auto' }}>
+              {picked && view === '3D' && (
+                <SlotPanel slot={picked} storageId={shown.status === 'PUBLISHED' ? storageByName.get(picked.name)?.id : undefined} warehouseId={wid} />
+              )}
               {one ? (
                 <PropertiesPanel
                   object={one}
@@ -531,6 +566,21 @@ function FloorPanel({ plan, editing, selectedCount, version, onChange, overlay }
         </>
       )}
     </Stack>
+  );
+}
+
+/** A location clicked in the 3D view. */
+function SlotPanel({ slot, storageId, warehouseId }: { slot: PickedSlot; storageId?: number; warehouseId: number }) {
+  const where = slot.level > 0 ? `Bay ${slot.bay}, level ${slot.level}, position ${slot.position}` : 'A lane or area';
+  return (
+    <Box sx={{ p: 2, borderBottom: 1, borderColor: 'divider' }} aria-label="Selected location">
+      <Typography variant="h3" sx={{ fontFamily: 'monospace' }}>{slot.name || 'Unnamed location'}</Typography>
+      <Typography variant="body2" color="text.secondary">{where}</Typography>
+      {slot.overlayLabel && <Typography variant="body2" sx={{ mt: 0.5 }}>{slot.overlayLabel}</Typography>}
+      {storageId
+        ? <Button size="small" component={RouterLink} to={`/warehouse/${warehouseId}/storage?storage=${storageId}`} sx={{ mt: 1 }}>Open the location</Button>
+        : <Typography variant="caption" color="text.secondary">Made when this version is published.</Typography>}
+    </Box>
   );
 }
 

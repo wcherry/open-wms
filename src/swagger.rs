@@ -471,6 +471,7 @@ use crate::sso;
             crate::layout::overlay::LocationOverlay,
             crate::layout::overlay::ObjectOverlay,
             crate::layout::overlay::Level,
+            crate::layout::overlay::SlotRef,
             crate::layout::model::PublishResult,
             crate::auth::users::UserAccount,
             crate::auth::users::NewUserDto,

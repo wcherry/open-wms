@@ -372,6 +372,7 @@ async fn overlays_show_each_locations_numbers_and_roll_them_up_per_object() {
     assert_eq!((location(&occ, bays[0])["value"].as_f64(), location(&occ, bays[0])["level"].as_str()), (Some(100.0), Some("ALERT")));
     assert_eq!((location(&occ, bays[1])["value"].as_f64(), location(&occ, bays[1])["level"].as_str()), (Some(50.0), Some("OK")));
     assert_eq!(location(&occ, bays[2])["label"], "Empty");
+    assert_eq!(location(&occ, bays[2])["slot"], json!({"bay": 3, "level": 1, "position": 1}));
     let run = occ["objects"].as_array().unwrap().iter().find(|o| o["objectKey"] == "r").unwrap();
     assert_eq!((run["value"].as_f64(), run["locations"].as_i64(), run["level"].as_str()), (Some(37.5), Some(4), Some("OK")));
     assert_eq!(run["label"], "3 of 8 pallet places used");

@@ -1392,6 +1392,7 @@ export interface LocationOverlay {
   name: string;
   // The layout object it belongs to: the one that generated it, or the SPACE object it is placed as
   objectKey?: string | null;
+  slot?: SlotRef | null;
   storageId: number;
   value: number;
 }
@@ -2711,6 +2712,13 @@ export interface SkuLedger {
   balances: LedgerBalance[];
   sku: string;
   transactions: InventoryTransaction[];
+}
+
+// Where a generated location sits in its object.
+export interface SlotRef {
+  bay: number;
+  level: number;
+  position: number;
 }
 
 // Whether single sign-on is on, for the login page.
