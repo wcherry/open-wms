@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { AuthProvider, RequireAuth, RequirePermission, useAuth } from './auth';
+import { AuthProvider, RequireAuth, RequirePermission, isLoginPath, useAuth } from './auth';
 import type { Permission } from './api-types';
 import { makeQueryClient } from './queryClient';
 import { loadLocale } from './locale';
 import GatePage from './GatePage';
 import IntegrationsPage from './IntegrationsPage';
-import { BrowserRouter as Router, Routes, Route } from 'react-router';
+import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router';
 import ExceptionsPage from './ExceptionsPage';
 import InventoryPage from './InventoryPage';
 import { AuthUser } from './schema';
@@ -47,11 +47,13 @@ import LoadSchedulePage from './LoadSchedulePage';
 
 function Shell() {
   const { session, setSession } = useAuth();
+  const { pathname } = useLocation();
+  const onLoginPage = isLoginPath(pathname);
   const [notification, setNotification] = useState('');
   const [popNotification, setPopNotification] = useState(0);
 
   // Dates show in the warehouse's time zone once the settings are read (KI-43).
-  const locale = useQuery({ queryKey: ['locale'], queryFn: loadLocale, enabled: session !== null, staleTime: Infinity });
+  const locale = useQuery({ queryKey: ['locale'], queryFn: loadLocale, enabled: session !== null && !onLoginPage, staleTime: Infinity });
 
   const applyNotification = (s : string) =>{
     setNotification(s);
@@ -68,7 +70,7 @@ function Shell() {
 
   return (
       <Box key={locale.dataUpdatedAt} sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-        {session ? <NavBar /> : null}
+        {session && !onLoginPage ? <NavBar /> : null}
         <Notification message={notification} showNotification={popNotification} />
         <Box component="main" sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <Routes>
