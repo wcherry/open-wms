@@ -149,6 +149,9 @@ export function previewNames(o: PlanObject, count = 3): { names: string[]; error
       return { names: [template ? renderTemplate(template, { ...base, bay: 0, level: 0, position: 0 }) : base.name ?? ''] };
     }
     if (!template) return { names: [], error: 'Needs a naming template' };
+    if (p.backToBack && o.kind !== 'FLOOR_BLOCK' && !template.includes('{side')) {
+      return { names: [], error: 'Back to back: put {side} in the template to tell side A from side B' };
+    }
     const parts: NameParts[] = [];
     if (o.kind === 'FLOOR_BLOCK') {
       const rows = Math.max(1, p.rows ?? 1);
@@ -160,7 +163,8 @@ export function previewNames(o: PlanObject, count = 3): { names: string[]; error
       const positions = Math.max(1, p.positions ?? 1);
       const sides = p.backToBack ? 2 : 1;
       const total = bays * levels * positions * sides;
-      // Only the first and last few, without walking every slot of a big rack.
+      // Only the first and last few, without walking every slot of a big rack. As on the server,
+      // each side numbers its positions from 1; {side} tells them apart.
       const at = (i: number): NameParts => {
         const pos = (i % positions) + 1;
         const level = (Math.floor(i / positions) % levels) + 1;

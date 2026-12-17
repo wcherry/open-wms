@@ -6,6 +6,7 @@ pub mod check;
 pub mod generate;
 pub mod migrate;
 pub mod model;
+pub mod overlay;
 pub mod service;
 
 use actix_web::{delete, get, post, put, web, Error, HttpResponse};
@@ -248,6 +249,33 @@ pub async fn delete_template(path: web::Path<i64>, user: AuthenticatedUser, app:
     Ok(HttpResponse::Ok().json(CreateResponseDto { id, message: "Removed the template".to_string() }))
 }
 
+/// One live overlay of the published layout: a value per location and per layout object.
+/// Anyone may view; VALUE needs VIEW_FINANCIALS. Pages refresh it every 30 seconds.
+#[utoipa::path(
+    get,
+    tag = "Layout",
+    path = "/api/warehouses/{id}/layout/overlay",
+    params(("id" = i64, Path, description = "Id of the warehouse"), overlay::OverlayQuery),
+    responses(
+        (status = 200, body = overlay::Overlay),
+        (status = 400, description = "Unknown overlay or period"),
+        (status = 403, description = "VALUE without VIEW_FINANCIALS"),
+        (status = 404, description = "No such warehouse"),
+    ),
+)]
+#[get("/warehouses/{id}/layout/overlay")]
+pub async fn get_overlay(
+    path: web::Path<i64>,
+    q: web::Query<overlay::OverlayQuery>,
+    user: AuthenticatedUser,
+    app: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    if q.kind.trim().eq_ignore_ascii_case("VALUE") {
+        require(&user, Permission::ViewFinancials)?;
+    }
+    Ok(HttpResponse::Ok().json(overlay::overlay(path.into_inner(), &q, &app).await?))
+}
+
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf.service(get_layouts)
         .service(get_layout_version)
@@ -260,5 +288,6 @@ pub fn configure(conf: &mut web::ServiceConfig) {
         .service(post_import)
         .service(get_templates)
         .service(post_template)
-        .service(delete_template);
+        .service(delete_template)
+        .service(get_overlay);
 }

@@ -151,6 +151,10 @@ fn check_props(object: &LayoutObject, kind: Kind, props: &Props, rect: Rect, ctx
             if props.bays < 1 || props.levels < 1 || props.positions < 1 {
                 problems.push(Problem::error("BAD_SETTINGS", format!("{what} needs at least 1 bay, level and position"), &[key]));
             }
+            // Each side numbers its positions from 1, so only {side} tells them apart.
+            if props.back_to_back && !props.naming_template.trim().is_empty() && !props.naming_template.contains("{side") {
+                problems.push(Problem::error("NO_SIDE_IN_TEMPLATE", format!("{what} is back to back: put {{side}} in its naming template to tell side A from side B"), &[key]));
+            }
             if props.levels > 0 && object.height <= 0 && props.level_heights.is_empty() {
                 problems.push(Problem::warning("NO_HEIGHT", format!("{what} has no height, so its levels have none"), &[key]));
             }
@@ -313,5 +317,17 @@ mod tests {
         let dup = problems.iter().filter(|p| p.code == "DUPLICATE_NAME").map(|p| p.message.as_str()).collect::<Vec<_>>();
         assert!(dup.contains(&"Two locations would have the name S-1"), "{dup:?}");
         assert!(dup.contains(&"Another location already has the name X-1"), "{dup:?}");
+    }
+
+    #[test]
+    fn a_back_to_back_run_needs_the_side_in_its_names() {
+        let without = obj("b", "RACK_RUN", 1000, 1000, 5400, 2200, json!({"bays": 2, "levels": 1, "positions": 1, "backToBack": true, "namingTemplate": "B-{bay}"}));
+        let (problems, _) = check(&[without], &ctx());
+        assert!(problems.iter().any(|p| p.code == "NO_SIDE_IN_TEMPLATE"), "{problems:?}");
+        let with = obj("b", "RACK_RUN", 1000, 1000, 5400, 2200, json!({"bays": 2, "levels": 1, "positions": 1, "backToBack": true, "namingTemplate": "B{side}-{bay}"}));
+        let (problems, slots) = check(&[with], &ctx());
+        assert!(problems.iter().all(|p| p.code != "NO_SIDE_IN_TEMPLATE" && p.code != "DUPLICATE_NAME"), "{problems:?}");
+        let names: Vec<&str> = slots.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["BA-1", "BA-2", "BB-1", "BB-2"]);
     }
 }

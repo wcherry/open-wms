@@ -31,6 +31,8 @@ describe('layout shapes', () => {
     expect(previewNames(rack({ props: { ...o.props, countFrom: 'END' } })).names[0]).toBe('A-10-1A');
     expect(previewNames(rack({ props: { bays: 1 } })).error).toBe('Needs a naming template');
     expect(slotCount(rack({ props: { ...o.props, backToBack: true } }))).toBe(200);
+    expect(previewNames(rack({ props: { ...o.props, backToBack: true } })).error).toMatch(/\{side\}/);
+    expect(previewNames(rack({ props: { ...o.props, backToBack: true, namingTemplate: '{aisle}{side}-{bay}-{level}{pos}' } })).names.at(-1)).toBe('AB-10-5B');
   });
 
   it('rotates about the centre, swapping the footprint', () => {
@@ -169,17 +171,68 @@ describe('LayoutPage', () => {
     expect(body.objects[0].props.bays).toBe(10);
   });
 
-  it('shows the published plan read-only to users without settings', async () => {
+  const overlayOf = (kind: string) => ({
+    kind, period: kind === 'ACTIVITY' ? '24h' : null, unit: '%', max: 100, generatedAt: '2026-12-17T10:00:00Z',
+    objects: [{ objectKey: 'r1', value: 50, label: '2 of 4 pallet places used', level: 'WARN', locations: 2 }],
+    locations: [
+      { storageId: 1, name: 'A-01-1A', objectKey: 'r1', value: 100, label: '2 of 2 pallet places', level: 'ALERT' },
+      { storageId: 2, name: 'A-01-1B', objectKey: 'r1', value: 0, label: 'Empty', level: 'OK' },
+    ],
+  });
+
+  function published(requests: string[]) {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input);
+      requests.push(url);
       if (url.endsWith('/api/warehouses/3/layouts')) return respond([version({ status: 'PUBLISHED' })]);
       if (url.endsWith('/api/layouts/5')) return respond({ version: version({ status: 'PUBLISHED' }), objects: [rack()] });
-      if (url.endsWith('/layout')) return respond({ warehouseId: 3, storage: [{ id: 1, name: 'A-01-1A', scanCode: 'A', capacity: 2, occupied: 1, layoutObjectKey: 'r1' }], docks: [] });
+      if (url.includes('/layout/overlay')) return respond(overlayOf(new URL(url, 'http://x').searchParams.get('kind') ?? ''));
+      if (url.endsWith('/layout')) return respond({ warehouseId: 3, storage: [], docks: [] });
       return respond({ name: 'San Jose' });
     });
+  }
+
+  it('shows the published plan read-only, with the occupancy overlay', async () => {
+    const requests: string[] = [];
+    published(requests);
     wrap(['FLOOR_WORK']);
-    expect(await screen.findByText(/Run A · 50% full/)).toBeInTheDocument();
+    expect(await screen.findByText(/Run A · 2 of 4 pallet places used/)).toBeInTheDocument();
+    expect(screen.getByTestId('shade-r1')).toBeInTheDocument();
+    expect(screen.getByLabelText('Overlay legend')).toHaveTextContent('Full');
+    expect(screen.getByLabelText('Overlay summary')).toHaveTextContent('1 location: full');
     expect(screen.queryByRole('button', { name: /Edit layout/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Publish/ })).toBeNull();
+
+    // Selecting the rack lists its locations, worst first.
+    fireEvent.pointerDown(screen.getByTestId('object-r1'), { clientX: 10, clientY: 10 });
+    const list = await screen.findByLabelText('Overlay locations');
+    expect(list.querySelectorAll('li')[0]).toHaveTextContent('A-01-1A');
+    expect(requests.some((u) => u.endsWith('/layout/overlay?kind=OCCUPANCY'))).toBe(true);
+  });
+
+  it('asks for the activity period and hides value without financials', async () => {
+    const requests: string[] = [];
+    published(requests);
+    wrap(['FLOOR_WORK']);
+    const user = userEvent.setup();
+    await screen.findByTestId('shade-r1');
+    await user.click(screen.getByLabelText('Overlay'));
+    expect(screen.queryByRole('option', { name: 'Value' })).toBeNull();
+    await user.click(screen.getByRole('option', { name: 'Pick activity' }));
+    await waitFor(() => expect(requests.some((u) => u.endsWith('kind=ACTIVITY&period=24h'))).toBe(true));
+    await user.click(screen.getByLabelText('Period'));
+    await user.click(screen.getByRole('option', { name: 'Last 7 days' }));
+    await waitFor(() => expect(requests.some((u) => u.endsWith('kind=ACTIVITY&period=7d'))).toBe(true));
+    await user.click(screen.getByLabelText('Overlay'));
+    await user.click(screen.getByRole('option', { name: 'None' }));
+    await waitFor(() => expect(screen.queryByTestId('shade-r1')).toBeNull());
+  });
+
+  it('offers the value overlay with financials', async () => {
+    published([]);
+    wrap(['FLOOR_WORK', 'VIEW_FINANCIALS']);
+    await screen.findByTestId('shade-r1');
+    await userEvent.setup().click(screen.getByLabelText('Overlay'));
+    expect(screen.getByRole('option', { name: 'Value' })).toBeInTheDocument();
   });
 });

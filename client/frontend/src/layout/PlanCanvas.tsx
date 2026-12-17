@@ -9,6 +9,22 @@ import { footprint, KINDS, PlanObject, Rect, ShapeTemplate, toFloor } from './sh
 import { snap, snapStep, Units } from './units';
 import { useAppTheme } from '../theme';
 import type { ThemeTokens } from '../theme';
+import type { Level } from '../api-types';
+
+/**
+ * How an overlay shades an object: `ratio` (0–1) fills it from the bottom like a gauge;
+ * otherwise the whole object is tinted, `intensity` (0–1) strong. The colour comes from the level.
+ */
+export type Shade = { level: Level; label: string; ratio?: number; intensity: number };
+
+export function levelColor(level: Level, tokens: ThemeTokens): string {
+  switch (level) {
+    case 'ALERT': return tokens.error;
+    case 'WARN': return tokens.warning;
+    case 'OK': return tokens.success;
+    default: return tokens.info;
+  }
+}
 
 export type Viewport = { x: number; y: number; w: number; h: number };
 
@@ -33,8 +49,8 @@ export type PlanCanvasProps = {
   onDropTemplate?: (templateId: string, at: [number, number]) => void;
   /** Objects with problems, drawn in red */
   flagged?: Set<string>;
-  /** 0–1 per object: how full its locations are */
-  fill?: Map<string, number>;
+  /** A live overlay's shading per object */
+  shade?: Map<string, Shade>;
   height?: number | string;
 };
 
@@ -57,7 +73,7 @@ function fitView(floor: { width: number; depth: number }): Viewport {
 }
 
 export default function PlanCanvas(props: PlanCanvasProps) {
-  const { floor, objects, units, selected, onSelect, editable, onChange, placing, onPlace, onDropTemplate, flagged, fill } = props;
+  const { floor, objects, units, selected, onSelect, editable, onChange, placing, onPlace, onDropTemplate, flagged, shade } = props;
   const { tokens } = useAppTheme();
   const svgRef = React.useRef<SVGSVGElement>(null);
   const [view, setView] = React.useState<Viewport>(() => fitView(floor));
@@ -243,7 +259,7 @@ export default function PlanCanvas(props: PlanCanvasProps) {
         <g stroke={tokens.border} strokeOpacity={0.6} pointerEvents="none">{gridLines}</g>
         {drawn.map((o) => (
           <PlanShape key={o.objectKey} tokens={tokens} o={o} font={font} mmPerPx={mmPerPx} selected={selected.includes(o.objectKey)}
-            flagged={flagged?.has(o.objectKey) ?? false} fill={fill?.get(o.objectKey)} onPointerDown={(e) => startMove(e, o)} editable={!!editable} />
+            flagged={flagged?.has(o.objectKey) ?? false} shade={shade?.get(o.objectKey)} onPointerDown={(e) => startMove(e, o)} editable={!!editable} />
         ))}
         {single && (['nw', 'ne', 'sw', 'se'] as const).map((corner) => {
           const r = footprint(single);
@@ -266,8 +282,8 @@ export default function PlanCanvas(props: PlanCanvasProps) {
   );
 }
 
-function PlanShape({ tokens, o, font, mmPerPx, selected, flagged, fill, onPointerDown, editable }: {
-  tokens: ThemeTokens; o: PlanObject; font: number; mmPerPx: number; selected: boolean; flagged: boolean; fill?: number;
+function PlanShape({ tokens, o, font, mmPerPx, selected, flagged, shade, onPointerDown, editable }: {
+  tokens: ThemeTokens; o: PlanObject; font: number; mmPerPx: number; selected: boolean; flagged: boolean; shade?: Shade;
   onPointerDown: (e: React.PointerEvent) => void; editable: boolean;
 }) {
   const info = KINDS[o.kind] ?? KINDS.SPACE;
@@ -325,11 +341,16 @@ function PlanShape({ tokens, o, font, mmPerPx, selected, flagged, fill, onPointe
   const opacity = o.kind === 'ZONE' ? 0.15 : o.kind === 'AISLE' ? 0.8 : 0.55;
   return (
     <g data-testid={`object-${o.objectKey}`} onPointerDown={onPointerDown} style={{ cursor: editable ? 'move' : 'pointer' }}>
-      <title>{`${info.label}${o.name ? `: ${o.name}` : ''}${fill !== undefined ? ` · ${Math.round(fill * 100)}% full` : ''}`}</title>
+      <title>{`${info.label}${o.name ? `: ${o.name}` : ''}${shade ? ` · ${shade.label}` : ''}`}</title>
       <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={info.fill} fillOpacity={opacity} stroke={stroke} strokeWidth={strokeWidth}
         strokeDasharray={o.kind === 'ZONE' ? `${10 * mmPerPx} ${6 * mmPerPx}` : undefined} />
-      {fill !== undefined && fill > 0 && (
-        <rect x={r.x} y={r.y + r.h * (1 - Math.min(1, fill))} width={r.w} height={r.h * Math.min(1, fill)} fill={fill >= 1 ? tokens.error : info.stroke} fillOpacity={0.45} pointerEvents="none" />
+      {shade && shade.ratio !== undefined && shade.ratio > 0 && (
+        <rect data-testid={`shade-${o.objectKey}`} x={r.x} y={r.y + r.h * (1 - Math.min(1, shade.ratio))} width={r.w} height={r.h * Math.min(1, shade.ratio)}
+          fill={levelColor(shade.level, tokens)} fillOpacity={0.55} pointerEvents="none" />
+      )}
+      {shade && shade.ratio === undefined && (
+        <rect data-testid={`shade-${o.objectKey}`} x={r.x} y={r.y} width={r.w} height={r.h}
+          fill={levelColor(shade.level, tokens)} fillOpacity={0.15 + 0.6 * Math.min(1, Math.max(0, shade.intensity))} pointerEvents="none" />
       )}
       {lines}
       {(r.w > font * 3 && r.h > font * 1.2) && (

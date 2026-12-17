@@ -1272,6 +1272,9 @@ export interface LedgerBalance {
   warehouseId: number;
 }
 
+// How a value reads: NONE (nothing to flag), OK, WARN or ALERT.
+export type Level = 'NONE' | 'OK' | 'WARN' | 'ALERT';
+
 export interface LoadCarrierDto {
   // A carrier company, or null to clear
   carrierCompanyId?: number | null;
@@ -1379,6 +1382,18 @@ export interface LocationDiff {
   removed: DiffRemoved[];
   // Locations that keep their row and change nothing
   unchanged: number;
+}
+
+// One location's value.
+export interface LocationOverlay {
+  // The value in words, e.g. "3 of 4 pallets", "expires in 5 days"
+  label: string;
+  level: Level;
+  name: string;
+  // The layout object it belongs to: the one that generated it, or the SPACE object it is placed as
+  objectKey?: string | null;
+  storageId: number;
+  value: number;
 }
 
 export interface LoginRequestDto {
@@ -1689,6 +1704,18 @@ export interface NotificationFeed {
   unread: number;
 }
 
+// A layout object's locations rolled up: a ratio for occupancy and replenishment, the lowest
+// for expiry, otherwise the sum.
+export interface ObjectOverlay {
+  label: string;
+  // The worst level among its locations (for OCCUPANCY, from the object's overall percentage)
+  level: Level;
+  // How many of its locations have a value
+  locations: number;
+  objectKey: string;
+  value: number;
+}
+
 export interface OpenCartonDto {
   // Absent: a carton of no standard type (enter its size when closing)
   cartonTypeId?: number | null;
@@ -1846,6 +1873,20 @@ export interface OutboxEntry {
   status: string;
   webhookId: number;
   webhookName: string;
+}
+
+// One overlay for a warehouse.
+export interface Overlay {
+  generatedAt: string;
+  kind: string;
+  // Locations with something to show (every location with a capacity, for OCCUPANCY)
+  locations: LocationOverlay[];
+  // The largest location value, to scale a heat map
+  max: number;
+  objects: ObjectOverlay[];
+  period?: string | null;
+  // What `value` counts: "%", "days", "picks", "items", "lots" or "currency"
+  unit: string;
 }
 
 export interface PackItemDto {
