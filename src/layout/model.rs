@@ -369,4 +369,6 @@ pub struct PublishResult {
     pub added: i64,
     pub changed: i64,
     pub removed: i64,
+    /// Locations given a walk order (`pick_sequence`) from the aisles; 0 without aisles
+    pub walk_order: i64,
 }

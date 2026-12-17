@@ -743,7 +743,7 @@ The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay th
   - statuses: OPEN → ASSIGNED → IN_PROGRESS → DONE, or SHORT / CANCELLED;
   - also stored: `assigned_to`, `priority` (from the order, default 3), `from_storage_id`, `lot_id`, `started_at`, `finished_at`, `short_qty`, `short_reason`.
 - **Tasks follow their picks.** `tasks::service::sync_pick_tasks` runs in the same transaction as every change to picks. It creates a task for each pending pick without one, and closes a live task when its pick is made (DONE) or cancelled (CANCELLED). The change can be an allocation, a confirm, a cancel, a load cancel, an order hold or cancel, or an unplan.
-- **Walk order:** priority, then the load's due time, then the location's region, then `storage_space.pick_sequence` (optional; set it where location names don't sort into a sensible path), then the location name.
+- **Walk order:** priority, then the load's due time, then the location's region, then `storage_space.pick_sequence` (filled when a layout with aisles is published, §25.9; otherwise empty), then the location name.
 - **`GET /mobile/tasks/next`** hands out pick tasks:
   - first one already ASSIGNED or IN_PROGRESS for the caller;
   - otherwise the first OPEN task in walk order, claimed with a conditional update (`WHERE status = 'OPEN'`), so two pickers never get the same task;
@@ -929,10 +929,10 @@ A rack run, shelf unit, floor block, staging lane or quarantine area makes `stor
 - A generated location can't be edited on the storage page (`PUT /warehouses/{id}/storage/{sid}` → 400 "… is made by the warehouse layout").
 
 ### 25.3 Check and publish
-- `POST /layouts/{id}/check` returns the problems and the location diff without changing anything. Errors: duplicate keys, unknown kinds, bad sizes or rotation, objects off the floor, overlapping solid objects (or a solid object in an aisle), aisles narrower than `layout_min_aisle_width` (1800 mm), dock doors with no dock or a blocked 3 m approach, links to a dock or location twice, missing naming templates, a back-to-back run whose template has no `{side}` (each side numbers its positions from 1), too many locations, and generated names or scan codes that are blank or clash with each other or with other locations in the warehouse. Warnings: a rack without a height, a dock door not on a wall.
+- `POST /layouts/{id}/check` returns the problems and the location diff without changing anything. Errors: duplicate keys, unknown kinds, bad sizes or rotation, objects off the floor, overlapping solid objects (or a solid object in an aisle), aisles narrower than `layout_min_aisle_width` (1800 mm), dock doors with no dock or a blocked 3 m approach, links to a dock or location twice, missing naming templates, a back-to-back run whose template has no `{side}` (each side numbers its positions from 1), too many locations, and generated names or scan codes that are blank or clash with each other or with other locations in the warehouse. Warnings: a rack without a height, a dock door not on a wall, racks with no aisles (`NO_AISLES`), and aisles that don't all reach each other (`AISLES_NOT_CONNECTED`: aisles that don't meet, or a one-way aisle into a dead end) (§25.9).
 - **The diff:** added, changed (name, scan code, region, type, capacity, size, temperature or position), removed (with what holds each one), and unchanged. A retired row that comes back is reactivated, keeping its id.
 - **In use** (a location can't be removed): lots in stock, open tasks from or to it, an active LOCATION hold, a pending cycle count, an active pick face, an open kit work order assembling there.
-- `POST /layouts/{id}/publish`: 400 with the first problem and the count; 409 naming the locations in use ("R-7 (2 lots)"). Otherwise, in one transaction: removed locations are retired (`active` false), the rest inserted or updated, linked docks and SPACE locations get their `map_*` (inches) and `layout_object_key`, the old published version is ARCHIVED and the draft PUBLISHED. Then the **`layout.published`** webhook event carries the version and the diff counts.
+- `POST /layouts/{id}/publish`: 400 with the first problem and the count; 409 naming the locations in use ("R-7 (2 lots)"). Otherwise, in one transaction: removed locations are retired (`active` false), the rest inserted or updated, linked docks and SPACE locations get their `map_*` (inches) and `layout_object_key`, the walk order is filled from the aisles (§25.9), the old published version is ARCHIVED and the draft PUBLISHED. Then the **`layout.published`** webhook event carries the version and the diff counts.
 - **Docks** are linked only (`props.dockId`): publishing never creates or removes a dock. A dock whose door left the plan loses its map position.
 
 ### 25.4 The old floor map
@@ -949,7 +949,7 @@ A rack run, shelf unit, floor block, staging lane or quarantine area makes `stor
 - **Edit** (MANAGE_SETTINGS): "Edit layout" opens a draft. A palette of built-in shapes (rack run, back-to-back run, shelf unit, floor block, one- and two-way aisle, dock door, staging lane, quarantine area, zone, wall, column) plus saved ones: click then click the plan, or drag. Drag to move, corner handles to resize, R to rotate, arrows to nudge (6 in or 100 mm; Shift for 10×), Delete, Ctrl+C / Ctrl+V, Ctrl+Z / Ctrl+Shift+Z (a drag is one step). Pan by dragging the floor, zoom with the wheel or the buttons; everything snaps to the step.
 - The properties panel edits the selected object in the warehouse's units, including bays, levels, positions, back to back, level heights, the templates, and a preview of the first and last location names with the count. With nothing selected it edits the floor size, units and the version note.
 - Save, Check (problems are listed, red on the plan, and select their objects when clicked; the diff below), Publish (checks, then confirms with the diff), Discard, Export and Import.
-- 3D and pick paths are L3 and L5. Decided for L3: simple edits (move, rotate a selected object) in 3D; the main editing stays on the 2D plan.
+- The 3D view is §25.8 and pick paths §25.9.
 
 ### 25.7 Live overlays (L4)
 `GET /warehouses/{id}/layout/overlay?kind&period` (any user; VALUE needs VIEW_FINANCIALS, 403 otherwise; 400 for an unknown kind or period) returns one value per location, `{storageId, name, objectKey, value, label, level}`, and the same rolled up per layout object, `{objectKey, value, label, level, locations}`, with the `unit`, the largest location value (`max`) and `generatedAt`. A location belongs to the object that generated it, or to the SPACE object it is placed as. Levels are NONE, OK, WARN and ALERT; an object takes its worst location's, except for occupancy.
@@ -981,3 +981,25 @@ A rack run, shelf unit, floor block, staging lane or quarantine area makes `stor
   - A selected object is outlined, and its boxes are brightened, not recoloured, so an overlay stays readable.
 - **Simple edits (L-D14):** in a draft, drag a selected object across the floor (snapping as on the plan; one drag is one undo step), R to rotate, the arrows to nudge. The properties panel works as on the plan. Placing, resizing and deleting with the mouse stay on the 2D plan.
 - No WebGL: the 3D view says so and the 2D plan still works.
+
+### 25.9 Pick paths (L5)
+- **The aisle graph** (`layout/paths.rs`), worked out from the published version whenever it is needed; it is small (aisles, where they meet, and the stops), so nothing is stored (L-D17).
+  - An aisle's centre line runs along its longer side.
+  - A **one-way** aisle is walked from the start of that line to its end: along the object's width from 0 when it is wider than deep, otherwise along its depth. The plan's arrow shows the direction.
+  - Aisles that touch or overlap meet where their centre lines cross. For a T, it's where one line would reach the other.
+  - A location joins the nearest aisle at its access point (the middle of its face). The step between the access point and the centre line counts both ways.
+  - A location from the old floor map, with no position, uses the centre of its map rectangle (inches converted to millimetres).
+  - Walks are shortest paths (Dijkstra). Without aisles, or where one-way aisles leave no way through, a walk is the straight line.
+- **The walk order:** publishing fills `pick_sequence` for the plan's locations with a serpentine.
+  - It starts from the floor's corner and takes the nearest next aisle each time. Two-way aisles are entered at either end; one-way aisles only at their start.
+  - Each aisle is walked end to end. Its locations come in the order they are passed, lower levels first, then by name.
+  - Picks already sort by region, then `pick_sequence`, so pickers' task lists follow it with no other change.
+  - A layout without aisles leaves `pick_sequence` as it was. The publish result counts the locations given a walk order (`walkOrder`).
+- **The route call:** `POST /warehouses/{id}/layout/route`, with floor work. The body gives one of `waveId` (its open pick tasks), `taskIds` or `storageIds`.
+  - Tasks at the same location are one stop. There are at most 1,000 stops.
+  - The order starts at the first stop in walk order. It is built by nearest neighbour, then improved by 2-opt; reversing a stretch counts its one-way walks backwards.
+  - If the result isn't shorter than the current walk order, the walk order is kept, so a route is **never longer than the walk order**.
+  - The response has the stops in order, then any not on the plan. It also has the path as floor points, its length, the walk order's length for comparison, and whether the walk follows aisles.
+- **Web:** on the published version, users with floor work get a **Route** picker of open waves (planned, released, picking).
+  - The route is drawn on the plan with numbered stops, and as a line on the floor in 3D. It refreshes every 30 seconds.
+  - The side panel gives the stops, the length, and how much shorter it is than the walk order.

@@ -550,6 +550,7 @@ pub async fn publish(id: i64, app: &AppState, user_id: i64) -> FlowResult<Publis
         }
     }
     place_links(warehouse_id, &objects, user_id, &mut tx).await?;
+    let walk_order = fill_walk_order(warehouse_id, &objects, &mut tx).await?;
 
     query("UPDATE layout_versions SET status = 'ARCHIVED', updated_at = CURRENT_TIMESTAMP WHERE warehouse_id = ? AND status = 'PUBLISHED'")
         .bind(warehouse_id)
@@ -576,7 +577,7 @@ pub async fn publish(id: i64, app: &AppState, user_id: i64) -> FlowResult<Publis
             "removed": plan.diff.removed.iter().map(|r| serde_json::json!({"id": r.id, "name": r.name})).collect::<Vec<_>>(),
         }),
     );
-    Ok(PublishResult { version, added, changed, removed: plan.diff.removed.len() as i64 })
+    Ok(PublishResult { version, added, changed, removed: plan.diff.removed.len() as i64, walk_order })
 }
 
 async fn insert_slot(warehouse_id: i64, s: &Slot, user_id: i64, conn: &mut SqliteConnection) -> FlowResult<()> {
@@ -648,6 +649,32 @@ async fn update_slot(id: i64, s: &Slot, user_id: i64, conn: &mut SqliteConnectio
     .execute(&mut *conn)
     .await?;
     Ok(())
+}
+
+/// Gives the locations on the plan their walk order: the serpentine through the aisles fills
+/// `pick_sequence`. Without aisles the walk order is left as it was.
+async fn fill_walk_order(warehouse_id: i64, objects: &[LayoutObject], conn: &mut SqliteConnection) -> FlowResult<i64> {
+    let placed: Vec<i64> = objects
+        .iter()
+        .filter(|o| Kind::parse(&o.kind) == Some(Kind::Space))
+        .filter_map(|o| Props::of(o).ok().and_then(|p| p.storage_id))
+        .collect();
+    let rows: Vec<(i64, String, i64, i64, i64)> = query_as(
+        "SELECT id, name, COALESCE(level, 0), COALESCE(access_x, pos_x), COALESCE(access_y, pos_y) FROM storage_space
+         WHERE warehouse_id = ? AND active AND pos_x IS NOT NULL AND pos_y IS NOT NULL
+           AND (layout_object_key IS NOT NULL OR id IN (SELECT value FROM json_each(?)))",
+    )
+    .bind(warehouse_id)
+    .bind(serde_json::to_string(&placed).unwrap_or_else(|_| "[]".to_string()))
+    .fetch_all(&mut *conn)
+    .await?;
+    let places: Vec<super::paths::Place> =
+        rows.into_iter().map(|(id, name, level, x, y)| super::paths::Place { id, name, level, at: (x as f64, y as f64) }).collect();
+    let order = super::paths::serpentine(objects, &places);
+    for (i, id) in order.iter().enumerate() {
+        query("UPDATE storage_space SET pick_sequence = ? WHERE id = ?").bind(i as i64 + 1).bind(id).execute(&mut *conn).await?;
+    }
+    Ok(order.len() as i64)
 }
 
 /// Docks and hand-made locations placed on the plan take its position (in inches for the old

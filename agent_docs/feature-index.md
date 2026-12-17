@@ -107,6 +107,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | GET/POST | `/warehouses/{id}/layout-templates` | `get_templates`, `post_template` | any / MANAGE_SETTINGS | ✅ | Saved shapes; 409 on a duplicate name |
 | DELETE | `/layout-templates/{id}` | `delete_template` | MANAGE_SETTINGS | ✅ | |
 | GET | `/warehouses/{id}/layout/overlay?kind&period` | `get_overlay` | any (VALUE: VIEW_FINANCIALS) | ✅ | One live overlay per location and per layout object (§25.7) |
+| POST | `/warehouses/{id}/layout/route` | `post_route` | FLOOR_WORK | ✅ | The order to visit a wave's open picks, some tasks or locations, walking the aisles; never longer than the walk order (§25.9) |
 
 ### Schedules (`src/schedules/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -379,7 +380,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
 | `/warehouses` | `WarehousesPage`, `WarehouseCreateModel` | `GET /warehouses/summary`, `POST /warehouses` | ✅ |
 | `/warehouse/:id` | `WarehousePage`, `FloorMap` | `GET /warehouses/{id}?embed=address`, docks and layout endpoints | ✅ Address, the SVG floor map (size editor, regions coloured, occupancy shown) and dock management; links to the layout editor |
-| `/warehouse/:id/layout` | `layout/LayoutPage`, `PlanCanvas`, `PropertiesPanel` | the layout endpoints | ✅ The plan and the 3D view (lazy-loaded; walk, level filter, click a location, move and rotate in a draft) (§25.8); view with live overlays, refreshed every 30 s; edit a draft: palette, drag, resize, rotate, undo, check, publish, versions, import/export) (§25.6) |
+| `/warehouse/:id/layout` | `layout/LayoutPage`, `PlanCanvas`, `PropertiesPanel` | the layout endpoints | ✅ The plan and the 3D view (lazy-loaded; walk, level filter, click a location, move and rotate in a draft) (§25.8); view with live overlays, refreshed every 30 s; a wave's pick route on the plan and in 3D (§25.9); edit a draft: palette, drag, resize, rotate, undo, check, publish, versions, import/export) (§25.6) |
 | `/warehouse/storage` | `WarehouseStoragePage`, `StorageDetailsModal` | `GET /warehouses/{id}/storage`, `GET /settings/warehouse`, `GET /warehouses` | ✅ Create New POSTs to `/warehouses/{id}/storage`; clicking a row edits it with PUT |
 | `/workers` | `WorkersPage`, `WorkerDetailsModal`, `UserDeviceRegisterModal` | `GET /warehouses/{id}/workers`, `GET /users?filter=workers`, `POST /workers`, `PATCH /workers/{id}/pin` | ⚠️ Setting the PIN fails (see the API table) |
 | `/users` | `UsersPage` | `GET /users`, `GET /roles`, `PUT /users/{id}/role` | ✅ Users with a role picker (MANAGE_USERS) |

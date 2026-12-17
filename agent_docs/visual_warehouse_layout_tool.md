@@ -118,7 +118,7 @@ Layouts become versioned rows; `storage_space` keeps the locations and gains a l
 | --- | --- | --- |
 | `layout_versions` (new) | warehouse\_id, version, status (DRAFT, PUBLISHED, ARCHIVED), units (M or FT), floor width, depth and clear height, published\_by, published\_at, note | One DRAFT and one PUBLISHED per warehouse at most |
 | `layout_objects` (new) | version\_id, object\_key (stable across versions), kind, name, x, y, rotation (0/90/180/270), width, depth, height, zone/region, `props` JSON | `props` holds the kind's settings: bays, levels, level heights, positions, templates, aisle direction |
-| `layout_paths` (new) | version\_id, from\_key, to\_key, distance | The aisle graph's edges, built at publish |
+| ~~`layout_paths`~~ | – | Not built: the aisle graph is worked out from the published version when needed (L-D17) |
 | `storage_space` (changed) | + layout\_object\_key, bay, level, position, pos\_x, pos\_y, pos\_z, access\_x, access\_y | Centre and aisle access point in floor units; `map_*` kept and filled from the layout for the existing map |
 | `docks` (changed) | + layout\_object\_key | Its door on the plan |
 | `warehouse_layouts` (retired) | – | Migrated into version 1 of each warehouse, then dropped |
@@ -205,6 +205,7 @@ L4 can start on the 2D plan as soon as L1 lands; its 3D overlays wait for L3.
 | L-D14 | Editing in 3D | Simple edits (move, rotate a selected object) in 3D; everything else on the 2D plan |
 | L-D15 | Old floor map units | 1 unit = 1 inch (25.4 mm) when the floor map moves into version 1 |
 | L-D16 | Docks on the plan | Dock doors link to existing docks; publishing never creates or retires a dock |
+| L-D17 | Storing the aisle graph | Not stored: worked out from the published version when needed (it is small), so it can never be stale; `pick_sequence` is the only thing written at publish |
 | L-D13 | Roadmap fit | Its own roadmap ([roadmaps/layout-tool.md](roadmaps/layout-tool.md)), independent of the other groups. Group B is complete, so L2 and L4 pick up what B6 and B7 deferred (KI-82, KI-83) |
 
 Open questions:

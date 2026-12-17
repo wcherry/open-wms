@@ -83,6 +83,22 @@ pub fn check(objects: &[LayoutObject], ctx: &Context) -> (Vec<Problem>, Vec<Slot
         }
     }
 
+    // Pick paths walk the aisles: racks need some, and every aisle must reach every other.
+    let stores = shapes.iter().any(|(_, k, _)| matches!(k, Kind::RackRun | Kind::ShelfUnit | Kind::FloorBlock));
+    let aisles: Vec<LayoutObject> = shapes.iter().filter(|(_, k, _)| *k == Kind::Aisle).map(|(o, _, _)| (*o).clone()).collect();
+    if aisles.is_empty() {
+        if stores {
+            problems.push(Problem::warning("NO_AISLES", "There are no aisles, so pick paths and the walk order can't be worked out", &[]));
+        }
+    } else if !super::paths::Graph::build(super::paths::aisle_lines(&aisles), &[]).connected() {
+        let keys: Vec<&str> = aisles.iter().map(|o| o.object_key.as_str()).collect();
+        problems.push(Problem::warning(
+            "AISLES_NOT_CONNECTED",
+            "Not every aisle can be reached from every other: aisles must meet, and one-way aisles must lead somewhere",
+            &keys,
+        ));
+    }
+
     // Dock doors sit on a wall, with room in front of them.
     for (door, kind, rect) in &shapes {
         if *kind != Kind::DockDoor {
@@ -279,6 +295,25 @@ mod tests {
         assert_eq!(codes(&problems), ["OFF_FLOOR", "OVERLAP", "OVERLAP"], "{problems:?}");
         assert_eq!(problems[1].object_keys, ["a", "b"]);
         assert_eq!(problems[2].object_keys, ["aisle", "d"]);
+    }
+
+    #[test]
+    fn pick_paths_need_joined_aisles() {
+        let rack = obj("r", "RACK_RUN", 1000, 1000, 10_000, 1100, json!({"bays": 2, "levels": 1, "positions": 1, "namingTemplate": "R{bay}"}));
+        let (problems, _) = check(&[rack.clone()], &ctx());
+        assert_eq!(codes(&problems), ["NO_AISLES"]);
+        assert!(!problems[0].is_error());
+        // Two aisles that don't meet
+        let apart = vec![rack.clone(), obj("a1", "AISLE", 1000, 2100, 10_000, 3000, json!({})), obj("a2", "AISLE", 1000, 20_000, 10_000, 3000, json!({}))];
+        let (problems, _) = check(&apart, &ctx());
+        assert_eq!(codes(&problems), ["AISLES_NOT_CONNECTED"]);
+        assert_eq!(problems[0].object_keys, ["a1", "a2"]);
+        // Joined by a cross aisle, but one way into a dead end
+        let mut joined = apart.clone();
+        joined.push(obj("x", "AISLE", 11_000, 2100, 3000, 20_900, json!({})));
+        assert!(check(&joined, &ctx()).0.is_empty());
+        joined[1].props = json!({"oneWay": true});
+        assert_eq!(codes(&check(&joined, &ctx()).0), ["AISLES_NOT_CONNECTED"]);
     }
 
     #[test]

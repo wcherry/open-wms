@@ -17,7 +17,7 @@ import type { View3DProps } from './View3D';
 vi.mock('./View3D', () => ({
   default: (p: View3DProps) => (
     <div data-testid="view-3d">
-      {p.objects.length} objects, overlay {p.overlay?.kind ?? 'none'}, {p.editable ? 'editable' : 'read-only'}
+      {p.objects.length} objects, overlay {p.overlay?.kind ?? 'none'}, {p.editable ? 'editable' : 'read-only'}{p.route ? `, route of ${p.route.stops.length} stops` : ''}
       <button onClick={() => p.onPickSlot?.({ objectKey: 'r1', bay: 1, level: 1, position: 1, name: 'A-01-1A', rect: { x: 0, y: 0, w: 1, h: 1 }, z: 0, h: 1, overlayLabel: '2 of 2 pallet places' })}>
         pick a slot
       </button>
@@ -193,10 +193,26 @@ describe('LayoutPage', () => {
     ],
   });
 
-  function published(requests: string[]) {
-    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+  const wave = { id: 7, warehouseId: 3, name: 'W-7', status: 'RELEASED', strategy: 'DISCRETE', clusterSize: 4, orders: 2 };
+  const route = {
+    stops: [
+      { storageId: 1, name: 'A-01-1A', taskIds: [11, 12], x: 1675, y: 2100 },
+      { storageId: 2, name: 'A-05-1A', taskIds: [13], x: 12_475, y: 2100 },
+      { storageId: 3, name: 'FLOOR-9', taskIds: [14], x: null, y: null },
+    ],
+    path: [[1675, 2100], [1675, 3500], [12_475, 3500], [12_475, 2100]],
+    length: 13_600, walkOrderLength: 27_200, usesAisles: true,
+  };
+
+  function published(requests: string[], bodies: unknown[] = []) {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = String(input);
       requests.push(url);
+      if (url.includes('/api/waves?')) return respond([wave]);
+      if (url.endsWith('/layout/route')) {
+        bodies.push(JSON.parse(String(init?.body)));
+        return respond(route);
+      }
       if (url.endsWith('/api/warehouses/3/layouts')) return respond([version({ status: 'PUBLISHED' })]);
       if (url.endsWith('/api/layouts/5')) return respond({ version: version({ status: 'PUBLISHED' }), objects: [rack()] });
       if (url.includes('/layout/overlay')) return respond(overlayOf(new URL(url, 'http://x').searchParams.get('kind') ?? ''));
@@ -251,6 +267,7 @@ describe('LayoutPage', () => {
   it('switches to the 3D view, which gets the overlay and links a picked slot to its location', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = String(input);
+      if (url.includes('/api/waves?')) return respond([]);
       if (url.endsWith('/api/warehouses/3/layouts')) return respond([version({ status: 'PUBLISHED' })]);
       if (url.endsWith('/api/layouts/5')) return respond({ version: version({ status: 'PUBLISHED' }), objects: [rack()] });
       if (url.includes('/layout/overlay')) return respond(overlayOf('OCCUPANCY'));
@@ -272,5 +289,44 @@ describe('LayoutPage', () => {
     await user.click(screen.getByRole('button', { name: '2D plan' }));
     expect(screen.queryByTestId('view-3d')).toBeNull();
     expect(screen.getByTestId('shade-r1')).toBeInTheDocument();
+  });
+
+  it('draws a wave\'s route on the plan and in 3D, with its stops in walking order', async () => {
+    const requests: string[] = [];
+    const bodies: unknown[] = [];
+    published(requests, bodies);
+    wrap(['FLOOR_WORK']);
+    const user = userEvent.setup();
+    await screen.findByTestId('shade-r1');
+    expect(screen.queryByTestId('route')).toBeNull();
+    expect(requests.some((u) => u.endsWith('/api/waves?warehouseId=3&status=PLANNED,RELEASED,PICKING'))).toBe(true);
+
+    await user.click(screen.getByLabelText('Route'));
+    await user.click(screen.getByRole('option', { name: 'Wave W-7' }));
+    const panel = await screen.findByLabelText('Pick route');
+    await waitFor(() => expect(panel).toHaveTextContent('3 stops'));
+    expect(bodies).toEqual([{ waveId: 7 }]);
+    expect(panel).toHaveTextContent('Route for wave W-7');
+    expect(panel).toHaveTextContent('50% shorter than the walk order');
+    expect(panel).toHaveTextContent('1 not on the plan, visited last');
+    const stops = panel.querySelectorAll('li');
+    expect([...stops].map((li) => li.textContent)).toEqual(['A-01-1A (2 picks)', 'A-05-1A', 'FLOOR-9']);
+    const drawn = screen.getByTestId('route');
+    expect(drawn.querySelector('polyline')?.getAttribute('points')).toBe('1675,2100 1675,3500 12475,3500 12475,2100');
+    expect(drawn.querySelectorAll('circle')).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', { name: '3D view' }));
+    expect(await screen.findByTestId('view-3d')).toHaveTextContent('route of 3 stops');
+    await user.click(screen.getByRole('button', { name: '2D plan' }));
+    await user.click(screen.getByLabelText('Route'));
+    await user.click(screen.getByRole('option', { name: 'None' }));
+    expect(screen.queryByTestId('route')).toBeNull();
+  });
+
+  it('offers no route without floor work', async () => {
+    published([]);
+    wrap([]);
+    await screen.findByTestId('shade-r1');
+    expect(screen.queryByLabelText('Route')).toBeNull();
   });
 });

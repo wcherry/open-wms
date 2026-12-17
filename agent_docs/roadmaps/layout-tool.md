@@ -11,6 +11,7 @@ This roadmap covers the visual warehouse layout tool designed in [visual_warehou
 - *Update (2026-12-17):* **L1 and L2 built together** (design.md §25). Decisions made on the way: one old floor-map unit is 1 inch; dock doors link to existing docks only (publishing never creates or retires a dock). Deferred: polygon zones (KI-88), dropping `warehouse_layouts` (KI-89). Next: L3 or L4.
 - *Update (2026-12-17):* **L4 built on the 2D plan** (design.md §25.7): occupancy, expiry, pick activity, tasks and exceptions, holds, temperature, value and pick-face fill (closing KI-82's map gap). Its 3D overlays wait for L3; workers at their last scan aren't shown yet (KI-90). Next: L3 or L5.
 - *Update (2026-12-17):* **L3 built** (design.md §25.8): the 3D view, lazy-loaded, with one box per location, overlays, walking, a level filter, opening a clicked location, and simple edits (move, rotate). Deferred: KI-91. Next: L5 (pick paths).
+- *Update (2026-12-17):* **L5 built** (design.md §25.9): the aisle graph (one-way aisles respected), the serpentine walk order filling `pick_sequence` at publish, and the route call (nearest neighbour + 2-opt, never longer than the walk order), drawn for a wave on the plan and in 3D. The graph isn't stored (L-D17). Deferred: KI-92. Next: L6 (mobile map), later.
 
 ## 1. Steps
 

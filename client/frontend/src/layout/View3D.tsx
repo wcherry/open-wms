@@ -6,11 +6,11 @@
  */
 import React from 'react';
 import { Canvas, ThreeEvent, useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls, PointerLockControls } from '@react-three/drei';
+import { Line, OrbitControls, PointerLockControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { Alert, Box, Button, Slider, Stack, Typography } from '@mui/material';
 import { DirectionsWalk, ThreeSixty } from '@mui/icons-material';
-import type { Overlay } from '../api-types';
+import type { Overlay, Route } from '../api-types';
 import { useAppTheme } from '../theme';
 import type { ThemeTokens } from '../theme';
 import { KINDS, PlanObject } from './shapes';
@@ -35,6 +35,8 @@ export type View3DProps = {
   onChange?: (objects: PlanObject[], commit: boolean) => void;
   overlay?: Overlay;
   onPickSlot?: (slot: PickedSlot | null) => void;
+  /** A pick route drawn on the floor */
+  route?: Route;
   height?: number;
 };
 
@@ -105,7 +107,7 @@ function startCamera(floor: { width: number; depth: number }): [number, number, 
 }
 
 function Scene(props: View3DProps & { upTo: number; walk: boolean; tokens: ThemeTokens }) {
-  const { floor, objects, clearHeight, selected, onSelect, editable, onChange, overlay, onPickSlot, units, upTo, walk, tokens } = props;
+  const { floor, objects, clearHeight, selected, onSelect, editable, onChange, overlay, onPickSlot, route, units, upTo, walk, tokens } = props;
   // The drag lives in a ref (its end must commit exactly once) mirrored into state to re-render.
   const dragRef = React.useRef<Drag | null>(null);
   const [drag, setDragState] = React.useState<Drag | null>(null);
@@ -217,6 +219,9 @@ function Scene(props: View3DProps & { upTo: number; walk: boolean; tokens: Theme
       </mesh>
       <gridHelper args={[Math.max(floor.width, floor.depth) * M, Math.round(Math.max(floor.width, floor.depth) / (units === 'FT' ? 3048 : 2000)), tokens.border, tokens.border]}
         position={[cx, 0.002, cz]} />
+      {route && route.path.length > 1 && (
+        <Line points={route.path.map((p) => [p[0] * M, 0.05, p[1] * M] as [number, number, number])} color={tokens.accent} lineWidth={4} />
+      )}
 
       {solids.map((b, i) => (
         <mesh key={`${b.objectKey}-${i}`} position={[(b.rect.x + b.rect.w / 2) * M, (b.z + b.h / 2) * M + 0.003, (b.rect.y + b.rect.h / 2) * M]}
