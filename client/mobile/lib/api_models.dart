@@ -4325,6 +4325,15 @@ class LedgerBalance {
       };
 }
 
+/// How a value reads: NONE (nothing to flag), OK, WARN or ALERT.
+abstract final class Level {
+  static const none = 'NONE';
+  static const ok = 'OK';
+  static const warn = 'WARN';
+  static const alert = 'ALERT';
+  static const values = <String>[none, ok, warn, alert];
+}
+
 class LoadCarrierDto {
   /// A carrier company, or null to clear
   final int? carrierCompanyId;
@@ -4656,6 +4665,45 @@ class LocationDiff {
         'changed': changed.map((e) => e.toJson()).toList(),
         'removed': removed.map((e) => e.toJson()).toList(),
         'unchanged': unchanged,
+      };
+}
+
+/// One location's value.
+class LocationOverlay {
+  /// The value in words, e.g. "3 of 4 pallets", "expires in 5 days"
+  final String label;
+  final String level;
+  final String name;
+  /// The layout object it belongs to: the one that generated it, or the SPACE object it is placed as
+  final String? objectKey;
+  final int storageId;
+  final double value;
+
+  const LocationOverlay({
+    required this.label,
+    required this.level,
+    required this.name,
+    this.objectKey,
+    required this.storageId,
+    required this.value,
+  });
+
+  factory LocationOverlay.fromJson(Map<String, dynamic> json) => LocationOverlay(
+        label: json['label'] as String,
+        level: json['level'] as String,
+        name: json['name'] as String,
+        objectKey: json['objectKey'] == null ? null : json['objectKey'] as String,
+        storageId: (json['storageId'] as num).toInt(),
+        value: (json['value'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'label': label,
+        'level': level,
+        'name': name,
+        'objectKey': objectKey,
+        'storageId': storageId,
+        'value': value,
       };
 }
 
@@ -5705,6 +5753,42 @@ class NotificationFeed {
       };
 }
 
+/// A layout object's locations rolled up: a ratio for occupancy and replenishment, the lowest
+/// for expiry, otherwise the sum.
+class ObjectOverlay {
+  final String label;
+  /// The worst level among its locations (for OCCUPANCY, from the object's overall percentage)
+  final String level;
+  /// How many of its locations have a value
+  final int locations;
+  final String objectKey;
+  final double value;
+
+  const ObjectOverlay({
+    required this.label,
+    required this.level,
+    required this.locations,
+    required this.objectKey,
+    required this.value,
+  });
+
+  factory ObjectOverlay.fromJson(Map<String, dynamic> json) => ObjectOverlay(
+        label: json['label'] as String,
+        level: json['level'] as String,
+        locations: (json['locations'] as num).toInt(),
+        objectKey: json['objectKey'] as String,
+        value: (json['value'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'label': label,
+        'level': level,
+        'locations': locations,
+        'objectKey': objectKey,
+        'value': value,
+      };
+}
+
 class OpenCartonDto {
   /// Absent: a carton of no standard type (enter its size when closing)
   final int? cartonTypeId;
@@ -6233,6 +6317,50 @@ class OutboxEntry {
         'status': status,
         'webhookId': webhookId,
         'webhookName': webhookName,
+      };
+}
+
+/// One overlay for a warehouse.
+class Overlay {
+  final String generatedAt;
+  final String kind;
+  /// Locations with something to show (every location with a capacity, for OCCUPANCY)
+  final List<LocationOverlay> locations;
+  /// The largest location value, to scale a heat map
+  final double max;
+  final List<ObjectOverlay> objects;
+  final String? period;
+  /// What `value` counts: "%", "days", "picks", "items", "lots" or "currency"
+  final String unit;
+
+  const Overlay({
+    required this.generatedAt,
+    required this.kind,
+    required this.locations,
+    required this.max,
+    required this.objects,
+    this.period,
+    required this.unit,
+  });
+
+  factory Overlay.fromJson(Map<String, dynamic> json) => Overlay(
+        generatedAt: json['generatedAt'] as String,
+        kind: json['kind'] as String,
+        locations: (json['locations'] as List<dynamic>).map((e) => LocationOverlay.fromJson(e as Map<String, dynamic>)).toList(),
+        max: (json['max'] as num).toDouble(),
+        objects: (json['objects'] as List<dynamic>).map((e) => ObjectOverlay.fromJson(e as Map<String, dynamic>)).toList(),
+        period: json['period'] == null ? null : json['period'] as String,
+        unit: json['unit'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'generatedAt': generatedAt,
+        'kind': kind,
+        'locations': locations.map((e) => e.toJson()).toList(),
+        'max': max,
+        'objects': objects.map((e) => e.toJson()).toList(),
+        'period': period,
+        'unit': unit,
       };
 }
 

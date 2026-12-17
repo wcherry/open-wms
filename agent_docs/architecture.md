@@ -83,7 +83,7 @@ src/
 ├── waves/           # waves and templates: choosing orders, release, batch groups, cluster totes, progress (§17.6)
 ├── freight/         # item freight descriptions, the VICS bill of lading, packing lists (§17.7)
 ├── parcel/          # parcel shipping: the provider trait and EasyPost client, rates, labels, manifests, tracking (§17.9)
-├── layout/          # warehouse layout: versions and drafts, location generation (generate.rs), the check, publish, the floor-map migration (§25)
+├── layout/          # warehouse layout: versions and drafts, location generation (generate.rs), the check, publish, the floor-map migration, live overlays (overlay.rs) (§25)
 ├── model.rs         # shared domain structs: Address, Carrier, LotItem, Setting
 ├── dto.rs           # shared DTOs: CreateResponseDto, BadgeSignInDto, AddressDto
 ├── settings.rs      # /settings endpoints (single-file module)

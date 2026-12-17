@@ -312,3 +312,129 @@ async fn the_floor_size_endpoint_still_works_but_wont_cut_off_objects() {
     let map = call(&app, test::TestRequest::get().uri("/api/warehouses/1/layout"), &admin, StatusCode::OK).await;
     assert_eq!(map["layoutWidth"], 1300);
 }
+
+/// Publishes a four-bay rack (R-1 … R-4, two pallet places each, kept at 70°) in San Jose and
+/// returns the location ids by bay.
+async fn four_bays(app: &(impl Service<actix_http::Request, Response = ServiceResponse<impl MessageBody>, Error = actix_web::Error>), state: &AppState, admin: &str) -> Vec<i64> {
+    let draft = call(app, test::TestRequest::post().uri("/api/warehouses/3/layouts/draft"), admin, StatusCode::OK).await;
+    let id = draft["version"]["id"].as_i64().unwrap();
+    let objects = json!([{
+        "objectKey": "r", "kind": "RACK_RUN", "name": "Run R", "x": 1000, "y": 1000, "width": 4 * 2700, "depth": 1100, "height": 3000,
+        "props": {"bays": 4, "levels": 1, "positions": 1, "capacity": 2, "temperature": 70, "namingTemplate": "R-{bay}"}
+    }]);
+    call(app, test::TestRequest::put().uri(&format!("/api/layouts/{id}/objects")).set_json(save(&json!(0), (30_480, 18_288), objects)), admin, StatusCode::OK).await;
+    call(app, test::TestRequest::post().uri(&format!("/api/layouts/{id}/publish")), admin, StatusCode::OK).await;
+    let mut ids = Vec::new();
+    for bay in 1..=4 {
+        ids.push(sqlx::query_scalar("SELECT id FROM storage_space WHERE warehouse_id = 3 AND name = ?").bind(format!("R-{bay}")).fetch_one(&state.pool).await.unwrap());
+    }
+    ids
+}
+
+async fn stock(state: &AppState, storage: i64, sku: &str, qty: i64, best_by_days: Option<i64>) -> i64 {
+    let pallet: i64 = sqlx::query_scalar("INSERT INTO pallets (warehouse_id) VALUES (3) RETURNING id").fetch_one(&state.pool).await.unwrap();
+    sqlx::query_scalar(
+        "INSERT INTO lots (status, warehouse_id, sku, item_qty, pallet_id, storage_id, item_best_by_date)
+         VALUES ('STORED', 3, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE datetime('now', ? || ' days') END) RETURNING id",
+    )
+    .bind(sku)
+    .bind(qty)
+    .bind(pallet)
+    .bind(storage)
+    .bind(best_by_days)
+    .bind(best_by_days.map(|d| format!("{d:+}")))
+    .fetch_one(&state.pool)
+    .await
+    .unwrap()
+}
+
+fn location<'a>(overlay: &'a Value, storage: i64) -> &'a Value {
+    overlay["locations"].as_array().unwrap().iter().find(|l| l["storageId"] == storage).unwrap_or_else(|| panic!("{storage} missing from {overlay}"))
+}
+
+#[actix_web::test]
+async fn overlays_show_each_locations_numbers_and_roll_them_up_per_object() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let user = login_user(&app).await;
+    let bays = four_bays(&app, &state, &admin).await;
+    let overlay = |kind: &str| format!("/api/warehouses/3/layout/overlay?kind={kind}");
+
+    // Bay 1: two pallets (full), one expiring in 3 days and one expired yesterday. Bay 2: one
+    // pallet of a dry item. Bay 3 and 4: empty.
+    let expiring = stock(&state, bays[0], "1000-1000-01", 10, Some(3)).await;
+    stock(&state, bays[0], "1000-1000-01", 4, Some(-1)).await;
+    let dry = stock(&state, bays[1], "2000-0001-01", 20, None).await;
+
+    let occ = call(&app, test::TestRequest::get().uri(&overlay("occupancy")), &user, StatusCode::OK).await;
+    assert_eq!((occ["kind"].as_str(), occ["unit"].as_str()), (Some("OCCUPANCY"), Some("%")));
+    assert_eq!((location(&occ, bays[0])["value"].as_f64(), location(&occ, bays[0])["level"].as_str()), (Some(100.0), Some("ALERT")));
+    assert_eq!((location(&occ, bays[1])["value"].as_f64(), location(&occ, bays[1])["level"].as_str()), (Some(50.0), Some("OK")));
+    assert_eq!(location(&occ, bays[2])["label"], "Empty");
+    let run = occ["objects"].as_array().unwrap().iter().find(|o| o["objectKey"] == "r").unwrap();
+    assert_eq!((run["value"].as_f64(), run["locations"].as_i64(), run["level"].as_str()), (Some(37.5), Some(4), Some("OK")));
+    assert_eq!(run["label"], "3 of 8 pallet places used");
+    // Fresno's hand-made locations roll up to their SPACE objects.
+    let fresno = call(&app, test::TestRequest::get().uri("/api/warehouses/1/layout/overlay?kind=OCCUPANCY"), &user, StatusCode::OK).await;
+    assert!(fresno["locations"].as_array().unwrap().iter().any(|l| l["name"] == "Fresh Veggies" && l["objectKey"].is_string()));
+
+    let exp = call(&app, test::TestRequest::get().uri(&overlay("EXPIRY")), &user, StatusCode::OK).await;
+    assert_eq!((location(&exp, bays[0])["value"].as_f64(), location(&exp, bays[0])["level"].as_str()), (Some(-1.0), Some("ALERT")));
+    assert_eq!(exp["locations"].as_array().unwrap().len(), 1, "only locations with dated stock");
+
+    // Activity: picks from the ledger in the period.
+    for (lot, days_ago) in [(expiring, 0), (expiring, 3), (dry, 0)] {
+        sqlx::query(
+            "INSERT INTO inventory_transactions (warehouse_id, txn_type, sku, lot_id, qty, qty_delta, from_storage_id, created_at)
+             SELECT 3, 'PICK', sku, id, 1, -2, storage_id, datetime('now', ?) FROM lots WHERE id = ?",
+        )
+        .bind(format!("-{days_ago} days"))
+        .bind(lot)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    }
+    let day = call(&app, test::TestRequest::get().uri(&overlay("ACTIVITY")), &user, StatusCode::OK).await;
+    assert_eq!((day["period"].as_str(), location(&day, bays[0])["value"].as_f64()), (Some("24h"), Some(1.0)));
+    let week = call(&app, test::TestRequest::get().uri(&format!("{}&period=7d", overlay("ACTIVITY"))), &user, StatusCode::OK).await;
+    assert_eq!(location(&week, bays[0])["label"], "2 picks, 4 units");
+    assert_eq!(week["max"], 2.0);
+    call(&app, test::TestRequest::get().uri(&format!("{}&period=1y", overlay("ACTIVITY"))), &user, StatusCode::BAD_REQUEST).await;
+
+    // Tasks and exceptions: an open move out of bay 3, an expiry exception on bay 1's lot.
+    sqlx::query("INSERT INTO work_tasks (warehouse_id, kind, status, from_storage_id, to_storage_id) VALUES (3, 'MOVE', 'OPEN', ?, ?)")
+        .bind(bays[2]).bind(bays[3]).execute(&state.pool).await.unwrap();
+    sqlx::query("INSERT INTO work_tasks (warehouse_id, kind, status, from_storage_id) VALUES (3, 'MOVE', 'DONE', ?)").bind(bays[2]).execute(&state.pool).await.unwrap();
+    sqlx::query("INSERT INTO exceptions (warehouse_id, status, level, code, ref_id, message) VALUES (3, 'NEW', 0, 1, ?, 'expired')")
+        .bind(expiring).execute(&state.pool).await.unwrap();
+    let tasks = call(&app, test::TestRequest::get().uri(&overlay("TASKS")), &user, StatusCode::OK).await;
+    assert_eq!((location(&tasks, bays[2])["label"].as_str(), location(&tasks, bays[2])["level"].as_str()), (Some("1 open task"), Some("OK")));
+    assert_eq!(location(&tasks, bays[3])["value"], 1.0, "the move's destination too");
+    assert_eq!((location(&tasks, bays[0])["label"].as_str(), location(&tasks, bays[0])["level"].as_str()), (Some("1 exception"), Some("ALERT")));
+
+    // Holds: a location hold on bay 2.
+    sqlx::query("INSERT INTO inventory_holds (scope_type, scope_id, warehouse_id, reason) VALUES ('LOCATION', ?, 3, 'DAMAGE')").bind(bays[1]).execute(&state.pool).await.unwrap();
+    let holds = call(&app, test::TestRequest::get().uri(&overlay("HOLDS")), &user, StatusCode::OK).await;
+    assert_eq!(holds["locations"].as_array().unwrap().len(), 1);
+    assert_eq!(location(&holds, bays[1])["label"], "1 lot on hold: DAMAGE");
+
+    // Temperature: berries (32–40°) in a 70° rack; the dry item has no range.
+    let temp = call(&app, test::TestRequest::get().uri(&overlay("TEMPERATURE")), &user, StatusCode::OK).await;
+    assert_eq!(temp["locations"].as_array().unwrap().len(), 1);
+    assert_eq!(location(&temp, bays[0])["value"], 2.0);
+
+    // Value: item cost × quantity; only with VIEW_FINANCIALS.
+    sqlx::query("UPDATE items SET unit_cost = 2.5 WHERE sku = '2000-0001-01'").execute(&state.pool).await.unwrap();
+    call(&app, test::TestRequest::get().uri(&overlay("VALUE")), &user, StatusCode::FORBIDDEN).await;
+    let value = call(&app, test::TestRequest::get().uri(&overlay("value")), &admin, StatusCode::OK).await;
+    assert_eq!(location(&value, bays[1])["value"], 50.0);
+
+    // Replenishment: a pick face on bay 2 holding 20 of max 40 (min 25).
+    sqlx::query("INSERT INTO pick_faces (warehouse_id, storage_id, sku, min_qty, max_qty) VALUES (3, ?, '2000-0001-01', 25, 40)").bind(bays[1]).execute(&state.pool).await.unwrap();
+    let faces = call(&app, test::TestRequest::get().uri(&overlay("REPLENISHMENT")), &user, StatusCode::OK).await;
+    assert_eq!((location(&faces, bays[1])["value"].as_f64(), location(&faces, bays[1])["level"].as_str()), (Some(50.0), Some("WARN")));
+
+    call(&app, test::TestRequest::get().uri(&overlay("weather")), &user, StatusCode::BAD_REQUEST).await;
+    call(&app, test::TestRequest::get().uri("/api/warehouses/99/layout/overlay?kind=OCCUPANCY"), &user, StatusCode::NOT_FOUND).await;
+}

@@ -1,6 +1,6 @@
 # Roadmap: Visual warehouse layout tool
 
-This roadmap covers the visual warehouse layout tool designed in [visual_warehouse_layout_tool.md](../visual_warehouse_layout_tool.md): a 2D plan editor drawn from shape templates, locations generated from racks, draft-then-publish versions, a 3D view, live overlays and pick paths. That document holds the design: objects, data model, API, UI and the decisions L-D1 to L-D13. This roadmap holds the order, how it fits with Groups A and B, and the status.
+This roadmap covers the visual warehouse layout tool designed in [visual_warehouse_layout_tool.md](../visual_warehouse_layout_tool.md): a 2D plan editor drawn from shape templates, locations generated from racks, draft-then-publish versions, a 3D view, live overlays and pick paths. That document holds the design: objects, data model, API, UI and the decisions L-D1 to L-D16. This roadmap holds the order, how it fits with Groups A and B, and the status.
 
 **Status and decisions (2026-12-13):**
 - Designed; not started.
@@ -9,6 +9,7 @@ This roadmap covers the visual warehouse layout tool designed in [visual_warehou
 - Answered: feet by default, each customer's own naming template, rollback only through a draft, drawing by hand from shape templates (no DXF), no weight limits.
 - Answered (2026-12-17): simple edits in 3D (move or rotate a selected object) for L3; the main editing stays on the 2D plan.
 - *Update (2026-12-17):* **L1 and L2 built together** (design.md §25). Decisions made on the way: one old floor-map unit is 1 inch; dock doors link to existing docks only (publishing never creates or retires a dock). Deferred: polygon zones (KI-88), dropping `warehouse_layouts` (KI-89). Next: L3 or L4.
+- *Update (2026-12-17):* **L4 built on the 2D plan** (design.md §25.7): occupancy, expiry, pick activity, tasks and exceptions, holds, temperature, value and pick-face fill (closing KI-82's map gap). Its 3D overlays wait for L3; workers at their last scan aren't shown yet (KI-90). Next: L3 or L5.
 
 ## 1. Steps
 

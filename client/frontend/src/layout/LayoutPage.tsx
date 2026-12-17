@@ -11,7 +11,7 @@ import {
 import { Check, CloudUpload, Download, Edit, Publish, Redo, Save, Undo, Upload, DeleteOutlined, ContentCopy } from '@mui/icons-material';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink, useParams } from 'react-router';
-import type { LayoutCheck, LayoutDetail, LayoutExport, LayoutTemplate, LayoutVersion, PublishResult } from '../api-types';
+import type { LayoutCheck, LayoutDetail, Overlay, LayoutExport, LayoutTemplate, LayoutVersion, PublishResult } from '../api-types';
 import type { BaseProps, Dock, WarehouseLayout } from '../schema';
 import { api, errorMessage } from '../service';
 import { useAuth } from '../auth';
@@ -21,6 +21,7 @@ import PanelBar from '../components/PanelBar';
 import PlanCanvas from './PlanCanvas';
 import PropertiesPanel from './PropertiesPanel';
 import { useHistory } from './history';
+import { OverlayKind, OverlayLegend, OverlayLocations, OverlayPicker, OverlaySummary, shadesOf } from './overlays';
 import {
   BUILT_IN, fromServer, KINDS, newKey, place, PlanObject, rotate, ShapeTemplate, slotCount, toServer,
 } from './shapes';
@@ -262,27 +263,18 @@ export default function LayoutPage({ setNotification }: BaseProps) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  // How full each object is: generated locations by object, placed hand-made ones by id.
-  const fill = React.useMemo(() => {
-    const map = new Map<string, number>();
-    if (editing || !floorMap.data || !plan) return map;
-    const byKey = new Map<string, { used: number; cap: number }>();
-    for (const st of floorMap.data.storage) {
-      if (!st.layoutObjectKey) continue;
-      const t = byKey.get(st.layoutObjectKey) ?? { used: 0, cap: 0 };
-      t.used += st.occupied;
-      t.cap += st.capacity;
-      byKey.set(st.layoutObjectKey, t);
-    }
-    const byId = new Map(floorMap.data.storage.map((st) => [st.id, st]));
-    for (const o of plan.objects) {
-      const t = byKey.get(o.objectKey);
-      if (t && t.cap > 0) map.set(o.objectKey, t.used / t.cap);
-      const sp = o.kind === 'SPACE' && o.props.storageId ? byId.get(o.props.storageId) : undefined;
-      if (sp && sp.capacity > 0) map.set(o.objectKey, sp.occupied / sp.capacity);
-    }
-    return map;
-  }, [editing, floorMap.data, plan]);
+  // The live overlay, on the published version only.
+  const [overlayKind, setOverlayKind] = React.useState<OverlayKind>('OCCUPANCY');
+  const [period, setPeriod] = React.useState('24h');
+  const live = !editing && shown?.status === 'PUBLISHED' && overlayKind !== 'NONE';
+  const overlay = useQuery({
+    queryKey: ['layout-overlay', wid, overlayKind, overlayKind === 'ACTIVITY' ? period : null],
+    queryFn: () => api<Overlay>('GET', `/api/warehouses/${wid}/layout/overlay?kind=${overlayKind}${overlayKind === 'ACTIVITY' ? `&period=${period}` : ''}`),
+    enabled: live,
+    refetchInterval: 30_000,
+  });
+  const liveOverlay = live ? overlay.data : undefined;
+  const shade = React.useMemo(() => shadesOf(liveOverlay), [liveOverlay]);
 
   const flagged = React.useMemo(() => new Set(check?.problems.filter((p) => p.severity === 'ERROR').flatMap((p) => p.objectKeys) ?? []), [check]);
   const problemsFor = (key: string) => check?.problems.filter((p) => p.objectKeys.includes(key)).map((p) => p.message) ?? [];
@@ -350,6 +342,9 @@ export default function LayoutPage({ setNotification }: BaseProps) {
               {plan.objects.length} objects · {totalLocations.toLocaleString()} generated locations
               {editing && dirty ? ' · unsaved changes' : ''}
             </Typography>
+            {!editing && shown.status === 'PUBLISHED' && (
+              <OverlayPicker kind={overlayKind} period={period} onKind={setOverlayKind} onPeriod={setPeriod} canSeeValue={can('VIEW_FINANCIALS')} />
+            )}
             {editing && (
               <>
                 <Tooltip title="Undo (Ctrl+Z)"><span><Button size="small" startIcon={<Undo />} disabled={!history.canUndo} onClick={() => { history.undo(); setDirty(true); }}>Undo</Button></span></Tooltip>
@@ -405,9 +400,10 @@ export default function LayoutPage({ setNotification }: BaseProps) {
                 onPlace={placeAt}
                 onDropTemplate={(id, at) => { const t = templates.find((x) => x.id === id); if (t) placeAt(t, at); }}
                 flagged={flagged}
-                fill={editing ? undefined : fill}
+                shade={live ? shade : undefined}
                 height={600}
               />
+              {live && <OverlayLegend overlay={liveOverlay} error={overlay.error ? errorMessage(overlay.error) : undefined} />}
               {editing && (
                 <Typography variant="caption" color="text.secondary">
                   Drag to move, corners to resize, R to rotate, arrows to nudge ({toDisplay(snapStep(units), units)} {unitLabel(units)}; Shift for 10×), Delete to remove, Ctrl+C / Ctrl+V to copy.
@@ -431,8 +427,9 @@ export default function LayoutPage({ setNotification }: BaseProps) {
                 />
               ) : (
                 <FloorPanel plan={plan} editing={editing} selectedCount={selectedObjects.length} version={shown}
-                  onChange={(changes) => update((p) => ({ ...p, ...changes }))} fill={fill} />
+                  onChange={(changes) => update((p) => ({ ...p, ...changes }))} overlay={liveOverlay} />
               )}
+              {one && liveOverlay && <OverlayLocations overlay={liveOverlay} objectKey={one.objectKey} />}
               {check && (
                 <CheckPanel check={check} onSelect={(keys) => setSelected(keys)} />
               )}
@@ -484,8 +481,8 @@ export default function LayoutPage({ setNotification }: BaseProps) {
 }
 
 /** With nothing selected: the floor's size and units (in a draft), or how full the warehouse is. */
-function FloorPanel({ plan, editing, selectedCount, version, onChange, fill }: {
-  plan: Plan; editing: boolean; selectedCount: number; version: LayoutVersion; onChange: (changes: Partial<Plan>) => void; fill: Map<string, number>;
+function FloorPanel({ plan, editing, selectedCount, version, onChange, overlay }: {
+  plan: Plan; editing: boolean; selectedCount: number; version: LayoutVersion; onChange: (changes: Partial<Plan>) => void; overlay?: Overlay;
 }) {
   const u = unitLabel(plan.units);
   const [w, setW] = React.useState(String(toDisplay(plan.floorWidth, plan.units)));
@@ -500,7 +497,6 @@ function FloorPanel({ plan, editing, selectedCount, version, onChange, fill }: {
     const n = Number(text);
     if (!Number.isNaN(n) && n >= 0 && (field === 'clearHeight' || n > 0)) onChange({ [field]: fromDisplay(n, plan.units) });
   };
-  const full = [...fill.values()].filter((f) => f >= 1).length;
   return (
     <Stack spacing={1.5} sx={{ p: 2 }}>
       <Typography variant="h3">{selectedCount > 1 ? `${selectedCount} objects selected` : 'Floor'}</Typography>
@@ -524,13 +520,14 @@ function FloorPanel({ plan, editing, selectedCount, version, onChange, fill }: {
         <>
           <Typography variant="body2">{toDisplay(plan.floorWidth, plan.units)} × {toDisplay(plan.floorDepth, plan.units)} {u}</Typography>
           {version.note && <Typography variant="body2" color="text.secondary">{version.note}</Typography>}
-          {version.status === 'PUBLISHED' && (
+          {overlay ? (
             <>
               <Divider />
-              <Typography variant="body2">Shaded by how full each object's locations are{full ? `; ${full} full, outlined in red` : ''}.</Typography>
+              <OverlaySummary overlay={overlay} />
             </>
+          ) : (
+            <Typography variant="body2" color="text.secondary">Click an object to see it.</Typography>
           )}
-          <Typography variant="body2" color="text.secondary">Click an object to see it.</Typography>
         </>
       )}
     </Stack>
