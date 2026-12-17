@@ -2238,6 +2238,8 @@ export interface PublishResult {
   changed: number;
   removed: number;
   version: LayoutVersion;
+  // Locations given a walk order (`pick_sequence`) from the aisles; 0 without aisles
+  walkOrder: number;
 }
 
 // The storage location a pallet was put in.
@@ -2435,6 +2437,37 @@ export interface RoleInfo {
   description: string;
   permissions: Permission[];
   role: string;
+}
+
+// The stops in the order to visit them, and the walk.
+export interface Route {
+  // The walk's length in millimetres, between the stops on the plan
+  length: number;
+  // The points walked through, in floor millimetres, from the first stop to the last
+  path: number[][];
+  // In walking order; stops not on the plan come last, in walk order
+  stops: RouteStop[];
+  // Whether the walk follows aisles (false: straight lines, as the published layout has none)
+  usesAisles: boolean;
+  // The same stops visited in the current walk order (region, pick sequence, name), for comparison
+  walkOrderLength: number;
+}
+
+// What to route: one of a wave (its open pick tasks), some tasks, or some locations.
+export interface RouteDto {
+  storageIds?: number[] | null;
+  taskIds?: number[] | null;
+  waveId?: number | null;
+}
+
+// A location to visit, with the tasks there.
+export interface RouteStop {
+  name: string;
+  storageId: number;
+  taskIds: number[];
+  // Where it is reached from, in floor millimetres (none when it isn't on the plan)
+  x?: number | null;
+  y?: number | null;
 }
 
 export interface RunDto {

@@ -7,6 +7,8 @@ pub mod generate;
 pub mod migrate;
 pub mod model;
 pub mod overlay;
+pub mod paths;
+pub mod route;
 pub mod service;
 
 use actix_web::{delete, get, post, put, web, Error, HttpResponse};
@@ -276,6 +278,34 @@ pub async fn get_overlay(
     Ok(HttpResponse::Ok().json(overlay::overlay(path.into_inner(), &q, &app).await?))
 }
 
+/// The order to visit a wave's open pick tasks, some tasks, or some locations, walking the
+/// published layout's aisles (nearest neighbour, then 2-opt; never longer than the walk order).
+/// Needs floor work.
+#[utoipa::path(
+    post,
+    tag = "Layout",
+    path = "/api/warehouses/{id}/layout/route",
+    params(("id" = i64, Path, description = "Id of the warehouse")),
+    request_body = route::RouteDto,
+    responses(
+        (status = 200, body = route::Route),
+        (status = 400, description = "Not exactly one of waveId, taskIds and storageIds, or too many stops"),
+        (status = 403, description = "The caller doesn't do floor work"),
+        (status = 404, description = "A task or location isn't in this warehouse"),
+    ),
+)]
+#[post("/warehouses/{id}/layout/route")]
+pub async fn post_route(
+    path: web::Path<i64>,
+    body: web::Json<route::RouteDto>,
+    user: AuthenticatedUser,
+    app: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    crate::auth::rbac::require_floor(&user, &app.pool).await?;
+    let mut conn = app.pool.acquire().await.map_err(|e| crate::common::FlowError::from(e))?;
+    Ok(HttpResponse::Ok().json(route::route(path.into_inner(), &body, &mut conn).await?))
+}
+
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf.service(get_layouts)
         .service(get_layout_version)
@@ -289,5 +319,6 @@ pub fn configure(conf: &mut web::ServiceConfig) {
         .service(get_templates)
         .service(post_template)
         .service(delete_template)
-        .service(get_overlay);
+        .service(get_overlay)
+        .service(post_route);
 }

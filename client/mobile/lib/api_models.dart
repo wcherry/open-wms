@@ -7546,12 +7546,15 @@ class PublishResult {
   final int changed;
   final int removed;
   final LayoutVersion version;
+  /// Locations given a walk order (`pick_sequence`) from the aisles; 0 without aisles
+  final int walkOrder;
 
   const PublishResult({
     required this.added,
     required this.changed,
     required this.removed,
     required this.version,
+    required this.walkOrder,
   });
 
   factory PublishResult.fromJson(Map<String, dynamic> json) => PublishResult(
@@ -7559,6 +7562,7 @@ class PublishResult {
         changed: (json['changed'] as num).toInt(),
         removed: (json['removed'] as num).toInt(),
         version: LayoutVersion.fromJson(json['version'] as Map<String, dynamic>),
+        walkOrder: (json['walkOrder'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -7566,6 +7570,7 @@ class PublishResult {
         'changed': changed,
         'removed': removed,
         'version': version.toJson(),
+        'walkOrder': walkOrder,
       };
 }
 
@@ -8255,6 +8260,103 @@ class RoleInfo {
         'description': description,
         'permissions': permissions,
         'role': role,
+      };
+}
+
+/// The stops in the order to visit them, and the walk.
+class Route {
+  /// The walk's length in millimetres, between the stops on the plan
+  final int length;
+  /// The points walked through, in floor millimetres, from the first stop to the last
+  final List<List<int>> path;
+  /// In walking order; stops not on the plan come last, in walk order
+  final List<RouteStop> stops;
+  /// Whether the walk follows aisles (false: straight lines, as the published layout has none)
+  final bool usesAisles;
+  /// The same stops visited in the current walk order (region, pick sequence, name), for comparison
+  final int walkOrderLength;
+
+  const Route({
+    required this.length,
+    required this.path,
+    required this.stops,
+    required this.usesAisles,
+    required this.walkOrderLength,
+  });
+
+  factory Route.fromJson(Map<String, dynamic> json) => Route(
+        length: (json['length'] as num).toInt(),
+        path: (json['path'] as List<dynamic>).map((e) => (e as List<dynamic>).map((e) => (e as num).toInt()).toList()).toList(),
+        stops: (json['stops'] as List<dynamic>).map((e) => RouteStop.fromJson(e as Map<String, dynamic>)).toList(),
+        usesAisles: json['usesAisles'] as bool,
+        walkOrderLength: (json['walkOrderLength'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'length': length,
+        'path': path,
+        'stops': stops.map((e) => e.toJson()).toList(),
+        'usesAisles': usesAisles,
+        'walkOrderLength': walkOrderLength,
+      };
+}
+
+/// What to route: one of a wave (its open pick tasks), some tasks, or some locations.
+class RouteDto {
+  final List<int>? storageIds;
+  final List<int>? taskIds;
+  final int? waveId;
+
+  const RouteDto({
+    this.storageIds,
+    this.taskIds,
+    this.waveId,
+  });
+
+  factory RouteDto.fromJson(Map<String, dynamic> json) => RouteDto(
+        storageIds: json['storageIds'] == null ? null : (json['storageIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        taskIds: json['taskIds'] == null ? null : (json['taskIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        waveId: json['waveId'] == null ? null : (json['waveId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'storageIds': storageIds,
+        'taskIds': taskIds,
+        'waveId': waveId,
+      };
+}
+
+/// A location to visit, with the tasks there.
+class RouteStop {
+  final String name;
+  final int storageId;
+  final List<int> taskIds;
+  /// Where it is reached from, in floor millimetres (none when it isn't on the plan)
+  final int? x;
+  final int? y;
+
+  const RouteStop({
+    required this.name,
+    required this.storageId,
+    required this.taskIds,
+    this.x,
+    this.y,
+  });
+
+  factory RouteStop.fromJson(Map<String, dynamic> json) => RouteStop(
+        name: json['name'] as String,
+        storageId: (json['storageId'] as num).toInt(),
+        taskIds: (json['taskIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        x: json['x'] == null ? null : (json['x'] as num).toInt(),
+        y: json['y'] == null ? null : (json['y'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'storageId': storageId,
+        'taskIds': taskIds,
+        'x': x,
+        'y': y,
       };
 }
 

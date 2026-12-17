@@ -9,7 +9,8 @@ import { footprint, KINDS, PlanObject, Rect, ShapeTemplate, toFloor } from './sh
 import { snap, snapStep, Units } from './units';
 import { useAppTheme } from '../theme';
 import type { ThemeTokens } from '../theme';
-import type { Level } from '../api-types';
+import type { Level, Route } from '../api-types';
+import { RouteLayer } from './route';
 
 /**
  * How an overlay shades an object: `ratio` (0–1) fills it from the bottom like a gauge;
@@ -51,6 +52,8 @@ export type PlanCanvasProps = {
   flagged?: Set<string>;
   /** A live overlay's shading per object */
   shade?: Map<string, Shade>;
+  /** A pick route drawn over the plan */
+  route?: Route;
   height?: number | string;
 };
 
@@ -73,7 +76,7 @@ function fitView(floor: { width: number; depth: number }): Viewport {
 }
 
 export default function PlanCanvas(props: PlanCanvasProps) {
-  const { floor, objects, units, selected, onSelect, editable, onChange, placing, onPlace, onDropTemplate, flagged, shade } = props;
+  const { floor, objects, units, selected, onSelect, editable, onChange, placing, onPlace, onDropTemplate, flagged, shade, route } = props;
   const { tokens } = useAppTheme();
   const svgRef = React.useRef<SVGSVGElement>(null);
   const [view, setView] = React.useState<Viewport>(() => fitView(floor));
@@ -261,6 +264,7 @@ export default function PlanCanvas(props: PlanCanvasProps) {
           <PlanShape key={o.objectKey} tokens={tokens} o={o} font={font} mmPerPx={mmPerPx} selected={selected.includes(o.objectKey)}
             flagged={flagged?.has(o.objectKey) ?? false} shade={shade?.get(o.objectKey)} onPointerDown={(e) => startMove(e, o)} editable={!!editable} />
         ))}
+        {route && <RouteLayer route={route} mmPerPx={mmPerPx} color={tokens.accent} text={tokens.accentContrast} />}
         {single && (['nw', 'ne', 'sw', 'se'] as const).map((corner) => {
           const r = footprint(single);
           const hx = corner.includes('w') ? r.x : r.x + r.w;
@@ -331,8 +335,12 @@ function PlanShape({ tokens, o, font, mmPerPx, selected, flagged, shade, onPoint
       ? <line key="c" x1={r.x} y1={r.y + r.h / 2} x2={r.x + r.w} y2={r.y + r.h / 2} stroke="#9e9e9e" strokeDasharray={`${8 * mmPerPx} ${6 * mmPerPx}`} strokeWidth={mmPerPx} />
       : <line key="c" x1={r.x + r.w / 2} y1={r.y} x2={r.x + r.w / 2} y2={r.y + r.h} stroke="#9e9e9e" strokeDasharray={`${8 * mmPerPx} ${6 * mmPerPx}`} strokeWidth={mmPerPx} />);
     if (p.oneWay) {
+      // One way runs along the centre line: along the width from 0 when wider than deep, else along the depth
+      const lengthwise = o.width >= o.depth;
       const [ax, ay] = toFloor(o, o.width / 2, o.depth / 2);
-      const [bx, by] = toFloor(o, o.width / 2 + Math.min(o.width / 4, 3000), o.depth / 2);
+      const [bx, by] = lengthwise
+        ? toFloor(o, o.width / 2 + Math.min(o.width / 4, 3000), o.depth / 2)
+        : toFloor(o, o.width / 2, o.depth / 2 + Math.min(o.depth / 4, 3000));
       lines.push(<line key="arrow" x1={ax} y1={ay} x2={bx} y2={by} stroke="#616161" strokeWidth={3 * mmPerPx} />);
       lines.push(<circle key="tip" cx={bx} cy={by} r={4 * mmPerPx} fill="#616161" />);
     }

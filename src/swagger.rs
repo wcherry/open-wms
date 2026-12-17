@@ -256,6 +256,7 @@ use crate::sso;
         crate::layout::post_template,
         crate::layout::delete_template,
         crate::layout::get_overlay,
+        crate::layout::post_route,
 
         schedules::get_load_schedule,
         schedules::post_build_load_schedule,
@@ -472,6 +473,9 @@ use crate::sso;
             crate::layout::overlay::ObjectOverlay,
             crate::layout::overlay::Level,
             crate::layout::overlay::SlotRef,
+            crate::layout::route::RouteDto,
+            crate::layout::route::RouteStop,
+            crate::layout::route::Route,
             crate::layout::model::PublishResult,
             crate::auth::users::UserAccount,
             crate::auth::users::NewUserDto,

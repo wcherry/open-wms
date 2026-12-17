@@ -11,7 +11,8 @@ import {
 import { Check, CloudUpload, Download, Edit, Publish, Redo, Save, Undo, Upload, DeleteOutlined, ContentCopy } from '@mui/icons-material';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink, useParams } from 'react-router';
-import type { LayoutCheck, LayoutDetail, Overlay, LayoutExport, LayoutTemplate, LayoutVersion, PublishResult } from '../api-types';
+import type { LayoutCheck, LayoutDetail, Overlay, LayoutExport, LayoutTemplate, LayoutVersion, PublishResult, Route, Wave } from '../api-types';
+import { OPEN_WAVES, RoutePanel, RoutePicker } from './route';
 import type { BaseProps, Dock, WarehouseLayout } from '../schema';
 import { api, errorMessage } from '../service';
 import { useAuth } from '../auth';
@@ -281,6 +282,24 @@ export default function LayoutPage({ setNotification }: BaseProps) {
     refetchInterval: 30_000,
   });
   const liveOverlay = live ? overlay.data : undefined;
+
+  // A wave's pick route, on the published version only, for those who do floor work.
+  const mayRoute = can('FLOOR_WORK');
+  const [routeWave, setRouteWave] = React.useState<number | null>(null);
+  const waves = useQuery({
+    queryKey: ['waves', wid, OPEN_WAVES],
+    queryFn: () => api<Wave[]>('GET', `/api/waves?warehouseId=${wid}&status=${OPEN_WAVES}`),
+    enabled: mayRoute && !editing && shown?.status === 'PUBLISHED',
+  });
+  const routing = mayRoute && !editing && shown?.status === 'PUBLISHED' && routeWave != null;
+  const routeQuery = useQuery({
+    queryKey: ['layout-route', wid, routeWave],
+    queryFn: () => api<Route>('POST', `/api/warehouses/${wid}/layout/route`, { waveId: routeWave }),
+    enabled: routing,
+    refetchInterval: 30_000,
+  });
+  const route = routing ? routeQuery.data : undefined;
+  const routeName = waves.data?.find((w) => w.id === routeWave)?.name ?? String(routeWave);
   const shade = React.useMemo(() => shadesOf(liveOverlay), [liveOverlay]);
 
   const flagged = React.useMemo(() => new Set(check?.problems.filter((p) => p.severity === 'ERROR').flatMap((p) => p.objectKeys) ?? []), [check]);
@@ -359,6 +378,9 @@ export default function LayoutPage({ setNotification }: BaseProps) {
             {!editing && shown.status === 'PUBLISHED' && (
               <OverlayPicker kind={overlayKind} period={period} onKind={setOverlayKind} onPeriod={setPeriod} canSeeValue={can('VIEW_FINANCIALS')} />
             )}
+            {mayRoute && !editing && shown.status === 'PUBLISHED' && (
+              <RoutePicker waves={waves.data ?? []} waveId={routeWave} onWave={setRouteWave} />
+            )}
             {editing && (
               <>
                 <Tooltip title="Undo (Ctrl+Z)"><span><Button size="small" startIcon={<Undo />} disabled={!history.canUndo} onClick={() => { history.undo(); setDirty(true); }}>Undo</Button></span></Tooltip>
@@ -415,6 +437,7 @@ export default function LayoutPage({ setNotification }: BaseProps) {
                     onChange={(objects, commit) => setObjects(objects, commit)}
                     overlay={liveOverlay}
                     onPickSlot={setPicked}
+                    route={route}
                     height={600}
                   />
                 </React.Suspense>
@@ -432,6 +455,7 @@ export default function LayoutPage({ setNotification }: BaseProps) {
                 onDropTemplate={(id, at) => { const t = templates.find((x) => x.id === id); if (t) placeAt(t, at); }}
                 flagged={flagged}
                 shade={live ? shade : undefined}
+                route={route}
                 height={600}
               />
               )}
@@ -443,6 +467,9 @@ export default function LayoutPage({ setNotification }: BaseProps) {
               )}
             </Box>
             <Box sx={{ borderLeft: { lg: 1 }, borderColor: 'divider', maxHeight: 640, overflowY: 'auto' }}>
+              {routing && (
+                <RoutePanel route={route} name={routeName} units={units} error={routeQuery.error ? errorMessage(routeQuery.error) : undefined} />
+              )}
               {picked && view === '3D' && (
                 <SlotPanel slot={picked} storageId={shown.status === 'PUBLISHED' ? storageByName.get(picked.name)?.id : undefined} warehouseId={wid} />
               )}

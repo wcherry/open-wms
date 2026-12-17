@@ -439,3 +439,108 @@ async fn overlays_show_each_locations_numbers_and_roll_them_up_per_object() {
     call(&app, test::TestRequest::get().uri(&overlay("weather")), &user, StatusCode::BAD_REQUEST).await;
     call(&app, test::TestRequest::get().uri("/api/warehouses/99/layout/overlay?kind=OCCUPANCY"), &user, StatusCode::NOT_FOUND).await;
 }
+
+/// Two rack runs, each facing its own aisle, the aisles joined by cross aisles at both ends.
+fn two_aisles() -> Value {
+    let run = |key: &str, y: i64, prefix: &str| json!({
+        "objectKey": key, "kind": "RACK_RUN", "name": format!("Run {prefix}"), "x": 3000, "y": y, "width": 10 * 2700, "depth": 1100,
+        "height": 3000, "props": {"bays": 10, "levels": 2, "positions": 1, "namingTemplate": format!("{prefix}-{{bay:02}}-{{level}}")}
+    });
+    let aisle = |key: &str, x: i64, y: i64, w: i64, d: i64| json!({"objectKey": key, "kind": "AISLE", "name": key, "x": x, "y": y, "width": w, "depth": d});
+    json!([
+        run("a", 1000, "A"),
+        aisle("top", 0, 2100, 33_000, 3000),
+        run("b", 12_000, "B"),
+        aisle("bottom", 0, 13_100, 33_000, 3000),
+        aisle("left", 0, 2100, 3000, 14_000),
+        aisle("right", 30_000, 2100, 3000, 14_000),
+    ])
+}
+
+async fn storage_id(state: &AppState, name: &str) -> i64 {
+    sqlx::query_scalar("SELECT id FROM storage_space WHERE warehouse_id = 3 AND name = ? AND active").bind(name).fetch_one(&state.pool).await.unwrap()
+}
+
+#[actix_web::test]
+async fn publishing_fills_the_walk_order_and_routes_follow_the_aisles() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let user = login_user(&app).await;
+
+    let draft = call(&app, test::TestRequest::post().uri("/api/warehouses/3/layouts/draft"), &admin, StatusCode::OK).await;
+    let id = draft["version"]["id"].as_i64().unwrap();
+    call(&app, test::TestRequest::put().uri(&format!("/api/layouts/{id}/objects")).set_json(save(&json!(0), (40_000, 20_000), two_aisles())), &admin, StatusCode::OK).await;
+    let checked = call(&app, test::TestRequest::post().uri(&format!("/api/layouts/{id}/check")), &admin, StatusCode::OK).await;
+    assert_eq!(checked["problems"], json!([]));
+    let published = call(&app, test::TestRequest::post().uri(&format!("/api/layouts/{id}/publish")), &admin, StatusCode::OK).await;
+    assert_eq!(published["walkOrder"], 40);
+
+    // The serpentine: along the top aisle from the corner, lower level first, then back along the bottom one.
+    let order: Vec<String> = sqlx::query_scalar("SELECT name FROM storage_space WHERE warehouse_id = 3 AND active AND pick_sequence IS NOT NULL ORDER BY pick_sequence")
+        .fetch_all(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(order.len(), 40);
+    assert_eq!(&order[..3], ["A-01-1", "A-01-2", "A-02-1"]);
+    assert_eq!(&order[19..22], ["A-10-2", "B-10-1", "B-10-2"]);
+    assert_eq!(order[39], "B-01-2");
+
+    // A route over four corners, against the old walk order by name (no pick sequence)
+    sqlx::query("UPDATE storage_space SET pick_sequence = NULL WHERE warehouse_id = 3").execute(&state.pool).await.unwrap();
+    let mut corners = Vec::new();
+    for name in ["A-10-1", "B-01-1", "A-01-1", "B-10-1"] {
+        corners.push(storage_id(&state, name).await);
+    }
+    let url = "/api/warehouses/3/layout/route";
+    let route = call(&app, test::TestRequest::post().uri(url).set_json(json!({"storageIds": corners})), &admin, StatusCode::OK).await;
+    let names: Vec<&str> = route["stops"].as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap()).collect();
+    // By name: A-01 → A-10 (24,300 + 1,500 in and out) → B-01 (round a cross aisle: 27,150 + 11,000 + 2,850 + 3,000) → B-10
+    assert_eq!(route["walkOrderLength"], 27_300 + 44_000 + 27_300);
+    // Walked: down the left cross aisle to B-01, along to B-10, up the right one to A-10
+    assert_eq!(names, ["A-01-1", "B-01-1", "B-10-1", "A-10-1"]);
+    assert_eq!(route["length"], 19_700 + 27_300 + 19_700);
+    assert_eq!(route["usesAisles"], true);
+    let path = route["path"].as_array().unwrap();
+    assert_eq!((&path[0], &path[1]), (&json!([4350, 2100]), &json!([4350, 3600])));
+    assert!(path.contains(&json!([1500, 3600])) && path.contains(&json!([1500, 14_600])), "{path:?}");
+    assert_eq!(path.last().unwrap(), &json!([28_650, 2100]));
+
+    // Tasks at a location are one stop; a wave routes its open tasks.
+    let wave: i64 = sqlx::query_scalar("INSERT INTO waves (warehouse_id, name, status) VALUES (3, 'W1', 'RELEASED') RETURNING id").fetch_one(&state.pool).await.unwrap();
+    let mut tasks = Vec::new();
+    for (storage, status) in [(corners[0], "OPEN"), (corners[0], "ASSIGNED"), (corners[1], "OPEN"), (corners[2], "DONE")] {
+        tasks.push(
+            sqlx::query_scalar::<_, i64>("INSERT INTO work_tasks (warehouse_id, kind, status, from_storage_id, wave_id) VALUES (3, 'PICK', ?, ?, ?) RETURNING id")
+                .bind(status)
+                .bind(storage)
+                .bind(wave)
+                .fetch_one(&state.pool)
+                .await
+                .unwrap(),
+        );
+    }
+    let by_wave = call(&app, test::TestRequest::post().uri(url).set_json(json!({"waveId": wave})), &admin, StatusCode::OK).await;
+    let stops = by_wave["stops"].as_array().unwrap();
+    assert_eq!(stops.len(), 2, "the done task's location isn't visited");
+    let a10 = stops.iter().find(|s| s["storageId"] == corners[0]).unwrap();
+    assert_eq!(a10["taskIds"], json!([tasks[0], tasks[1]]));
+    let by_task = call(&app, test::TestRequest::post().uri(url).set_json(json!({"taskIds": [tasks[2]]})), &admin, StatusCode::OK).await;
+    assert_eq!((by_task["stops"][0]["name"].as_str(), by_task["length"].as_i64()), (Some("B-01-1"), Some(0)));
+
+    // Only one of the three; tasks and locations must be in the warehouse; floor work only.
+    call(&app, test::TestRequest::post().uri(url).set_json(json!({"waveId": wave, "taskIds": []})), &admin, StatusCode::BAD_REQUEST).await;
+    call(&app, test::TestRequest::post().uri(url).set_json(json!({})), &admin, StatusCode::BAD_REQUEST).await;
+    call(&app, test::TestRequest::post().uri(url).set_json(json!({"taskIds": [999_999]})), &admin, StatusCode::NOT_FOUND).await;
+    call(&app, test::TestRequest::post().uri("/api/warehouses/1/layout/route").set_json(json!({"storageIds": [corners[0]]})), &admin, StatusCode::NOT_FOUND).await;
+    sqlx::query("UPDATE workers SET active = false WHERE user_id = 2").execute(&state.pool).await.unwrap();
+    call(&app, test::TestRequest::post().uri(url).set_json(json!({"storageIds": corners})), &user, StatusCode::FORBIDDEN).await;
+
+    // Without aisles (Fresno's migrated floor map) the walk is straight lines.
+    let fresno: Vec<i64> = sqlx::query_scalar("SELECT id FROM storage_space WHERE warehouse_id = 1 AND active AND map_x IS NOT NULL LIMIT 3").fetch_all(&state.pool).await.unwrap();
+    assert_eq!(fresno.len(), 3);
+    let straight = call(&app, test::TestRequest::post().uri("/api/warehouses/1/layout/route").set_json(json!({"storageIds": fresno})), &admin, StatusCode::OK).await;
+    assert_eq!(straight["usesAisles"], false);
+    assert!(straight["stops"].as_array().unwrap().iter().all(|s| s["x"].is_i64()), "placed from the old floor map");
+    assert!(straight["length"].as_i64().unwrap() <= straight["walkOrderLength"].as_i64().unwrap());
+}

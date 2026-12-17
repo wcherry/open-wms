@@ -176,7 +176,7 @@ async fn the_openapi_document_lists_every_route() {
         ("delete", "/api/layouts/{id}"), ("get", "/api/layouts/{id}/export"), ("post", "/api/warehouses/{id}/layouts/import"),
         ("get", "/api/warehouses/{id}/layout-templates"), ("post", "/api/warehouses/{id}/layout-templates"),
         ("delete", "/api/layout-templates/{id}"),
-        ("get", "/api/warehouses/{id}/layout/overlay"),
+        ("get", "/api/warehouses/{id}/layout/overlay"), ("post", "/api/warehouses/{id}/layout/route"),
     ];
     let paths = doc["paths"].as_object().unwrap();
     let mut missing = vec![];
