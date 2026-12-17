@@ -35,6 +35,14 @@ pub enum Level {
     Alert,
 }
 
+/// Where a generated location sits in its object.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct SlotRef {
+    pub bay: i64,
+    pub level: i64,
+    pub position: i64,
+}
+
 /// One location's value.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -43,6 +51,8 @@ pub struct LocationOverlay {
     pub name: String,
     /// The layout object it belongs to: the one that generated it, or the SPACE object it is placed as
     pub object_key: Option<String>,
+    /// Its slot in the object (generated locations only), to find it in the 3D view
+    pub slot: Option<SlotRef>,
     pub value: f64,
     /// The value in words, e.g. "3 of 4 pallets", "expires in 5 days"
     pub label: String,
@@ -98,6 +108,9 @@ struct Loc {
     id: i64,
     name: String,
     layout_object_key: Option<String>,
+    bay: Option<i64>,
+    level: Option<i64>,
+    position: Option<i64>,
 }
 
 fn plural(n: i64, one: &str, many: &str) -> String {
@@ -133,7 +146,7 @@ pub async fn overlay(warehouse_id: i64, q: &OverlayQuery, app: &AppState) -> Flo
         _ => ("%", Rollup::Ratio, replenishment(warehouse_id, pool).await?),
     };
 
-    let locs: Vec<Loc> = query_as("SELECT id, name, layout_object_key FROM storage_space WHERE warehouse_id = ? AND active")
+    let locs: Vec<Loc> = query_as("SELECT id, name, layout_object_key, bay, level, position FROM storage_space WHERE warehouse_id = ? AND active")
         .bind(warehouse_id)
         .fetch_all(pool)
         .await?;
@@ -153,7 +166,11 @@ pub async fn overlay(warehouse_id: i64, q: &OverlayQuery, app: &AppState) -> Flo
             e.3 = e.3.max(r.level);
             e.4 += 1;
         }
-        locations.push(LocationOverlay { storage_id: loc.id, name: loc.name, object_key, value: round(value), label: r.label.clone(), level: r.level });
+        let slot = match (loc.bay, loc.level, loc.position) {
+            (Some(bay), Some(level), Some(position)) => Some(SlotRef { bay, level, position }),
+            _ => None,
+        };
+        locations.push(LocationOverlay { storage_id: loc.id, name: loc.name, object_key, slot, value: round(value), label: r.label.clone(), level: r.level });
     }
     let mut objects: Vec<ObjectOverlay> = by_object
         .into_iter()
