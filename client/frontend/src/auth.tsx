@@ -6,9 +6,9 @@
  */
 import React from 'react';
 import { Navigate, useLocation } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Typography, Box } from '@mui/material';
-import { api } from './service';
+import { api, setUnauthorizedHandler } from './service';
 import type { MeDto, Permission, User } from './api-types';
 
 export type Session = { user: User; permissions: Permission[]; tenant: string };
@@ -65,11 +65,20 @@ export function AuthProvider({ children, initial }: { children: React.ReactNode;
     setState(s);
   }, []);
 
+  // A 401 from any call means the token expired or was refused (a disabled user): end the
+  // session here, so the guards show the login page and nothing keeps polling with it.
+  const queryClient = useQueryClient();
+  React.useEffect(() => setUnauthorizedHandler(() => {
+    setSession(null);
+    queryClient.clear();
+  }), [setSession, queryClient]);
+
   // Refresh the permissions from the server once per app load.
   const me = useQuery({
     queryKey: ['me'],
     queryFn: () => api<MeDto>('GET', '/api/me'),
-    enabled: session !== null && initial === undefined,
+    // Not on the login page: a saved session there may be the one that just expired.
+    enabled: session !== null && initial === undefined && !isLoginPath(window.location.pathname),
     staleTime: Infinity,
     retry: false,
   });
@@ -80,6 +89,11 @@ export function AuthProvider({ children, initial }: { children: React.ReactNode;
   const can = React.useCallback((p: Permission) => session?.permissions.includes(p) ?? false, [session]);
   const value = React.useMemo(() => ({ session, setSession, can }), [session, setSession, can]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+/** The login and logout pages, which make no calls on behalf of a saved session. */
+export function isLoginPath(pathname: string) {
+  return pathname === '/login' || pathname === '/logout';
 }
 
 export function useAuth() {

@@ -66,11 +66,35 @@ export async function remove(url: string) {
   }
 }
 
+let unauthorizedHandler: (() => void) | null = null;
+
+/**
+ * What to do when the server says the caller isn't logged in (an expired or refused token).
+ * AuthProvider sets this to end the session, so the route guards send the user to the login
+ * page. Returns a function that removes the handler.
+ */
+export function setUnauthorizedHandler(handler: () => void): () => void {
+  unauthorizedHandler = handler;
+  return () => {
+    if (unauthorizedHandler === handler) unauthorizedHandler = null;
+  };
+}
+
+/** The session is over: forget it, so nothing keeps calling the API with a dead token. */
+function notLoggedIn() {
+  if (unauthorizedHandler) {
+    unauthorizedHandler();
+    return;
+  }
+  localStorage.removeItem('session');
+  localStorage.removeItem('user');
+  if (!window.location.pathname.startsWith('/login')) window.location.href = '/login';
+}
+
 function handleErrors(response: any) : boolean{
     if(response.status === 401) {
         console.log("Not Logged in error: ", response.statusText);
-        localStorage.removeItem('user');
-        window.location.href = '/login'
+        notLoggedIn();
     } else if (response.status === 403) {
       console.log("Not allowed: ", response.statusText);
     } else if (response.status === 429) {
@@ -110,10 +134,7 @@ export async function api<T = any>(method: string, url: string, body?: unknown):
     (init.headers as Record<string, string>)['Content-Type'] = 'application/json';
   }
   const response = await window.fetch(url, init);
-  if (response.status === 401) {
-    localStorage.removeItem('user');
-    window.location.href = '/login';
-  }
+  if (response.status === 401) notLoggedIn();
   const text = await response.text();
   let data: any = null;
   try {

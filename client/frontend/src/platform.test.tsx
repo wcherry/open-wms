@@ -138,3 +138,45 @@ describe('GatePage', () => {
     expect(await screen.findByText('#4')).toBeInTheDocument();
   });
 });
+
+describe('an expired session', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    window.history.pushState({}, '', '/');
+  });
+
+  it('ends at the first 401 and goes to the login page, without reloading', async () => {
+    vi.spyOn(window, 'fetch').mockImplementation(() => respond({ message: 'Invalid token' }, 401));
+    const { saveSession } = await import('./auth');
+    saveSession(floor);
+    const { api } = await import('./service');
+    function CallsApi() {
+      React.useEffect(() => { api('GET', '/api/notifications').catch(() => undefined); }, []);
+      return <div>gate page</div>;
+    }
+    wrap(
+      <Routes>
+        <Route path="/login" element={<div>login page</div>} />
+        <Route path="/gate" element={<RequireAuth><CallsApi /></RequireAuth>} />
+      </Routes>,
+      floor, '/gate',
+    );
+    expect(await screen.findByText('login page')).toBeInTheDocument();
+    expect(localStorage.getItem('session')).toBeNull();
+    expect(window.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not refreshed from the login page', () => {
+    const fetch = vi.spyOn(window, 'fetch').mockImplementation(() => respond({}, 401));
+    localStorage.setItem('session', JSON.stringify(floor));
+    window.history.pushState({}, '', '/login');
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/login']}><AuthProvider><div>login page</div></AuthProvider></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
