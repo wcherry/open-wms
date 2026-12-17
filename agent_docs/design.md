@@ -906,3 +906,47 @@ The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay th
 - **Statuses:** RATED → LABELED → MANIFESTED → DELIVERED, or LABELED → VOIDED. One live label per carton (a unique index).
 - **Parcel loads (D4):** planning (`POST /orders/plan`) puts every PARCEL order, whatever the grouping, on the warehouse's parcel load for the day, `PARCEL <date>`: the open one (scheduled or picking) if there is one, else a new one due at 23:00. Picking, docks, the gate and load completion work as for any load; the carrier is chosen per carton when it is labeled.
 - **Web:** at the packing station a closed carton shows "Rate & label": the address check, the rates (best and late marked), "Buy label" (the label opens to print), then "Print shipping label" and "Void label". The Packing page's **Parcels** tab lists the labels with their tracking status and closes out each carrier's labeled parcels.
+
+## 25. Warehouse layout (L1 + L2)
+
+The visual layout tool designed in [visual_warehouse_layout_tool.md](visual_warehouse_layout_tool.md), roadmap [roadmaps/layout-tool.md](roadmaps/layout-tool.md). §18–§24 are kept for Groups C–J. Built here: L1 (the plan editor) and L2 (locations generated from the plan), in one change. Code: `src/layout/` (model, generate, check, service, migrate) and `client/frontend/src/layout/`.
+
+### 25.1 Versions and drafts
+- **Tables** (migration 0026): `layout_versions` (per warehouse: `version`, `status` DRAFT / PUBLISHED / ARCHIVED, `units` FT or M, floor width, depth and clear height, `note`, `based_on`, `revision`, who published and when); `layout_objects` (per version: `object_key`, `kind`, `name`, `x`, `y`, `rotation` 0/90/180/270 clockwise, `width`, `depth`, `height`, `region`, `props` JSON); `layout_templates` (saved shapes per warehouse). One draft and one published version per warehouse (partial unique indexes).
+- **Units:** sizes are integer millimetres; `units` only says how they are shown (feet by default, the `layout_units` setting). The old floor map's units are inches: 1 old unit = 1 inch = 25.4 mm.
+- **Object kinds:** ZONE, RACK_RUN, SHELF_UNIT, FLOOR_BLOCK, AISLE, DOCK_DOOR, STAGING_LANE, QUARANTINE_AREA, WALL, COLUMN, and SPACE (a hand-made location placed on the plan, `props.storageId`). Zones are rectangles for now (KI-88).
+- **Flow:** `POST /warehouses/{id}/layouts/draft {fromVersionId?}` copies the published version, or the given one (rollback is always through a new draft), or starts an empty 100 × 60 ft floor. 409 if a draft exists. `PUT /layouts/{id}/objects` replaces the draft's objects and floor; it sends the `revision` it read, and a stale one is a 409 (someone else saved). `DELETE /layouts/{id}` discards a draft (409 for any other status). Objects keep their `object_key` through copies, which is what keeps a location's row from version to version.
+- **Who:** anyone may view (`GET /warehouses/{id}/layouts`, `GET /layouts/{id}`); everything else needs MANAGE_SETTINGS.
+
+### 25.2 Generated locations
+A rack run, shelf unit, floor block, staging lane or quarantine area makes `storage_space` rows when published. A location's identity is (warehouse, `layout_object_key`, `bay`, `level`, `position`), new columns with a unique index; `pos_x/y/z`, `access_x/y` (mm) and `capacity_type` are filled too.
+- **Racks and shelves:** bays × levels × positions; back to back doubles them (side A faces the front, side B the back; position = (side − 1) · positions + p). `countFrom` END numbers bays from the far end. Level heights are the ones given, then the rest split evenly. Racks are RACK / PALLET, shelves SHELF / CASE; capacity is per position.
+- **Floor blocks:** rows × columns (bay = column, position = row), FLOOR, capacity = stack.
+- **Lanes and quarantine areas:** one location each (bay = level = position = 0), CROSS_DOCK (or FLOOR when `crossDock` is false) and QUARANTINE.
+- **Naming:** each customer's own template (L-D9), e.g. `{aisle}-{bay:02}-{level}{pos}`, with `{name} {aisle} {side} {pos} {position} {bay} {level} {row} {col}` and an optional `:width` pad. A rack, shelf or floor block without one can't be published. The scan code template defaults to the name.
+- **Region and temperature:** the object's own, else the zone its centre is in.
+- **Limits:** 20,000 locations per object, 100,000 per layout, 5,000 objects.
+- A generated location can't be edited on the storage page (`PUT /warehouses/{id}/storage/{sid}` → 400 "… is made by the warehouse layout").
+
+### 25.3 Check and publish
+- `POST /layouts/{id}/check` returns the problems and the location diff without changing anything. Errors: duplicate keys, unknown kinds, bad sizes or rotation, objects off the floor, overlapping solid objects (or a solid object in an aisle), aisles narrower than `layout_min_aisle_width` (1800 mm), dock doors with no dock or a blocked 3 m approach, links to a dock or location twice, missing naming templates, too many locations, and generated names or scan codes that are blank or clash with each other or with other locations in the warehouse. Warnings: a rack without a height, a dock door not on a wall.
+- **The diff:** added, changed (name, scan code, region, type, capacity, size, temperature or position), removed (with what holds each one), and unchanged. A retired row that comes back is reactivated, keeping its id.
+- **In use** (a location can't be removed): lots in stock, open tasks from or to it, an active LOCATION hold, a pending cycle count, an active pick face, an open kit work order assembling there.
+- `POST /layouts/{id}/publish`: 400 with the first problem and the count; 409 naming the locations in use ("R-7 (2 lots)"). Otherwise, in one transaction: removed locations are retired (`active` false), the rest inserted or updated, linked docks and SPACE locations get their `map_*` (inches) and `layout_object_key`, the old published version is ARCHIVED and the draft PUBLISHED. Then the **`layout.published`** webhook event carries the version and the diff counts.
+- **Docks** are linked only (`props.dockId`): publishing never creates or removes a dock. A dock whose door left the plan loses its map position.
+
+### 25.4 The old floor map
+- At startup each warehouse with a `warehouse_layouts` row and no versions gets a PUBLISHED version 1 (FT, "Moved from the floor map"): placed locations become SPACE objects and placed docks DOCK_DOOR objects (with `docks.layout_object_key` set). `warehouse_layouts` is kept but no longer read (KI-89).
+- `GET /warehouses/{id}/layout` reads the size from the published version (in inches) and adds `layoutVersionId`; each location adds its `layoutObjectKey`. `PUT /warehouses/{id}/layout` sets the published version's floor size (creating version 1 when there is none), 409 if an object would end up off the floor.
+
+### 25.5 Export, import, templates
+- `GET /layouts/{id}/export` (MANAGE_SETTINGS) gives `{format: "open-wms-layout", formatVersion: 1, units, floor…, objects}`. `POST /warehouses/{id}/layouts/import` makes a draft from one, with new object keys and no dock or location links (400 for another format, 409 if a draft exists).
+- `GET/POST /warehouses/{id}/layout-templates`, `DELETE /layout-templates/{id}`: saved shapes for the palette (409 for a duplicate name; dock and location links aren't saved).
+
+### 25.6 Web
+`/warehouse/:id/layout`, linked from the warehouse page and its floor map.
+- **View:** the published plan (or any older version from the version menu), each generating object shaded by how full its locations are.
+- **Edit** (MANAGE_SETTINGS): "Edit layout" opens a draft. A palette of built-in shapes (rack run, back-to-back run, shelf unit, floor block, one- and two-way aisle, dock door, staging lane, quarantine area, zone, wall, column) plus saved ones: click then click the plan, or drag. Drag to move, corner handles to resize, R to rotate, arrows to nudge (6 in or 100 mm; Shift for 10×), Delete, Ctrl+C / Ctrl+V, Ctrl+Z / Ctrl+Shift+Z (a drag is one step). Pan by dragging the floor, zoom with the wheel or the buttons; everything snaps to the step.
+- The properties panel edits the selected object in the warehouse's units, including bays, levels, positions, back to back, level heights, the templates, and a preview of the first and last location names with the count. With nothing selected it edits the floor size, units and the version note.
+- Save, Check (problems are listed, red on the plan, and select their objects when clicked; the diff below), Publish (checks, then confirms with the diff), Discard, Export and Import.
+- 3D, live overlays beyond fill and pick paths are L3–L5. Decided for L3: simple edits (move, rotate a selected object) in 3D; the main editing stays on the 2D plan.

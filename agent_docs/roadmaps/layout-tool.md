@@ -7,7 +7,8 @@ This roadmap covers the visual warehouse layout tool designed in [visual_warehou
 - It is independent of the other groups. Nothing waits for it, and it needs nothing that isn't built. Group B's decision D1 is now settled (derived roles, see section 2).
 - *Update (2026-12-14):* Group B finished before the tool started, so L2 and L4 pick up what B6 and B7 deferred (KI-82, KI-83). Group E (slotting and space) plans the tool as its own group; when both are built, E2's location heights come from the drawn racks rather than a CSV import.
 - Answered: feet by default, each customer's own naming template, rollback only through a draft, drawing by hand from shape templates (no DXF), no weight limits.
-- Open: whether racks can be edited in 3D or only on the 2D plan (the design assumes 2D only).
+- Answered (2026-12-17): simple edits in 3D (move or rotate a selected object) for L3; the main editing stays on the 2D plan.
+- *Update (2026-12-17):* **L1 and L2 built together** (design.md §25). Decisions made on the way: one old floor-map unit is 1 inch; dock doors link to existing docks only (publishing never creates or retires a dock). Deferred: polygon zones (KI-88), dropping `warehouse_layouts` (KI-89). Next: L3 or L4.
 
 ## 1. Steps
 

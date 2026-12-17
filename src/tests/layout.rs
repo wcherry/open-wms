@@ -1,0 +1,314 @@
+//! The warehouse layout (agent_docs/design.md §25): the old floor map moved into a published
+//! version, drafts, the check, publishing generated locations, and refusing to strand stock.
+
+use actix_web::body::MessageBody;
+use actix_web::dev::{Service, ServiceResponse};
+use actix_web::http::StatusCode;
+use actix_web::test;
+use serde_json::{json, Value};
+
+use super::harness::*;
+use crate::common::AppState;
+
+async fn call<S, B>(app: &S, req: test::TestRequest, token: &str, expected: StatusCode) -> Value
+where
+    S: Service<actix_http::Request, Response = ServiceResponse<B>, Error = actix_web::Error>,
+    B: MessageBody,
+{
+    expect_status(test::call_service(app, req.insert_header(bearer(token)).to_request()).await, expected).await
+}
+
+/// A rack run of 50 bays × 5 levels × 4 positions: 1,000 locations.
+fn rack(key: &str, x: i64, y: i64, template: &str) -> Value {
+    json!({
+        "objectKey": key, "kind": "RACK_RUN", "name": format!("Run {key}"), "x": x, "y": y, "rotation": 0,
+        "width": 50 * 2700, "depth": 1100, "height": 7500, "region": "Bulk",
+        "props": {"bays": 50, "levels": 5, "positions": 4, "aisle": key, "namingTemplate": template}
+    })
+}
+
+fn save(revision: &Value, floor: (i64, i64), objects: Value) -> Value {
+    json!({"revision": revision, "units": "FT", "floorWidth": floor.0, "floorDepth": floor.1, "objects": objects})
+}
+
+async fn active_generated(state: &AppState, warehouse: i64) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM storage_space WHERE warehouse_id = ? AND layout_object_key IS NOT NULL AND active")
+        .bind(warehouse)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap()
+}
+
+#[actix_web::test]
+async fn the_old_floor_map_becomes_a_published_layout() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let user = login_user(&app).await;
+
+    let versions = call(&app, test::TestRequest::get().uri("/api/warehouses/1/layouts"), &user, StatusCode::OK).await;
+    let versions = versions.as_array().unwrap();
+    assert_eq!(versions.len(), 1);
+    assert_eq!((versions[0]["version"].as_i64(), versions[0]["status"].as_str(), versions[0]["units"].as_str()), (Some(1), Some("PUBLISHED"), Some("FT")));
+    // The map was 1200 × 720 inches.
+    assert_eq!((versions[0]["floorWidth"].as_i64(), versions[0]["floorDepth"].as_i64()), (Some(30_480), Some(18_288)));
+
+    let id = versions[0]["id"].as_i64().unwrap();
+    let detail = call(&app, test::TestRequest::get().uri(&format!("/api/layouts/{id}")), &user, StatusCode::OK).await;
+    let objects = detail["objects"].as_array().unwrap();
+    let fresh = objects.iter().find(|o| o["name"] == "Fresh Veggies").unwrap();
+    assert_eq!((fresh["kind"].as_str(), fresh["x"].as_i64(), fresh["width"].as_i64()), (Some("SPACE"), Some(1524), Some(6096)));
+    assert_eq!(fresh["props"]["storageId"], 1);
+    assert_eq!(objects.iter().filter(|o| o["kind"] == "DOCK_DOOR").count(), 4);
+
+    // The old map reads the same as before.
+    let map = call(&app, test::TestRequest::get().uri("/api/warehouses/1/layout"), &user, StatusCode::OK).await;
+    assert_eq!((map["layoutWidth"].as_i64(), map["layoutHeight"].as_i64(), map["layoutVersionId"].as_i64()), (Some(1200), Some(720), Some(id)));
+    // And a warehouse without a map has no layout.
+    let none = call(&app, test::TestRequest::get().uri("/api/warehouses/3/layouts"), &user, StatusCode::OK).await;
+    assert_eq!(none, json!([]));
+}
+
+#[actix_web::test]
+async fn a_draft_is_opened_saved_and_discarded_by_admins_only() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let user = login_user(&app).await;
+
+    call(&app, test::TestRequest::post().uri("/api/warehouses/1/layouts/draft"), &user, StatusCode::FORBIDDEN).await;
+    let draft = call(&app, test::TestRequest::post().uri("/api/warehouses/1/layouts/draft"), &admin, StatusCode::OK).await;
+    let id = draft["version"]["id"].as_i64().unwrap();
+    assert_eq!((draft["version"]["status"].as_str(), draft["version"]["version"].as_i64()), (Some("DRAFT"), Some(2)));
+    assert_eq!(draft["objects"].as_array().unwrap().len(), 7, "a copy of the published version");
+    call(&app, test::TestRequest::post().uri("/api/warehouses/1/layouts/draft"), &admin, StatusCode::CONFLICT).await;
+
+    let mut objects = draft["objects"].clone();
+    objects.as_array_mut().unwrap().push(json!({"objectKey": "wall", "kind": "WALL", "x": 0, "y": 0, "width": 1000, "depth": 200}));
+    let saved = call(&app, test::TestRequest::put().uri(&format!("/api/layouts/{id}/objects")).set_json(save(&draft["version"]["revision"], (30_480, 18_288), objects.clone())), &admin, StatusCode::OK).await;
+    assert_eq!(saved["version"]["revision"], 1);
+    assert_eq!(saved["objects"].as_array().unwrap().len(), 8);
+    // A save from the old revision would overwrite someone else's: refused.
+    call(&app, test::TestRequest::put().uri(&format!("/api/layouts/{id}/objects")).set_json(save(&json!(0), (30_480, 18_288), objects.clone())), &admin, StatusCode::CONFLICT).await;
+    // Bad objects are refused outright.
+    let bad = json!([{"objectKey": "x", "kind": "SPACESHIP", "x": 0, "y": 0, "width": 1, "depth": 1}]);
+    call(&app, test::TestRequest::put().uri(&format!("/api/layouts/{id}/objects")).set_json(save(&json!(1), (30_480, 18_288), bad)), &admin, StatusCode::BAD_REQUEST).await;
+    call(&app, test::TestRequest::put().uri(&format!("/api/layouts/{id}/objects")).set_json(save(&json!(1), (30_480, 18_288), objects)), &user, StatusCode::FORBIDDEN).await;
+
+    call(&app, test::TestRequest::delete().uri(&format!("/api/layouts/{id}")), &admin, StatusCode::OK).await;
+    call(&app, test::TestRequest::get().uri(&format!("/api/layouts/{id}")), &admin, StatusCode::NOT_FOUND).await;
+    // The published version can't be discarded or edited.
+    let published = call(&app, test::TestRequest::get().uri("/api/warehouses/1/layouts"), &admin, StatusCode::OK).await[0]["id"].as_i64().unwrap();
+    call(&app, test::TestRequest::delete().uri(&format!("/api/layouts/{published}")), &admin, StatusCode::CONFLICT).await;
+}
+
+#[actix_web::test]
+async fn drawing_a_rack_run_creates_its_locations_and_republishing_keeps_them() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+
+    // San Jose has no layout: the draft starts with an empty 100 × 60 ft floor.
+    let draft = call(&app, test::TestRequest::post().uri("/api/warehouses/3/layouts/draft"), &admin, StatusCode::OK).await;
+    let id = draft["version"]["id"].as_i64().unwrap();
+    assert_eq!((draft["version"]["floorWidth"].as_i64(), draft["objects"].as_array().unwrap().len()), (Some(30_480), 0));
+    let floor = (150_000, 40_000);
+    let objects = json!([
+        rack("C", 1000, 1000, "{aisle}-{bay:02}-{level}{pos}"),
+        {"objectKey": "aisle-c", "kind": "AISLE", "name": "Aisle C", "x": 1000, "y": 2100, "width": 135_000, "depth": 3500},
+        {"objectKey": "xd", "kind": "STAGING_LANE", "name": "XD-1", "x": 1000, "y": 30_000, "width": 4000, "depth": 1500, "props": {"capacity": 6}},
+    ]);
+    call(&app, test::TestRequest::put().uri(&format!("/api/layouts/{id}/objects")).set_json(save(&json!(0), floor, objects)), &admin, StatusCode::OK).await;
+
+    let checked = call(&app, test::TestRequest::post().uri(&format!("/api/layouts/{id}/check")), &admin, StatusCode::OK).await;
+    assert_eq!(checked["problems"], json!([]));
+    assert_eq!(checked["diff"]["added"].as_array().unwrap().len(), 1001);
+    assert_eq!(checked["canPublish"], true);
+    assert_eq!(active_generated(&state, 3).await, 0, "the check changes nothing");
+
+    let published = call(&app, test::TestRequest::post().uri(&format!("/api/layouts/{id}/publish")), &admin, StatusCode::OK).await;
+    assert_eq!((published["added"].as_i64(), published["changed"].as_i64(), published["removed"].as_i64()), (Some(1001), Some(0), Some(0)));
+    assert_eq!(published["version"]["status"], "PUBLISHED");
+    assert_eq!(active_generated(&state, 3).await, 1001);
+    let (loc_id, scan, region, space_type, capacity_type): (i64, String, String, String, String) = sqlx::query_as(
+        "SELECT id, scan_code, storage_region, space_type, capacity_type FROM storage_space WHERE warehouse_id = 3 AND name = 'C-07-3B'",
+    )
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!((scan.as_str(), region.as_str(), space_type.as_str(), capacity_type.as_str()), ("C-07-3B", "Bulk", "RACK", "PALLET"));
+    let lane: String = sqlx::query_scalar("SELECT space_type FROM storage_space WHERE warehouse_id = 3 AND name = 'XD-1'").fetch_one(&state.pool).await.unwrap();
+    assert_eq!(lane, "CROSS_DOCK");
+
+    // Generated locations belong to the layout: no hand edits.
+    let edit = json!({"name": "Renamed", "spaceType": "RACK", "scanCode": "X", "warehouseId": 3, "shelfWidth": 1.0, "shelfHeight": 1.0, "shelfDepth": 1.0});
+    call(&app, test::TestRequest::put().uri(&format!("/api/warehouses/3/storage/{loc_id}")).set_json(edit), &admin, StatusCode::BAD_REQUEST).await;
+
+    // A new draft moves the run and changes the naming: same rows, new names and positions.
+    let draft = call(&app, test::TestRequest::post().uri("/api/warehouses/3/layouts/draft"), &admin, StatusCode::OK).await;
+    let id2 = draft["version"]["id"].as_i64().unwrap();
+    let objects = json!([
+        rack("C", 1000, 5000, "{aisle}{bay:02}{level}{pos}"),
+        {"objectKey": "aisle-c", "kind": "AISLE", "name": "Aisle C", "x": 1000, "y": 6100, "width": 135_000, "depth": 3500},
+        {"objectKey": "xd", "kind": "STAGING_LANE", "name": "XD-1", "x": 1000, "y": 30_000, "width": 4000, "depth": 1500, "props": {"capacity": 6}},
+    ]);
+    call(&app, test::TestRequest::put().uri(&format!("/api/layouts/{id2}/objects")).set_json(save(&draft["version"]["revision"], floor, objects)), &admin, StatusCode::OK).await;
+    let again = call(&app, test::TestRequest::post().uri(&format!("/api/layouts/{id2}/publish")), &admin, StatusCode::OK).await;
+    assert_eq!((again["added"].as_i64(), again["changed"].as_i64(), again["removed"].as_i64()), (Some(0), Some(1000), Some(0)));
+    let renamed: String = sqlx::query_scalar("SELECT name FROM storage_space WHERE id = ?").bind(loc_id).fetch_one(&state.pool).await.unwrap();
+    assert_eq!(renamed, "C073B");
+    let versions = call(&app, test::TestRequest::get().uri("/api/warehouses/3/layouts"), &admin, StatusCode::OK).await;
+    let statuses: Vec<&str> = versions.as_array().unwrap().iter().map(|v| v["status"].as_str().unwrap()).collect();
+    assert_eq!(statuses, ["PUBLISHED", "ARCHIVED"]);
+}
+
+#[actix_web::test]
+async fn removing_a_location_that_holds_stock_is_refused() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let small = |bays: i64| json!([{
+        "objectKey": "r", "kind": "RACK_RUN", "name": "Run R", "x": 1000, "y": 1000, "width": bays * 2700, "depth": 1100, "height": 3000,
+        "props": {"bays": bays, "levels": 1, "positions": 1, "namingTemplate": "R-{bay}"}
+    }]);
+    let draft = call(&app, test::TestRequest::post().uri("/api/warehouses/3/layouts/draft"), &admin, StatusCode::OK).await;
+    let id = draft["version"]["id"].as_i64().unwrap();
+    call(&app, test::TestRequest::put().uri(&format!("/api/layouts/{id}/objects")).set_json(save(&json!(0), (30_480, 18_288), small(8))), &admin, StatusCode::OK).await;
+    call(&app, test::TestRequest::post().uri(&format!("/api/layouts/{id}/publish")), &admin, StatusCode::OK).await;
+
+    // Stock goes into bay 7.
+    let bay = |n: &str| sqlx::query_scalar::<_, i64>("SELECT id FROM storage_space WHERE warehouse_id = 3 AND name = ?").bind(n.to_string()).fetch_one(&state.pool);
+    let (bay7, bay8, bay6) = (bay("R-7").await.unwrap(), bay("R-8").await.unwrap(), bay("R-6").await.unwrap());
+    sqlx::query("INSERT INTO lots (status, warehouse_id, sku, item_qty, storage_id) VALUES ('STORED', 3, '1000-1000-01', 10, ?)").bind(bay7).execute(&state.pool).await.unwrap();
+    sqlx::query("INSERT INTO lots (status, warehouse_id, sku, item_qty, storage_id) VALUES ('STORED', 3, '1000-1000-01', 5, ?)").bind(bay7).execute(&state.pool).await.unwrap();
+    // Shipped stock doesn't count.
+    sqlx::query("INSERT INTO lots (status, warehouse_id, sku, item_qty, storage_id) VALUES ('SHIPPED', 3, '1000-1000-01', 5, ?)").bind(bay6).execute(&state.pool).await.unwrap();
+
+    let draft = call(&app, test::TestRequest::post().uri("/api/warehouses/3/layouts/draft"), &admin, StatusCode::OK).await;
+    let id = draft["version"]["id"].as_i64().unwrap();
+    call(&app, test::TestRequest::put().uri(&format!("/api/layouts/{id}/objects")).set_json(save(&draft["version"]["revision"], (30_480, 18_288), small(5))), &admin, StatusCode::OK).await;
+    let checked = call(&app, test::TestRequest::post().uri(&format!("/api/layouts/{id}/check")), &admin, StatusCode::OK).await;
+    assert_eq!(checked["canPublish"], false);
+    let removed = checked["diff"]["removed"].as_array().unwrap();
+    assert_eq!(removed.len(), 3);
+    let r7 = removed.iter().find(|r| r["name"] == "R-7").unwrap();
+    assert_eq!(r7["inUse"], json!(["2 lots"]));
+    assert_eq!(removed.iter().find(|r| r["name"] == "R-6").unwrap()["inUse"], json!([]));
+
+    let refused = call(&app, test::TestRequest::post().uri(&format!("/api/layouts/{id}/publish")), &admin, StatusCode::CONFLICT).await;
+    assert!(refused["message"].as_str().unwrap().contains("R-7 (2 lots)"), "{refused}");
+    assert_eq!(active_generated(&state, 3).await, 8, "nothing changed");
+
+    // Keep bay 7 and the rest can go: bays 6 and 8 are retired, keeping their rows.
+    sqlx::query("UPDATE lots SET storage_id = NULL WHERE storage_id = ?").bind(bay7).execute(&state.pool).await.unwrap();
+    let published = call(&app, test::TestRequest::post().uri(&format!("/api/layouts/{id}/publish")), &admin, StatusCode::OK).await;
+    assert_eq!(published["removed"], 3);
+    let active: bool = sqlx::query_scalar("SELECT active FROM storage_space WHERE id = ?").bind(bay8).fetch_one(&state.pool).await.unwrap();
+    assert!(!active);
+
+    // Rolling back through a draft of version 1 brings the same rows back.
+    let first = call(&app, test::TestRequest::get().uri("/api/warehouses/3/layouts"), &admin, StatusCode::OK).await;
+    let v1 = first.as_array().unwrap().iter().find(|v| v["version"] == 1).unwrap()["id"].as_i64().unwrap();
+    let draft = call(&app, test::TestRequest::post().uri("/api/warehouses/3/layouts/draft").set_json(json!({"fromVersionId": v1})), &admin, StatusCode::OK).await;
+    let id = draft["version"]["id"].as_i64().unwrap();
+    let back = call(&app, test::TestRequest::post().uri(&format!("/api/layouts/{id}/publish")), &admin, StatusCode::OK).await;
+    assert_eq!(back["added"], 3);
+    let active: bool = sqlx::query_scalar("SELECT active FROM storage_space WHERE id = ?").bind(bay8).fetch_one(&state.pool).await.unwrap();
+    assert!(active, "bay 8 came back as the same row");
+}
+
+#[actix_web::test]
+async fn a_layout_with_problems_is_not_published() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let draft = call(&app, test::TestRequest::post().uri("/api/warehouses/3/layouts/draft"), &admin, StatusCode::OK).await;
+    let id = draft["version"]["id"].as_i64().unwrap();
+    let objects = json!([
+        {"objectKey": "r", "kind": "RACK_RUN", "name": "Run R", "x": 1000, "y": 1000, "width": 5400, "depth": 1100, "height": 3000,
+         "props": {"bays": 2, "levels": 1, "positions": 1}},
+        {"objectKey": "c", "kind": "COLUMN", "x": 2000, "y": 1500, "width": 400, "depth": 400},
+        {"objectKey": "d", "kind": "DOCK_DOOR", "name": "Door", "x": 10_000, "y": 17_288, "width": 3000, "depth": 1000},
+    ]);
+    call(&app, test::TestRequest::put().uri(&format!("/api/layouts/{id}/objects")).set_json(save(&json!(0), (30_480, 18_288), objects)), &admin, StatusCode::OK).await;
+    let checked = call(&app, test::TestRequest::post().uri(&format!("/api/layouts/{id}/check")), &admin, StatusCode::OK).await;
+    let codes: Vec<&str> = checked["problems"].as_array().unwrap().iter().map(|p| p["code"].as_str().unwrap()).collect();
+    for code in ["NO_NAMING_TEMPLATE", "OVERLAP", "UNLINKED_DOCK"] {
+        assert!(codes.contains(&code), "{code} missing from {codes:?}");
+    }
+    let refused = call(&app, test::TestRequest::post().uri(&format!("/api/layouts/{id}/publish")), &admin, StatusCode::BAD_REQUEST).await;
+    assert!(refused["message"].as_str().unwrap().contains("problems"), "{refused}");
+    assert_eq!(active_generated(&state, 3).await, 0);
+}
+
+#[actix_web::test]
+async fn publishing_places_linked_docks_and_tells_webhooks() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    sqlx::query("INSERT INTO integration_webhooks (name, url, events, secret) VALUES ('ERP', 'http://127.0.0.1:9/hook', 'layout.published', 's')")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let dock: i64 = sqlx::query_scalar("INSERT INTO docks (name, warehouse_id) VALUES ('D1', 3) RETURNING id").fetch_one(&state.pool).await.unwrap();
+
+    let draft = call(&app, test::TestRequest::post().uri("/api/warehouses/3/layouts/draft"), &admin, StatusCode::OK).await;
+    let id = draft["version"]["id"].as_i64().unwrap();
+    let objects = json!([{"objectKey": "d", "kind": "DOCK_DOOR", "name": "Door 1", "x": 2540, "y": 17_288, "width": 2540, "depth": 1000, "props": {"dockId": dock}}]);
+    call(&app, test::TestRequest::put().uri(&format!("/api/layouts/{id}/objects")).set_json(save(&json!(0), (30_480, 18_288), objects)), &admin, StatusCode::OK).await;
+    call(&app, test::TestRequest::post().uri(&format!("/api/layouts/{id}/publish")), &admin, StatusCode::OK).await;
+
+    let placed: (i64, i64, String) = sqlx::query_as("SELECT map_x, map_width, layout_object_key FROM docks WHERE id = ?").bind(dock).fetch_one(&state.pool).await.unwrap();
+    assert_eq!(placed, (100, 100, "d".to_string()), "inches on the old map");
+
+    let mut queued = 0;
+    for _ in 0..50 {
+        queued = sqlx::query_scalar("SELECT COUNT(*) FROM integration_outbox WHERE event = 'layout.published'").fetch_one(&state.pool).await.unwrap();
+        if queued > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert_eq!(queued, 1);
+}
+
+#[actix_web::test]
+async fn layouts_export_import_and_templates() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let published = call(&app, test::TestRequest::get().uri("/api/warehouses/1/layouts"), &admin, StatusCode::OK).await[0]["id"].as_i64().unwrap();
+    let export = call(&app, test::TestRequest::get().uri(&format!("/api/layouts/{published}/export")), &admin, StatusCode::OK).await;
+    assert_eq!((export["format"].as_str(), export["objects"].as_array().unwrap().len()), (Some("open-wms-layout"), 7));
+
+    let imported = call(&app, test::TestRequest::post().uri("/api/warehouses/3/layouts/import").set_json(&export), &admin, StatusCode::OK).await;
+    assert_eq!(imported["version"]["status"], "DRAFT");
+    let objects = imported["objects"].as_array().unwrap();
+    assert!(objects.iter().all(|o| o["props"].get("dockId").is_none() && o["props"].get("storageId").is_none()));
+    let old_keys: Vec<&Value> = export["objects"].as_array().unwrap().iter().map(|o| &o["objectKey"]).collect();
+    assert!(objects.iter().all(|o| !old_keys.contains(&&o["objectKey"])), "imported objects get new keys");
+    call(&app, test::TestRequest::post().uri("/api/warehouses/2/layouts/import").set_json(json!({"format": "other", "formatVersion": 1, "units": "FT", "floorWidth": 1, "floorDepth": 1, "objects": []})), &admin, StatusCode::BAD_REQUEST).await;
+    // A warehouse has one draft at a time.
+    call(&app, test::TestRequest::post().uri("/api/warehouses/3/layouts/import").set_json(&export), &admin, StatusCode::CONFLICT).await;
+
+    let template = json!({"name": "Standard run", "kind": "RACK_RUN", "width": 54_000, "depth": 1100, "height": 7500, "props": {"bays": 20, "levels": 5, "positions": 2, "dockId": 3}});
+    call(&app, test::TestRequest::post().uri("/api/warehouses/1/layout-templates").set_json(&template), &admin, StatusCode::OK).await;
+    call(&app, test::TestRequest::post().uri("/api/warehouses/1/layout-templates").set_json(&template), &admin, StatusCode::CONFLICT).await;
+    let templates = call(&app, test::TestRequest::get().uri("/api/warehouses/1/layout-templates"), &admin, StatusCode::OK).await;
+    assert_eq!(templates[0]["props"], json!({"bays": 20, "levels": 5, "positions": 2}));
+    let tid = templates[0]["id"].as_i64().unwrap();
+    let user = login_user(&app).await;
+    call(&app, test::TestRequest::delete().uri(&format!("/api/layout-templates/{tid}")), &user, StatusCode::FORBIDDEN).await;
+    call(&app, test::TestRequest::delete().uri(&format!("/api/layout-templates/{tid}")), &admin, StatusCode::OK).await;
+}
+
+#[actix_web::test]
+async fn the_floor_size_endpoint_still_works_but_wont_cut_off_objects() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    // Dry Goods ends at x = 960 inches on Fresno's map.
+    call(&app, test::TestRequest::put().uri("/api/warehouses/1/layout").set_json(json!({"layoutWidth": 900, "layoutHeight": 720})), &admin, StatusCode::CONFLICT).await;
+    call(&app, test::TestRequest::put().uri("/api/warehouses/1/layout").set_json(json!({"layoutWidth": 1300, "layoutHeight": 720})), &admin, StatusCode::OK).await;
+    let map = call(&app, test::TestRequest::get().uri("/api/warehouses/1/layout"), &admin, StatusCode::OK).await;
+    assert_eq!(map["layoutWidth"], 1300);
+}

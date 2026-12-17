@@ -2584,6 +2584,100 @@ class Delivery {
       };
 }
 
+/// A location the layout would add (or bring back), with its slot.
+class DiffAdded {
+  final int bay;
+  /// Set when a retired location of the same slot comes back
+  final int? id;
+  final int level;
+  final String name;
+  final String objectKey;
+  final int position;
+  final String scanCode;
+
+  const DiffAdded({
+    required this.bay,
+    this.id,
+    required this.level,
+    required this.name,
+    required this.objectKey,
+    required this.position,
+    required this.scanCode,
+  });
+
+  factory DiffAdded.fromJson(Map<String, dynamic> json) => DiffAdded(
+        bay: (json['bay'] as num).toInt(),
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        level: (json['level'] as num).toInt(),
+        name: json['name'] as String,
+        objectKey: json['objectKey'] as String,
+        position: (json['position'] as num).toInt(),
+        scanCode: json['scanCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bay': bay,
+        'id': id,
+        'level': level,
+        'name': name,
+        'objectKey': objectKey,
+        'position': position,
+        'scanCode': scanCode,
+      };
+}
+
+/// A location the layout would change.
+class DiffChanged {
+  /// The fields that change, e.g. name, scanCode, region, position
+  final List<String> fields;
+  final int id;
+  final String name;
+
+  const DiffChanged({
+    required this.fields,
+    required this.id,
+    required this.name,
+  });
+
+  factory DiffChanged.fromJson(Map<String, dynamic> json) => DiffChanged(
+        fields: (json['fields'] as List<dynamic>).map((e) => e as String).toList(),
+        id: (json['id'] as num).toInt(),
+        name: json['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'fields': fields,
+        'id': id,
+        'name': name,
+      };
+}
+
+/// A location the layout would retire, and why it can't be if it is in use.
+class DiffRemoved {
+  final int id;
+  /// Empty when the location can be retired; otherwise e.g. "2 lots", "1 open task"
+  final List<String> inUse;
+  final String name;
+
+  const DiffRemoved({
+    required this.id,
+    required this.inUse,
+    required this.name,
+  });
+
+  factory DiffRemoved.fromJson(Map<String, dynamic> json) => DiffRemoved(
+        id: (json['id'] as num).toInt(),
+        inUse: (json['inUse'] as List<dynamic>).map((e) => e as String).toList(),
+        name: json['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'inUse': inUse,
+        'name': name,
+      };
+}
+
 /// A new or changed dock.
 class DockDto {
   final int? mapHeight;
@@ -2686,6 +2780,48 @@ class DockView {
         'name': name,
         'openLoads': openLoads,
         'warehouseId': warehouseId,
+      };
+}
+
+/// A draft's contents, saved in one call.
+class DraftDto {
+  final int? clearHeight;
+  final int floorDepth;
+  final int floorWidth;
+  final String? note;
+  final List<LayoutObject> objects;
+  /// The revision the editor loaded; a save from an older one is refused (409)
+  final int revision;
+  final String units;
+
+  const DraftDto({
+    this.clearHeight,
+    required this.floorDepth,
+    required this.floorWidth,
+    this.note,
+    required this.objects,
+    required this.revision,
+    required this.units,
+  });
+
+  factory DraftDto.fromJson(Map<String, dynamic> json) => DraftDto(
+        clearHeight: json['clearHeight'] == null ? null : (json['clearHeight'] as num).toInt(),
+        floorDepth: (json['floorDepth'] as num).toInt(),
+        floorWidth: (json['floorWidth'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        objects: (json['objects'] as List<dynamic>).map((e) => LayoutObject.fromJson(e as Map<String, dynamic>)).toList(),
+        revision: (json['revision'] as num).toInt(),
+        units: json['units'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'clearHeight': clearHeight,
+        'floorDepth': floorDepth,
+        'floorWidth': floorWidth,
+        'note': note,
+        'objects': objects.map((e) => e.toJson()).toList(),
+        'revision': revision,
+        'units': units,
       };
 }
 
@@ -3822,6 +3958,161 @@ class KitWorkOrderDto {
       };
 }
 
+/// The check's answer: problems, and the location diff.
+class LayoutCheck {
+  /// No errors, and no location to be removed is in use
+  final bool canPublish;
+  final LocationDiff diff;
+  final List<Problem> problems;
+
+  const LayoutCheck({
+    required this.canPublish,
+    required this.diff,
+    required this.problems,
+  });
+
+  factory LayoutCheck.fromJson(Map<String, dynamic> json) => LayoutCheck(
+        canPublish: json['canPublish'] as bool,
+        diff: LocationDiff.fromJson(json['diff'] as Map<String, dynamic>),
+        problems: (json['problems'] as List<dynamic>).map((e) => Problem.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'canPublish': canPublish,
+        'diff': diff.toJson(),
+        'problems': problems.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// A version with its objects.
+class LayoutDetail {
+  final List<LayoutObject> objects;
+  final LayoutVersion version;
+
+  const LayoutDetail({
+    required this.objects,
+    required this.version,
+  });
+
+  factory LayoutDetail.fromJson(Map<String, dynamic> json) => LayoutDetail(
+        objects: (json['objects'] as List<dynamic>).map((e) => LayoutObject.fromJson(e as Map<String, dynamic>)).toList(),
+        version: LayoutVersion.fromJson(json['version'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'objects': objects.map((e) => e.toJson()).toList(),
+        'version': version.toJson(),
+      };
+}
+
+/// A layout written out to reuse in another building. Links to docks and hand-made locations
+/// are dropped on import, and the objects get new keys.
+class LayoutExport {
+  final int? clearHeight;
+  final int floorDepth;
+  final int floorWidth;
+  /// Always `open-wms-layout`
+  final String format;
+  /// 1
+  final int formatVersion;
+  final List<LayoutObject> objects;
+  final String units;
+
+  const LayoutExport({
+    this.clearHeight,
+    required this.floorDepth,
+    required this.floorWidth,
+    required this.format,
+    required this.formatVersion,
+    required this.objects,
+    required this.units,
+  });
+
+  factory LayoutExport.fromJson(Map<String, dynamic> json) => LayoutExport(
+        clearHeight: json['clearHeight'] == null ? null : (json['clearHeight'] as num).toInt(),
+        floorDepth: (json['floorDepth'] as num).toInt(),
+        floorWidth: (json['floorWidth'] as num).toInt(),
+        format: json['format'] as String,
+        formatVersion: (json['formatVersion'] as num).toInt(),
+        objects: (json['objects'] as List<dynamic>).map((e) => LayoutObject.fromJson(e as Map<String, dynamic>)).toList(),
+        units: json['units'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'clearHeight': clearHeight,
+        'floorDepth': floorDepth,
+        'floorWidth': floorWidth,
+        'format': format,
+        'formatVersion': formatVersion,
+        'objects': objects.map((e) => e.toJson()).toList(),
+        'units': units,
+      };
+}
+
+/// An object on a plan. (x, y) is the top-left of its footprint on the floor, in millimetres;
+/// `width` and `depth` are its own size before rotation, so at 90° or 270° the footprint is
+/// `depth` wide and `width` deep.
+class LayoutObject {
+  final int depth;
+  final int? height;
+  /// ZONE, RACK_RUN, SHELF_UNIT, FLOOR_BLOCK, AISLE, DOCK_DOOR, STAGING_LANE, QUARANTINE_AREA, WALL, COLUMN or SPACE
+  final String kind;
+  final String? name;
+  /// Stays the same when the version is copied, so generated locations keep their rows
+  final String objectKey;
+  /// The kind's settings (see `Props`)
+  final dynamic props;
+  /// The storage region of its locations; a generating object without one takes its zone's
+  final String? region;
+  /// 0, 90, 180 or 270, clockwise
+  final int? rotation;
+  final int width;
+  final int x;
+  final int y;
+
+  const LayoutObject({
+    required this.depth,
+    this.height,
+    required this.kind,
+    this.name,
+    required this.objectKey,
+    this.props,
+    this.region,
+    this.rotation,
+    required this.width,
+    required this.x,
+    required this.y,
+  });
+
+  factory LayoutObject.fromJson(Map<String, dynamic> json) => LayoutObject(
+        depth: (json['depth'] as num).toInt(),
+        height: json['height'] == null ? null : (json['height'] as num).toInt(),
+        kind: json['kind'] as String,
+        name: json['name'] == null ? null : json['name'] as String,
+        objectKey: json['objectKey'] as String,
+        props: json['props'],
+        region: json['region'] == null ? null : json['region'] as String,
+        rotation: json['rotation'] == null ? null : (json['rotation'] as num).toInt(),
+        width: (json['width'] as num).toInt(),
+        x: (json['x'] as num).toInt(),
+        y: (json['y'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'depth': depth,
+        'height': height,
+        'kind': kind,
+        'name': name,
+        'objectKey': objectKey,
+        'props': props,
+        'region': region,
+        'rotation': rotation,
+        'width': width,
+        'x': x,
+        'y': y,
+      };
+}
+
 /// The size of a warehouse's floor map.
 class LayoutSizeDto {
   /// In inches
@@ -3842,6 +4133,170 @@ class LayoutSizeDto {
   Map<String, dynamic> toJson() => {
         'layoutHeight': layoutHeight,
         'layoutWidth': layoutWidth,
+      };
+}
+
+/// An object an admin saved to place again.
+class LayoutTemplate {
+  final int depth;
+  final int height;
+  final int id;
+  final String kind;
+  final String name;
+  final dynamic props;
+  final int warehouseId;
+  final int width;
+
+  const LayoutTemplate({
+    required this.depth,
+    required this.height,
+    required this.id,
+    required this.kind,
+    required this.name,
+    this.props,
+    required this.warehouseId,
+    required this.width,
+  });
+
+  factory LayoutTemplate.fromJson(Map<String, dynamic> json) => LayoutTemplate(
+        depth: (json['depth'] as num).toInt(),
+        height: (json['height'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        kind: json['kind'] as String,
+        name: json['name'] as String,
+        props: json['props'],
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        width: (json['width'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'depth': depth,
+        'height': height,
+        'id': id,
+        'kind': kind,
+        'name': name,
+        'props': props,
+        'warehouseId': warehouseId,
+        'width': width,
+      };
+}
+
+class LayoutTemplateDto {
+  final int depth;
+  final int? height;
+  final String kind;
+  final String name;
+  final dynamic props;
+  final int width;
+
+  const LayoutTemplateDto({
+    required this.depth,
+    this.height,
+    required this.kind,
+    required this.name,
+    this.props,
+    required this.width,
+  });
+
+  factory LayoutTemplateDto.fromJson(Map<String, dynamic> json) => LayoutTemplateDto(
+        depth: (json['depth'] as num).toInt(),
+        height: json['height'] == null ? null : (json['height'] as num).toInt(),
+        kind: json['kind'] as String,
+        name: json['name'] as String,
+        props: json['props'],
+        width: (json['width'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'depth': depth,
+        'height': height,
+        'kind': kind,
+        'name': name,
+        'props': props,
+        'width': width,
+      };
+}
+
+/// A version of a warehouse's layout, without its objects.
+class LayoutVersion {
+  final int? basedOn;
+  /// Millimetres; 0 when not set
+  final int clearHeight;
+  final DateTime? createdAt;
+  final int createdBy;
+  /// Millimetres
+  final int floorDepth;
+  /// Millimetres
+  final int floorWidth;
+  final int id;
+  final String? note;
+  final DateTime? publishedAt;
+  final int? publishedBy;
+  /// Bumped by every draft save; send it back with the next save
+  final int revision;
+  /// DRAFT, PUBLISHED or ARCHIVED
+  final String status;
+  /// How sizes are shown: FT or M. They are always stored in millimetres.
+  final String units;
+  final DateTime? updatedAt;
+  final int version;
+  final int warehouseId;
+
+  const LayoutVersion({
+    this.basedOn,
+    required this.clearHeight,
+    this.createdAt,
+    required this.createdBy,
+    required this.floorDepth,
+    required this.floorWidth,
+    required this.id,
+    this.note,
+    this.publishedAt,
+    this.publishedBy,
+    required this.revision,
+    required this.status,
+    required this.units,
+    this.updatedAt,
+    required this.version,
+    required this.warehouseId,
+  });
+
+  factory LayoutVersion.fromJson(Map<String, dynamic> json) => LayoutVersion(
+        basedOn: json['basedOn'] == null ? null : (json['basedOn'] as num).toInt(),
+        clearHeight: (json['clearHeight'] as num).toInt(),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: (json['createdBy'] as num).toInt(),
+        floorDepth: (json['floorDepth'] as num).toInt(),
+        floorWidth: (json['floorWidth'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        publishedAt: json['publishedAt'] == null ? null : DateTime.parse(json['publishedAt'] as String),
+        publishedBy: json['publishedBy'] == null ? null : (json['publishedBy'] as num).toInt(),
+        revision: (json['revision'] as num).toInt(),
+        status: json['status'] as String,
+        units: json['units'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        version: (json['version'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'basedOn': basedOn,
+        'clearHeight': clearHeight,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'createdBy': createdBy,
+        'floorDepth': floorDepth,
+        'floorWidth': floorWidth,
+        'id': id,
+        'note': note,
+        'publishedAt': publishedAt?.toUtc().toIso8601String(),
+        'publishedBy': publishedBy,
+        'revision': revision,
+        'status': status,
+        'units': units,
+        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        'version': version,
+        'warehouseId': warehouseId,
       };
 }
 
@@ -4171,6 +4626,36 @@ class LoadStatusDto {
 
   Map<String, dynamic> toJson() => {
         'status': status,
+      };
+}
+
+/// What publishing would do to the warehouse's locations.
+class LocationDiff {
+  final List<DiffAdded> added;
+  final List<DiffChanged> changed;
+  final List<DiffRemoved> removed;
+  /// Locations that keep their row and change nothing
+  final int unchanged;
+
+  const LocationDiff({
+    required this.added,
+    required this.changed,
+    required this.removed,
+    required this.unchanged,
+  });
+
+  factory LocationDiff.fromJson(Map<String, dynamic> json) => LocationDiff(
+        added: (json['added'] as List<dynamic>).map((e) => DiffAdded.fromJson(e as Map<String, dynamic>)).toList(),
+        changed: (json['changed'] as List<dynamic>).map((e) => DiffChanged.fromJson(e as Map<String, dynamic>)).toList(),
+        removed: (json['removed'] as List<dynamic>).map((e) => DiffRemoved.fromJson(e as Map<String, dynamic>)).toList(),
+        unchanged: (json['unchanged'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'added': added.map((e) => e.toJson()).toList(),
+        'changed': changed.map((e) => e.toJson()).toList(),
+        'removed': removed.map((e) => e.toJson()).toList(),
+        'unchanged': unchanged,
       };
 }
 
@@ -4696,6 +5181,8 @@ class MantainanceDto {
 class MapStorage {
   final int capacity;
   final int id;
+  /// The layout object it was generated from, if any (design.md §25)
+  final String? layoutObjectKey;
   final int? mapHeight;
   final int? mapWidth;
   final int? mapX;
@@ -4711,6 +5198,7 @@ class MapStorage {
   const MapStorage({
     required this.capacity,
     required this.id,
+    this.layoutObjectKey,
     this.mapHeight,
     this.mapWidth,
     this.mapX,
@@ -4726,6 +5214,7 @@ class MapStorage {
   factory MapStorage.fromJson(Map<String, dynamic> json) => MapStorage(
         capacity: (json['capacity'] as num).toInt(),
         id: (json['id'] as num).toInt(),
+        layoutObjectKey: json['layoutObjectKey'] == null ? null : json['layoutObjectKey'] as String,
         mapHeight: json['mapHeight'] == null ? null : (json['mapHeight'] as num).toInt(),
         mapWidth: json['mapWidth'] == null ? null : (json['mapWidth'] as num).toInt(),
         mapX: json['mapX'] == null ? null : (json['mapX'] as num).toInt(),
@@ -4741,6 +5230,7 @@ class MapStorage {
   Map<String, dynamic> toJson() => {
         'capacity': capacity,
         'id': id,
+        'layoutObjectKey': layoutObjectKey,
         'mapHeight': mapHeight,
         'mapWidth': mapWidth,
         'mapX': mapX,
@@ -5092,6 +5582,23 @@ class NewContainersDto {
         'count': count,
         'parentLpn': parentLpn,
         'warehouseId': warehouseId,
+      };
+}
+
+/// Opens a draft: a copy of the published version, or of the version named.
+class NewDraftDto {
+  final int? fromVersionId;
+
+  const NewDraftDto({
+    this.fromVersionId,
+  });
+
+  factory NewDraftDto.fromJson(Map<String, dynamic> json) => NewDraftDto(
+        fromVersionId: json['fromVersionId'] == null ? null : (json['fromVersionId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'fromVersionId': fromVersionId,
       };
 }
 
@@ -6844,6 +7351,38 @@ class PlannedLoad {
       };
 }
 
+/// A problem the check found. Errors block publishing; warnings don't.
+class Problem {
+  /// e.g. OVERLAP, OFF_FLOOR, NARROW_AISLE, DOCK_BLOCKED, NO_NAMING_TEMPLATE, DUPLICATE_NAME
+  final String code;
+  final String message;
+  /// The objects concerned
+  final List<String> objectKeys;
+  /// ERROR or WARNING
+  final String severity;
+
+  const Problem({
+    required this.code,
+    required this.message,
+    required this.objectKeys,
+    required this.severity,
+  });
+
+  factory Problem.fromJson(Map<String, dynamic> json) => Problem(
+        code: json['code'] as String,
+        message: json['message'] as String,
+        objectKeys: (json['objectKeys'] as List<dynamic>).map((e) => e as String).toList(),
+        severity: json['severity'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        'message': message,
+        'objectKeys': objectKeys,
+        'severity': severity,
+      };
+}
+
 /// The caller's own name and email (`PUT /api/me`).
 class ProfileUpdateDto {
   final String emailAddress;
@@ -6866,6 +7405,35 @@ class ProfileUpdateDto {
         'emailAddress': emailAddress,
         'firstName': firstName,
         'lastName': lastName,
+      };
+}
+
+/// What publishing did.
+class PublishResult {
+  final int added;
+  final int changed;
+  final int removed;
+  final LayoutVersion version;
+
+  const PublishResult({
+    required this.added,
+    required this.changed,
+    required this.removed,
+    required this.version,
+  });
+
+  factory PublishResult.fromJson(Map<String, dynamic> json) => PublishResult(
+        added: (json['added'] as num).toInt(),
+        changed: (json['changed'] as num).toInt(),
+        removed: (json['removed'] as num).toInt(),
+        version: LayoutVersion.fromJson(json['version'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'added': added,
+        'changed': changed,
+        'removed': removed,
+        'version': version.toJson(),
       };
 }
 
@@ -9335,6 +9903,8 @@ class ValuationRow {
 class WarehouseLayout {
   final List<DockView> docks;
   final int? layoutHeight;
+  /// The published layout version the size comes from
+  final int? layoutVersionId;
   /// `None` until the layout size is set
   final int? layoutWidth;
   final List<MapStorage> storage;
@@ -9343,6 +9913,7 @@ class WarehouseLayout {
   const WarehouseLayout({
     required this.docks,
     this.layoutHeight,
+    this.layoutVersionId,
     this.layoutWidth,
     required this.storage,
     required this.warehouseId,
@@ -9351,6 +9922,7 @@ class WarehouseLayout {
   factory WarehouseLayout.fromJson(Map<String, dynamic> json) => WarehouseLayout(
         docks: (json['docks'] as List<dynamic>).map((e) => DockView.fromJson(e as Map<String, dynamic>)).toList(),
         layoutHeight: json['layoutHeight'] == null ? null : (json['layoutHeight'] as num).toInt(),
+        layoutVersionId: json['layoutVersionId'] == null ? null : (json['layoutVersionId'] as num).toInt(),
         layoutWidth: json['layoutWidth'] == null ? null : (json['layoutWidth'] as num).toInt(),
         storage: (json['storage'] as List<dynamic>).map((e) => MapStorage.fromJson(e as Map<String, dynamic>)).toList(),
         warehouseId: (json['warehouseId'] as num).toInt(),
@@ -9359,6 +9931,7 @@ class WarehouseLayout {
   Map<String, dynamic> toJson() => {
         'docks': docks.map((e) => e.toJson()).toList(),
         'layoutHeight': layoutHeight,
+        'layoutVersionId': layoutVersionId,
         'layoutWidth': layoutWidth,
         'storage': storage.map((e) => e.toJson()).toList(),
         'warehouseId': warehouseId,

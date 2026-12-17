@@ -406,12 +406,16 @@ export type MapStorage = {
   mapY?: number | null,
   mapWidth?: number | null,
   mapHeight?: number | null,
+  /** The layout object it was generated from, if any */
+  layoutObjectKey?: string | null,
 }
 
 export type WarehouseLayout = {
   warehouseId: number,
   layoutWidth?: number | null,
   layoutHeight?: number | null,
+  /** The published layout version, once the warehouse has one */
+  layoutVersionId?: number | null,
   storage: MapStorage[],
   docks: Dock[],
 }

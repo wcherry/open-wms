@@ -33,3 +33,4 @@ mod serials;
 mod kitting;
 mod costing;
 mod users;
+mod layout;

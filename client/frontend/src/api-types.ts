@@ -755,6 +755,34 @@ export interface Delivery {
   status: string;
 }
 
+// A location the layout would add (or bring back), with its slot.
+export interface DiffAdded {
+  bay: number;
+  // Set when a retired location of the same slot comes back
+  id?: number | null;
+  level: number;
+  name: string;
+  objectKey: string;
+  position: number;
+  scanCode: string;
+}
+
+// A location the layout would change.
+export interface DiffChanged {
+  // The fields that change, e.g. name, scanCode, region, position
+  fields: string[];
+  id: number;
+  name: string;
+}
+
+// A location the layout would retire, and why it can't be if it is in use.
+export interface DiffRemoved {
+  id: number;
+  // Empty when the location can be retired; otherwise e.g. "2 lots", "1 open task"
+  inUse: string[];
+  name: string;
+}
+
 // A new or changed dock.
 export interface DockDto {
   mapHeight?: number | null;
@@ -783,6 +811,18 @@ export interface DockView {
   // Loads assigned to the dock that aren't completed or cancelled
   openLoads: number;
   warehouseId: number;
+}
+
+// A draft's contents, saved in one call.
+export interface DraftDto {
+  clearHeight?: number;
+  floorDepth: number;
+  floorWidth: number;
+  note?: string | null;
+  objects: LayoutObject[];
+  // The revision the editor loaded; a save from an older one is refused (409)
+  revision: number;
+  units: string;
 }
 
 // An exception code, for the API (`GET /exceptions/codes`).
@@ -1120,12 +1160,109 @@ export interface KitWorkOrderDto {
   warehouseId: number;
 }
 
+// The check's answer: problems, and the location diff.
+export interface LayoutCheck {
+  // No errors, and no location to be removed is in use
+  canPublish: boolean;
+  diff: LocationDiff;
+  problems: Problem[];
+}
+
+// A version with its objects.
+export interface LayoutDetail {
+  objects: LayoutObject[];
+  version: LayoutVersion;
+}
+
+// A layout written out to reuse in another building. Links to docks and hand-made locations
+// are dropped on import, and the objects get new keys.
+export interface LayoutExport {
+  clearHeight?: number;
+  floorDepth: number;
+  floorWidth: number;
+  // Always `open-wms-layout`
+  format: string;
+  // 1
+  formatVersion: number;
+  objects: LayoutObject[];
+  units: string;
+}
+
+// An object on a plan. (x, y) is the top-left of its footprint on the floor, in millimetres;
+// `width` and `depth` are its own size before rotation, so at 90° or 270° the footprint is
+// `depth` wide and `width` deep.
+export interface LayoutObject {
+  depth: number;
+  height?: number;
+  // ZONE, RACK_RUN, SHELF_UNIT, FLOOR_BLOCK, AISLE, DOCK_DOOR, STAGING_LANE, QUARANTINE_AREA, WALL, COLUMN or SPACE
+  kind: string;
+  name?: string;
+  // Stays the same when the version is copied, so generated locations keep their rows
+  objectKey: string;
+  // The kind's settings (see `Props`)
+  props?: Record<string, unknown>;
+  // The storage region of its locations; a generating object without one takes its zone's
+  region?: string | null;
+  // 0, 90, 180 or 270, clockwise
+  rotation?: number;
+  width: number;
+  x: number;
+  y: number;
+}
+
 // The size of a warehouse's floor map.
 export interface LayoutSizeDto {
   // In inches
   layoutHeight: number;
   // In inches
   layoutWidth: number;
+}
+
+// An object an admin saved to place again.
+export interface LayoutTemplate {
+  depth: number;
+  height: number;
+  id: number;
+  kind: string;
+  name: string;
+  props: Record<string, unknown>;
+  warehouseId: number;
+  width: number;
+}
+
+export interface LayoutTemplateDto {
+  depth: number;
+  height?: number;
+  kind: string;
+  name: string;
+  props?: Record<string, unknown>;
+  width: number;
+}
+
+// A version of a warehouse's layout, without its objects.
+export interface LayoutVersion {
+  basedOn?: number | null;
+  // Millimetres; 0 when not set
+  clearHeight: number;
+  createdAt?: string | null;
+  createdBy: number;
+  // Millimetres
+  floorDepth: number;
+  // Millimetres
+  floorWidth: number;
+  id: number;
+  note?: string | null;
+  publishedAt?: string | null;
+  publishedBy?: number | null;
+  // Bumped by every draft save; send it back with the next save
+  revision: number;
+  // DRAFT, PUBLISHED or ARCHIVED
+  status: string;
+  // How sizes are shown: FT or M. They are always stored in millimetres.
+  units: string;
+  updatedAt?: string | null;
+  version: number;
+  warehouseId: number;
 }
 
 // A SKU's stock on hand in one warehouse, from the ledger and from the lots (they should match).
@@ -1233,6 +1370,15 @@ export interface LoadSchedule {
 export interface LoadStatusDto {
   // SCHEDULED, IN_TRANSIT, PICKING, AT_DOCK, UNLOADING, LOADING, COMPLETED or CANCELLED
   status: string;
+}
+
+// What publishing would do to the warehouse's locations.
+export interface LocationDiff {
+  added: DiffAdded[];
+  changed: DiffChanged[];
+  removed: DiffRemoved[];
+  // Locations that keep their row and change nothing
+  unchanged: number;
 }
 
 export interface LoginRequestDto {
@@ -1388,6 +1534,8 @@ export interface MantainanceDto {
 export interface MapStorage {
   capacity: number;
   id: number;
+  // The layout object it was generated from, if any (design.md §25)
+  layoutObjectKey?: string | null;
   mapHeight?: number | null;
   mapWidth?: number | null;
   mapX?: number | null;
@@ -1506,6 +1654,11 @@ export interface NewContainersDto {
   // Put them in this pallet
   parentLpn?: string | null;
   warehouseId: number;
+}
+
+// Opens a draft: a copy of the published version, or of the version named.
+export interface NewDraftDto {
+  fromVersionId?: number | null;
 }
 
 // A new user (`POST /api/users`).
@@ -2019,11 +2172,30 @@ export interface PlannedLoad {
   qty: number;
 }
 
+// A problem the check found. Errors block publishing; warnings don't.
+export interface Problem {
+  // e.g. OVERLAP, OFF_FLOOR, NARROW_AISLE, DOCK_BLOCKED, NO_NAMING_TEMPLATE, DUPLICATE_NAME
+  code: string;
+  message: string;
+  // The objects concerned
+  objectKeys: string[];
+  // ERROR or WARNING
+  severity: string;
+}
+
 // The caller's own name and email (`PUT /api/me`).
 export interface ProfileUpdateDto {
   emailAddress: string;
   firstName: string;
   lastName: string;
+}
+
+// What publishing did.
+export interface PublishResult {
+  added: number;
+  changed: number;
+  removed: number;
+  version: LayoutVersion;
 }
 
 // The storage location a pallet was put in.
@@ -2756,6 +2928,8 @@ export interface ValuationRow {
 export interface WarehouseLayout {
   docks: DockView[];
   layoutHeight?: number | null;
+  // The published layout version the size comes from
+  layoutVersionId?: number | null;
   // `None` until the layout size is set
   layoutWidth?: number | null;
   storage: MapStorage[];

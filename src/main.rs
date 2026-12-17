@@ -34,6 +34,7 @@ mod integrations;
 mod gate;
 mod warehouses;
 mod docks;
+mod layout;
 mod cycle_counts;
 mod notifications;
 mod dashboard;
@@ -184,6 +185,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             }))
             .configure(auth::configure)
             .configure(auth::users::configure)
+            .configure(layout::configure)
             .configure(sso::configure)
             .configure(integrations::configure)
             .configure(gate::configure)
