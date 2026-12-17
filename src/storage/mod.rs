@@ -86,7 +86,8 @@ pub async fn post_storage(
         ("storage_id"=u64, description="Id of storage to update"),
     ),
     responses(
-        (status = 200, body=crate::dto::CreateResponseDto, description = "Successfully updated a storage shelf for warehouse")
+        (status = 200, body=crate::dto::CreateResponseDto, description = "Successfully updated a storage shelf for warehouse"),
+        (status = 400, description = "Bad values, or a location made by the warehouse layout (change it there)"),
     ),
     security(
         ("api_key" = [])
@@ -102,6 +103,16 @@ pub async fn put_storage(
     crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageSettings)?;
     validate_storage(&body).map_err(ServiceError::BadRequest)?;
     let (warehouse_id, id) = path.into_inner();
+    // A location made from the layout belongs to it: the next publish would undo a hand edit.
+    let generated: Option<Option<String>> = sqlx::query_scalar("SELECT layout_object_key FROM storage_space WHERE id = ? AND warehouse_id = ?")
+        .bind(id)
+        .bind(warehouse_id)
+        .fetch_optional(&app_state.pool)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    if generated.flatten().is_some() {
+        return Err(ServiceError::BadRequest(format!("{} is made by the warehouse layout: change it in the layout editor", body.name)).into());
+    }
     let id = update_storage(&auth, warehouse_id, id, &body, &app_state.pool)
         .await
         .map_err(|err| ServiceError::NotFound(err.to_string()))?;

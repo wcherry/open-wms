@@ -44,6 +44,14 @@ pub async fn run_migrations(pool: &SqlitePool, seed_demo_data: bool) -> Result<(
         info!("Gave {opened} lots their opening ledger balance");
     }
 
+    // The old floor maps become published layouts (agent_docs/design.md §25).
+    let layouts = crate::layout::migrate::migrate_floor_maps(pool)
+        .await
+        .map_err(|err| MigrateError::Execute(sqlx::Error::Protocol(format!("moving floor maps into layouts: {err}"))))?;
+    if layouts > 0 {
+        info!("Moved {layouts} floor maps into layouts");
+    }
+
     // Badge PINs are stored as Argon2 hashes (T21); hash any that were stored in plain text.
     let hashed = crate::auth::service::hash_plaintext_pins(pool)
         .await

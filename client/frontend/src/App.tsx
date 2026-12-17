@@ -21,6 +21,7 @@ import OrdersPage from './OrdersPage';
 import PackingPage from './PackingPage';
 import SettingsPage from './SettingsPage';
 import AccountSettingsPage from './AccountSettingsPage';
+import LayoutPage from './layout/LayoutPage';
 import AdjustmentsPage from './Adjustments';
 import QualityPage from './Quality';
 import MovesPage from './Moves';
@@ -84,6 +85,7 @@ function Shell() {
           <Route path="/account" element={page(<AccountSettingsPage setNotification={n} />)} />
           <Route path="/settings" element={only(['MANAGE_SETTINGS'], <SettingsPage setNotification={n} />)} />
           <Route path="/warehouses" element={page(<WarehousesPage setNotification={n} />)} />
+          <Route path="/warehouse/:warehouseId/layout" element={page(<LayoutPage setNotification={n} />)} />
           <Route path="/warehouse/:warehouseId/storage" element={page(<WarehouseStoragePage setNotification={n} />)} />
           <Route path="/warehouse/:warehouseId" element={page(<WarehousePage setNotification={n} />)} />
           <Route path="/exceptions" element={page(<ExceptionsPage setNotification={n} />)} />

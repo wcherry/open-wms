@@ -88,8 +88,24 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | POST | `/warehouses/{id}/docks` | `post_dock` | admin | ✅ | Name 1–12 characters, unique (409); map position all or none |
 | PUT | `/warehouses/{warehouseId}/docks/{dockId}` | `put_dock` | admin | ✅ | 404 if the dock isn't in the warehouse |
 | DELETE | `/warehouses/{warehouseId}/docks/{dockId}` | `delete_dock` | admin | ✅ | Soft delete; 409 while it has open loads |
-| GET | `/warehouses/{id}/layout` | `get_layout` | any | ✅ | Floor size, storage spaces with occupancy, docks |
-| PUT | `/warehouses/{id}/layout` | `put_layout` | admin | ✅ | Body `{layoutWidth, layoutHeight}` (both > 0) |
+| GET | `/warehouses/{id}/layout` | `get_layout` | any | ✅ | Floor size (inches, from the published layout), storage spaces with occupancy and `layoutObjectKey`, docks, `layoutVersionId` |
+| PUT | `/warehouses/{id}/layout` | `put_layout` | admin | ✅ | Body `{layoutWidth, layoutHeight}` (both > 0); sets the published layout's floor; 409 if an object would be off the floor |
+
+### Warehouse layout (`src/layout/`, design.md §25)
+
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/warehouses/{id}/layouts` | `get_layouts` | any | ✅ | Versions, newest first |
+| GET | `/layouts/{id}` | `get_layout_version` | any | ✅ | `{version, objects}` |
+| POST | `/warehouses/{id}/layouts/draft` | `post_draft` | MANAGE_SETTINGS | ✅ | `{fromVersionId?}`; copies the published (or given) version; 409 if a draft exists |
+| PUT | `/layouts/{id}/objects` | `put_objects` | MANAGE_SETTINGS | ✅ | Replaces a draft's floor and objects; 409 on a stale `revision` |
+| POST | `/layouts/{id}/check` | `post_check` | MANAGE_SETTINGS | ✅ | Problems and the location diff; changes nothing |
+| POST | `/layouts/{id}/publish` | `post_publish` | MANAGE_SETTINGS | ✅ | Generates the locations; 400 with problems, 409 when a removed location is in use; `layout.published` |
+| DELETE | `/layouts/{id}` | `delete_draft` | MANAGE_SETTINGS | ✅ | Discards a draft |
+| GET | `/layouts/{id}/export` | `get_export` | MANAGE_SETTINGS | ✅ | `open-wms-layout` JSON |
+| POST | `/warehouses/{id}/layouts/import` | `post_import` | MANAGE_SETTINGS | ✅ | A draft from an export, new keys, no links |
+| GET/POST | `/warehouses/{id}/layout-templates` | `get_templates`, `post_template` | any / MANAGE_SETTINGS | ✅ | Saved shapes; 409 on a duplicate name |
+| DELETE | `/layout-templates/{id}` | `delete_template` | MANAGE_SETTINGS | ✅ | |
 
 ### Schedules (`src/schedules/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -361,7 +377,8 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. |
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
 | `/warehouses` | `WarehousesPage`, `WarehouseCreateModel` | `GET /warehouses/summary`, `POST /warehouses` | ✅ |
-| `/warehouse/:id` | `WarehousePage`, `FloorMap` | `GET /warehouses/{id}?embed=address`, docks and layout endpoints | ✅ Address, the SVG floor map (size editor, regions coloured, occupancy shown) and dock management |
+| `/warehouse/:id` | `WarehousePage`, `FloorMap` | `GET /warehouses/{id}?embed=address`, docks and layout endpoints | ✅ Address, the SVG floor map (size editor, regions coloured, occupancy shown) and dock management; links to the layout editor |
+| `/warehouse/:id/layout` | `layout/LayoutPage`, `PlanCanvas`, `PropertiesPanel` | the layout endpoints | ✅ The plan (view with fill; edit a draft: palette, drag, resize, rotate, undo, check, publish, versions, import/export) (§25.6) |
 | `/warehouse/storage` | `WarehouseStoragePage`, `StorageDetailsModal` | `GET /warehouses/{id}/storage`, `GET /settings/warehouse`, `GET /warehouses` | ✅ Create New POSTs to `/warehouses/{id}/storage`; clicking a row edits it with PUT |
 | `/workers` | `WorkersPage`, `WorkerDetailsModal`, `UserDeviceRegisterModal` | `GET /warehouses/{id}/workers`, `GET /users?filter=workers`, `POST /workers`, `PATCH /workers/{id}/pin` | ⚠️ Setting the PIN fails (see the API table) |
 | `/users` | `UsersPage` | `GET /users`, `GET /roles`, `PUT /users/{id}/role` | ✅ Users with a role picker (MANAGE_USERS) |

@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Paper, Stack, Table, TableBody,
-  TableCell, TableHead, TableRow, TextField, Typography,
+  TableCell, TableHead, TableRow, TextField, Typography, Link,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import { BaseProps, Dock, Warehouse, WarehouseLayout } from './schema';
-import { useNavigate, useParams } from "react-router";
+import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { api, errorMessage, fetchOne } from './service';
 import Title from './components/Title';
 import FloorMap from './FloorMap';
@@ -83,6 +83,7 @@ export default function WarehousePage({ setNotification }: BaseProps) {
         <Typography sx={{ flexGrow: 1 }}>
           {address ? [address.street1, address.street2, address.city, address.state, address.postalCode].filter(Boolean).join(', ') : ''}
         </Typography>
+        <Button onClick={() => nav(`/warehouse/${warehouseId}/layout`)}>Layout</Button>
         <Button variant="contained" onClick={() => nav(`/warehouse/${warehouseId}/storage`)}>View storage</Button>
       </Stack>
       {error && <Alert severity="error" sx={{ mx: 2, mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
@@ -95,7 +96,9 @@ export default function WarehousePage({ setNotification }: BaseProps) {
           <Button onClick={saveSize} disabled={!size.width || !size.height}>Save size</Button>
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-          Place storage spaces on the map from their storage page (map X, Y, width and height); place docks below.
+          {layout?.layoutVersionId
+            ? <>This map is drawn from the published layout. Change it in the <Link component={RouterLink} to={`/warehouse/${warehouseId}/layout`}>layout editor</Link>.</>
+            : <>Place storage spaces on the map from their storage page (map X, Y, width and height); place docks below. Or draw the whole floor in the <Link component={RouterLink} to={`/warehouse/${warehouseId}/layout`}>layout editor</Link>.</>}
         </Typography>
         {layout && <FloorMap layout={layout} onSelectStorage={() => nav(`/warehouse/${warehouseId}/storage`)} />}
       </Box>

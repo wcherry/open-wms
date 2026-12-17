@@ -69,6 +69,8 @@ pub struct MapStorage {
     pub map_y: Option<i64>,
     pub map_width: Option<i64>,
     pub map_height: Option<i64>,
+    /// The layout object it was generated from, if any (design.md §25)
+    pub layout_object_key: Option<String>,
 }
 
 /// A warehouse's floor map: its size, and every storage space and dock (placed or not).
@@ -79,6 +81,8 @@ pub struct WarehouseLayout {
     /// `None` until the layout size is set
     pub layout_width: Option<i64>,
     pub layout_height: Option<i64>,
+    /// The published layout version the size comes from
+    pub layout_version_id: Option<i64>,
     pub storage: Vec<MapStorage>,
     pub docks: Vec<DockView>,
 }
@@ -284,27 +288,27 @@ pub async fn get_layout(path: web::Path<i64>, _user: AuthenticatedUser, app_stat
     let warehouse_id = path.into_inner();
     let pool = &app_state.pool;
     require_warehouse(warehouse_id, pool).await?;
-    let size: Option<(i64, i64)> = query_as("SELECT layout_width, layout_height FROM warehouse_layouts WHERE warehouse_id = ? AND active")
-        .bind(warehouse_id)
-        .fetch_optional(pool)
-        .await
-        .map_err(FlowError::from)?;
+    let size = crate::layout::service::floor_size_inches(warehouse_id, pool).await?;
     let storage: Vec<MapStorage> = query_as("SELECT ss.id, ss.name, ss.storage_region, ss.space_type, ss.scan_code,
             CAST(ss.temperture AS FLOAT) AS temperature, ss.capacity,
             (SELECT COUNT(DISTINCT COALESCE(p.parent_id, l.pallet_id)) FROM lots l LEFT JOIN pallets p ON p.id = l.pallet_id
                 WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active) AS occupied,
-            ss.map_x, ss.map_y, ss.map_width, ss.map_height
+            ss.map_x, ss.map_y, ss.map_width, ss.map_height, ss.layout_object_key
         FROM storage_space ss WHERE ss.warehouse_id = ? AND ss.active ORDER BY ss.storage_region, ss.id")
         .bind(warehouse_id)
         .fetch_all(pool)
         .await
         .map_err(FlowError::from)?;
     let docks = find_docks(warehouse_id, pool).await.map_err(FlowError::from)?;
-    let (layout_width, layout_height) = size.unzip();
-    Ok(HttpResponse::Ok().json(WarehouseLayout { warehouse_id, layout_width, layout_height, storage, docks }))
+    let (layout_width, layout_height, layout_version_id) = match size {
+        Some((w, h, id)) => (Some(w), Some(h), Some(id)),
+        None => (None, None, None),
+    };
+    Ok(HttpResponse::Ok().json(WarehouseLayout { warehouse_id, layout_width, layout_height, layout_version_id, storage, docks }))
 }
 
-/// Set the size of a warehouse's floor map. Admin only.
+/// Set the size of a warehouse's floor, in inches. A warehouse without a layout gets one with this
+/// floor; otherwise the published layout's floor changes size (409 if an object would be off it). Admin only.
 #[utoipa::path(
     put,
     tag = "Docks",
@@ -316,6 +320,7 @@ pub async fn get_layout(path: web::Path<i64>, _user: AuthenticatedUser, app_stat
         (status = 400, description = "Width and height must be above 0"),
         (status = 403, description = "The caller is not an admin"),
         (status = 404, description = "No such warehouse"),
+        (status = 409, description = "An object on the published layout would be off the floor"),
     ),
 )]
 #[put("/warehouses/{id}/layout")]
@@ -331,17 +336,7 @@ pub async fn put_layout(
     if body.layout_width <= 0 || body.layout_height <= 0 {
         return Err(FlowError::Invalid("Layout width and height must be above 0".to_string()).into());
     }
-    query("INSERT INTO warehouse_layouts (warehouse_id, layout_width, layout_height, created_by, updated_by) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(warehouse_id) DO UPDATE SET layout_width = excluded.layout_width, layout_height = excluded.layout_height,
-            active = true, updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP")
-        .bind(warehouse_id)
-        .bind(body.layout_width)
-        .bind(body.layout_height)
-        .bind(user.user_id)
-        .bind(user.user_id)
-        .execute(&app_state.pool)
-        .await
-        .map_err(FlowError::from)?;
+    crate::layout::service::set_floor_size(warehouse_id, body.layout_width, body.layout_height, &app_state, user.user_id).await?;
     Ok(HttpResponse::Ok().json(body))
 }
 

@@ -53,8 +53,10 @@ pub mod event {
     pub const TRANSFER_SHIPPED: &str = "transfer.shipped";
     /// A transfer was received in full in the other warehouse
     pub const TRANSFER_RECEIVED: &str = "transfer.received";
+    /// A warehouse layout was published, with the locations it added, changed and removed (design.md §25)
+    pub const LAYOUT_PUBLISHED: &str = "layout.published";
     pub const TEST: &str = "test";
-    pub const ALL: [&str; 17] = [
+    pub const ALL: [&str; 18] = [
         LOAD_CREATED,
         LOAD_STATUS_CHANGED,
         LOAD_COMPLETED,
@@ -72,6 +74,7 @@ pub mod event {
         INVENTORY_MOVED,
         TRANSFER_SHIPPED,
         TRANSFER_RECEIVED,
+        LAYOUT_PUBLISHED,
     ];
 }
 

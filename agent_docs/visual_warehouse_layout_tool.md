@@ -202,8 +202,11 @@ L4 can start on the 2D plan as soon as L1 lands; its 3D overlays wait for L3.
 | L-D10 | Rollback | Always through a new draft, never directly |
 | L-D11 | Drawing input | Drawn by hand in the tool from a basic set of shape templates; no DXF / CAD import |
 | L-D12 | Weight limits | None: racks carry no weight limits, and putaway doesn't check weight |
+| L-D14 | Editing in 3D | Simple edits (move, rotate a selected object) in 3D; everything else on the 2D plan |
+| L-D15 | Old floor map units | 1 unit = 1 inch (25.4 mm) when the floor map moves into version 1 |
+| L-D16 | Docks on the plan | Dock doors link to existing docks; publishing never creates or retires a dock |
 | L-D13 | Roadmap fit | Its own roadmap ([roadmaps/layout-tool.md](roadmaps/layout-tool.md)), independent of the other groups. Group B is complete, so L2 and L4 pick up what B6 and B7 deferred (KI-82, KI-83) |
 
 Open questions:
 
-- [ ] Can racks be edited in the 3D view, or only on the 2D plan? This doc assumes the 2D plan only (L-D2).
+- [x] Can racks be edited in the 3D view, or only on the 2D plan? Answered (2026-12-17): simple edits in 3D (move or rotate a selected object); the main editing stays on the 2D plan. See L-D14.

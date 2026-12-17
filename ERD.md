@@ -78,15 +78,59 @@ erDiagram
         int layout_height
     }
 
+    layout_versions {
+        int id PK
+        bigint warehouse_id FK
+        int version
+        varchar status "DRAFT, PUBLISHED, ARCHIVED"
+        varchar units "FT or M"
+        int floor_width "mm"
+        int floor_depth "mm"
+        int clear_height "mm"
+        int based_on FK
+        int revision
+        int published_by FK
+    }
+
+    layout_objects {
+        int id PK
+        int version_id FK
+        varchar object_key "kept across versions"
+        varchar kind
+        varchar name
+        int x "mm"
+        int y "mm"
+        int rotation
+        int width
+        int depth
+        int height
+        varchar region
+        text props "JSON"
+    }
+
+    layout_templates {
+        int id PK
+        bigint warehouse_id FK
+        varchar name
+        varchar kind
+        text props "JSON"
+        boolean active
+    }
+
     docks {
         int id PK
         varchar name
+        varchar layout_object_key
         bigint warehouse_id FK
     }
 
     storage_space {
         int id PK
         varchar name
+        varchar layout_object_key "with bay, level, position: a generated location's identity"
+        int bay
+        int level
+        int position
         varchar storage_region
         varchar space_type
         varchar scan_code
@@ -372,7 +416,10 @@ erDiagram
     addresses ||--o{ companies : "location of"
 
     %% Warehouses
-    warehouses ||--o{ warehouse_layouts : "has"
+    warehouses ||--o{ warehouse_layouts : "has (superseded by layout_versions)"
+    warehouses ||--o{ layout_versions : "has"
+    layout_versions ||--o{ layout_objects : "contains"
+    warehouses ||--o{ layout_templates : "has"
     warehouses ||--o{ docks : "has"
     warehouses ||--o{ storage_space : "has"
     warehouses ||--o{ loads : "handles"
