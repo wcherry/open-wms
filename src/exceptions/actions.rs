@@ -43,6 +43,8 @@ pub mod action {
     pub const RELEASE_HOLDS: i32 = 191;
     pub const TASK_TO_QUEUE: i32 = 310;
     pub const REASSIGN_TASK: i32 = 311;
+    pub const ASSIGN_NEXT_TASK: i32 = 320;
+    pub const RECORD_INDIRECT: i32 = 321;
 }
 
 /// A short pick task's location, lot, load and load line, if the load is still open.
@@ -248,6 +250,21 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                     }
                 }
             }
+            Some(ExceptionCode::WorkerIdle) => {
+                let name: Option<String> = query_scalar(
+                    "SELECT u.first_name || ' ' || u.last_name FROM users u
+                     WHERE u.id = ? AND u.active AND EXISTS (SELECT 1 FROM timeclock c WHERE c.user_id = u.id AND c.clock_out IS NULL)",
+                )
+                .bind(ref_id)
+                .fetch_optional(pool)
+                .await?;
+                if let Some(name) = name {
+                    actions.push(ResolveAction::new(action::ASSIGN_NEXT_TASK, ref_id, format!("Give {name} the next task from the queue")));
+                    for (i, a) in crate::labor::service::ACTIVITIES.iter().enumerate() {
+                        actions.push(ResolveAction::new(action::RECORD_INDIRECT, i as i64, format!("Record {name}'s idle time as {}", a.to_lowercase())));
+                    }
+                }
+            }
             Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | Some(ExceptionCode::LedgerMismatch) | Some(ExceptionCode::CrossDockStale)
             | Some(ExceptionCode::QcOverdue) | Some(ExceptionCode::TransferOverdue) | None => {}
         }
@@ -414,6 +431,29 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
                 Some(name) => format!("Gave task {ref_id} to {name}"),
                 None => format!("Returned task {ref_id} to the queue"),
             }
+        }
+        action::ASSIGN_NEXT_TASK => {
+            let (name, role): (String, String) = query_as("SELECT first_name || ' ' || last_name, role FROM users WHERE id = ?").bind(ref_id).fetch_one(pool).await?;
+            let worker = AuthenticatedUser { user_id: ref_id, role, api_key_id: None };
+            let skip = app_state.get_setting_as_i64_or_default(ex.warehouse_id, "task_skip_minutes", 10);
+            let mut trans = crate::tasks::floor::begin_write(pool).await?;
+            crate::tasks::floor::sync_floor_tasks(&mut trans, Some(ex.warehouse_id), user.user_id).await?;
+            let id = crate::tasks::floor::next_task(&mut trans, &worker, ex.warehouse_id, None, None, skip)
+                .await?
+                .ok_or_else(|| FlowError::Invalid(format!("There is nothing in the queue {name} may do")))?;
+            let task = crate::tasks::floor::find_task(&mut trans, id).await?;
+            trans.commit().await?;
+            format!("Gave {name} task {id}: {}", task.title)
+        }
+        action::RECORD_INDIRECT => {
+            let activity = crate::labor::service::ACTIVITIES.get(chosen.ref_id as usize).copied().unwrap_or("OTHER");
+            let mut trans = crate::tasks::floor::begin_write(pool).await?;
+            let idle = crate::labor::service::idle_workers(&mut trans).await?.into_iter().find(|w| w.user_id == ref_id);
+            let idle = idle.ok_or_else(|| FlowError::Invalid(format!("User {ref_id} isn't idle any more")))?;
+            let note = format!("Recorded from exception {}", ex.id.unwrap_or_default());
+            crate::labor::service::record_activity(&mut trans, ref_id, ex.warehouse_id, activity, idle.since, &note, user.user_id).await?;
+            trans.commit().await?;
+            format!("Recorded {} minutes of {}'s time as {}", idle.minutes, idle.name, activity.to_lowercase())
         }
         action::APPROVE_ADJUSTMENT | action::REJECT_ADJUSTMENT => {
             if !crate::auth::rbac::has(user, crate::auth::rbac::Permission::ApproveAdjustments) {

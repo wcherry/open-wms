@@ -3,6 +3,7 @@ import 'package:mobile/model.dart';
 import 'package:mobile/service.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile/components/notifications_card.dart';
+import 'package:mobile/screens/my_day_screen.dart';
 
 class LandingScreen extends StatefulWidget {
   final Service service;
@@ -91,6 +92,18 @@ class _LandingScreenState extends State<LandingScreen> {
                 onPressed: () => Navigator.of(context).pushNamed('/nextTask', arguments: workerInfo?.defaultWarehouseId ?? 1),
                 icon: const Icon(Icons.playlist_play),
                 label: const Text('Get next task'),
+              ),
+              OutlinedButton.icon(
+                key: const Key('myDay'),
+                onPressed: () => Navigator.of(context).pushNamed('/myDay'),
+                icon: const Icon(Icons.insights),
+                label: const Text('My day'),
+              ),
+              OutlinedButton.icon(
+                key: const Key('indirectWork'),
+                onPressed: () => chooseIndirectWork(context, service),
+                icon: const Icon(Icons.timer),
+                label: const Text('Indirect work'),
               ),
               FilledButton.icon(
                 onPressed: () => Navigator.of(context).pushNamed('/receive'),

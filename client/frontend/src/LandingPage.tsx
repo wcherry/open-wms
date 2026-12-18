@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router';
 import {
   Alert, Box, Chip, LinearProgress, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography,
 } from '@mui/material';
-import { AuthUser, Dashboard, Warehouse } from './schema';
+import { AuthUser, Warehouse } from './schema';
+import type { Dashboard } from './api-types';
 import { api, errorMessage } from './service';
 import { formatShortDateTime } from './helper';
 import PanelBar from './components/PanelBar';
@@ -23,6 +24,17 @@ function Kpi({ label, value, detail, tone, onClick }: {
       {detail && <Typography variant="body2" color="text.secondary">{detail}</Typography>}
     </Paper>
   );
+}
+
+const openTasks = (d: Dashboard) => d.tasks.reduce((n, t) => n + t.waiting + t.inProgress, 0);
+
+/** "pick 12 · put away 3 · 2 late · oldest 45 min" */
+export function taskDetail(d: Dashboard): string {
+  const kinds = d.tasks.map((t) => `${t.kind === 'PUTAWAY' ? 'put away' : t.kind.toLowerCase()} ${t.waiting + t.inProgress}`);
+  const late = d.tasks.reduce((n, t) => n + t.late, 0);
+  const oldest = Math.max(0, ...d.tasks.map((t) => t.oldestMinutes ?? 0));
+  const age = oldest >= 60 ? `${Math.floor(oldest / 60)} h` : `${oldest} min`;
+  return [...kinds, late ? `${late} late` : '', d.tasks.length ? `oldest ${age}` : 'nothing waiting'].filter(Boolean).join(' · ');
 }
 
 /** The landing page: today's KPIs for one warehouse or all of them (design.md §14.4). */
@@ -76,6 +88,10 @@ export default function LandingPage({ user }: { user: AuthUser | null }) {
               detail={`${d.inventory.units} units in ${d.inventory.lots} lots`} />
             <Kpi label="Awaiting putaway" value={d.inventory.awaitingPutaway} detail="pallets received" />
             <Kpi label="On shift now" value={d.workers.onShift} detail={`${d.workers.clockedIn} clocked in`} onClick={() => nav('/schedule')} />
+            <Kpi label="Workers busy" value={d.workers.busy} tone={d.workers.idle ? 'warning' : undefined}
+              detail={`${d.workers.idle} idle of ${d.workers.clockedIn} clocked in`} onClick={() => nav('/labor')} />
+            <Kpi label="Open tasks" value={openTasks(d)} tone={d.tasks.some((t) => t.late) ? 'warning' : undefined}
+              detail={taskDetail(d)} onClick={() => nav('/tasks')} />
             <Kpi label="Cycle counts due" value={d.cycleCounts.due} detail={`${d.cycleCounts.pending} pending`} onClick={() => nav('/cycle-counts')} />
           </Stack>
           <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start' }}>

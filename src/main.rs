@@ -41,6 +41,7 @@ mod dashboard;
 mod reports;
 mod history;
 mod orders;
+mod labor;
 mod tasks;
 mod packing;
 mod shipping;
@@ -206,6 +207,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(picking::configure)
             .configure(orders::configure)
             .configure(tasks::configure)
+            .configure(labor::configure)
             .configure(packing::configure)
             .configure(shipping::configure)
             .configure(waves::configure)

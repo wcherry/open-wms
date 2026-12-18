@@ -25,6 +25,7 @@ import LayoutPage from './layout/LayoutPage';
 import AdjustmentsPage from './Adjustments';
 import QualityPage from './Quality';
 import TasksPage from './TasksPage';
+import LaborPage from './LaborPage';
 import MovesPage from './Moves';
 import TransfersPage from './Transfers';
 import ReplenishmentPage from './Replenishment';
@@ -96,6 +97,7 @@ function Shell() {
           <Route path="/adjustments" element={page(<AdjustmentsPage setNotification={n} />)} />
           <Route path="/quality" element={page(<QualityPage setNotification={n} />)} />
           <Route path="/tasks" element={page(<TasksPage setNotification={n} />)} />
+          <Route path="/labor" element={page(<LaborPage setNotification={n} />)} />
           <Route path="/moves" element={page(<MovesPage setNotification={n} />)} />
           <Route path="/transfers" element={page(<TransfersPage setNotification={n} />)} />
           <Route path="/replenishment" element={page(<ReplenishmentPage setNotification={n} />)} />

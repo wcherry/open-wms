@@ -390,7 +390,13 @@ pub async fn put_confirm(path: web::Path<i64>, web::Json(body): web::Json<Confir
                 qty: body.qty,
                 serials: body.serials.clone(),
             };
-            let (pick_task, picks) = service::confirm(&mut trans, id, &dto, &user).await?;
+            let (pick_task, picks) = match service::confirm(&mut trans, id, &dto, &user).await {
+                Ok(done) => done,
+                Err(e) => {
+                    drop(trans);
+                    return Err(refused(&app, id, &user, e).await);
+                }
+            };
             let changes = crate::orders::service::refresh_load_orders(&mut trans, pick_task.load_id, user.user_id).await?;
             floor::sync_floor_tasks(&mut trans, Some(task.warehouse_id), user.user_id).await.map_err(internal)?;
             let done = floor::find_task(&mut trans, id).await?;
@@ -407,7 +413,13 @@ pub async fn put_confirm(path: web::Path<i64>, web::Json(body): web::Json<Confir
                 to_pallet_scan_code: body.to_pallet_scan_code.clone().filter(|s| !s.trim().is_empty()),
                 serials: (!body.serials.is_empty()).then(|| body.serials.clone()),
             };
-            let (move_task, result) = crate::moves::service::confirm_task(&mut trans, id, &dto, &user).await?;
+            let (move_task, result) = match crate::moves::service::confirm_task(&mut trans, id, &dto, &user).await {
+                Ok(done) => done,
+                Err(e) => {
+                    drop(trans);
+                    return Err(refused(&app, id, &user, e).await);
+                }
+            };
             floor::sync_floor_tasks(&mut trans, Some(task.warehouse_id), user.user_id).await.map_err(internal)?;
             let done = floor::find_task(&mut trans, id).await?;
             trans.commit().await.map_err(internal)?;
@@ -425,6 +437,22 @@ pub async fn put_confirm(path: web::Path<i64>, web::Json(body): web::Json<Confir
         ))
         .into()),
     }
+}
+
+/// A confirm the server turned down for what was scanned (400) is recorded on the task as
+/// REFUSED, for the quality side of labor productivity (design.md §21.2). Returns the error.
+async fn refused(app: &AppState, id: i64, user: &AuthenticatedUser, e: FlowError) -> Error {
+    if let FlowError::Invalid(message) = &e {
+        let detail: String = message.chars().take(255).collect();
+        let recorded = async {
+            let mut conn = app.pool.acquire().await?;
+            floor::record(&mut conn, id, floor::event::REFUSED, user.user_id, Some(detail)).await
+        };
+        if let Err(err) = recorded.await {
+            log::warn!("Couldn't record the refused scan on task {id}: {err}");
+        }
+    }
+    e.into()
 }
 
 /// Report a short pick

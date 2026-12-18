@@ -238,6 +238,17 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | PUT | `/tasks/{id}/confirm` | `put_confirm` | floor work | ✅ | PICK `{locationScan, itemScan, toScanCode, qty?, serials?}`; MOVE/REPLENISH `{toStorageScanCode, qty?, toPalletScanCode?, serials?}`; `{task, pick, picks, move, moved}`; 400 for the kinds finished elsewhere |
 | PUT | `/tasks/{id}/short` | `put_short` | floor work | ✅ | Picks only: `{qty, reason, locationScan, toScanCode, recount, serials?}`; picks what was found, re-allocates the rest, SHORT_PICK exception |
 
+### Labor (`src/labor/`, design.md §21.2)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/labor/live?warehouseId` | `get_live` | MANAGE_WORKFORCE | ✅ | Everyone clocked in or working: task in progress, since when, its standard; indirect activity; minutes idle; today's numbers |
+| GET | `/labor/performance?warehouseId&from&to&groupBy&userId&format` | `get_performance` | any (own numbers only) or MANAGE_WORKFORCE | ✅ | Per worker, team (shift), kind or day: tasks, units, lines, shorts, refused scans, earned vs direct (performance), direct vs clocked (utilization), indirect and unaccounted time, per hour; `total`; `format=csv`. Another worker's numbers without MANAGE_WORKFORCE: 403 |
+| GET | `/labor/standards?warehouseId` | `get_standards` | any | ✅ | The standard in use per kind (engineered before historical, the warehouse's before all-warehouse) and the history |
+| PUT | `/labor/standards` | `put_standard` | MANAGE_WORKFORCE | ✅ | `{warehouseId, kind, baseSeconds, perUnitSeconds, perLineSeconds, perDistanceSeconds, clear?}`; finished tasks are settled first so they keep theirs |
+| POST | `/labor/indirect` | `post_indirect` | floor work | ✅ | `{activity, note?, warehouseId?}` for yourself (MEETING, TRAINING, CLEANING, EQUIPMENT, WAITING, BREAK, OTHER); pauses the task in progress; 201 |
+| PUT | `/labor/indirect/{id}/end` | `put_end_indirect` | floor work (own) or MANAGE_WORKFORCE | ✅ | 409 when already ended. Starting a task also ends it |
+| GET | `/labor/me` | `get_my_day` | any | ✅ | My day: clocked in since, the activity going on, today's numbers, tasks finished |
+
 ### Waves (`src/waves/`, design.md §17.6)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
@@ -360,7 +371,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 
 | Route | Component | Backend calls | Status |
 |---|---|---|---|
-| `/` | `LandingPage` | `GET /dashboard` | ✅ Dashboard: KPI tiles (click through to the pages), next loads, open exceptions; warehouse filter; refreshes every minute. Redirects to `/login` when logged out. |
+| `/` | `LandingPage` | `GET /dashboard` | ✅ Dashboard: KPI tiles (click through to the pages; workers busy and idle, open tasks by kind with late and oldest, design.md §21.2), next loads, open exceptions; warehouse filter; refreshes every minute. Redirects to `/login` when logged out. |
 | `/notifications` | `NotificationsPage` | notification endpoints | ✅ Feed (mark read, mark all read) and subscriptions (add, test, remove). The nav bar shows the unread count, polled every minute. |
 | `/packing` | `PackingPage` | packing, carton type and parcel endpoints | ✅ Station (scan order or tote, open carton, scan items, weigh, close, print label; then "Rate & label", print or void the parcel label), Carton types and Parcels (labels and tracking, close out a carrier for the day) tabs; floor work |
 | `/tasks` | `TasksPage` (`TasksPage.tsx`) | `GET /tasks`, `GET /tasks/workers`, `PUT /tasks/{id}/assign\|priority\|hold\|release\|cancel`, `PUT /tasks/bulk` | ✅ Operations → Tasks (design.md §21.1): board by status or list; filters by kind, due and zone; per card worker, priority, hold; drag a card onto a worker to reassign; bulk assign, priority, hold, release; the workers panel; polls every 15 s |
@@ -388,6 +399,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/warehouse/storage` | `WarehouseStoragePage`, `StorageDetailsModal` | `GET /warehouses/{id}/storage`, `GET /settings/warehouse`, `GET /warehouses` | ✅ Create New POSTs to `/warehouses/{id}/storage`; clicking a row edits it with PUT |
 | `/workers` | `WorkersPage`, `WorkerDetailsModal`, `UserDeviceRegisterModal` | `GET /warehouses/{id}/workers`, `GET /users?filter=workers`, `POST /workers`, `PATCH /workers/{id}/pin` | ⚠️ Setting the PIN fails (see the API table) |
 | `/users` | `UsersPage` | `GET /users`, `GET /roles`, `PUT /users/{id}/role` | ✅ Users with a role picker (MANAGE_USERS) |
+| `/labor` | `LaborPage` (`LaborPage.tsx`) | `GET /labor/live`, `GET /labor/performance`, `GET`/`PUT /labor/standards` | ✅ People → Labor (design.md §21.2): Live (who is doing what, against standard, idle), Performance (period, group by, bar against 100%, CSV), Standards (edit per kind, use historical). Without MANAGE_WORKFORCE: My performance only |
 | `/timesheets` | `TimesheetPage` | `GET /workers/timeclocks` | ⚠️ Works. The page fills the weekday columns from `days[0..6]` by position, so a worker who skips a day has the following days shifted left. |
 | `/companies` | `CompaniesPage` | `GET /companies?type=` | ✅ |
 | `/settings` | `SettingsPage` | `GET /settings`, `PUT /settings`, `DELETE /settings/…` | ✅ Global values or one warehouse's overrides; Save, Reset to global, Add; below, the adjustment reasons editor (`AdjustmentReasonsEditor`, `PUT /adjustment-reasons/{code}`) |
@@ -406,6 +418,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `/start` | `LandingScreen` (welcome, shift list, clock in/out, notifications) | `GET /mobile/worker`, `GET /mobile/worker/shifts`, `PUT /mobile/worker/timecard/{dir}`, `GET /notifications`, `PUT /notifications/{id}/read` | ✅ Backend fixed (T7–T10); not re-tested on a device. `NotificationsCard` lists unread notifications, polled every minute. Get next task; an offline card with Sync now when changes are queued; Log out. |
 | `/settings` | `SettingsPanel` (device id, server, organization, theme) | – | ✅ Server and organization are saved on the device |
 | `/nextTask` | `NextTaskScreen` | `GET /mobile/tasks/next`, `PUT /tasks/{id}/start\|pause\|skip`, `POST /tasks/cluster` | ✅ Get next task for every kind (design.md §21.1): Start or Resume opens its screen (Pick, Move tasks, Count, or Receive for receive and putaway); Pause, Skip (recorded on the task; not for a cluster pick), Done; a zone button and Start cluster (scan totes). The Pick screen shows batch totals and the tote |
+| `/myDay` | `MyDayScreen` (`my_day_screen.dart`) | `GET /labor/me`, `POST /labor/indirect`, `PUT /labor/indirect/{id}/end` | ✅ My day (design.md §21.2): clocked in since, indirect work with End, tasks, units, percent of standard, time split, tasks finished against standard. "Indirect work" on the landing screen and when the queue is empty chooses an activity; queued offline |
 | (from Next task) | `CountScreen` (`count_screen.dart`) | `GET /cycle-counts/{id}`, `PUT /cycle-counts/{id}`, `PUT /tasks/{id}/start` | ✅ Scan the location, enter what was found for each lot (blind), scan a lot or pallet to jump to it, submit; queued offline |
 | (from Next task) | `PickScreen` | `GET /tasks/{id}`, `PUT /tasks/{id}/start`, `confirm`, `short` | ✅ Scan location → item or lot → pallet or tote; Short; confirms queue offline (design.md §17.3) |
 | `/barCodeScanner` | `QuickScanPanel` | – | 🚧 Shows the scanned value only |
@@ -436,6 +449,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | (inline) count variance | `cycle_counts/service.rs::submit_count` | 12 | – |
 | `schedule_due_counts` (schedules counts, no exception) | `cycle_counts/service.rs` | – | `cycle_count_interval_days` (default 30; 0 = off) |
 | `task_stalled` | `operations_rules.rs` | 31 | `task_stalled_minutes` (default 30; design.md §21.1) |
+| `worker_idle` (also settles finished tasks and refreshes historical standards) | `operations_rules.rs` | 32 | `worker_idle_minutes` (default 15; 0 = off), `labor_history_days` (default 30; design.md §21.2) |
 
 ## 5. Settings keys (seeded in `migrations/0002_bootstrap.sql`, global `warehouse_id = 0`)
 
@@ -448,6 +462,8 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `default_storage_region` | '' (migration 0006) | ✅ putaway region when the item has no preference |
 | `task_skip_minutes` | 10 (migration 0027) | ✅ the task queue: a skipped task isn't given to the same worker again for this long |
 | `task_stalled_minutes` | 30 (migration 0027) | ✅ TASK_STALLED rule |
+| `worker_idle_minutes` | 15 (migration 0028) | ✅ WORKER_IDLE rule; 0 turns it off |
+| `labor_history_days` | 30 (migration 0028) | ✅ the window historical labor standards are worked out from |
 | `shift_{1,2,3}_{start,end}_time` | 08:00 / 16:00 / 24:00 | ✅ when a shift is created by schedule editing |
 | `max_late_clock_in_min` | 10 | ✅ missed clock-in rule (code 7) |
 | `putaway_overdue_min` | 120 (migration 0007) | ✅ not-put-away rule (code 10) |
@@ -478,7 +494,9 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `orders`, `order_lines`, `orders_history` | orders, picking, loads | Customer orders; quantities computed from `load_lines`/`picks` via `order_line_id` (design.md §17) |
 | `carton_types`, `cartons`, `carton_contents` | packing, shipping, loads | Packing (design.md §17.4): carton sizes; cartons with SSCC, weight and size, OPEN → CLOSED → LOADED; contents by pick |
 | `integration_outbox` | integrations | Webhook deliveries to send or retry; DEAD after `webhook_max_attempts` (design.md §17.5) |
-| `work_tasks` | tasks, picking, mobile | Floor work as tasks (`kind` PICK so far), one per pick; SHORT tasks hold their quantity off allocation until a count (design.md §17.3). `storage_space.pick_sequence` sets the walk |
+| `work_tasks` | tasks, picking, mobile, labor | Floor work as tasks, every kind (design.md §21.1); settled with `done_by`, units, lines, distance, standard and actual seconds when finished (§21.2); SHORT tasks hold their quantity off allocation until a count (design.md §17.3). `storage_space.pick_sequence` sets the walk |
+| `work_task_events`, `worker_task_kinds`, `worker_zones` | tasks, labor | What happened to each task (§21.1); what each worker may do and where |
+| `labor_standards`, `indirect_activities` | labor | Standards per kind (engineered, historical; ended rows kept), time on work that isn't a task (§21.2) |
 | `cycle_counts`, `cycle_count_lines` | cycle_counts | One count per location and day; lines are written on submit |
 | `schedule_pallets` | schedules | The saved load schedule: one row per unit of work (shift, worker assignment, load, pallet, dock, times). Rebuilt by migration 0006. |
 | `shifts`, `shift_workers` | mobile, warehouses, schedules | The only schedule model. Schedule editing creates shifts; assignments are deactivated, never deleted. |

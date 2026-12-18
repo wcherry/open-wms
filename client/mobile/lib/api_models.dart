@@ -2537,6 +2537,8 @@ class Dashboard {
   final LoadKpis outbound;
   /// The latest open exceptions
   final List<RecentException> recentExceptions;
+  /// Open tasks of each kind that has any
+  final List<TaskKindKpis> tasks;
   /// The next open loads, soonest first
   final List<UpcomingLoad> upcomingLoads;
   final int warehouseId;
@@ -2550,6 +2552,7 @@ class Dashboard {
     required this.inventory,
     required this.outbound,
     required this.recentExceptions,
+    required this.tasks,
     required this.upcomingLoads,
     required this.warehouseId,
     required this.workers,
@@ -2563,6 +2566,7 @@ class Dashboard {
         inventory: InventoryKpis.fromJson(json['inventory'] as Map<String, dynamic>),
         outbound: LoadKpis.fromJson(json['outbound'] as Map<String, dynamic>),
         recentExceptions: (json['recentExceptions'] as List<dynamic>).map((e) => RecentException.fromJson(e as Map<String, dynamic>)).toList(),
+        tasks: (json['tasks'] as List<dynamic>).map((e) => TaskKindKpis.fromJson(e as Map<String, dynamic>)).toList(),
         upcomingLoads: (json['upcomingLoads'] as List<dynamic>).map((e) => UpcomingLoad.fromJson(e as Map<String, dynamic>)).toList(),
         warehouseId: (json['warehouseId'] as num).toInt(),
         workers: WorkerKpis.fromJson(json['workers'] as Map<String, dynamic>),
@@ -2576,6 +2580,7 @@ class Dashboard {
         'inventory': inventory.toJson(),
         'outbound': outbound.toJson(),
         'recentExceptions': recentExceptions.map((e) => e.toJson()).toList(),
+        'tasks': tasks.map((e) => e.toJson()).toList(),
         'upcomingLoads': upcomingLoads.map((e) => e.toJson()).toList(),
         'warehouseId': warehouseId,
         'workers': workers.toJson(),
@@ -3033,6 +3038,51 @@ class ExceptionKpis {
       };
 }
 
+/// A task the worker finished today.
+class FinishedTask {
+  final int? actualSeconds;
+  final DateTime? finishedAt;
+  final int id;
+  final String kind;
+  final double? standardSeconds;
+  final String status;
+  final String title;
+  final int? units;
+
+  const FinishedTask({
+    this.actualSeconds,
+    this.finishedAt,
+    required this.id,
+    required this.kind,
+    this.standardSeconds,
+    required this.status,
+    required this.title,
+    this.units,
+  });
+
+  factory FinishedTask.fromJson(Map<String, dynamic> json) => FinishedTask(
+        actualSeconds: json['actualSeconds'] == null ? null : (json['actualSeconds'] as num).toInt(),
+        finishedAt: json['finishedAt'] == null ? null : DateTime.parse(json['finishedAt'] as String),
+        id: (json['id'] as num).toInt(),
+        kind: json['kind'] as String,
+        standardSeconds: json['standardSeconds'] == null ? null : (json['standardSeconds'] as num).toDouble(),
+        status: json['status'] as String,
+        title: json['title'] as String,
+        units: json['units'] == null ? null : (json['units'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'actualSeconds': actualSeconds,
+        'finishedAt': finishedAt?.toUtc().toIso8601String(),
+        'id': id,
+        'kind': kind,
+        'standardSeconds': standardSeconds,
+        'status': status,
+        'title': title,
+        'units': units,
+      };
+}
+
 /// Someone who does floor work, and what they are doing.
 class FloorWorker {
   /// Clocked in now
@@ -3439,6 +3489,72 @@ class ImportedOrder {
   Map<String, dynamic> toJson() => {
         'id': id,
         'orderNumber': orderNumber,
+      };
+}
+
+class IndirectActivity {
+  /// MEETING, TRAINING, CLEANING, EQUIPMENT, WAITING, BREAK or OTHER
+  final String activity;
+  final DateTime? endedAt;
+  final int id;
+  final String? note;
+  final DateTime startedAt;
+  final int userId;
+  final int warehouseId;
+
+  const IndirectActivity({
+    required this.activity,
+    this.endedAt,
+    required this.id,
+    this.note,
+    required this.startedAt,
+    required this.userId,
+    required this.warehouseId,
+  });
+
+  factory IndirectActivity.fromJson(Map<String, dynamic> json) => IndirectActivity(
+        activity: json['activity'] as String,
+        endedAt: json['endedAt'] == null ? null : DateTime.parse(json['endedAt'] as String),
+        id: (json['id'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        startedAt: DateTime.parse(json['startedAt'] as String),
+        userId: (json['userId'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'activity': activity,
+        'endedAt': endedAt?.toUtc().toIso8601String(),
+        'id': id,
+        'note': note,
+        'startedAt': startedAt.toUtc().toIso8601String(),
+        'userId': userId,
+        'warehouseId': warehouseId,
+      };
+}
+
+class IndirectDto {
+  final String activity;
+  final String? note;
+  /// Default: the worker's warehouse
+  final int? warehouseId;
+
+  const IndirectDto({
+    required this.activity,
+    this.note,
+    this.warehouseId,
+  });
+
+  factory IndirectDto.fromJson(Map<String, dynamic> json) => IndirectDto(
+        activity: json['activity'] as String,
+        note: json['note'] == null ? null : json['note'] as String,
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'activity': activity,
+        'note': note,
+        'warehouseId': warehouseId,
       };
 }
 
@@ -4108,6 +4224,135 @@ class KitWorkOrderDto {
       };
 }
 
+class LaborStandard {
+  final double baseSeconds;
+  final DateTime effectiveFrom;
+  final DateTime? endedAt;
+  final int id;
+  final String kind;
+  /// Seconds per metre walked
+  final double perDistanceSeconds;
+  final double perLineSeconds;
+  final double perUnitSeconds;
+  /// HISTORICAL: the tasks it was worked out from; 0 for a starting point
+  final int samples;
+  /// ENGINEERED or HISTORICAL
+  final String source;
+  /// 0: every warehouse
+  final int warehouseId;
+
+  const LaborStandard({
+    required this.baseSeconds,
+    required this.effectiveFrom,
+    this.endedAt,
+    required this.id,
+    required this.kind,
+    required this.perDistanceSeconds,
+    required this.perLineSeconds,
+    required this.perUnitSeconds,
+    required this.samples,
+    required this.source,
+    required this.warehouseId,
+  });
+
+  factory LaborStandard.fromJson(Map<String, dynamic> json) => LaborStandard(
+        baseSeconds: (json['baseSeconds'] as num).toDouble(),
+        effectiveFrom: DateTime.parse(json['effectiveFrom'] as String),
+        endedAt: json['endedAt'] == null ? null : DateTime.parse(json['endedAt'] as String),
+        id: (json['id'] as num).toInt(),
+        kind: json['kind'] as String,
+        perDistanceSeconds: (json['perDistanceSeconds'] as num).toDouble(),
+        perLineSeconds: (json['perLineSeconds'] as num).toDouble(),
+        perUnitSeconds: (json['perUnitSeconds'] as num).toDouble(),
+        samples: (json['samples'] as num).toInt(),
+        source: json['source'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'baseSeconds': baseSeconds,
+        'effectiveFrom': effectiveFrom.toUtc().toIso8601String(),
+        'endedAt': endedAt?.toUtc().toIso8601String(),
+        'id': id,
+        'kind': kind,
+        'perDistanceSeconds': perDistanceSeconds,
+        'perLineSeconds': perLineSeconds,
+        'perUnitSeconds': perUnitSeconds,
+        'samples': samples,
+        'source': source,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A manager's (ENGINEERED) standard for a kind (`PUT /labor/standards`).
+class LaborStandardDto {
+  final double? baseSeconds;
+  /// Remove the engineered standard: the historical one applies again
+  final bool? clear;
+  final String kind;
+  final double? perDistanceSeconds;
+  final double? perLineSeconds;
+  final double? perUnitSeconds;
+  /// 0: every warehouse
+  final int? warehouseId;
+
+  const LaborStandardDto({
+    this.baseSeconds,
+    this.clear,
+    required this.kind,
+    this.perDistanceSeconds,
+    this.perLineSeconds,
+    this.perUnitSeconds,
+    this.warehouseId,
+  });
+
+  factory LaborStandardDto.fromJson(Map<String, dynamic> json) => LaborStandardDto(
+        baseSeconds: json['baseSeconds'] == null ? null : (json['baseSeconds'] as num).toDouble(),
+        clear: json['clear'] == null ? null : json['clear'] as bool,
+        kind: json['kind'] as String,
+        perDistanceSeconds: json['perDistanceSeconds'] == null ? null : (json['perDistanceSeconds'] as num).toDouble(),
+        perLineSeconds: json['perLineSeconds'] == null ? null : (json['perLineSeconds'] as num).toDouble(),
+        perUnitSeconds: json['perUnitSeconds'] == null ? null : (json['perUnitSeconds'] as num).toDouble(),
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'baseSeconds': baseSeconds,
+        'clear': clear,
+        'kind': kind,
+        'perDistanceSeconds': perDistanceSeconds,
+        'perLineSeconds': perLineSeconds,
+        'perUnitSeconds': perUnitSeconds,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// The standards for a warehouse: the one in use for each kind, and every one there has been
+/// (its own and the all-warehouse ones), newest first.
+class LaborStandards {
+  final List<LaborStandard> history;
+  final List<LaborStandard> inUse;
+  final int warehouseId;
+
+  const LaborStandards({
+    required this.history,
+    required this.inUse,
+    required this.warehouseId,
+  });
+
+  factory LaborStandards.fromJson(Map<String, dynamic> json) => LaborStandards(
+        history: (json['history'] as List<dynamic>).map((e) => LaborStandard.fromJson(e as Map<String, dynamic>)).toList(),
+        inUse: (json['inUse'] as List<dynamic>).map((e) => LaborStandard.fromJson(e as Map<String, dynamic>)).toList(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'history': history.map((e) => e.toJson()).toList(),
+        'inUse': inUse.map((e) => e.toJson()).toList(),
+        'warehouseId': warehouseId,
+      };
+}
+
 /// The check's answer: problems, and the location diff.
 class LayoutCheck {
   /// No errors, and no location to be removed is in use
@@ -4482,6 +4727,73 @@ abstract final class Level {
   static const warn = 'WARN';
   static const alert = 'ALERT';
   static const values = <String>[none, ok, warn, alert];
+}
+
+/// Who is doing what right now.
+class LiveWorker {
+  final IndirectActivity? activity;
+  /// Clocked in since; none when not clocked in (but working)
+  final DateTime? clockedInAt;
+  /// Minutes with nothing going on; none while busy
+  final int? idleMinutes;
+  /// Their last task event, or when they clocked in or ended an activity
+  final DateTime? lastEventAt;
+  final String name;
+  final int? taskId;
+  final String? taskKind;
+  /// When they started (or resumed) it
+  final DateTime? taskSince;
+  /// How long it should take, by the standard in use
+  final double? taskStandardSeconds;
+  final String? taskTitle;
+  /// Today so far
+  final PerformanceRow today;
+  final int userId;
+
+  const LiveWorker({
+    this.activity,
+    this.clockedInAt,
+    this.idleMinutes,
+    this.lastEventAt,
+    required this.name,
+    this.taskId,
+    this.taskKind,
+    this.taskSince,
+    this.taskStandardSeconds,
+    this.taskTitle,
+    required this.today,
+    required this.userId,
+  });
+
+  factory LiveWorker.fromJson(Map<String, dynamic> json) => LiveWorker(
+        activity: json['activity'] == null ? null : IndirectActivity.fromJson(json['activity'] as Map<String, dynamic>),
+        clockedInAt: json['clockedInAt'] == null ? null : DateTime.parse(json['clockedInAt'] as String),
+        idleMinutes: json['idleMinutes'] == null ? null : (json['idleMinutes'] as num).toInt(),
+        lastEventAt: json['lastEventAt'] == null ? null : DateTime.parse(json['lastEventAt'] as String),
+        name: json['name'] as String,
+        taskId: json['taskId'] == null ? null : (json['taskId'] as num).toInt(),
+        taskKind: json['taskKind'] == null ? null : json['taskKind'] as String,
+        taskSince: json['taskSince'] == null ? null : DateTime.parse(json['taskSince'] as String),
+        taskStandardSeconds: json['taskStandardSeconds'] == null ? null : (json['taskStandardSeconds'] as num).toDouble(),
+        taskTitle: json['taskTitle'] == null ? null : json['taskTitle'] as String,
+        today: PerformanceRow.fromJson(json['today'] as Map<String, dynamic>),
+        userId: (json['userId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'activity': activity?.toJson(),
+        'clockedInAt': clockedInAt?.toUtc().toIso8601String(),
+        'idleMinutes': idleMinutes,
+        'lastEventAt': lastEventAt?.toUtc().toIso8601String(),
+        'name': name,
+        'taskId': taskId,
+        'taskKind': taskKind,
+        'taskSince': taskSince?.toUtc().toIso8601String(),
+        'taskStandardSeconds': taskStandardSeconds,
+        'taskTitle': taskTitle,
+        'today': today.toJson(),
+        'userId': userId,
+      };
 }
 
 class LoadCarrierDto {
@@ -5736,6 +6048,36 @@ class MovedLot {
         'palletScanCode': palletScanCode,
         'qty': qty,
         'sku': sku,
+      };
+}
+
+/// "My day" on the handheld: today's numbers, the activity going on and the tasks finished.
+class MyDay {
+  final IndirectActivity? activity;
+  final DateTime? clockedInAt;
+  /// The latest first, at most 50
+  final List<FinishedTask> finished;
+  final PerformanceRow today;
+
+  const MyDay({
+    this.activity,
+    this.clockedInAt,
+    required this.finished,
+    required this.today,
+  });
+
+  factory MyDay.fromJson(Map<String, dynamic> json) => MyDay(
+        activity: json['activity'] == null ? null : IndirectActivity.fromJson(json['activity'] as Map<String, dynamic>),
+        clockedInAt: json['clockedInAt'] == null ? null : DateTime.parse(json['clockedInAt'] as String),
+        finished: (json['finished'] as List<dynamic>).map((e) => FinishedTask.fromJson(e as Map<String, dynamic>)).toList(),
+        today: PerformanceRow.fromJson(json['today'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'activity': activity?.toJson(),
+        'clockedInAt': clockedInAt?.toUtc().toIso8601String(),
+        'finished': finished.map((e) => e.toJson()).toList(),
+        'today': today.toJson(),
       };
 }
 
@@ -7088,6 +7430,135 @@ class PasswordResetDto {
 
   Map<String, dynamic> toJson() => {
         'password': password,
+      };
+}
+
+class PerformanceReport {
+  final String from;
+  /// worker, team, kind or day
+  final String groupBy;
+  final List<PerformanceRow> rows;
+  final String to;
+  final PerformanceRow total;
+
+  const PerformanceReport({
+    required this.from,
+    required this.groupBy,
+    required this.rows,
+    required this.to,
+    required this.total,
+  });
+
+  factory PerformanceReport.fromJson(Map<String, dynamic> json) => PerformanceReport(
+        from: json['from'] as String,
+        groupBy: json['groupBy'] as String,
+        rows: (json['rows'] as List<dynamic>).map((e) => PerformanceRow.fromJson(e as Map<String, dynamic>)).toList(),
+        to: json['to'] as String,
+        total: PerformanceRow.fromJson(json['total'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'from': from,
+        'groupBy': groupBy,
+        'rows': rows.map((e) => e.toJson()).toList(),
+        'to': to,
+        'total': total.toJson(),
+      };
+}
+
+/// Productivity of one worker, team, kind of work or day.
+class PerformanceRow {
+  /// Seconds clocked in; none when grouped by kind
+  final int? clockedSeconds;
+  /// Seconds spent on the timed tasks
+  final int directSeconds;
+  /// Standard seconds earned by the timed tasks
+  final double earnedSeconds;
+  final int? indirectSeconds;
+  /// The user id, shift number, task kind or date
+  final String key;
+  final String label;
+  final int lines;
+  final double? linesPerHour;
+  /// Earned ÷ direct, as a percentage; 100 is at standard
+  final double? performance;
+  /// Scans the server refused while confirming (a wrong location, item or pallet)
+  final int refusedScans;
+  /// Tasks that ended short
+  final int shorts;
+  final int tasks;
+  final double? tasksPerHour;
+  /// Tasks timed on a handheld, the ones performance is measured on
+  final int timedTasks;
+  /// Clocked time that is neither a task nor an indirect activity
+  final int? unaccountedSeconds;
+  final int units;
+  /// Per hour clocked in (per hour on tasks when grouped by kind)
+  final double? unitsPerHour;
+  /// Direct ÷ clocked, as a percentage
+  final double? utilization;
+
+  const PerformanceRow({
+    this.clockedSeconds,
+    required this.directSeconds,
+    required this.earnedSeconds,
+    this.indirectSeconds,
+    required this.key,
+    required this.label,
+    required this.lines,
+    this.linesPerHour,
+    this.performance,
+    required this.refusedScans,
+    required this.shorts,
+    required this.tasks,
+    this.tasksPerHour,
+    required this.timedTasks,
+    this.unaccountedSeconds,
+    required this.units,
+    this.unitsPerHour,
+    this.utilization,
+  });
+
+  factory PerformanceRow.fromJson(Map<String, dynamic> json) => PerformanceRow(
+        clockedSeconds: json['clockedSeconds'] == null ? null : (json['clockedSeconds'] as num).toInt(),
+        directSeconds: (json['directSeconds'] as num).toInt(),
+        earnedSeconds: (json['earnedSeconds'] as num).toDouble(),
+        indirectSeconds: json['indirectSeconds'] == null ? null : (json['indirectSeconds'] as num).toInt(),
+        key: json['key'] as String,
+        label: json['label'] as String,
+        lines: (json['lines'] as num).toInt(),
+        linesPerHour: json['linesPerHour'] == null ? null : (json['linesPerHour'] as num).toDouble(),
+        performance: json['performance'] == null ? null : (json['performance'] as num).toDouble(),
+        refusedScans: (json['refusedScans'] as num).toInt(),
+        shorts: (json['shorts'] as num).toInt(),
+        tasks: (json['tasks'] as num).toInt(),
+        tasksPerHour: json['tasksPerHour'] == null ? null : (json['tasksPerHour'] as num).toDouble(),
+        timedTasks: (json['timedTasks'] as num).toInt(),
+        unaccountedSeconds: json['unaccountedSeconds'] == null ? null : (json['unaccountedSeconds'] as num).toInt(),
+        units: (json['units'] as num).toInt(),
+        unitsPerHour: json['unitsPerHour'] == null ? null : (json['unitsPerHour'] as num).toDouble(),
+        utilization: json['utilization'] == null ? null : (json['utilization'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'clockedSeconds': clockedSeconds,
+        'directSeconds': directSeconds,
+        'earnedSeconds': earnedSeconds,
+        'indirectSeconds': indirectSeconds,
+        'key': key,
+        'label': label,
+        'lines': lines,
+        'linesPerHour': linesPerHour,
+        'performance': performance,
+        'refusedScans': refusedScans,
+        'shorts': shorts,
+        'tasks': tasks,
+        'tasksPerHour': tasksPerHour,
+        'timedTasks': timedTasks,
+        'unaccountedSeconds': unaccountedSeconds,
+        'units': units,
+        'unitsPerHour': unitsPerHour,
+        'utilization': utilization,
       };
 }
 
@@ -10021,6 +10492,42 @@ class TaskEvent {
       };
 }
 
+/// Open floor work by kind (design.md §21.1).
+class TaskKindKpis {
+  final int inProgress;
+  final String kind;
+  /// Live and past their due time
+  final int late;
+  /// Minutes the oldest waiting task has waited
+  final int? oldestMinutes;
+  /// Waiting in the queue or for the worker it is assigned to
+  final int waiting;
+
+  const TaskKindKpis({
+    required this.inProgress,
+    required this.kind,
+    required this.late,
+    this.oldestMinutes,
+    required this.waiting,
+  });
+
+  factory TaskKindKpis.fromJson(Map<String, dynamic> json) => TaskKindKpis(
+        inProgress: (json['inProgress'] as num).toInt(),
+        kind: json['kind'] as String,
+        late: (json['late'] as num).toInt(),
+        oldestMinutes: json['oldestMinutes'] == null ? null : (json['oldestMinutes'] as num).toInt(),
+        waiting: (json['waiting'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'inProgress': inProgress,
+        'kind': kind,
+        'late': late,
+        'oldestMinutes': oldestMinutes,
+        'waiting': waiting,
+      };
+}
+
 class TaskPriorityDto {
   /// 1 (most urgent) to 5
   final int priority;
@@ -11289,23 +11796,33 @@ class Worker {
 }
 
 class WorkerKpis {
+  /// Clocked in with a task in progress or on indirect work
+  final int busy;
   /// Users clocked in now
   final int clockedIn;
+  /// Clocked in with nothing going on (design.md §21.2)
+  final int idle;
   /// Workers assigned to a shift running now
   final int onShift;
 
   const WorkerKpis({
+    required this.busy,
     required this.clockedIn,
+    required this.idle,
     required this.onShift,
   });
 
   factory WorkerKpis.fromJson(Map<String, dynamic> json) => WorkerKpis(
+        busy: (json['busy'] as num).toInt(),
         clockedIn: (json['clockedIn'] as num).toInt(),
+        idle: (json['idle'] as num).toInt(),
         onShift: (json['onShift'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
+        'busy': busy,
         'clockedIn': clockedIn,
+        'idle': idle,
         'onShift': onShift,
       };
 }

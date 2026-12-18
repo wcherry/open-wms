@@ -422,6 +422,37 @@ erDiagram
         timestamp due_at
         varchar zone
         bool held
+        int done_by FK
+        int units
+        int lines
+        real distance_m
+        int standard_id FK
+        real standard_seconds
+        int actual_seconds
+    }
+
+    labor_standards {
+        int id PK
+        int warehouse_id "0 = all"
+        varchar kind
+        real base_seconds
+        real per_unit_seconds
+        real per_line_seconds
+        real per_distance_seconds
+        varchar source "ENGINEERED HISTORICAL"
+        int samples
+        timestamp effective_from
+        timestamp ended_at
+    }
+
+    indirect_activities {
+        int id PK
+        int user_id FK
+        int warehouse_id
+        varchar activity
+        timestamp started_at
+        timestamp ended_at
+        varchar note
     }
 
     work_task_events {
@@ -472,6 +503,8 @@ erDiagram
     cycle_counts ||--o| work_tasks : "COUNT"
     users ||--o{ worker_task_kinds : "may do"
     users ||--o{ worker_zones : "works in"
+    labor_standards ||--o{ work_tasks : "measured against"
+    users ||--o{ indirect_activities : "spends time on"
     warehouses ||--o{ layout_templates : "has"
     warehouses ||--o{ docks : "has"
     warehouses ||--o{ storage_space : "has"

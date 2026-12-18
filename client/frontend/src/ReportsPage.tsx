@@ -23,7 +23,7 @@ type TabId = typeof TABS[number];
 const money = (n?: number | null) => n == null ? '–' : n.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
 
 /** Downloads a file from the API (the session cookie goes along). */
-async function download(url: string, fileName: string) {
+export async function download(url: string, fileName: string) {
   const response = await window.fetch(url);
   if (!response.ok) {
     const body = await response.json().catch(() => null);

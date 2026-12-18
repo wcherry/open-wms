@@ -3,7 +3,7 @@
 //! due cycle counts. Thresholds come from settings, per warehouse.
 
 use log::info;
-use sqlx::query_as;
+use sqlx::{query_as, query_scalar};
 
 use crate::common::{AppState, DbError};
 use crate::exceptions::{add_unique_exception, ExceptionCode, ExceptionDto, ExceptionLevel};
@@ -394,6 +394,45 @@ async fn task_stalled(app_state: &AppState) -> Result<usize, DbError> {
     raise(app_state, exceptions).await
 }
 
+/// Workers clocked in with no task in progress, no indirect activity and nothing recorded for
+/// `worker_idle_minutes` (0 turns it off; design.md §21.2). Raised once per idle spell; closed
+/// as soon as they are busy again. Also settles finished tasks and refreshes the historical
+/// labor standards, which are kept by the same run.
+async fn worker_idle(app_state: &AppState) -> Result<usize, DbError> {
+    let mut conn = app_state.pool.acquire().await?;
+    crate::labor::service::settle(&mut conn).await?;
+    let made = crate::labor::service::refresh_historical(&mut conn, |wh| app_state.get_setting_as_i64_or_default(wh, "labor_history_days", 30)).await?;
+    if made > 0 {
+        info!("......Refreshed {made} historical labor standards");
+    }
+    let idle = crate::labor::service::idle_workers(&mut conn).await?;
+    let open: Vec<i64> = query_scalar("SELECT ref_id FROM exceptions WHERE code = ? AND status = 'NEW' AND active")
+        .bind(ExceptionCode::WorkerIdle as i32)
+        .fetch_all(&mut *conn)
+        .await?;
+    for user_id in open.iter().filter(|id| !idle.iter().any(|w| w.user_id == **id)) {
+        crate::labor::service::close_idle(&mut conn, *user_id, "Back at work").await?;
+    }
+    drop(conn);
+    let exceptions = idle
+        .into_iter()
+        .filter_map(|w| {
+            let warehouse_id = w.warehouse_id?;
+            let limit = app_state.get_setting_as_i64_or_default(warehouse_id, "worker_idle_minutes", 15);
+            (limit > 0 && w.minutes >= limit).then(|| {
+                ExceptionDto::new(
+                    format!("{} has been clocked in with nothing going on for {} minutes", w.name, w.minutes),
+                    warehouse_id,
+                    ExceptionLevel::Warning,
+                    ExceptionCode::WorkerIdle,
+                    w.user_id,
+                )
+            })
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
 pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
     info!("..Running Operations Rules");
     let added = low_stock(app_state).await?
@@ -409,7 +448,8 @@ pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
         + cross_dock_stale(app_state).await?
         + qc_overdue(app_state).await?
         + transfer_overdue(app_state).await?
-        + task_stalled(app_state).await?;
+        + task_stalled(app_state).await?
+        + worker_idle(app_state).await?;
     let (replenished, no_reserve) = crate::replenishment::replenish_all(app_state).await?;
     let added = added + no_reserve;
     if replenished > 0 {
