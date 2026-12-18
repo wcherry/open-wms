@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:mobile/app_version.dart';
 import 'package:mobile/components/scanner.dart';
 import 'package:mobile/login_notification.dart';
 import 'package:mobile/screens/quick_scan.dart';
@@ -20,6 +21,8 @@ class _LoginScreenState extends State<LoginScreen> {
   String qrCode = '';
   String pin = '';
   late Service service;
+  /// Set when the server needs a newer app (design.md §21.1)
+  String? tooOld;
 
   ColorScheme selectedColorScheme = const ColorScheme.light();
   
@@ -27,6 +30,19 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     service = widget.service;
+    _checkVersion();
+  }
+
+  /// Asks the server for the oldest app build it accepts. Offline, or on an older server
+  /// without the endpoint, sign-in goes ahead as before.
+  Future<void> _checkVersion() async {
+    try {
+      final v = await service.getServerVersion();
+      if (mounted && appBuild < v.minMobileBuild) {
+        setState(() => tooOld = 'This app (build $appBuild) is too old for the server (${v.version}), which needs build ${v.minMobileBuild} or newer. '
+            'Update the app to sign in.');
+      }
+    } catch (_) {}
   }
 
   void onPressed() {
@@ -104,6 +120,11 @@ class _LoginScreenState extends State<LoginScreen> {
           color: Colors.white,
           child: Padding(padding: const EdgeInsets.all(32),
         child: SizedBox(width: 1000, child: Column(children: [
+          if (tooOld != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Text(tooOld!, key: const Key('updateApp'), style: const TextStyle(color: Colors.red, fontSize: 18)),
+            ),
           const Text(
           'Scan Badge',
           style: TextStyle(
@@ -145,7 +166,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),),
         const SizedBox(height: 16),
-        FilledButton(onPressed: qrCode.length> 12 && pin.length ==4 ? onPressed : null, child: const Text('Submit')),
+        FilledButton(onPressed: tooOld == null && qrCode.length> 12 && pin.length ==4 ? onPressed : null, child: const Text('Submit')),
       ]),
       ),),),),
     );

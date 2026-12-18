@@ -6,7 +6,7 @@ import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:mobile/device_settings.dart';
-import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, ContainerView, KitWorkOrder, MoveResult, MoveTask, PickTask, QcInspection, QcPending, ShortPickResult, WorkTask;
+import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, ContainerView, KitWorkOrder, MoveResult, MoveTask, PickTask, QcInspection, QcPending, ServerVersion, ShortPickResult, Task, WorkTask;
 import 'package:mobile/model.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/token_store.dart';
@@ -193,12 +193,13 @@ class Service {
     return sent;
   }
 
-  /// The next piece of floor work, or null when there is none.
-  /// With [zone], only open picks in that storage region are claimed (zone picking, §17.6).
-  Future<WorkTask?> nextTask(int warehouseId, {List<String> skip = const [], String? zone}) async {
+  /// The next piece of floor work of any kind, claimed for this worker, or null when there is
+  /// none (design.md §21.1). With [zone], only open tasks in that storage region are claimed
+  /// (zone picking, §17.6); with [kinds], only those kinds.
+  Future<WorkTask?> nextTask(int warehouseId, {List<String> skip = const [], String? zone, List<String> kinds = const []}) async {
     final z = zone?.trim() ?? '';
     final query = 'warehouseId=$warehouseId${skip.isEmpty ? '' : '&skip=${Uri.encodeComponent(skip.join(','))}'}'
-        '${z.isEmpty ? '' : '&zone=${Uri.encodeComponent(z)}'}';
+        '${z.isEmpty ? '' : '&zone=${Uri.encodeComponent(z)}'}${kinds.isEmpty ? '' : '&kinds=${kinds.join(',')}'}';
     final response = await _client.get(Uri.parse('$hostName/api/mobile/tasks/next?$query'), headers: _headers);
     if (response.statusCode == 204) return null;
     return WorkTask.fromJson(_decode(response) as Map<String, dynamic>);
@@ -207,26 +208,41 @@ class Service {
   /// Starts a cluster pick (design.md §17.6): one order of a CLUSTER wave per scanned tote.
   /// The orders' picks then come from [nextTask], each naming its tote.
   Future<Cluster> startCluster(int warehouseId, List<String> totes) async {
-    final response = await _client.post(Uri.parse('$hostName/api/pick-tasks/cluster'),
+    final response = await _client.post(Uri.parse('$hostName/api/tasks/cluster'),
         headers: _headers, body: jsonEncode({'warehouseId': warehouseId, 'totes': totes}));
     return Cluster.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
-  /// A pick task, with what to scan (design.md §17.3).
-  Future<PickTask> getPickTask(int id) async {
-    final response = await _client.get(Uri.parse('$hostName/api/pick-tasks/$id'), headers: _headers);
-    return PickTask.fromJson(_decode(response) as Map<String, dynamic>);
+  /// A task of any kind, with its pick or move and what happened to it (design.md §21.1).
+  Future<Task> getTask(int id) async {
+    final response = await _client.get(Uri.parse('$hostName/api/tasks/$id'), headers: _headers);
+    return Task.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
+  /// A pick task, with what to scan (design.md §17.3).
+  Future<PickTask> getPickTask(int id) async {
+    final task = await getTask(id);
+    if (task.pick == null) throw ApiException(400, 'Task $id is not a pick');
+    return task.pick!;
+  }
+
+  /// Marks a task started (or resumed). Offline it is queued; the task is already the worker's.
+  Future<void> startTask(int id) => sendOrQueue('PUT', '/api/tasks/$id/start', description: 'Start task $id');
+
+  /// Pauses the worker's task: it stays theirs until started again.
+  Future<void> pauseTask(int id) => sendOrQueue('PUT', '/api/tasks/$id/pause', description: 'Pause task $id');
+
+  /// Hands a task back to the queue for others; this worker isn't given it again for a while.
+  Future<void> skipTask(int id) => sendOrQueue('PUT', '/api/tasks/$id/skip', description: 'Skip task $id');
+
   /// Marks a pick task started. Offline it is queued; the task is already the picker's.
-  Future<void> startPickTask(int id) =>
-      sendOrQueue('PUT', '/api/pick-tasks/$id/start', description: 'Start pick task $id');
+  Future<void> startPickTask(int id) => startTask(id);
 
   /// Confirms a pick after the scans. Returns false when it was queued offline; the server
   /// checks the scans again when it arrives.
   Future<bool> confirmPickTask(int id,
       {required String locationScan, required String itemScan, required int qty, required String toScanCode, List<String> serials = const []}) async {
-    final answer = await sendOrQueue('PUT', '/api/pick-tasks/$id/confirm',
+    final answer = await sendOrQueue('PUT', '/api/tasks/$id/confirm',
         body: {'locationScan': locationScan, 'itemScan': itemScan, 'qty': qty, 'toScanCode': toScanCode, if (serials.isNotEmpty) 'serials': serials},
         description: 'Pick task $id onto $toScanCode');
     return answer != null;
@@ -235,7 +251,7 @@ class Service {
   /// Reports a short pick. Returns null when it was queued offline.
   Future<ShortPickResult?> shortPickTask(int id,
       {required String locationScan, required int qty, required String reason, String? toScanCode, bool recount = false}) async {
-    final answer = await sendOrQueue('PUT', '/api/pick-tasks/$id/short',
+    final answer = await sendOrQueue('PUT', '/api/tasks/$id/short',
         body: {'locationScan': locationScan, 'qty': qty, 'reason': reason, 'toScanCode': toScanCode, 'recount': recount},
         description: 'Short pick on task $id ($qty found: $reason)');
     return answer == null ? null : ShortPickResult.fromJson(answer as Map<String, dynamic>);
@@ -340,18 +356,52 @@ class Service {
     return ContainerView.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
-  /// Claims the next move or replenish task, or null when there is none.
+  /// A move or replenish task (design.md §16.5).
+  Future<MoveTask> getMoveTask(int id) async {
+    final task = await getTask(id);
+    if (task.move == null) throw ApiException(400, 'Task $id is not a move');
+    return task.move!;
+  }
+
+  /// Claims the next move or replenish task from the one queue, or null when there is none.
   Future<MoveTask?> nextMoveTask(int warehouseId) async {
-    final response = await _client.get(Uri.parse('$hostName/api/mobile/move-tasks/next?warehouseId=$warehouseId'), headers: _headers);
-    if (response.statusCode == 204) return null;
-    return MoveTask.fromJson(_decode(response) as Map<String, dynamic>);
+    final next = await nextTask(warehouseId, kinds: const ['MOVE', 'REPLENISH']);
+    final id = next?.taskId;
+    return id == null ? null : getMoveTask(id);
   }
 
   /// Confirms a move task at the location scanned. Null when queued offline.
   Future<MoveTask?> confirmMoveTask(int id, {required String toStorageScanCode, int? qty}) async {
-    final answer = await sendOrQueue('PUT', '/api/inventory/move-tasks/$id/confirm',
+    final answer = await sendOrQueue('PUT', '/api/tasks/$id/confirm',
         body: {'toStorageScanCode': toStorageScanCode, 'qty': ?qty}, description: 'Confirm move task $id');
-    return answer == null ? null : MoveTask.fromJson(answer as Map<String, dynamic>);
+    if (answer == null) return null;
+    final move = (answer as Map<String, dynamic>)['move'];
+    return move == null ? null : MoveTask.fromJson(move as Map<String, dynamic>);
+  }
+
+  /// A cycle count with its lots (design.md §13). The expected quantities are in the answer;
+  /// the count screen doesn't show them (a blind count).
+  Future<Map<String, dynamic>> getCount(int id) async {
+    final response = await _client.get(Uri.parse('$hostName/api/cycle-counts/$id'), headers: _headers);
+    return _decode(response) as Map<String, dynamic>;
+  }
+
+  /// Submits a count: every lot in the location with the quantity found. Returns false when it
+  /// was queued offline; the server checks it again when it arrives.
+  Future<bool> submitCount(int id, Map<int, int> counted, {String? notes}) async {
+    final answer = await sendOrQueue('PUT', '/api/cycle-counts/$id',
+        body: {
+          'lines': [for (final e in counted.entries) {'lotId': e.key, 'countedQty': e.value}],
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        },
+        description: 'Count $id (${counted.length} lots)');
+    return answer != null;
+  }
+
+  /// The server's version and the oldest app build it accepts. No sign-in needed.
+  Future<ServerVersion> getServerVersion() async {
+    final response = await _client.get(Uri.parse('$hostName/api/version'), headers: _headers);
+    return ServerVersion.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
   /// Lots on a pallet waiting for their QC inspection, with what to check (design.md §16.4).

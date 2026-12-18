@@ -14,7 +14,7 @@ use actix_web::http::{header, Method, StatusCode};
 use actix_web::middleware::Next;
 use actix_web::{get, web, Error, HttpMessage, HttpResponse};
 use serde::Serialize;
-use sqlx::{query, query_as, FromRow, SqlitePool};
+use sqlx::{query, query_as, SqlitePool};
 use utoipa::ToSchema;
 
 use crate::auth::jwt_auth::AuthenticatedUser;
@@ -93,20 +93,21 @@ pub async fn prune_requests(pool: &SqlitePool) -> Result<u64, sqlx::Error> {
 // ------------------------------------------------------------------------------ work queue
 
 /// A piece of floor work.
-#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkTask {
-    /// PICK, RECEIVE, PUTAWAY or COUNT
+    /// PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY or COUNT
     pub kind: String,
     /// `KIND:id`, to skip it in the next request
     pub key: String,
+    /// ASSIGNED (claimed, not started) or IN_PROGRESS (started; resume it)
+    pub status: String,
     pub title: String,
     pub detail: String,
     pub load_id: Option<i64>,
     pub pallet_id: Option<i64>,
     pub pick_id: Option<i64>,
-    /// The stored pick task (`/pick-tasks/{id}`), for PICK
-    #[sqlx(default)]
+    /// The stored task (`/tasks/{id}`)
     pub task_id: Option<i64>,
     pub count_id: Option<i64>,
     /// What to scan first: a pallet, lot or storage location
@@ -114,120 +115,115 @@ pub struct WorkTask {
     /// Where to go
     pub location: Option<String>,
     /// CLUSTER: the tote the pick goes into (design.md §17.6)
-    #[sqlx(default)]
     pub tote_scan_code: Option<String>,
 }
 
-/// The kinds, in the order each role works them. Shipping deadlines first by default.
-fn order_for(role: &str) -> &'static [&'static str] {
-    match role {
-        "receiver" => &["RECEIVE", "PUTAWAY", "COUNT", "PICK"],
-        "picker" => &["PICK", "COUNT", "PUTAWAY", "RECEIVE"],
-        _ => &["PICK", "RECEIVE", "PUTAWAY", "COUNT"],
-    }
-}
-
-fn kind_sql(kind: &str) -> &'static str {
-    match kind {
-        "RECEIVE" => "SELECT 'RECEIVE' AS kind, 'RECEIVE:' || pa.id AS key,
-                'Receive pallet ' || pa.scan_code AS title,
-                'Load ' || l.id || COALESCE(' (' || NULLIF(l.reference_number, '') || ')', '') || ' is ' || l.status AS detail,
-                l.id AS load_id, pa.id AS pallet_id, NULL AS pick_id, NULL AS count_id, pa.scan_code AS scan_code, d.name AS location
-            FROM pallets pa JOIN loads l ON l.id = pa.load_id LEFT JOIN docks d ON d.id = l.dock_id
-            WHERE l.load_type = 'RECEIVING' AND l.active AND l.warehouse_id = ? AND l.status IN ('AT_DOCK', 'UNLOADING')
-              AND EXISTS (SELECT 1 FROM lots WHERE lots.pallet_id = pa.id AND lots.status = 'INCOMING')
-            ORDER BY datetime(l.expected_delivery), pa.id",
-        "PUTAWAY" => "SELECT 'PUTAWAY' AS kind, 'PUTAWAY:' || pa.id AS key,
-                'Put away pallet ' || pa.scan_code AS title,
-                'Received ' || MIN(lo.updated_at) AS detail,
-                pa.load_id AS load_id, pa.id AS pallet_id, NULL AS pick_id, NULL AS count_id, pa.scan_code AS scan_code, NULL AS location
-            FROM pallets pa JOIN lots lo ON lo.pallet_id = pa.id
-            WHERE lo.status = 'RECEIVED' AND lo.storage_id IS NULL AND lo.warehouse_id = ?
-            GROUP BY pa.id ORDER BY MIN(lo.updated_at), pa.id",
-        _ => "SELECT 'COUNT' AS kind, 'COUNT:' || c.id AS key,
-                'Count ' || s.name AS title,
-                'Scheduled for ' || c.scheduled_for AS detail,
-                NULL AS load_id, NULL AS pallet_id, NULL AS pick_id, c.id AS count_id, s.scan_code AS scan_code, s.name AS location
-            FROM cycle_counts c JOIN storage_space s ON s.id = c.storage_id
-            WHERE c.status = 'PENDING' AND c.active AND c.warehouse_id = ? AND c.scheduled_for <= date('now')
-            ORDER BY c.scheduled_for, c.id",
-    }
-}
-
-/// The next task for a user, skipping the given keys. Picks are stored tasks, claimed for the
-/// user (design.md §17.3); the other kinds are worked out when asked for.
+/// The next task for a user from the one queue (agent_docs/design.md §21.1). The tasks named in
+/// `skip` (`KIND:taskId` keys) are handed back first, as if skipped on the task itself.
 pub async fn next_task(
     user: &AuthenticatedUser,
     warehouse_id: i64,
     kinds: Option<&[String]>,
     skip: &[String],
     zone: Option<&str>,
-    pool: &SqlitePool,
+    app_state: &AppState,
 ) -> Result<Option<WorkTask>, crate::common::FlowError> {
-    for kind in order_for(&user.role) {
-        if kinds.is_some_and(|k| !k.iter().any(|x| x == kind)) {
-            continue;
-        }
-        if *kind == "PICK" {
-            let skipped: Vec<i64> = skip.iter().filter_map(|k| k.strip_prefix("PICK:")).filter_map(|id| id.parse().ok()).collect();
-            let mut trans = pool.begin().await?;
-            let claimed = crate::tasks::service::next_pick_task(&mut trans, user.user_id, warehouse_id, &skipped, zone).await?;
-            let task = match claimed {
-                Some(id) => Some(crate::tasks::service::find_task(&mut trans, id).await?),
-                None => None,
+    use crate::tasks::floor;
+    let skip_minutes = app_state.get_setting_as_i64_or_default(warehouse_id, "task_skip_minutes", 10);
+    let mut trans = floor::begin_write(&app_state.pool).await?;
+    crate::tasks::service::sync_pick_tasks(&mut trans, user.user_id).await?;
+    floor::sync_floor_tasks(&mut trans, Some(warehouse_id), user.user_id).await?;
+    trans.commit().await?;
+    floor::suggest_putaways(app_state, Some(warehouse_id), 20).await?;
+    let mut trans = floor::begin_write(&app_state.pool).await?;
+    for id in skip.iter().filter_map(|k| k.split_once(':')).filter_map(|(_, id)| id.parse::<i64>().ok()) {
+        // A task that is someone else's, finished or in a cart's tote isn't skipped.
+        let _ = floor::skip(&mut trans, id, user).await;
+    }
+    let claimed = floor::next_task(&mut trans, user, warehouse_id, kinds, zone, skip_minutes.max(0)).await?;
+    let work = match claimed {
+        Some(id) => Some(work_task(&mut trans, id).await?),
+        None => None,
+    };
+    trans.commit().await?;
+    Ok(work)
+}
+
+/// What the handheld shows for a stored task.
+async fn work_task(conn: &mut sqlx::SqliteConnection, id: i64) -> Result<WorkTask, crate::common::FlowError> {
+    let t = crate::tasks::floor::find_task(conn, id).await?;
+    let mut work = WorkTask {
+        kind: t.kind.clone(),
+        key: format!("{}:{}", t.kind, t.id),
+        status: t.status.clone(),
+        title: t.title.clone(),
+        detail: String::new(),
+        load_id: t.load_id,
+        pallet_id: t.pallet_id,
+        pick_id: t.pick_id,
+        task_id: Some(t.id),
+        count_id: t.cycle_count_id,
+        scan_code: t.from_scan_code.clone().or(t.pallet_scan_code.clone()),
+        location: t.from_location.clone(),
+        tote_scan_code: t.tote_scan_code.clone(),
+    };
+    let reference = t.load_reference.as_deref().filter(|r| !r.is_empty()).map(|r| format!(" ({r})")).unwrap_or_default();
+    match t.kind.as_str() {
+        "PICK" => {
+            let p = crate::tasks::service::find_task(conn, id).await?;
+            let due = p.load_expected.map(|d| format!(", due {}", d.format("%Y-%m-%d %H:%M"))).unwrap_or_default();
+            let order = match (p.group_orders, &p.order_number) {
+                (Some(n), _) if n > 1 => format!(", batch for {n} orders"),
+                (_, Some(o)) => format!(", order {o}"),
+                _ => String::new(),
             };
-            trans.commit().await?;
-            if let Some(t) = task {
-                let due = t.load_expected.map(|d| format!(", due {}", d.format("%Y-%m-%d %H:%M"))).unwrap_or_default();
-                let reference = t.load_reference.as_deref().filter(|r| !r.is_empty()).map(|r| format!(" ({r})")).unwrap_or_default();
-                let order = match (t.group_orders, &t.order_number) {
-                    (Some(n), _) if n > 1 => format!(", batch for {n} orders"),
-                    (_, Some(o)) => format!(", order {o}"),
-                    _ => String::new(),
-                };
-                let tote = t.tote_scan_code.as_deref().map(|tote| format!("; put it in tote {tote}")).unwrap_or_default();
-                let qty = match t.group_qty {
-                    Some(total) => total.to_string(),
-                    None => t.qty_display.clone().unwrap_or_else(|| t.qty.to_string()),
-                };
-                return Ok(Some(WorkTask {
-                    kind: "PICK".to_string(),
-                    key: format!("PICK:{}", t.id),
-                    title: format!("Pick {qty} x {}", t.sku),
-                    detail: format!("For load {}{reference}{order}{due}{tote}", t.load_id),
-                    load_id: Some(t.load_id),
-                    pallet_id: None,
-                    pick_id: Some(t.pick_id),
-                    task_id: Some(t.id),
-                    count_id: None,
-                    scan_code: t.storage_scan_code.clone().or(t.pallet_scan_code.clone()),
-                    location: t.storage_name.clone(),
-                    tote_scan_code: t.tote_scan_code.clone(),
-                }));
-            }
-            continue;
+            let tote = p.tote_scan_code.as_deref().map(|tote| format!("; put it in tote {tote}")).unwrap_or_default();
+            let qty = match p.group_qty {
+                Some(total) => total.to_string(),
+                None => p.qty_display.clone().unwrap_or_else(|| p.qty.to_string()),
+            };
+            work.title = format!("Pick {qty} x {}", p.sku);
+            work.detail = format!("For load {}{reference}{order}{due}{tote}", p.load_id);
+            work.scan_code = p.storage_scan_code.clone().or(p.pallet_scan_code.clone());
+            work.location = p.storage_name.clone();
         }
-        // Few enough rows per kind that skipping in Rust is simpler than building SQL.
-        let tasks: Vec<WorkTask> = query_as(sqlx::AssertSqlSafe(format!("{} LIMIT 200", kind_sql(kind)))).bind(warehouse_id).fetch_all(pool).await?;
-        if let Some(task) = tasks.into_iter().find(|t| !skip.contains(&t.key)) {
-            return Ok(Some(task));
+        "RECEIVE" => {
+            let (status, dock): (String, Option<String>) =
+                query_as("SELECT l.status, d.name FROM loads l LEFT JOIN docks d ON d.id = l.dock_id WHERE l.id = ?").bind(t.load_id).fetch_one(&mut *conn).await?;
+            work.detail = format!("Load {}{reference} is {status}", t.load_id.unwrap_or_default());
+            work.scan_code = t.pallet_scan_code.clone();
+            work.location = dock;
+        }
+        "PUTAWAY" => {
+            work.detail = format!("Received {}", t.created_at.map(|d| d.format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default());
+            work.scan_code = t.pallet_scan_code.clone();
+            // The suggested location; the worker may choose another
+            work.location = t.to_location.clone();
+        }
+        "COUNT" => {
+            work.detail = format!("Due {}", t.due_at.map(|d| (d - chrono::Duration::days(1)).format("%Y-%m-%d").to_string()).unwrap_or_default());
+        }
+        _ => {
+            // MOVE and REPLENISH: from where to where
+            work.scan_code = t.from_scan_code.clone().or(t.pallet_scan_code.clone()).or(t.lot_scan_code.clone());
+            work.detail = format!("From {} to {}", t.from_location.clone().unwrap_or_else(|| "its pallet".to_string()), t.to_location.clone().unwrap_or_default());
         }
     }
-    Ok(None)
+    Ok(work)
 }
 
 fn list(q: &HashMap<String, String>, name: &str) -> Vec<String> {
     q.get(name).map(|v| v.split(',').map(|s| s.trim().to_uppercase()).filter(|s| !s.is_empty()).collect()).unwrap_or_default()
 }
 
-/// The next piece of floor work: a pick, a pallet to receive or put away, or a count
+/// The next piece of floor work, of any kind, claimed for the caller
 #[utoipa::path(
     get, tag = "Mobile", path = "/api/mobile/tasks/next",
     params(
         ("warehouseId" = i64, Query, description = "The warehouse"),
-        ("kinds" = Option<String>, Query, description = "Only these kinds, comma-separated: PICK, RECEIVE, PUTAWAY, COUNT"),
-        ("skip" = Option<String>, Query, description = "Task keys to skip, comma-separated (e.g. PICK:12)"),
-        ("zone" = Option<String>, Query, description = "Only claim open picks in this storage region (zone picking)"),
+        ("kinds" = Option<String>, Query, description = "Only these kinds, comma-separated: PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY, COUNT"),
+        ("skip" = Option<String>, Query, description = "Task keys to skip first, comma-separated (e.g. PICK:12); same as PUT /tasks/{id}/skip"),
+        ("zone" = Option<String>, Query, description = "Only claim open tasks in this storage region (zone picking)"),
     ),
     responses((status = 200, body = WorkTask), (status = 204, description = "Nothing to do"), (status = 403)),
 )]
@@ -238,7 +234,7 @@ pub async fn get_next_task(web::Query(q): web::Query<HashMap<String, String>>, u
     let kinds = list(&q, "kinds");
     let skip = list(&q, "skip");
     let zone = q.get("zone").map(|z| z.trim()).filter(|z| !z.is_empty());
-    let task = next_task(&user, warehouse_id, (!kinds.is_empty()).then_some(kinds.as_slice()), &skip, zone, &app.pool).await?;
+    let task = next_task(&user, warehouse_id, (!kinds.is_empty()).then_some(kinds.as_slice()), &skip, zone, &app).await?;
     Ok(match task {
         Some(task) => HttpResponse::Ok().json(task),
         None => HttpResponse::NoContent().finish(),

@@ -132,9 +132,9 @@ pub async fn put_cancel_wave(path: web::Path<i64>, user: AuthenticatedUser, app:
 ///
 /// Takes up to the wave's cluster size of orders from the most urgent released CLUSTER wave, one
 /// per scanned tote. Their tasks come next from "Get next task", each saying which tote. Floor work.
-#[utoipa::path(tag = "Waves", path = "/api/pick-tasks/cluster", request_body = StartClusterDto,
+#[utoipa::path(tag = "Tasks", path = "/api/tasks/cluster", request_body = StartClusterDto,
     responses((status = 200, body = Cluster, description = "`totes` is empty when no cluster wave has work"), (status = 400), (status = 409, description = "A tote is in use")))]
-#[post("/pick-tasks/cluster")]
+#[post("/tasks/cluster")]
 pub async fn post_cluster(web::Json(body): web::Json<StartClusterDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
     let mut trans = app.pool.begin().await.map_err(internal)?;

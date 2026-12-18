@@ -41,6 +41,7 @@ type Section = { label: string; children: Entry[] };
 export const SECTIONS: Section[] = [
   { label: 'Dashboard', children: [{ to: '/', label: 'Dashboard', end: true }] },
   { label: 'Orders', children: [{ to: '/orders', label: 'Orders' }, { to: '/packing', label: 'Packing', needs: 'FLOOR_WORK' }] },
+  { label: 'Operations', children: [{ to: '/tasks', label: 'Tasks' }] },
   {
     label: 'Inventory', children: [
       { to: '/inventory', label: 'Stock' }, { to: '/adjustments', label: 'Adjustments' }, { to: '/quality', label: 'Holds & QC' },

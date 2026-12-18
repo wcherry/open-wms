@@ -3,8 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Paper, Stack, Table, TableBody, TableCell,
-  TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  Link, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
+import { Link as RouterLink } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from './service';
 import { useAuth } from './auth';
@@ -74,7 +75,7 @@ function AskMoveDialog({ open, onClose, onDone }: { open: boolean; onClose: () =
       qty: what === 'lot' && form.qty ? Number(form.qty) : undefined, toStorageId: form.to ? Number(form.to) : undefined,
       priority: form.priority, note: form.note.trim() || undefined,
     };
-    try { onDone(await api<MoveTask>('POST', '/api/inventory/move-tasks', body)); onClose(); } catch (e) { setError(errorMessage(e)); }
+    try { onDone(await api<MoveTask>('POST', '/api/tasks/moves', body)); onClose(); } catch (e) { setError(errorMessage(e)); }
   };
   return (
     <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
@@ -111,11 +112,11 @@ export default function MovesPage({ setNotification }: BaseProps) {
   const [status, setStatus] = useState(LIVE);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState('');
-  const tasks = useQuery({ queryKey: ['move-tasks', status], queryFn: () => api<MoveTask[]>('GET', `/api/inventory/move-tasks?status=${status}`) });
+  const tasks = useQuery({ queryKey: ['move-tasks', status], queryFn: () => api<MoveTask[]>('GET', `/api/tasks/moves?status=${status}`) });
   const cancel = async (t: MoveTask) => {
     setError('');
     try {
-      await api('PUT', `/api/inventory/move-tasks/${t.id}/cancel`);
+      await api('PUT', `/api/tasks/${t.id}/cancel`);
       setNotification(`Cancelled move task ${t.id}`);
       queryClient.invalidateQueries({ queryKey: ['move-tasks'] });
     } catch (e) { setError(errorMessage(e)); }
@@ -130,7 +131,7 @@ export default function MovesPage({ setNotification }: BaseProps) {
         {can('MANAGE_OPERATIONS') && <Button variant="contained" onClick={() => setAsking(true)}>Ask for a move</Button>}
       </PanelBar>
       <Paper sx={{ p: 2 }}>
-        <Typography color="text.secondary" sx={{ mb: 2 }}>Workers do these on the handheld (Move tasks). Moves done there at once don't appear here.</Typography>
+        <Typography color="text.secondary" sx={{ mb: 2 }}>Workers get these from "Get next task" on the handheld. Moves done there at once don't appear here. All floor work is on the <Link component={RouterLink} to="/tasks">Tasks board</Link>.</Typography>
         {error && <Alert severity="error" onClose={() => setError('')} sx={{ mb: 2 }}>{error}</Alert>}
         <Box sx={{ overflowX: 'auto' }}>
           <Table size="small">

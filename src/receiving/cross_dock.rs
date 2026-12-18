@@ -321,6 +321,7 @@ pub async fn cross_dock(conn: &mut SqliteConnection, app: &AppState, pallet_id: 
         pick_ids.push(pick);
     }
     crate::tasks::service::sync_pick_tasks(conn, user.user_id).await?;
+    crate::tasks::floor::sync_floor_tasks(conn, None, user.user_id).await?;
     let mut loads: Vec<i64> = plan.moves.iter().map(|m| m.load_id).collect();
     loads.sort();
     loads.dedup();

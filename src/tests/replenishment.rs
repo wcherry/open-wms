@@ -52,9 +52,9 @@ async fn a_face_below_min_is_refilled_from_reserve_first_to_expire() {
     assert_eq!(listed[0]["taskStatus"], "OPEN");
 
     // The worker takes it to the face; the ledger says why.
-    let task = call(&app, test::TestRequest::get().uri("/api/mobile/move-tasks/next?warehouseId=1"), &picker, StatusCode::OK).await;
+    let task = call(&app, test::TestRequest::get().uri("/api/mobile/tasks/next?warehouseId=1&kinds=MOVE,REPLENISH"), &picker, StatusCode::OK).await;
     assert_eq!(task["kind"], "REPLENISH");
-    let confirm = test::TestRequest::put().uri(&format!("/api/inventory/move-tasks/{}/confirm", task["id"])).set_json(json!({ "toStorageScanCode": "COOL-F" }));
+    let confirm = test::TestRequest::put().uri(&format!("/api/tasks/{}/confirm", task["taskId"])).set_json(json!({ "toStorageScanCode": "COOL-F" }));
     call(&app, confirm, &picker, StatusCode::OK).await;
     let after = call(&app, test::TestRequest::get().uri(&format!("/api/pick-faces?storageId={cool}")), &picker, StatusCode::OK).await;
     assert_eq!((after[0]["onHand"].as_i64(), after[0]["taskId"].as_i64()), (Some(60), None));
@@ -122,7 +122,7 @@ async fn large_lines_come_from_reserve_and_a_short_face_is_urgent() {
     let extra = scalar(&state, "SELECT MAX(id) FROM lots").await;
     crate::inventory::ledger::backfill(&state.pool).await.unwrap();
     let task = scalar(&state, &format!("SELECT id FROM work_tasks WHERE kind = 'PICK' AND lot_id = {later}")).await;
-    let short = test::TestRequest::put().uri(&format!("/api/pick-tasks/{task}/short")).set_json(json!({ "qty": 0, "reason": "Face empty", "locationScan": "COOL-F" }));
+    let short = test::TestRequest::put().uri(&format!("/api/tasks/{task}/short")).set_json(json!({ "qty": 0, "reason": "Face empty", "locationScan": "COOL-F" }));
     call(&app, short, &picker, StatusCode::OK).await;
     let tasks = replenish_tasks(&state).await;
     assert_eq!(tasks, vec![(extra, 10, 1, "OPEN".to_string())], "urgent, up to max (50 on hand), from the only free reserve");

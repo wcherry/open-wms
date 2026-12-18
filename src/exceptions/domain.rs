@@ -49,10 +49,11 @@ pub enum ExceptionCode {
     QcOverdue = 20,
     /// A transfer is still in transit past its expected date plus `transfer_overdue_grace_hours` (`ref_id` = transfer id).
     TransferOverdue = 21,
+    TaskStalled = 31,
 }
 
 impl ExceptionCode {
-    pub const ALL: [ExceptionCode; 21] = [
+    pub const ALL: [ExceptionCode; 22] = [
         Self::LotExpiry,
         Self::LoadOverdue,
         Self::NoDockAvailable,
@@ -74,6 +75,7 @@ impl ExceptionCode {
         Self::PickOnHeldStock,
         Self::QcOverdue,
         Self::TransferOverdue,
+        Self::TaskStalled,
     ];
 
     pub fn from_i32(code: i32) -> Option<Self> {
@@ -104,6 +106,7 @@ impl ExceptionCode {
             Self::PickOnHeldStock => "PICK_ON_HELD_STOCK",
             Self::QcOverdue => "QC_OVERDUE",
             Self::TransferOverdue => "TRANSFER_OVERDUE",
+            Self::TaskStalled => "TASK_STALLED",
         }
     }
 
@@ -131,6 +134,7 @@ impl ExceptionCode {
             Self::PickOnHeldStock => "A pending pick is on stock that is on hold",
             Self::QcOverdue => "A lot has waited too long for its QC inspection",
             Self::TransferOverdue => "A transfer between warehouses is late",
+            Self::TaskStalled => "A task has been in progress far longer than it should take",
         }
     }
 
@@ -151,6 +155,7 @@ impl ExceptionCode {
             Self::PickOnHeldStock => "PICK",
             Self::QcOverdue => "HOLD",
             Self::TransferOverdue => "TRANSFER",
+            Self::TaskStalled => "TASK",
         }
     }
 }

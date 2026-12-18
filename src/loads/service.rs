@@ -474,6 +474,8 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
 
     let load = find_load(load_id, &mut trans).await?;
     crate::tasks::service::sync_pick_tasks(&mut trans, user.user_id).await?;
+    // A receiving load at the dock has a RECEIVE task per pallet (design.md §21.1)
+    crate::tasks::floor::sync_floor_tasks(&mut trans, Some(load.warehouse_id), user.user_id).await?;
     let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
     trans.commit().await?;
     crate::orders::service::emit_changes(app_state, &changes);
@@ -546,6 +548,9 @@ pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64,
 
     let holds = if result.rows_affected() > 0 { crate::quality::service::on_receipt(&mut trans, pallet_id, user_id).await? } else { Vec::new() };
     let received = if transfer.is_some() { crate::transfers::service::after_receipt(&mut trans, load_id, user_id).await? } else { None };
+    // The pallet's RECEIVE task is done and its PUTAWAY task made (design.md §21.1)
+    let warehouse_id: Option<i64> = sqlx::query_scalar("SELECT warehouse_id FROM loads WHERE id = ?").bind(load_id).fetch_optional(&mut *trans).await?;
+    crate::tasks::floor::sync_floor_tasks(&mut trans, warehouse_id, user_id).await?;
     trans.commit().await?;
     Ok((result.rows_affected(), holds, received))
 }

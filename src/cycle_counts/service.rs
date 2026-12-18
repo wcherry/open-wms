@@ -184,15 +184,18 @@ async fn has_pending_count(storage_id: i64, conn: &mut SqliteConnection) -> Resu
 }
 
 async fn insert_count(warehouse_id: i64, storage_id: i64, date: NaiveDate, user_id: i64, conn: &mut SqliteConnection) -> Result<i64, sqlx::Error> {
-    Ok(query("INSERT INTO cycle_counts (warehouse_id, storage_id, scheduled_for, status, created_by, updated_by) VALUES (?, ?, ?, 'PENDING', ?, ?)")
+    let id = query("INSERT INTO cycle_counts (warehouse_id, storage_id, scheduled_for, status, created_by, updated_by) VALUES (?, ?, ?, 'PENDING', ?, ?)")
         .bind(warehouse_id)
         .bind(storage_id)
         .bind(date.format("%Y-%m-%d").to_string())
         .bind(user_id)
         .bind(user_id)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?
-        .last_insert_rowid())
+        .last_insert_rowid();
+    // Its COUNT task (design.md §21.1)
+    crate::tasks::floor::sync_floor_tasks(conn, Some(warehouse_id), user_id).await?;
+    Ok(id)
 }
 
 /// Schedules a count of each location; a location that already has a pending count is skipped.
@@ -279,6 +282,7 @@ pub async fn submit_count(id: i64, dto: &SubmitCountDto, user: &AuthenticatedUse
         .bind(id)
         .execute(&mut *trans)
         .await?;
+    crate::tasks::floor::sync_floor_tasks(&mut trans, Some(count.warehouse_id), user.user_id).await?;
     trans.commit().await?;
 
     if !variances.is_empty() {
@@ -303,6 +307,7 @@ pub async fn cancel_count(id: i64, user: &AuthenticatedUser, pool: &SqlitePool) 
         .bind(id)
         .execute(&mut *conn)
         .await?;
+    crate::tasks::floor::sync_floor_tasks(&mut conn, Some(count.warehouse_id), user.user_id).await?;
     Ok(())
 }
 

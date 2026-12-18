@@ -52,6 +52,14 @@ pub async fn run_migrations(pool: &SqlitePool, seed_demo_data: bool) -> Result<(
         info!("Moved {layouts} floor maps into layouts");
     }
 
+    // Work already pending (docked pallets, received pallets, due counts) gets its task
+    // (agent_docs/design.md §21.1). The same sync keeps them in step afterwards.
+    let mut conn = pool.acquire().await.map_err(MigrateError::Execute)?;
+    crate::tasks::floor::sync_floor_tasks(&mut conn, None, 0)
+        .await
+        .map_err(|err| MigrateError::Execute(sqlx::Error::Protocol(format!("creating floor tasks: {err}"))))?;
+    drop(conn);
+
     // Badge PINs are stored as Argon2 hashes (T21); hash any that were stored in plain text.
     let hashed = crate::auth::service::hash_plaintext_pins(pool)
         .await

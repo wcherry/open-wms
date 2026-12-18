@@ -23,9 +23,15 @@ import 'package:mobile/token_store.dart';
 http.Response json(Object body, [int status = 200]) =>
     http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
 
+/// `GET /api/tasks/{id}` for a pick: the task with its pick.
+Map<String, dynamic> pickTask(Map<String, dynamic> pick) => {
+      'id': pick['id'], 'warehouseId': 1, 'kind': 'PICK', 'status': pick['status'], 'priority': 3, 'held': false, 'late': false,
+      'title': 'Pick', 'events': [], 'pick': pick,
+    };
+
 void main() {
   test('Generated models read the server JSON', () {
-    final task = WorkTask.fromJson({'kind': 'PUTAWAY', 'key': 'PUTAWAY:4', 'title': 'Put away pallet P-1', 'detail': 'Received today', 'palletId': 4});
+    final task = WorkTask.fromJson({'kind': 'PUTAWAY', 'key': 'PUTAWAY:4', 'status': 'ASSIGNED', 'title': 'Put away pallet P-1', 'detail': 'Received today', 'palletId': 4});
     expect(task.palletId, 4);
     expect(task.loadId, isNull);
     expect(task.toJson()['key'], 'PUTAWAY:4');
@@ -94,10 +100,16 @@ void main() {
 
   testWidgets('Get next task shows the task and skips to the next', (tester) async {
     final requests = <String>[];
+    var skipped = false;
     final client = MockClient((request) async {
-      requests.add(request.url.query);
-      if (request.url.query.contains('skip=COUNT%3A1')) return http.Response('', 204);
-      return json({'kind': 'COUNT', 'key': 'COUNT:1', 'title': 'Count Fresh Veggies', 'detail': 'Scheduled for today', 'location': 'Fresh Veggies', 'countId': 1});
+      requests.add('${request.method} ${request.url.path}?${request.url.query}');
+      if (request.method == 'PUT' && request.url.path == '/api/tasks/41/skip') {
+        skipped = true;
+        return json({});
+      }
+      if (skipped) return http.Response('', 204);
+      return json({'kind': 'COUNT', 'key': 'COUNT:41', 'status': 'ASSIGNED', 'taskId': 41, 'title': 'Count Fresh Veggies', 'detail': 'Due today',
+        'location': 'Fresh Veggies', 'countId': 1});
     });
     final service = Service(DeviceSettings.inMemory(), client: client);
     await tester.pumpWidget(MaterialApp(home: NextTaskScreen(service: service, warehouseId: 1)));
@@ -107,17 +119,21 @@ void main() {
     await tester.tap(find.text('Skip'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('noTask')), findsOneWidget);
-    expect(requests.last, 'warehouseId=1&skip=COUNT%3A1');
+    expect(requests, ['GET /api/mobile/tasks/next?warehouseId=1', 'PUT /api/tasks/41/skip?', 'GET /api/mobile/tasks/next?warehouseId=1']);
   });
 
   testWidgets('A pick checks the scans, then confirms through the offline queue', (tester) async {
     var online = true;
     final sent = <String, Object?>{};
     final client = MockClient((request) async {
-      if (request.method == 'GET' && request.url.path == '/api/pick-tasks/7') {
+      if (request.method == 'GET' && request.url.path == '/api/tasks/7') {
         return json({
-          'id': 7, 'warehouseId': 1, 'status': 'ASSIGNED', 'priority': 3, 'pickId': 70, 'loadId': 5, 'sku': '1000-1000-01', 'qty': 12,
-          'qtyDisplay': '12 CS', 'lotId': 30, 'lotScanCode': 'LOT-A', 'storageName': 'Fresh Veggies', 'storageScanCode': 'LOC-1',
+          'id': 7, 'warehouseId': 1, 'kind': 'PICK', 'status': 'ASSIGNED', 'priority': 3, 'held': false, 'late': false, 'title': 'Pick 12 x 1000-1000-01',
+          'events': [],
+          'pick': {
+            'id': 7, 'warehouseId': 1, 'status': 'ASSIGNED', 'priority': 3, 'pickId': 70, 'loadId': 5, 'sku': '1000-1000-01', 'qty': 12,
+            'qtyDisplay': '12 CS', 'lotId': 30, 'lotScanCode': 'LOT-A', 'storageName': 'Fresh Veggies', 'storageScanCode': 'LOC-1',
+          },
         });
       }
       if (!online) throw const SocketException('no network');
@@ -128,7 +144,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: PickScreen(service: service, taskId: 7)));
     await tester.pumpAndSettle();
     expect(find.text('Pick 12 CS x 1000-1000-01'), findsOneWidget);
-    expect(sent.keys, contains('/api/pick-tasks/7/start'));
+    expect(sent.keys, contains('/api/tasks/7/start'));
 
     await tester.enterText(find.byKey(const Key('scanLocation')), 'LOC-9');
     await tester.testTextInput.receiveAction(TextInputAction.go);
@@ -153,12 +169,12 @@ void main() {
     expect(find.textContaining('Saved offline'), findsOneWidget);
     expect(find.text('Next task'), findsOneWidget);
     final queued = service.queue.items.single;
-    expect((queued.method, queued.path), ('PUT', '/api/pick-tasks/7/confirm'));
+    expect((queued.method, queued.path), ('PUT', '/api/tasks/7/confirm'));
     expect(jsonDecode(queued.body!), {'locationScan': 'loc-1', 'itemScan': 'LOT-A', 'qty': 12, 'toScanCode': 'OUT-1'});
 
     online = true;
     expect(await service.flushQueue(), 1);
-    expect(sent['/api/pick-tasks/7/confirm'], isNotNull);
+    expect(sent['/api/tasks/7/confirm'], isNotNull);
   });
 
   test('A short pick is sent with what was found', () async {
@@ -178,11 +194,11 @@ void main() {
     Object? confirmed;
     final client = MockClient((request) async {
       if (request.method == 'GET') {
-        return json({
+        return json(pickTask({
           'id': 8, 'warehouseId': 1, 'status': 'ASSIGNED', 'priority': 3, 'pickId': 80, 'loadId': 5, 'sku': 'S', 'qty': 10,
           'lotId': 30, 'lotScanCode': 'LOT-A', 'storageName': 'Fresh Veggies', 'storageScanCode': 'LOC-1',
           'groupId': 8, 'groupQty': 25, 'groupOrders': 2, 'toteScanCode': 'T-1',
-        });
+        }));
       }
       if (request.url.path.endsWith('/confirm')) confirmed = jsonDecode(request.body);
       return json({});
@@ -377,17 +393,28 @@ void main() {
   testWidgets('A move task is claimed and confirmed at the destination scanned', (tester) async {
     Object? confirmed;
     var claimed = false;
+    var started = false;
+    final move = {'id': 6, 'kind': 'MOVE', 'warehouseId': 1, 'lotId': 1, 'qty': 45, 'sku': 'S', 'palletScanCode': 'P-1',
+      'fromStorageName': 'Fresh', 'fromStorageScanCode': 'F-1', 'toStorageName': 'Cooler B', 'toStorageScanCode': 'COOL-B',
+      'priority': 2, 'status': 'ASSIGNED'};
     final client = MockClient((request) async {
-      if (request.url.path.endsWith('/move-tasks/next')) {
+      if (request.url.path == '/api/mobile/tasks/next') {
+        expect(request.url.queryParameters['kinds'], 'MOVE,REPLENISH');
         if (claimed) return http.Response('', 204);
         claimed = true;
-        return json({'id': 6, 'kind': 'MOVE', 'warehouseId': 1, 'lotId': 1, 'qty': 45, 'sku': 'S', 'palletScanCode': 'P-1',
-          'fromStorageName': 'Fresh', 'fromStorageScanCode': 'F-1', 'toStorageName': 'Cooler B', 'toStorageScanCode': 'COOL-B',
-          'priority': 2, 'status': 'ASSIGNED'});
+        return json({'kind': 'MOVE', 'key': 'MOVE:6', 'status': 'ASSIGNED', 'taskId': 6, 'title': 'Move 45 x S', 'detail': 'From Fresh to Cooler B'});
+      }
+      if (request.method == 'GET' && request.url.path == '/api/tasks/6') {
+        return json({'id': 6, 'warehouseId': 1, 'kind': 'MOVE', 'status': 'ASSIGNED', 'priority': 2, 'held': false, 'late': false, 'title': 'Move 45 x S',
+          'events': [], 'move': move});
+      }
+      if (request.url.path == '/api/tasks/6/start') {
+        started = true;
+        return json({});
       }
       confirmed = jsonDecode(request.body);
-      expect(request.url.path, '/api/inventory/move-tasks/6/confirm');
-      return json({'id': 6, 'kind': 'MOVE', 'warehouseId': 1, 'priority': 2, 'status': 'DONE'});
+      expect(request.url.path, '/api/tasks/6/confirm');
+      return json({'task': {'id': 6}, 'picks': [], 'move': {...move, 'status': 'DONE'}});
     });
     final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
     await tester.pumpWidget(MaterialApp(home: MoveTasksScreen(service: service, warehouseId: 1)));
@@ -399,6 +426,7 @@ void main() {
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(confirmed, {'toStorageScanCode': 'COOL-B'});
+    expect(started, isTrue, reason: 'starting is recorded on the task');
     expect(find.text('No move tasks waiting.'), findsOneWidget);
   });
 
@@ -431,10 +459,10 @@ void main() {
     Object? confirmed;
     final client = MockClient((request) async {
       if (request.method == 'GET') {
-        return json({
+        return json(pickTask({
           'id': 8, 'warehouseId': 1, 'status': 'ASSIGNED', 'priority': 3, 'pickId': 80, 'loadId': 5, 'sku': 'S', 'qty': 2,
           'lotId': 30, 'lotScanCode': 'LOT-A', 'storageName': 'Fresh', 'storageScanCode': 'LOC-1', 'serialTracking': 'FULL',
-        });
+        }));
       }
       if (request.url.path.endsWith('/confirm')) confirmed = jsonDecode(request.body);
       return json({});

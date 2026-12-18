@@ -218,71 +218,6 @@ pub async fn find_task(conn: &mut SqliteConnection, id: i64) -> FlowResult<PickT
 
 // ------------------------------------------------------------------------------ claiming
 
-/// The picker's next task: one already assigned to them, or else the first open one in walk
-/// order, claimed for them (with the rest of its BATCH group). Tasks in `skip` (by their key:
-/// the group's lead task, or the task) are passed over, and handed back to the queue if they
-/// were only assigned. With `zone`, only open tasks in that storage region are claimed. Open
-/// tasks of CLUSTER waves are handed out only by [`crate::waves::service::start_cluster`].
-/// Returns the task id (the lead's, for a group).
-pub async fn next_pick_task(conn: &mut SqliteConnection, user_id: i64, warehouse_id: i64, skip: &[i64], zone: Option<&str>) -> FlowResult<Option<i64>> {
-    let skipped = format!(",{},", skip.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(","));
-    query("UPDATE work_tasks SET status = 'OPEN', assigned_to = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE kind = 'PICK' AND active AND status = 'ASSIGNED' AND assigned_to = ? AND tote_scan_code IS NULL
-          AND instr(?, ',' || COALESCE(group_id, id) || ',') > 0")
-        .bind(user_id)
-        .bind(user_id)
-        .bind(&skipped)
-        .execute(&mut *conn)
-        .await?;
-
-    let candidates = |mine: bool| {
-        format!(
-            "SELECT COALESCE(t.group_id, t.id) FROM work_tasks t JOIN loads ld ON ld.id = t.load_id LEFT JOIN storage_space ss ON ss.id = t.from_storage_id
-             WHERE t.kind = 'PICK' AND t.active AND t.warehouse_id = ? AND instr(?, ',' || COALESCE(t.group_id, t.id) || ',') = 0 AND {}
-             ORDER BY {WALK_ORDER} LIMIT 50",
-            if mine {
-                "t.status IN ('ASSIGNED', 'IN_PROGRESS') AND t.assigned_to = ? AND ? IS NULL"
-            } else {
-                "t.status = 'OPEN' AND ? IS NOT NULL AND (? IS NULL OR ss.storage_region = ?)
-                 AND NOT EXISTS (SELECT 1 FROM waves w WHERE w.id = t.wave_id AND w.strategy = 'CLUSTER')"
-            }
-        )
-    };
-    let mine: Option<i64> = query_scalar(sql(candidates(true)))
-        .bind(warehouse_id)
-        .bind(&skipped)
-        .bind(user_id)
-        .bind(None::<String>)
-        .fetch_optional(&mut *conn)
-        .await?;
-    if mine.is_some() {
-        return Ok(mine);
-    }
-    let open: Vec<i64> = query_scalar(sql(candidates(false)))
-        .bind(warehouse_id)
-        .bind(&skipped)
-        .bind(user_id)
-        .bind(zone)
-        .bind(zone)
-        .fetch_all(&mut *conn)
-        .await?;
-    for id in open {
-        // Another picker may have claimed it since the read: only OPEN tasks are taken.
-        let claimed = query("UPDATE work_tasks SET status = 'ASSIGNED', assigned_to = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
-            WHERE (id = ? OR group_id = ?) AND status = 'OPEN'")
-            .bind(user_id)
-            .bind(user_id)
-            .bind(id)
-            .bind(id)
-            .execute(&mut *conn)
-            .await?;
-        if claimed.rows_affected() > 0 {
-            return Ok(Some(id));
-        }
-    }
-    Ok(None)
-}
-
 /// The task, checked to be live and not someone else's.
 async fn live_task(conn: &mut SqliteConnection, id: i64, user: &AuthenticatedUser) -> FlowResult<PickTask> {
     let task = find_task(conn, id).await?;
@@ -296,19 +231,6 @@ async fn live_task(conn: &mut SqliteConnection, id: i64, user: &AuthenticatedUse
         )));
     }
     Ok(task)
-}
-
-/// Starts a task: it is the caller's and IN_PROGRESS.
-pub async fn start(conn: &mut SqliteConnection, id: i64, user: &AuthenticatedUser) -> FlowResult<PickTask> {
-    live_task(conn, id, user).await?;
-    query("UPDATE work_tasks SET status = 'IN_PROGRESS', assigned_to = ?, started_at = COALESCE(started_at, CURRENT_TIMESTAMP),
-            updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
-        .bind(user.user_id)
-        .bind(user.user_id)
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    find_task(conn, id).await
 }
 
 // ------------------------------------------------------------------------------ doing
@@ -515,70 +437,3 @@ pub async fn short(conn: &mut SqliteConnection, id: i64, dto: &ShortTaskDto, use
     Ok(ShortPickResult { task: find_task(conn, id).await?, found_qty: dto.qty, short_qty, reallocated: picks, still_short })
 }
 
-/// Someone who can be given pick tasks.
-#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct Picker {
-    pub id: i64,
-    pub name: String,
-    /// Live pick tasks they have now
-    pub open_tasks: i64,
-}
-
-/// Active users who can do floor work: a role with FLOOR_WORK, or a worker record.
-pub async fn find_pickers(conn: &mut SqliteConnection) -> FlowResult<Vec<Picker>> {
-    use crate::auth::rbac::{Permission, ROLES};
-    let roles = ROLES.iter().filter(|(_, _, p)| p.contains(&Permission::FloorWork)).map(|(r, _, _)| format!("'{r}'")).collect::<Vec<_>>().join(", ");
-    let pickers = query_as(sql(format!(
-        "SELECT u.id, u.first_name || ' ' || u.last_name AS name,
-            (SELECT COUNT(*) FROM work_tasks t WHERE t.assigned_to = u.id AND t.active AND t.status IN ('ASSIGNED', 'IN_PROGRESS')) AS open_tasks
-         FROM users u WHERE u.active AND (u.role IN ({roles}) OR EXISTS (SELECT 1 FROM workers w WHERE w.user_id = u.id AND w.active))
-         ORDER BY u.first_name, u.last_name"
-    )))
-    .fetch_all(&mut *conn)
-    .await?;
-    Ok(pickers)
-}
-
-/// Assigns a live task to a user (or back to the queue with `None`).
-pub async fn assign(conn: &mut SqliteConnection, id: i64, to: Option<i64>, by: i64) -> FlowResult<PickTask> {
-    let task = find_task(conn, id).await?;
-    if !task_status::LIVE.contains(&task.status.as_str()) {
-        return Err(FlowError::Conflict(format!("Pick task {id} is {}", task.status)));
-    }
-    if let Some(user_id) = to {
-        let exists: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = ? AND active)").bind(user_id).fetch_one(&mut *conn).await?;
-        if !exists {
-            return Err(FlowError::Invalid(format!("Unknown user {user_id}")));
-        }
-    }
-    let status = match (to, task.status.as_str()) {
-        (None, _) => task_status::OPEN,
-        (Some(_), task_status::IN_PROGRESS) if task.assigned_to == to => task_status::IN_PROGRESS,
-        (Some(_), _) => task_status::ASSIGNED,
-    };
-    query("UPDATE work_tasks SET status = ?, assigned_to = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
-        .bind(status)
-        .bind(to)
-        .bind(by)
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    find_task(conn, id).await
-}
-
-pub async fn set_priority(conn: &mut SqliteConnection, id: i64, priority: i64, by: i64) -> FlowResult<PickTask> {
-    if !(1..=5).contains(&priority) {
-        return Err(FlowError::Invalid(format!("The priority must be 1 to 5: {priority}")));
-    }
-    let changed = query("UPDATE work_tasks SET priority = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND kind = 'PICK' AND active")
-        .bind(priority)
-        .bind(by)
-        .bind(id)
-        .execute(&mut *conn)
-        .await?;
-    if changed.rows_affected() == 0 {
-        return Err(FlowError::NotFound(format!("Pick task {id}")));
-    }
-    find_task(conn, id).await
-}

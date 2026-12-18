@@ -79,7 +79,7 @@ src/
 ├── orders/          # customer orders, load planning; order status follows load lines and picks (§17)
 ├── packing/         # carton types, cartonization, SSCC, pack verification, weight check (§17.4)
 ├── shipping.rs      # the shipment notice (shipment.confirmed) of a completed load (§17.5)
-├── tasks/           # work_tasks: pick tasks follow their picks (sync_pick_tasks), claiming, scan checks, short picks (§17.3)
+├── tasks/           # work_tasks, the one model of floor work (§21.1): every kind in one queue (floor.rs: RECEIVE, PUTAWAY, COUNT kept in step, scoring, events, hold, bulk, workers); pick tasks follow their picks (service.rs, §17.3)
 ├── waves/           # waves and templates: choosing orders, release, batch groups, cluster totes, progress (§17.6)
 ├── freight/         # item freight descriptions, the VICS bill of lading, packing lists (§17.7)
 ├── parcel/          # parcel shipping: the provider trait and EasyPost client, rates, labels, manifests, tracking (§17.9)
@@ -213,6 +213,8 @@ erDiagram
   container_details ||--o{ container_loads : ""
   loads ||--o{ container_loads : ""
 ```
+
+**Floor work is tasks.** Every piece of work on the floor (pick, move, replenish, receive, put away, count) is a `work_tasks` row: made and closed in step with its cause, handed out by one queue (`GET /mobile/tasks/next`), controlled from one board (`/tasks`), with what happened to it in `work_task_events` (design.md §21.1). New kinds of floor work should be new task kinds, not new queues.
 
 The inventory model is **Load → Pallet → Lot → Item(sku)**. A lot is a quantity of one SKU with a best-by date, sitting on a pallet, and optionally placed in a `storage_space`. Inventory is the sum of lots grouped by SKU.
 

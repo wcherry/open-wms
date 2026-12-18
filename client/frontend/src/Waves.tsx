@@ -296,7 +296,7 @@ export default function Waves({ warehouseId, setNotification }: Props) {
   if (status) params.set('status', status);
   const waves = useQuery({ queryKey: ['waves', params.toString()], queryFn: () => api<Wave[]>('GET', `/api/waves?${params}`), refetchInterval: 15_000 });
   const templates = useQuery({ queryKey: ['wave-templates', warehouseId], queryFn: () => api<WaveTemplate[]>('GET', `/api/wave-templates?warehouseId=${warehouseId}`) });
-  const refresh = () => { queryClient.invalidateQueries({ queryKey: ['waves'] }); queryClient.invalidateQueries({ queryKey: ['pick-tasks'] }); };
+  const refresh = () => { queryClient.invalidateQueries({ queryKey: ['waves'] }); queryClient.invalidateQueries({ queryKey: ['pick-tasks'] }); queryClient.invalidateQueries({ queryKey: ['tasks'] }); };
 
   const act = async (w: Wave, action: 'release' | 'cancel') => {
     setError('');

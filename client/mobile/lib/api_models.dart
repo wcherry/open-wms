@@ -992,6 +992,36 @@ class BuildScheduleResponse {
       };
 }
 
+/// One action on several tasks (`PUT /tasks/bulk`).
+class BulkTasksDto {
+  /// ASSIGN (with `userId`, or none for the queue), PRIORITY (with `priority`), HOLD or RELEASE
+  final String action;
+  final List<int> ids;
+  final int? priority;
+  final int? userId;
+
+  const BulkTasksDto({
+    required this.action,
+    required this.ids,
+    this.priority,
+    this.userId,
+  });
+
+  factory BulkTasksDto.fromJson(Map<String, dynamic> json) => BulkTasksDto(
+        action: json['action'] as String,
+        ids: (json['ids'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        priority: json['priority'] == null ? null : (json['priority'] as num).toInt(),
+        userId: json['userId'] == null ? null : (json['userId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'action': action,
+        'ids': ids,
+        'priority': priority,
+        'userId': userId,
+      };
+}
+
 class BuyLabelDto {
   /// One of the rates of the carton's latest quote
   final String rateId;
@@ -1747,6 +1777,56 @@ class ConfirmPickDto {
       };
 }
 
+/// What the worker scanned to finish a task. PICK: `locationScan`, `itemScan` and `toScanCode`.
+/// MOVE and REPLENISH: `toStorageScanCode` (and `toPalletScanCode` to move onto a pallet).
+class ConfirmTaskBody {
+  /// PICK: the SKU, a GTIN of the item, or the lot's code
+  final String? itemScan;
+  /// PICK: the location's scan code (or the pallet's, for stock not yet put away)
+  final String? locationScan;
+  /// Base units. PICK: the full quantity (report a short pick otherwise); MOVE: less when that
+  /// was all there was. Default: all.
+  final int? qty;
+  /// For a serialized item: one serial per unit
+  final List<String>? serials;
+  /// MOVE and REPLENISH: the pallet the stock went onto
+  final String? toPalletScanCode;
+  /// PICK: the outbound pallet or tote the pick goes onto
+  final String? toScanCode;
+  /// MOVE and REPLENISH: where the stock went
+  final String? toStorageScanCode;
+
+  const ConfirmTaskBody({
+    this.itemScan,
+    this.locationScan,
+    this.qty,
+    this.serials,
+    this.toPalletScanCode,
+    this.toScanCode,
+    this.toStorageScanCode,
+  });
+
+  factory ConfirmTaskBody.fromJson(Map<String, dynamic> json) => ConfirmTaskBody(
+        itemScan: json['itemScan'] == null ? null : json['itemScan'] as String,
+        locationScan: json['locationScan'] == null ? null : json['locationScan'] as String,
+        qty: json['qty'] == null ? null : (json['qty'] as num).toInt(),
+        serials: json['serials'] == null ? null : (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
+        toPalletScanCode: json['toPalletScanCode'] == null ? null : json['toPalletScanCode'] as String,
+        toScanCode: json['toScanCode'] == null ? null : json['toScanCode'] as String,
+        toStorageScanCode: json['toStorageScanCode'] == null ? null : json['toStorageScanCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'itemScan': itemScan,
+        'locationScan': locationScan,
+        'qty': qty,
+        'serials': serials,
+        'toPalletScanCode': toPalletScanCode,
+        'toScanCode': toScanCode,
+        'toStorageScanCode': toStorageScanCode,
+      };
+}
+
 /// What the picker scanned.
 class ConfirmTaskDto {
   /// The SKU, a GTIN of the item, or the lot's code
@@ -1785,28 +1865,35 @@ class ConfirmTaskDto {
       };
 }
 
-/// A confirmed pick task.
+/// A finished task.
 class ConfirmedTask {
-  /// The task's pick
-  final Pick pick;
-  /// Every pick made: the task's, and for a BATCH task those of its group
+  final MoveTask? move;
+  final MoveResult? moved;
+  final Pick? pick;
+  /// PICK: every pick made, the task's and for a BATCH task those of its group
   final List<Pick> picks;
-  final PickTask task;
+  final Task task;
 
   const ConfirmedTask({
-    required this.pick,
+    this.move,
+    this.moved,
+    this.pick,
     required this.picks,
     required this.task,
   });
 
   factory ConfirmedTask.fromJson(Map<String, dynamic> json) => ConfirmedTask(
-        pick: Pick.fromJson(json['pick'] as Map<String, dynamic>),
+        move: json['move'] == null ? null : MoveTask.fromJson(json['move'] as Map<String, dynamic>),
+        moved: json['moved'] == null ? null : MoveResult.fromJson(json['moved'] as Map<String, dynamic>),
+        pick: json['pick'] == null ? null : Pick.fromJson(json['pick'] as Map<String, dynamic>),
         picks: (json['picks'] as List<dynamic>).map((e) => Pick.fromJson(e as Map<String, dynamic>)).toList(),
-        task: PickTask.fromJson(json['task'] as Map<String, dynamic>),
+        task: Task.fromJson(json['task'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
-        'pick': pick.toJson(),
+        'move': move?.toJson(),
+        'moved': moved?.toJson(),
+        'pick': pick?.toJson(),
         'picks': picks.map((e) => e.toJson()).toList(),
         'task': task.toJson(),
       };
@@ -2943,6 +3030,69 @@ class ExceptionKpis {
         'byCode': byCode.map((e) => e.toJson()).toList(),
         'errors': errors,
         'warnings': warnings,
+      };
+}
+
+/// Someone who does floor work, and what they are doing.
+class FloorWorker {
+  /// Clocked in now
+  final bool clockedIn;
+  final String? currentKind;
+  /// When they started (or resumed) it
+  final DateTime? currentSince;
+  /// The task in progress, if any
+  final int? currentTaskId;
+  final String? currentTitle;
+  final int id;
+  /// The kinds they may be given, in their order
+  final List<String> kinds;
+  final String name;
+  /// Tasks claimed or assigned to them, not yet started
+  final int queued;
+  final String role;
+  /// The regions they work; empty: all
+  final List<String> zones;
+
+  const FloorWorker({
+    required this.clockedIn,
+    this.currentKind,
+    this.currentSince,
+    this.currentTaskId,
+    this.currentTitle,
+    required this.id,
+    required this.kinds,
+    required this.name,
+    required this.queued,
+    required this.role,
+    required this.zones,
+  });
+
+  factory FloorWorker.fromJson(Map<String, dynamic> json) => FloorWorker(
+        clockedIn: json['clockedIn'] as bool,
+        currentKind: json['currentKind'] == null ? null : json['currentKind'] as String,
+        currentSince: json['currentSince'] == null ? null : DateTime.parse(json['currentSince'] as String),
+        currentTaskId: json['currentTaskId'] == null ? null : (json['currentTaskId'] as num).toInt(),
+        currentTitle: json['currentTitle'] == null ? null : json['currentTitle'] as String,
+        id: (json['id'] as num).toInt(),
+        kinds: (json['kinds'] as List<dynamic>).map((e) => e as String).toList(),
+        name: json['name'] as String,
+        queued: (json['queued'] as num).toInt(),
+        role: json['role'] as String,
+        zones: (json['zones'] as List<dynamic>).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'clockedIn': clockedIn,
+        'currentKind': currentKind,
+        'currentSince': currentSince?.toUtc().toIso8601String(),
+        'currentTaskId': currentTaskId,
+        'currentTitle': currentTitle,
+        'id': id,
+        'kinds': kinds,
+        'name': name,
+        'queued': queued,
+        'role': role,
+        'zones': zones,
       };
 }
 
@@ -5516,7 +5666,7 @@ class MoveTask {
       };
 }
 
-/// A move task to create (`POST /inventory/move-tasks`). Give `lotId` or `palletId`.
+/// A move task to create (`POST /tasks/moves`). Give `lotId` or `palletId`.
 class MoveTaskDto {
   final int? lotId;
   final String? note;
@@ -7340,32 +7490,6 @@ class PickTask {
       };
 }
 
-/// Someone who can be given pick tasks.
-class Picker {
-  final int id;
-  final String name;
-  /// Live pick tasks they have now
-  final int openTasks;
-
-  const Picker({
-    required this.id,
-    required this.name,
-    required this.openTasks,
-  });
-
-  factory Picker.fromJson(Map<String, dynamic> json) => Picker(
-        id: (json['id'] as num).toInt(),
-        name: json['name'] as String,
-        openTasks: (json['openTasks'] as num).toInt(),
-      );
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'openTasks': openTasks,
-      };
-}
-
 class PlanLineDto {
   final int orderLineId;
   /// In base units; at most what isn't planned yet
@@ -8816,6 +8940,28 @@ class SerialTrackingDto {
       };
 }
 
+/// The server's version, and the oldest handheld app build it accepts.
+class ServerVersion {
+  /// The handheld asks to be updated when its build number is below this
+  final int minMobileBuild;
+  final String version;
+
+  const ServerVersion({
+    required this.minMobileBuild,
+    required this.version,
+  });
+
+  factory ServerVersion.fromJson(Map<String, dynamic> json) => ServerVersion(
+        minMobileBuild: (json['minMobileBuild'] as num).toInt(),
+        version: json['version'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'minMobileBuild': minMobileBuild,
+        'version': version,
+      };
+}
+
 /// A setting to save: global (`warehouseId` 0) or a warehouse's override.
 class SettingDto {
   final String name;
@@ -9629,6 +9775,249 @@ class SuggestedItem {
   Map<String, dynamic> toJson() => {
         'qty': qty,
         'sku': sku,
+      };
+}
+
+/// A piece of floor work, of any kind.
+class Task {
+  final int? assignedTo;
+  final String? assignedToName;
+  final DateTime? claimedAt;
+  final DateTime? createdAt;
+  final int? cycleCountId;
+  final DateTime? dueAt;
+  /// What happened to it, oldest first (`GET /tasks/{id}` only)
+  final List<TaskEvent> events;
+  final DateTime? finishedAt;
+  final String? fromLocation;
+  final String? fromScanCode;
+  final int? fromStorageId;
+  /// BATCH: the tasks picked together share the lead task's id
+  final int? groupId;
+  /// Paused by a supervisor: not handed out
+  final bool held;
+  final int id;
+  /// PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY or COUNT
+  final String kind;
+  /// Past its due time
+  final bool late;
+  final int? loadId;
+  final String? loadReference;
+  final int? lotId;
+  final String? lotScanCode;
+  final MoveTask? move;
+  final String? note;
+  final int? orderId;
+  final String? orderNumber;
+  final int? palletId;
+  final String? palletScanCode;
+  final PickTask? pick;
+  final int? pickId;
+  /// 1 (most urgent) to 5
+  final int priority;
+  /// Base units
+  final int? qty;
+  final int? refId;
+  /// PICK_FACE (replenishment) or KIT_WORK_ORDER
+  final String? refType;
+  final int? shortQty;
+  final String? shortReason;
+  final String? sku;
+  final DateTime? startedAt;
+  /// OPEN, ASSIGNED, IN_PROGRESS, DONE, SHORT or CANCELLED
+  final String status;
+  /// What to do, e.g. "Pick 12 x 1000-1000-01" or "Count A-01-1"
+  final String title;
+  final String? toLocation;
+  final String? toScanCode;
+  final int? toStorageId;
+  /// CLUSTER: the tote this pick goes into
+  final String? toteScanCode;
+  final int warehouseId;
+  final int? waveId;
+  final String? waveName;
+  /// The storage region of its first location
+  final String? zone;
+
+  const Task({
+    this.assignedTo,
+    this.assignedToName,
+    this.claimedAt,
+    this.createdAt,
+    this.cycleCountId,
+    this.dueAt,
+    required this.events,
+    this.finishedAt,
+    this.fromLocation,
+    this.fromScanCode,
+    this.fromStorageId,
+    this.groupId,
+    required this.held,
+    required this.id,
+    required this.kind,
+    required this.late,
+    this.loadId,
+    this.loadReference,
+    this.lotId,
+    this.lotScanCode,
+    this.move,
+    this.note,
+    this.orderId,
+    this.orderNumber,
+    this.palletId,
+    this.palletScanCode,
+    this.pick,
+    this.pickId,
+    required this.priority,
+    this.qty,
+    this.refId,
+    this.refType,
+    this.shortQty,
+    this.shortReason,
+    this.sku,
+    this.startedAt,
+    required this.status,
+    required this.title,
+    this.toLocation,
+    this.toScanCode,
+    this.toStorageId,
+    this.toteScanCode,
+    required this.warehouseId,
+    this.waveId,
+    this.waveName,
+    this.zone,
+  });
+
+  factory Task.fromJson(Map<String, dynamic> json) => Task(
+        assignedTo: json['assignedTo'] == null ? null : (json['assignedTo'] as num).toInt(),
+        assignedToName: json['assignedToName'] == null ? null : json['assignedToName'] as String,
+        claimedAt: json['claimedAt'] == null ? null : DateTime.parse(json['claimedAt'] as String),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        cycleCountId: json['cycleCountId'] == null ? null : (json['cycleCountId'] as num).toInt(),
+        dueAt: json['dueAt'] == null ? null : DateTime.parse(json['dueAt'] as String),
+        events: (json['events'] as List<dynamic>).map((e) => TaskEvent.fromJson(e as Map<String, dynamic>)).toList(),
+        finishedAt: json['finishedAt'] == null ? null : DateTime.parse(json['finishedAt'] as String),
+        fromLocation: json['fromLocation'] == null ? null : json['fromLocation'] as String,
+        fromScanCode: json['fromScanCode'] == null ? null : json['fromScanCode'] as String,
+        fromStorageId: json['fromStorageId'] == null ? null : (json['fromStorageId'] as num).toInt(),
+        groupId: json['groupId'] == null ? null : (json['groupId'] as num).toInt(),
+        held: json['held'] as bool,
+        id: (json['id'] as num).toInt(),
+        kind: json['kind'] as String,
+        late: json['late'] as bool,
+        loadId: json['loadId'] == null ? null : (json['loadId'] as num).toInt(),
+        loadReference: json['loadReference'] == null ? null : json['loadReference'] as String,
+        lotId: json['lotId'] == null ? null : (json['lotId'] as num).toInt(),
+        lotScanCode: json['lotScanCode'] == null ? null : json['lotScanCode'] as String,
+        move: json['move'] == null ? null : MoveTask.fromJson(json['move'] as Map<String, dynamic>),
+        note: json['note'] == null ? null : json['note'] as String,
+        orderId: json['orderId'] == null ? null : (json['orderId'] as num).toInt(),
+        orderNumber: json['orderNumber'] == null ? null : json['orderNumber'] as String,
+        palletId: json['palletId'] == null ? null : (json['palletId'] as num).toInt(),
+        palletScanCode: json['palletScanCode'] == null ? null : json['palletScanCode'] as String,
+        pick: json['pick'] == null ? null : PickTask.fromJson(json['pick'] as Map<String, dynamic>),
+        pickId: json['pickId'] == null ? null : (json['pickId'] as num).toInt(),
+        priority: (json['priority'] as num).toInt(),
+        qty: json['qty'] == null ? null : (json['qty'] as num).toInt(),
+        refId: json['refId'] == null ? null : (json['refId'] as num).toInt(),
+        refType: json['refType'] == null ? null : json['refType'] as String,
+        shortQty: json['shortQty'] == null ? null : (json['shortQty'] as num).toInt(),
+        shortReason: json['shortReason'] == null ? null : json['shortReason'] as String,
+        sku: json['sku'] == null ? null : json['sku'] as String,
+        startedAt: json['startedAt'] == null ? null : DateTime.parse(json['startedAt'] as String),
+        status: json['status'] as String,
+        title: json['title'] as String,
+        toLocation: json['toLocation'] == null ? null : json['toLocation'] as String,
+        toScanCode: json['toScanCode'] == null ? null : json['toScanCode'] as String,
+        toStorageId: json['toStorageId'] == null ? null : (json['toStorageId'] as num).toInt(),
+        toteScanCode: json['toteScanCode'] == null ? null : json['toteScanCode'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        waveId: json['waveId'] == null ? null : (json['waveId'] as num).toInt(),
+        waveName: json['waveName'] == null ? null : json['waveName'] as String,
+        zone: json['zone'] == null ? null : json['zone'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'assignedTo': assignedTo,
+        'assignedToName': assignedToName,
+        'claimedAt': claimedAt?.toUtc().toIso8601String(),
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'cycleCountId': cycleCountId,
+        'dueAt': dueAt?.toUtc().toIso8601String(),
+        'events': events.map((e) => e.toJson()).toList(),
+        'finishedAt': finishedAt?.toUtc().toIso8601String(),
+        'fromLocation': fromLocation,
+        'fromScanCode': fromScanCode,
+        'fromStorageId': fromStorageId,
+        'groupId': groupId,
+        'held': held,
+        'id': id,
+        'kind': kind,
+        'late': late,
+        'loadId': loadId,
+        'loadReference': loadReference,
+        'lotId': lotId,
+        'lotScanCode': lotScanCode,
+        'move': move?.toJson(),
+        'note': note,
+        'orderId': orderId,
+        'orderNumber': orderNumber,
+        'palletId': palletId,
+        'palletScanCode': palletScanCode,
+        'pick': pick?.toJson(),
+        'pickId': pickId,
+        'priority': priority,
+        'qty': qty,
+        'refId': refId,
+        'refType': refType,
+        'shortQty': shortQty,
+        'shortReason': shortReason,
+        'sku': sku,
+        'startedAt': startedAt?.toUtc().toIso8601String(),
+        'status': status,
+        'title': title,
+        'toLocation': toLocation,
+        'toScanCode': toScanCode,
+        'toStorageId': toStorageId,
+        'toteScanCode': toteScanCode,
+        'warehouseId': warehouseId,
+        'waveId': waveId,
+        'waveName': waveName,
+        'zone': zone,
+      };
+}
+
+/// Something that happened to a task.
+class TaskEvent {
+  final DateTime at;
+  final String? detail;
+  /// CREATED, CLAIMED, STARTED, SKIPPED, PAUSED, RESUMED, REASSIGNED, REPRIORITIZED, HELD, RELEASED, DONE, SHORT or CANCELLED
+  final String event;
+  final int? userId;
+  final String? userName;
+
+  const TaskEvent({
+    required this.at,
+    this.detail,
+    required this.event,
+    this.userId,
+    this.userName,
+  });
+
+  factory TaskEvent.fromJson(Map<String, dynamic> json) => TaskEvent(
+        at: DateTime.parse(json['at'] as String),
+        detail: json['detail'] == null ? null : json['detail'] as String,
+        event: json['event'] as String,
+        userId: json['userId'] == null ? null : (json['userId'] as num).toInt(),
+        userName: json['userName'] == null ? null : json['userName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'at': at.toUtc().toIso8601String(),
+        'detail': detail,
+        'event': event,
+        'userId': userId,
+        'userName': userName,
       };
 }
 
@@ -10766,7 +11155,7 @@ class WorkTask {
   final String detail;
   /// `KIND:id`, to skip it in the next request
   final String key;
-  /// PICK, RECEIVE, PUTAWAY or COUNT
+  /// PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY or COUNT
   final String kind;
   final int? loadId;
   /// Where to go
@@ -10775,7 +11164,9 @@ class WorkTask {
   final int? pickId;
   /// What to scan first: a pallet, lot or storage location
   final String? scanCode;
-  /// The stored pick task (`/pick-tasks/{id}`), for PICK
+  /// ASSIGNED (claimed, not started) or IN_PROGRESS (started; resume it)
+  final String status;
+  /// The stored task (`/tasks/{id}`)
   final int? taskId;
   final String title;
   /// CLUSTER: the tote the pick goes into (design.md §17.6)
@@ -10791,6 +11182,7 @@ class WorkTask {
     this.palletId,
     this.pickId,
     this.scanCode,
+    required this.status,
     this.taskId,
     required this.title,
     this.toteScanCode,
@@ -10806,6 +11198,7 @@ class WorkTask {
         palletId: json['palletId'] == null ? null : (json['palletId'] as num).toInt(),
         pickId: json['pickId'] == null ? null : (json['pickId'] as num).toInt(),
         scanCode: json['scanCode'] == null ? null : json['scanCode'] as String,
+        status: json['status'] as String,
         taskId: json['taskId'] == null ? null : (json['taskId'] as num).toInt(),
         title: json['title'] as String,
         toteScanCode: json['toteScanCode'] == null ? null : json['toteScanCode'] as String,
@@ -10821,6 +11214,7 @@ class WorkTask {
         'palletId': palletId,
         'pickId': pickId,
         'scanCode': scanCode,
+        'status': status,
         'taskId': taskId,
         'title': title,
         'toteScanCode': toteScanCode,
@@ -10942,5 +11336,28 @@ class WorkerPin {
         'badgeCode': badgeCode,
         'badgePin': badgePin,
         'deviceId': deviceId,
+      };
+}
+
+/// What a worker may be given (`PUT /tasks/workers/{id}`).
+class WorkerTasksDto {
+  /// The kinds, in the order they get them; empty: by their role
+  final List<String>? kinds;
+  /// The storage regions they work; empty: all
+  final List<String>? zones;
+
+  const WorkerTasksDto({
+    this.kinds,
+    this.zones,
+  });
+
+  factory WorkerTasksDto.fromJson(Map<String, dynamic> json) => WorkerTasksDto(
+        kinds: json['kinds'] == null ? null : (json['kinds'] as List<dynamic>).map((e) => e as String).toList(),
+        zones: json['zones'] == null ? null : (json['zones'] as List<dynamic>).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'kinds': kinds,
+        'zones': zones,
       };
 }

@@ -85,7 +85,7 @@ fn next(extra: &str) -> test::TestRequest {
 
 fn confirm(task: i64, location: &str, item: &str, to: &str, qty: Option<i64>) -> test::TestRequest {
     test::TestRequest::put()
-        .uri(&format!("/api/pick-tasks/{task}/confirm"))
+        .uri(&format!("/api/tasks/{task}/confirm"))
         .set_json(json!({ "locationScan": location, "itemScan": item, "toScanCode": to, "qty": qty }))
 }
 
@@ -150,7 +150,7 @@ async fn a_wave_allocates_only_its_orders_and_cancelling_frees_them() {
     call(&app, test::TestRequest::put().uri(&format!("/api/waves/{id}/release")), &admin, StatusCode::CONFLICT).await;
     let per_order = |o: i64| format!("SELECT COALESCE(SUM(p.qty), 0) FROM picks p JOIN order_lines ol ON ol.id = p.order_line_id WHERE ol.order_id = {o} AND p.status = 'PENDING'");
     assert_eq!((scalar(&state, &per_order(a)).await, scalar(&state, &per_order(b)).await, scalar(&state, &per_order(c)).await), (30, 20, 0));
-    let tasks = call(&app, test::TestRequest::get().uri(&format!("/api/pick-tasks?waveId={id}")), &admin, StatusCode::OK).await;
+    let tasks = call(&app, test::TestRequest::get().uri(&format!("/api/tasks/picks?waveId={id}")), &admin, StatusCode::OK).await;
     assert!(tasks.as_array().unwrap().iter().all(|t| t["waveName"] == "Morning" && t["groupId"].is_null()), "{tasks}");
     assert_eq!(tasks.as_array().unwrap().len(), 2);
 
@@ -209,7 +209,7 @@ async fn a_short_pick_breaks_a_batch_apart() {
     released(&app, &admin, "BATCH", &s.orders).await;
     let lead = call(&app, next(""), &picker, StatusCode::OK).await["taskId"].as_i64().unwrap();
     let short = json!({ "locationScan": s.location, "itemScan": "LOT-SOON", "qty": 4, "reason": "Damaged", "toScanCode": "OUT-1" });
-    call(&app, test::TestRequest::put().uri(&format!("/api/pick-tasks/{lead}/short")).set_json(short), &picker, StatusCode::OK).await;
+    call(&app, test::TestRequest::put().uri(&format!("/api/tasks/{lead}/short")).set_json(short), &picker, StatusCode::OK).await;
     assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM work_tasks WHERE group_id IS NOT NULL AND wave_id IS NOT NULL")).await, 0);
     // The other order's task is still the picker's, on its own.
     let other = call(&app, next(""), &picker, StatusCode::OK).await;
@@ -228,7 +228,7 @@ async fn a_cluster_picker_takes_orders_into_totes() {
 
     // Cluster tasks aren't handed out one at a time.
     nothing_next(&app, &picker, "").await;
-    let cluster = |totes: Value| test::TestRequest::post().uri("/api/pick-tasks/cluster").set_json(json!({ "warehouseId": 1, "totes": totes }));
+    let cluster = |totes: Value| test::TestRequest::post().uri("/api/tasks/cluster").set_json(json!({ "warehouseId": 1, "totes": totes }));
     call(&app, cluster(json!(["T-1", "t-1"])), &picker, StatusCode::BAD_REQUEST).await;
     // The cluster size is 2, so the third tote stays empty.
     let started = call(&app, cluster(json!(["T-1", "T-2", "T-3"])), &picker, StatusCode::OK).await;

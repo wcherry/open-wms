@@ -41,6 +41,8 @@ pub mod action {
     pub const REJECT_ADJUSTMENT: i32 = 181;
     pub const REALLOCATE_HELD: i32 = 190;
     pub const RELEASE_HOLDS: i32 = 191;
+    pub const TASK_TO_QUEUE: i32 = 310;
+    pub const REASSIGN_TASK: i32 = 311;
 }
 
 /// A short pick task's location, lot, load and load line, if the load is still open.
@@ -231,6 +233,21 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                     actions.push(ResolveAction::new(action::RELEASE_HOLDS, lot_id, format!("Release the holds on lot {lot_id} and keep the pick")));
                 }
             }
+            Some(ExceptionCode::TaskStalled) => {
+                let task: Option<(i64, Option<i64>)> =
+                    query_as("SELECT warehouse_id, assigned_to FROM work_tasks WHERE id = ? AND active AND status = 'IN_PROGRESS'")
+                        .bind(ref_id)
+                        .fetch_optional(pool)
+                        .await?;
+                if let Some((warehouse_id, holder)) = task {
+                    actions.push(ResolveAction::new(action::TASK_TO_QUEUE, ref_id, format!("Return task {ref_id} to the queue for someone else")));
+                    let mut conn = pool.acquire().await?;
+                    let free = crate::tasks::floor::find_workers(&mut conn, Some(warehouse_id)).await?;
+                    for w in free.iter().filter(|w| w.clocked_in && w.current_task_id.is_none() && Some(w.id) != holder).take(5) {
+                        actions.push(ResolveAction::new(action::REASSIGN_TASK, w.id, format!("Give task {ref_id} to {} (free now)", w.name)));
+                    }
+                }
+            }
             Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | Some(ExceptionCode::LedgerMismatch) | Some(ExceptionCode::CrossDockStale)
             | Some(ExceptionCode::QcOverdue) | Some(ExceptionCode::TransferOverdue) | None => {}
         }
@@ -387,6 +404,16 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
                 crate::quality::service::release(app_state, *id, Some(&note), user.user_id).await?;
             }
             format!("Released {} holds on lot {}", holds.len(), chosen.ref_id)
+        }
+        action::TASK_TO_QUEUE | action::REASSIGN_TASK => {
+            let to = (chosen.action_id == action::REASSIGN_TASK).then_some(chosen.ref_id);
+            let mut trans = pool.begin().await?;
+            let task = crate::tasks::floor::assign(&mut trans, ref_id, to, user.user_id).await?;
+            trans.commit().await?;
+            match task.assigned_to_name {
+                Some(name) => format!("Gave task {ref_id} to {name}"),
+                None => format!("Returned task {ref_id} to the queue"),
+            }
         }
         action::APPROVE_ADJUSTMENT | action::REJECT_ADJUSTMENT => {
             if !crate::auth::rbac::has(user, crate::auth::rbac::Permission::ApproveAdjustments) {

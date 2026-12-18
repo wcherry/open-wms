@@ -287,6 +287,15 @@ export interface BuildScheduleResponse {
   work: ScheduledWork[];
 }
 
+// One action on several tasks (`PUT /tasks/bulk`).
+export interface BulkTasksDto {
+  // ASSIGN (with `userId`, or none for the queue), PRIORITY (with `priority`), HOLD or RELEASE
+  action: string;
+  ids: number[];
+  priority?: number | null;
+  userId?: number | null;
+}
+
 export interface BuyLabelDto {
   // One of the rates of the carton's latest quote
   rateId: string;
@@ -508,6 +517,26 @@ export interface ConfirmPickDto {
   serials?: string[];
 }
 
+// What the worker scanned to finish a task. PICK: `locationScan`, `itemScan` and `toScanCode`.
+// MOVE and REPLENISH: `toStorageScanCode` (and `toPalletScanCode` to move onto a pallet).
+export interface ConfirmTaskBody {
+  // PICK: the SKU, a GTIN of the item, or the lot's code
+  itemScan?: string | null;
+  // PICK: the location's scan code (or the pallet's, for stock not yet put away)
+  locationScan?: string | null;
+  // Base units. PICK: the full quantity (report a short pick otherwise); MOVE: less when that
+  // was all there was. Default: all.
+  qty?: number | null;
+  // For a serialized item: one serial per unit
+  serials?: string[];
+  // MOVE and REPLENISH: the pallet the stock went onto
+  toPalletScanCode?: string | null;
+  // PICK: the outbound pallet or tote the pick goes onto
+  toScanCode?: string | null;
+  // MOVE and REPLENISH: where the stock went
+  toStorageScanCode?: string | null;
+}
+
 // What the picker scanned.
 export interface ConfirmTaskDto {
   // The SKU, a GTIN of the item, or the lot's code
@@ -522,13 +551,14 @@ export interface ConfirmTaskDto {
   toScanCode: string;
 }
 
-// A confirmed pick task.
+// A finished task.
 export interface ConfirmedTask {
-  // The task's pick
-  pick: Pick;
-  // Every pick made: the task's, and for a BATCH task those of its group
+  move?: MoveTask | null;
+  moved?: MoveResult | null;
+  pick?: Pick | null;
+  // PICK: every pick made, the task's and for a BATCH task those of its group
   picks: Pick[];
-  task: PickTask;
+  task: Task;
 }
 
 export interface ContainerLot {
@@ -860,6 +890,27 @@ export interface ExceptionKpis {
   errors: number;
   // Open exceptions at level 1
   warnings: number;
+}
+
+// Someone who does floor work, and what they are doing.
+export interface FloorWorker {
+  // Clocked in now
+  clockedIn: boolean;
+  currentKind?: string | null;
+  // When they started (or resumed) it
+  currentSince?: string | null;
+  // The task in progress, if any
+  currentTaskId?: number | null;
+  currentTitle?: string | null;
+  id: number;
+  // The kinds they may be given, in their order
+  kinds: string[];
+  name: string;
+  // Tasks claimed or assigned to them, not yet started
+  queued: number;
+  role: string;
+  // The regions they work; empty: all
+  zones: string[];
 }
 
 export interface GateVisit {
@@ -1635,7 +1686,7 @@ export interface MoveTask {
   warehouseId: number;
 }
 
-// A move task to create (`POST /inventory/move-tasks`). Give `lotId` or `palletId`.
+// A move task to create (`POST /tasks/moves`). Give `lotId` or `palletId`.
 export interface MoveTaskDto {
   lotId?: number | null;
   note?: string | null;
@@ -2167,14 +2218,6 @@ export interface PickTask {
   waveStrategy?: string | null;
 }
 
-// Someone who can be given pick tasks.
-export interface Picker {
-  id: number;
-  name: string;
-  // Live pick tasks they have now
-  openTasks: number;
-}
-
 export interface PlanLineDto {
   orderLineId: number;
   // In base units; at most what isn't planned yet
@@ -2612,6 +2655,13 @@ export interface SerialTrackingDto {
   serialTracking: string;
 }
 
+// The server's version, and the oldest handheld app build it accepts.
+export interface ServerVersion {
+  // The handheld asks to be updated when its build number is below this
+  minMobileBuild: number;
+  version: string;
+}
+
 // A setting to save: global (`warehouseId` 0) or a warehouse's override.
 export interface SettingDto {
   name: string;
@@ -2850,6 +2900,78 @@ export interface SuggestedCarton {
 export interface SuggestedItem {
   qty: number;
   sku: string;
+}
+
+// A piece of floor work, of any kind.
+export interface Task {
+  assignedTo?: number | null;
+  assignedToName?: string | null;
+  claimedAt?: string | null;
+  createdAt?: string | null;
+  cycleCountId?: number | null;
+  dueAt?: string | null;
+  // What happened to it, oldest first (`GET /tasks/{id}` only)
+  events: TaskEvent[];
+  finishedAt?: string | null;
+  fromLocation?: string | null;
+  fromScanCode?: string | null;
+  fromStorageId?: number | null;
+  // BATCH: the tasks picked together share the lead task's id
+  groupId?: number | null;
+  // Paused by a supervisor: not handed out
+  held: boolean;
+  id: number;
+  // PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY or COUNT
+  kind: string;
+  // Past its due time
+  late: boolean;
+  loadId?: number | null;
+  loadReference?: string | null;
+  lotId?: number | null;
+  lotScanCode?: string | null;
+  move?: MoveTask | null;
+  note?: string | null;
+  orderId?: number | null;
+  orderNumber?: string | null;
+  palletId?: number | null;
+  palletScanCode?: string | null;
+  pick?: PickTask | null;
+  pickId?: number | null;
+  // 1 (most urgent) to 5
+  priority: number;
+  // Base units
+  qty?: number | null;
+  refId?: number | null;
+  // PICK_FACE (replenishment) or KIT_WORK_ORDER
+  refType?: string | null;
+  shortQty?: number | null;
+  shortReason?: string | null;
+  sku?: string | null;
+  startedAt?: string | null;
+  // OPEN, ASSIGNED, IN_PROGRESS, DONE, SHORT or CANCELLED
+  status: string;
+  // What to do, e.g. "Pick 12 x 1000-1000-01" or "Count A-01-1"
+  title: string;
+  toLocation?: string | null;
+  toScanCode?: string | null;
+  toStorageId?: number | null;
+  // CLUSTER: the tote this pick goes into
+  toteScanCode?: string | null;
+  warehouseId: number;
+  waveId?: number | null;
+  waveName?: string | null;
+  // The storage region of its first location
+  zone?: string | null;
+}
+
+// Something that happened to a task.
+export interface TaskEvent {
+  at: string;
+  detail?: string | null;
+  // CREATED, CLAIMED, STARTED, SKIPPED, PAUSED, RESUMED, REASSIGNED, REPRIORITIZED, HELD, RELEASED, DONE, SHORT or CANCELLED
+  event: string;
+  userId?: number | null;
+  userName?: string | null;
 }
 
 export interface TaskPriorityDto {
@@ -3182,7 +3304,7 @@ export interface WorkTask {
   detail: string;
   // `KIND:id`, to skip it in the next request
   key: string;
-  // PICK, RECEIVE, PUTAWAY or COUNT
+  // PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY or COUNT
   kind: string;
   loadId?: number | null;
   // Where to go
@@ -3191,7 +3313,9 @@ export interface WorkTask {
   pickId?: number | null;
   // What to scan first: a pallet, lot or storage location
   scanCode?: string | null;
-  // The stored pick task (`/pick-tasks/{id}`), for PICK
+  // ASSIGNED (claimed, not started) or IN_PROGRESS (started; resume it)
+  status: string;
+  // The stored task (`/tasks/{id}`)
   taskId?: number | null;
   title: string;
   // CLUSTER: the tote the pick goes into (design.md §17.6)
@@ -3236,4 +3360,12 @@ export interface WorkerPin {
   // The id the mobile app shows in its Settings screen. Badge logins are accepted only from
   // this device; registering again moves the badge to the new device.
   deviceId: string;
+}
+
+// What a worker may be given (`PUT /tasks/workers/{id}`).
+export interface WorkerTasksDto {
+  // The kinds, in the order they get them; empty: by their role
+  kinds?: string[];
+  // The storage regions they work; empty: all
+  zones?: string[];
 }

@@ -515,7 +515,7 @@ const TASK_SELECT: &str = "SELECT t.id, t.warehouse_id, t.kind, t.status, t.lot_
     LEFT JOIN users u ON u.id = t.assigned_to
     WHERE t.kind IN ('MOVE', 'REPLENISH') AND t.active";
 
-/// A move task to create (`POST /inventory/move-tasks`). Give `lotId` or `palletId`.
+/// A move task to create (`POST /tasks/moves`). Give `lotId` or `palletId`.
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MoveTaskDto {
@@ -628,38 +628,6 @@ pub async fn create_task(conn: &mut SqliteConnection, kind: &str, dto: &MoveTask
     .execute(&mut *conn)
     .await?
     .last_insert_rowid())
-}
-
-/// The worker's next move or replenish task: one already theirs, or the most urgent open one,
-/// claimed for them (a conditional update, so two workers never get the same task).
-pub async fn next_task(conn: &mut SqliteConnection, user_id: i64, warehouse_id: i64) -> FlowResult<Option<MoveTask>> {
-    let mine: Option<i64> = query_scalar(
-        "SELECT id FROM work_tasks WHERE kind IN ('MOVE', 'REPLENISH') AND active AND warehouse_id = ? AND assigned_to = ?
-           AND status IN ('ASSIGNED', 'IN_PROGRESS') ORDER BY priority, id LIMIT 1",
-    )
-    .bind(warehouse_id)
-    .bind(user_id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    if let Some(id) = mine {
-        return Ok(Some(find_task(conn, id).await?));
-    }
-    let open: Vec<i64> = query_scalar("SELECT id FROM work_tasks WHERE kind IN ('MOVE', 'REPLENISH') AND active AND warehouse_id = ? AND status = 'OPEN' ORDER BY priority, id LIMIT 50")
-        .bind(warehouse_id)
-        .fetch_all(&mut *conn)
-        .await?;
-    for id in open {
-        let claimed = query("UPDATE work_tasks SET status = 'ASSIGNED', assigned_to = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'OPEN'")
-            .bind(user_id)
-            .bind(user_id)
-            .bind(id)
-            .execute(&mut *conn)
-            .await?;
-        if claimed.rows_affected() > 0 {
-            return Ok(Some(find_task(conn, id).await?));
-        }
-    }
-    Ok(None)
 }
 
 async fn live(conn: &mut SqliteConnection, id: i64, user_id: Option<i64>) -> FlowResult<MoveTask> {

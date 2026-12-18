@@ -1,12 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile/api_models.dart' show WorkTask;
+import 'package:mobile/screens/count_screen.dart';
+import 'package:mobile/screens/move_screen.dart';
 import 'package:mobile/screens/pick_screen.dart';
 import 'package:mobile/service.dart';
 
-/// "Get next task" (design.md §15.8, §17.3): the server hands out the next pick (claimed for
-/// this worker and done on the pick screen), pallet to receive or put away, or count; the
-/// worker does it or skips to another. A zone limits the picks claimed to one storage region,
-/// and "Start cluster" takes orders of a CLUSTER wave into scanned totes (§17.6).
+/// "Get next task" (design.md §15.8, §21.1): the server hands out the next piece of work of any
+/// kind, claimed for this worker: a pick, move, replenishment, pallet to receive or put away, or
+/// count, each done on its own screen. Start, Pause and Skip are recorded on the task; a skipped
+/// task goes to others and comes back to this worker after a while. A zone limits the tasks
+/// claimed to one storage region, and "Start cluster" takes orders of a CLUSTER wave into
+/// scanned totes (§17.6).
 class NextTaskScreen extends StatefulWidget {
   const NextTaskScreen({super.key, required this.service, required this.warehouseId});
 
@@ -22,11 +26,12 @@ class _NextTaskScreenState extends State<NextTaskScreen> {
   bool loading = true;
   bool none = false;
   String? error;
-  final List<String> skipped = [];
   String zone = '';
 
   static const icons = {
     'PICK': Icons.shopping_cart_checkout,
+    'MOVE': Icons.open_with,
+    'REPLENISH': Icons.low_priority,
     'RECEIVE': Icons.move_to_inbox,
     'PUTAWAY': Icons.shelves,
     'COUNT': Icons.fact_check,
@@ -44,7 +49,7 @@ class _NextTaskScreenState extends State<NextTaskScreen> {
       error = null;
     });
     try {
-      final next = await widget.service.nextTask(widget.warehouseId, skip: skipped, zone: zone);
+      final next = await widget.service.nextTask(widget.warehouseId, zone: zone);
       setState(() {
         task = next;
         none = next == null;
@@ -56,10 +61,21 @@ class _NextTaskScreenState extends State<NextTaskScreen> {
     }
   }
 
-  void _skip() {
-    if (task != null) skipped.add(task!.key);
-    _load();
+  /// Records the skip or pause on the task, then asks for the next one.
+  Future<void> _record(Future<void> Function(int id) action) async {
+    final id = task?.taskId;
+    if (id == null) return;
+    try {
+      await action(id);
+      await _load();
+    } catch (e) {
+      setState(() => error = e.toString());
+    }
   }
+
+  Future<void> _skip() => _record(widget.service.skipTask);
+
+  Future<void> _pause() => _record(widget.service.pauseTask);
 
   Future<void> _editZone() async {
     final field = TextEditingController(text: zone);
@@ -115,18 +131,34 @@ class _NextTaskScreenState extends State<NextTaskScreen> {
     }
   }
 
-  void _start() {
+  /// Opens the task's own screen; the pick, move and count screens start the task themselves.
+  Future<void> _start() async {
     final t = task!;
-    if (t.kind == 'PICK' && t.taskId != null) {
-      Navigator.of(context)
-          .push(MaterialPageRoute<bool>(builder: (_) => PickScreen(service: widget.service, taskId: t.taskId!)))
-          .then((_) => _load());
-    } else if (t.kind == 'RECEIVE' || t.kind == 'PUTAWAY') {
-      Navigator.of(context).pushNamed('/receive').then((_) => _load());
-    } else {
-      // Counts are entered in the web app for now; the task stays until done there.
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Go to ${t.location ?? 'the location'} and scan ${t.scanCode ?? ''}')));
+    final id = t.taskId;
+    if (id == null) return;
+    final nav = Navigator.of(context);
+    Widget? screen;
+    switch (t.kind) {
+      case 'PICK':
+        screen = PickScreen(service: widget.service, taskId: id);
+      case 'MOVE' || 'REPLENISH':
+        screen = MoveTasksScreen(service: widget.service, warehouseId: widget.warehouseId, taskId: id);
+      case 'COUNT' when t.countId != null:
+        screen = CountScreen(service: widget.service, countId: t.countId!, taskId: id);
     }
+    if (screen != null) {
+      await nav.push(MaterialPageRoute<bool>(builder: (_) => screen!));
+    } else {
+      // Receiving and putting away are done on the receive screen, by scanning the pallet.
+      try {
+        await widget.service.startTask(id);
+      } catch (e) {
+        setState(() => error = e.toString());
+        return;
+      }
+      await nav.pushNamed('/receive');
+    }
+    if (mounted) _load();
   }
 
   @override
@@ -146,14 +178,8 @@ class _NextTaskScreenState extends State<NextTaskScreen> {
                 : none
                     ? Column(children: [
                         const Text('Nothing to do right now.', key: Key('noTask')),
-                        if (skipped.isNotEmpty)
-                          TextButton(
-                            onPressed: () {
-                              skipped.clear();
-                              _load();
-                            },
-                            child: const Text('Show skipped tasks again'),
-                          ),
+                        const Text('Tasks you skipped come back to you after a few minutes.'),
+                        TextButton(onPressed: _load, child: const Text('Check again')),
                       ])
                     : Card(
                         child: Padding(
@@ -172,11 +198,10 @@ class _NextTaskScreenState extends State<NextTaskScreen> {
                               if (t.location != null) Text('Where: ${t.location}'),
                               if (t.scanCode != null) Text('Scan: ${t.scanCode}'),
                               const SizedBox(height: 16),
-                              Row(children: [
-                                FilledButton(onPressed: _start, child: const Text('Start')),
-                                const SizedBox(width: 12),
-                                OutlinedButton(onPressed: _skip, child: const Text('Skip')),
-                                const SizedBox(width: 12),
+                              Wrap(spacing: 12, runSpacing: 8, children: [
+                                FilledButton(onPressed: _start, child: Text(t.status == 'IN_PROGRESS' ? 'Resume' : 'Start')),
+                                if (t.status == 'IN_PROGRESS') OutlinedButton(key: const Key('pauseTask'), onPressed: _pause, child: const Text('Pause')),
+                                if (t.toteScanCode == null) OutlinedButton(key: const Key('skipTask'), onPressed: _skip, child: const Text('Skip')),
                                 TextButton(onPressed: _load, child: const Text('Done, next')),
                               ]),
                             ],
