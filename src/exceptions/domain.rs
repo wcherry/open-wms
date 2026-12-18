@@ -49,13 +49,15 @@ pub enum ExceptionCode {
     QcOverdue = 20,
     /// A transfer is still in transit past its expected date plus `transfer_overdue_grace_hours` (`ref_id` = transfer id).
     TransferOverdue = 21,
+    /// A booked truck hasn't arrived `appointment_no_show_min` after its appointment (`ref_id` = appointment id; design.md §19.1).
+    AppointmentNoShow = 26,
     TaskStalled = 31,
     /// A worker is clocked in with nothing going on for `worker_idle_minutes` (`ref_id` = user id; design.md §21.2).
     WorkerIdle = 32,
 }
 
 impl ExceptionCode {
-    pub const ALL: [ExceptionCode; 23] = [
+    pub const ALL: [ExceptionCode; 24] = [
         Self::LotExpiry,
         Self::LoadOverdue,
         Self::NoDockAvailable,
@@ -77,6 +79,7 @@ impl ExceptionCode {
         Self::PickOnHeldStock,
         Self::QcOverdue,
         Self::TransferOverdue,
+        Self::AppointmentNoShow,
         Self::TaskStalled,
         Self::WorkerIdle,
     ];
@@ -109,6 +112,7 @@ impl ExceptionCode {
             Self::PickOnHeldStock => "PICK_ON_HELD_STOCK",
             Self::QcOverdue => "QC_OVERDUE",
             Self::TransferOverdue => "TRANSFER_OVERDUE",
+            Self::AppointmentNoShow => "APPOINTMENT_NO_SHOW",
             Self::TaskStalled => "TASK_STALLED",
             Self::WorkerIdle => "WORKER_IDLE",
         }
@@ -138,6 +142,7 @@ impl ExceptionCode {
             Self::PickOnHeldStock => "A pending pick is on stock that is on hold",
             Self::QcOverdue => "A lot has waited too long for its QC inspection",
             Self::TransferOverdue => "A transfer between warehouses is late",
+            Self::AppointmentNoShow => "A booked truck didn't arrive for its dock appointment",
             Self::TaskStalled => "A task has been in progress far longer than it should take",
             Self::WorkerIdle => "A worker is clocked in with no task, activity or scan for a while",
         }
@@ -160,6 +165,7 @@ impl ExceptionCode {
             Self::PickOnHeldStock => "PICK",
             Self::QcOverdue => "HOLD",
             Self::TransferOverdue => "TRANSFER",
+            Self::AppointmentNoShow => "APPOINTMENT",
             Self::TaskStalled => "TASK",
             Self::WorkerIdle => "USER",
         }

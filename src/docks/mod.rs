@@ -28,6 +28,10 @@ pub struct DockView {
     pub map_height: Option<i64>,
     /// Loads assigned to the dock that aren't completed or cancelled
     pub open_loads: i64,
+    /// INBOUND, OUTBOUND or BOTH (design.md §19.1)
+    pub direction: String,
+    /// Dock appointments booked or under way
+    pub live_appointments: i64,
 }
 
 /// A new or changed dock.
@@ -88,7 +92,9 @@ pub struct WarehouseLayout {
 }
 
 const DOCK_SELECT: &str = "SELECT d.id, d.name, d.warehouse_id, d.map_x, d.map_y, d.map_width, d.map_height,
-        (SELECT COUNT(*) FROM loads l WHERE l.dock_id = d.id AND l.active AND l.status NOT IN ('COMPLETED', 'CANCELLED')) AS open_loads
+        (SELECT COUNT(*) FROM loads l WHERE l.dock_id = d.id AND l.active AND l.status NOT IN ('COMPLETED', 'CANCELLED')) AS open_loads,
+        d.direction,
+        (SELECT COUNT(*) FROM dock_appointments a WHERE a.dock_id = d.id AND a.status IN ('BOOKED', 'ARRIVED', 'AT_DOCK')) AS live_appointments
     FROM docks d";
 
 async fn find_docks(warehouse_id: i64, pool: &SqlitePool) -> Result<Vec<DockView>, sqlx::Error> {
@@ -261,6 +267,9 @@ pub async fn delete_dock(path: web::Path<(i64, i64)>, user: AuthenticatedUser, a
     let dock = dock.ok_or_else(|| FlowError::NotFound(format!("Dock {dock_id} in warehouse {warehouse_id}")))?;
     if dock.open_loads > 0 {
         return Err(FlowError::Conflict(format!("Dock {} has {} open loads", dock.name, dock.open_loads)).into());
+    }
+    if dock.live_appointments > 0 {
+        return Err(FlowError::Conflict(format!("Dock {} has {} appointments booked; move or cancel them first", dock.name, dock.live_appointments)).into());
     }
     query("UPDATE docks SET active = false, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(user.user_id)

@@ -12,7 +12,7 @@ use log::info;
 
 pub use dto::*;
 pub use domain::*;
-pub use service::{change_load_status, save_load, find_all_pallets_for_load, find_load, find_lots_for_pallet, find_lots_for_pallets, insert_pallet, pallet_minutes};
+pub use service::{change_load_status, save_load, find_all_pallets_for_load, find_load, find_lots_for_pallet, find_lots_for_pallets, insert_pallet, pallet_minutes, dock_minutes, LOAD_COLUMNS};
 use service::*;
 use helper::*;
 

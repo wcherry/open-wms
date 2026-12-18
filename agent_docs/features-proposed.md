@@ -88,11 +88,11 @@ Planned: `roadmaps/group-c-returns.md` (decisions made 2026-12-14; one PR).
 
 ## D. Dock, yard and inbound planning
 
-Planned: `roadmaps/group-d-dock-yard-inbound.md` (decisions made 2026-12-14; one PR).
+Planned: `roadmaps/group-d-dock-yard-inbound.md` (decisions made 2026-12-14). D1 is built (design.md §19.1); D2–D4 are next.
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
-| **Dock appointment scheduling** | 🆕 | P1 | Manhattan lists appointment scheduling with guard check-in; 3PL systems offer carrier/vendor time windows. Add appointment slots per dock and window (capacity rules), booking by staff or by carriers through a portal link, gate check-in matching the appointment, and on-time/late tracking (it can feed the existing dock rules). |
+| **Dock appointment scheduling** | ✅ | P1 | Done (design.md §19.1): dock directions, hours and closures, availability, booking by staff or by carriers in their own portal (invited carrier accounts), gate check-in matching with early/on time/late, exception 26 APPOINTMENT_NO_SHOW, on-time and dock-use reports. Before: Manhattan lists appointment scheduling with guard check-in; 3PL systems offer carrier/vendor time windows. Add appointment slots per dock and window (capacity rules), booking by staff or by carriers through a portal link, gate check-in matching the appointment, and on-time/late tracking (it can feed the existing dock rules). |
 | **Yard management** | 🆕 | P2 | Track where trailers sit in the yard (spots), yard moves (spot → door) as tasks, dwell time, and empty/loaded state. The gate check-in already records the trailer. |
 | **Inbound receipt with discrepancies** | 🟡 | P2 | Receiving checks pallets one by one. Add an overage/shortage/damage report against the ASN at load completion, with photos, sent back to the vendor/ERP. |
 | **Receiving labels on arrival** | 🟡 | P3 | Print LPN labels for unlabeled pallets at receipt (label printing exists for loads). |

@@ -82,7 +82,7 @@ async fn roles_grant_permissions_and_workers_keep_floor_work() {
 
     let roles = call(&app, test::TestRequest::get().uri("/api/roles"), &user, StatusCode::OK).await;
     let names: Vec<&str> = roles.as_array().unwrap().iter().map(|r| r["role"].as_str().unwrap()).collect();
-    assert_eq!(names, ["admin", "supervisor", "receiver", "picker", "maintenance", "hr", "user"]);
+    assert_eq!(names, ["admin", "supervisor", "receiver", "picker", "maintenance", "hr", "user", "carrier"]);
 }
 
 #[actix_web::test]

@@ -64,7 +64,8 @@ src/
 ├── sql.rs           # SQL fragments that differ between SQLite and Postgres (§15.10)
 ├── codegen.rs       # TypeScript/Dart types from the OpenAPI document (§15.8)
 ├── integrations/    # webhooks (HMAC-signed events), ASN import, carriers (§15.6)
-├── gate/            # truck and driver check-in/out (§15.7)
+├── gate/            # truck and driver check-in/out (§15.7); matches arrivals to dock appointments
+├── appointments/    # dock appointments (§19.1): hours, closures, availability, booking, arrival, no-shows, reports (service.rs); the carrier portal (carrier.rs); carrier users and invitations (accounts.rs)
 ├── inventory/ledger.rs # the inventory ledger: every stock change goes through ledger::record (§16.1)
 ├── inventory/uom.rs # units of measure and GTINs; quantities converted to base units at the API edge (§16.2)
 ├── adjustments/ # stock adjustments with reason codes, approval, photo and report (§16.3)

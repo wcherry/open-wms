@@ -383,7 +383,8 @@ async fn docks_are_managed_and_removed_docks_get_no_loads() {
     let refused = call(&app, test::TestRequest::delete().uri(&format!("/api/warehouses/2/docks/{dock}")), &admin, StatusCode::CONFLICT).await;
     assert!(refused["message"].as_str().unwrap().contains("1 open loads"), "{refused}");
     let docks = call(&app, test::TestRequest::get().uri("/api/warehouses/2/docks"), &user, StatusCode::OK).await;
-    assert_eq!(docks, json!([{ "id": dock, "name": "North", "warehouseId": 2, "mapX": null, "mapY": null, "mapWidth": null, "mapHeight": null, "openLoads": 1 }]));
+    assert_eq!(docks, json!([{ "id": dock, "name": "North", "warehouseId": 2, "mapX": null, "mapY": null, "mapWidth": null, "mapHeight": null, "openLoads": 1,
+        "direction": "BOTH", "liveAppointments": 0 }]));
 }
 
 #[actix_web::test]

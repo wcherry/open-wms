@@ -13,8 +13,8 @@ use crate::dto::CreateResponseDto;
 
 pub use service::{exception_raised, NotificationFeed, Subscription, SubscriptionDto};
 pub use service::is_webhook_url;
-#[cfg(test)]
 pub use service::is_email;
+pub(crate) use service::send_email;
 use service::*;
 
 /// My notifications

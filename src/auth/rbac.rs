@@ -38,14 +38,16 @@ pub enum Permission {
     ApproveAdjustments,
     /// Place and release inventory holds; edit QC rules (design.md §16.4)
     ManageQuality,
+    /// Book, move and cancel dock appointments in the carrier portal (design.md §19.1)
+    BookAppointments,
 }
 
 use Permission::*;
 
 impl Permission {
-    pub const ALL: [Permission; 12] = [
+    pub const ALL: [Permission; 13] = [
         ManageUsers, ManageSettings, ManageIntegrations, ManageOperations, ResolveExceptions, ManageCounts, ManageMaintenance,
-        ManageWorkforce, ViewFinancials, FloorWork, ApproveAdjustments, ManageQuality,
+        ManageWorkforce, ViewFinancials, FloorWork, ApproveAdjustments, ManageQuality, BookAppointments,
     ];
 }
 
@@ -59,18 +61,26 @@ pub struct RoleInfo {
 }
 
 /// Every role, most powerful first.
-pub const ROLES: [(&str, &str, &[Permission]); 7] = [
+/// A user from a carrier company, scoped to it (design.md §19.1): only the carrier portal's
+/// endpoints, never the staff ones (see `jwt_auth`).
+pub const CARRIER: &str = "carrier";
+
+pub const ROLES: [(&str, &str, &[Permission]); 8] = [
     ("admin", "Everything", &Permission::ALL),
     (
         "supervisor",
         "Runs the floor: loads, exceptions, counts, adjustments, holds and QC, maintenance, people and reports; no users, settings or integrations",
-        &[ManageOperations, ResolveExceptions, ManageCounts, ManageMaintenance, ManageWorkforce, ViewFinancials, FloorWork, ApproveAdjustments, ManageQuality],
+        &[
+            ManageOperations, ResolveExceptions, ManageCounts, ManageMaintenance, ManageWorkforce, ViewFinancials, FloorWork, ApproveAdjustments, ManageQuality,
+            BookAppointments,
+        ],
     ),
     ("receiver", "Receives, puts away, counts and checks trucks in", &[FloorWork]),
     ("picker", "Picks and loads outbound loads, counts", &[FloorWork]),
     ("maintenance", "Works maintenance issues", &[ManageMaintenance]),
     ("hr", "Workers, badges, schedules and timesheets", &[ManageWorkforce]),
     ("user", "Read only; an active worker record adds floor work", &[]),
+    (CARRIER, "A carrier company's user: books dock appointments for its loads in the carrier portal, nothing else", &[BookAppointments]),
 ];
 
 pub fn is_role(role: &str) -> bool {
@@ -109,6 +119,7 @@ fn describe(permission: Permission) -> &'static str {
         FloorWork => "do floor work",
         ApproveAdjustments => "approve stock adjustments",
         ManageQuality => "place or release holds and edit QC rules",
+        BookAppointments => "book dock appointments",
     }
 }
 

@@ -75,8 +75,8 @@ pub async fn create_key(dto: &ApiKeyDto, user: &AuthenticatedUser, pool: &Sqlite
     if name.is_empty() || name.len() > 64 {
         return Err(FlowError::Invalid("A key needs a name of 1 to 64 characters".to_string()));
     }
-    if !rbac::is_role(&dto.role) || dto.role == "admin" {
-        return Err(FlowError::Invalid(format!("Role {} can't be given to a key; use a role other than admin", dto.role)));
+    if !rbac::is_role(&dto.role) || dto.role == "admin" || dto.role == rbac::CARRIER {
+        return Err(FlowError::Invalid(format!("Role {} can't be given to a key; use a role other than admin or carrier", dto.role)));
     }
     if user.api_key_id.is_some() {
         return Err(FlowError::Invalid("An API key can't create keys".to_string()));

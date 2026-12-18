@@ -55,8 +55,15 @@ pub mod event {
     pub const TRANSFER_RECEIVED: &str = "transfer.received";
     /// A warehouse layout was published, with the locations it added, changed and removed (design.md §25)
     pub const LAYOUT_PUBLISHED: &str = "layout.published";
+    /// A dock appointment was booked, by staff or a carrier (design.md §19.1)
+    pub const APPOINTMENT_BOOKED: &str = "appointment.booked";
+    /// Moved, changed, or marked a no-show
+    pub const APPOINTMENT_CHANGED: &str = "appointment.changed";
+    pub const APPOINTMENT_CANCELLED: &str = "appointment.cancelled";
+    /// The truck checked in at the gate
+    pub const APPOINTMENT_ARRIVED: &str = "appointment.arrived";
     pub const TEST: &str = "test";
-    pub const ALL: [&str; 18] = [
+    pub const ALL: [&str; 22] = [
         LOAD_CREATED,
         LOAD_STATUS_CHANGED,
         LOAD_COMPLETED,
@@ -75,6 +82,10 @@ pub mod event {
         TRANSFER_SHIPPED,
         TRANSFER_RECEIVED,
         LAYOUT_PUBLISHED,
+        APPOINTMENT_BOOKED,
+        APPOINTMENT_CHANGED,
+        APPOINTMENT_CANCELLED,
+        APPOINTMENT_ARRIVED,
     ];
 }
 

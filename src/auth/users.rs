@@ -94,7 +94,7 @@ fn clean_details(first_name: &str, last_name: &str, email: &str) -> FlowResult<(
     Ok((first_name.to_string(), last_name.to_string(), email.to_string()))
 }
 
-fn check_password(password: &str) -> FlowResult<()> {
+pub(crate) fn check_password(password: &str) -> FlowResult<()> {
     if password.chars().count() < MIN_PASSWORD_LENGTH {
         return Err(FlowError::Invalid(format!("A password needs at least {MIN_PASSWORD_LENGTH} characters")));
     }
@@ -124,6 +124,9 @@ pub async fn create_user(dto: &NewUserDto, by: i64, pool: &SqlitePool) -> FlowRe
     let role = dto.role.trim().to_lowercase();
     if !rbac::is_role(&role) {
         return Err(FlowError::Invalid(format!("Unknown role {role}")));
+    }
+    if role == rbac::CARRIER {
+        return Err(FlowError::Invalid("Carrier users are invited from their carrier company's page".to_string()));
     }
     check_password(&dto.password)?;
     let username_taken: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE lower(username) = lower(?))")

@@ -1,6 +1,16 @@
 // Generated from the OpenAPI document by `cargo run -- --generate-clients` (src/codegen.rs). Do not edit.
 /* eslint-disable */
 
+export interface AcceptDto {
+  password: string;
+  token: string;
+}
+
+export interface Accepted {
+  // Sign in with this
+  username: string;
+}
+
 // What address validation found.
 export interface AddressCheck {
   // Why not, or what was corrected
@@ -123,6 +133,77 @@ export interface ApiKeyDto {
   role: string;
 }
 
+export interface Appointment {
+  // EARLY, ON_TIME or LATE, once arrived
+  arrival?: string | null;
+  // Minutes after the start the truck arrived (negative: early)
+  arrivalMinutes?: number | null;
+  arrivedAt?: string | null;
+  bookedBy: number;
+  // Booked in the carrier portal
+  bookedByCarrier: boolean;
+  bookedByName?: string | null;
+  carrierCompanyId?: number | null;
+  carrierName?: string | null;
+  contactEmail?: string | null;
+  createdAt?: string | null;
+  customerCompanyId?: number | null;
+  // INBOUND or OUTBOUND
+  direction: string;
+  dockId: number;
+  dockName?: string | null;
+  endsAt: string;
+  id: number;
+  loads: AppointmentLoad[];
+  note?: string | null;
+  // PO, BOL or ASN
+  reference?: string | null;
+  startsAt: string;
+  // BOOKED, ARRIVED, AT_DOCK, DONE, NO_SHOW or CANCELLED
+  status: string;
+  // The warehouse's time zone, to show the times in
+  timeZone: string;
+  vendorCompanyId?: number | null;
+  warehouseId: number;
+  warehouseName?: string | null;
+}
+
+// A booking, by staff or a carrier.
+export interface AppointmentDto {
+  contactEmail?: string | null;
+  // None: the first free dock that fits
+  dockId?: number | null;
+  loadIds: number[];
+  // Staff only: the length; default from the loads' dock time
+  minutes?: number | null;
+  note?: string | null;
+  reference?: string | null;
+  startsAt: string;
+  // Staff only; a carrier's comes from the loads
+  warehouseId?: number | null;
+}
+
+// A load an appointment covers.
+export interface AppointmentLoad {
+  id: number;
+  numberOfPallets?: number | null;
+  referenceNumber: string;
+  status: string;
+  type: string;
+}
+
+// What the gate learned about the truck's appointment.
+export interface Arrival {
+  appointmentId?: number | null;
+  // EARLY, ON_TIME, LATE, or UNSCHEDULED (no appointment)
+  arrival: string;
+  dockName?: string | null;
+  // The appointment's loads (to add to the visit)
+  loadIds: number[];
+  minutes?: number | null;
+  startsAt?: string | null;
+}
+
 // An advance ship notice: an inbound shipment, its pallets (SSCC / license plates) and what is
 // on each. Imported as a receiving load.
 export interface AsnDto {
@@ -183,6 +264,17 @@ export interface AssignmentDto {
   shiftNumber?: number | null;
   warehouseId: number;
   workerId: number;
+}
+
+export interface Availability {
+  // The local day
+  date: string;
+  docks: DockSlots[];
+  // The length asked for
+  minutes: number;
+  slotMinutes: number;
+  timeZone: string;
+  warehouseId: number;
 }
 
 // The badge a worker was registered with.
@@ -309,6 +401,54 @@ export interface Carrier {
   name: string;
 }
 
+// A carrier's booking.
+export interface CarrierBookingDto {
+  contactEmail?: string | null;
+  // One of the docks the availability offered; none: the first free
+  dockId?: number | null;
+  loadIds: number[];
+  note?: string | null;
+  reference?: string | null;
+  startsAt: string;
+}
+
+// One of the carrier's loads.
+export interface CarrierLoad {
+  // The live appointment, if booked
+  appointmentId?: number | null;
+  appointmentStartsAt?: string | null;
+  appointmentStatus?: string | null;
+  expectedDelivery: string;
+  id: number;
+  numberOfPallets?: number | null;
+  referenceNumber: string;
+  status: string;
+  timeZone: string;
+  type: string;
+  warehouseId: number;
+  warehouseName?: string | null;
+}
+
+// A carrier's change.
+export interface CarrierRescheduleDto {
+  dockId?: number | null;
+  note?: string | null;
+  startsAt: string;
+}
+
+export interface CarrierUser {
+  // Whether they have set their password
+  accepted: boolean;
+  active: boolean;
+  emailAddress: string;
+  firstName: string;
+  id: number;
+  // An unused invitation's expiry: they haven't set a password yet
+  invitationExpiresAt?: string | null;
+  lastName: string;
+  username: string;
+}
+
 export interface Carton {
   cartonTypeId?: number | null;
   cartonTypeName?: string | null;
@@ -405,6 +545,9 @@ export interface CheckInDto {
 }
 
 export interface CheckInResponse {
+  // The dock appointment matched, and whether the truck is early, on time or late
+  // (design.md §19.1); UNSCHEDULED when it has none
+  appointment: Arrival;
   // Each load's dock, where it has one, to send the driver to
   docks: string[];
   id: number;
@@ -815,6 +958,35 @@ export interface DiffRemoved {
   name: string;
 }
 
+export interface DockClosure {
+  // 0: every dock
+  dockId: number;
+  endsAt: string;
+  id: number;
+  reason?: string | null;
+  startsAt: string;
+  warehouseId: number;
+}
+
+export interface DockClosureDto {
+  // 0 or none: every dock of the warehouse
+  dockId?: number | null;
+  endsAt: string;
+  reason?: string | null;
+  startsAt: string;
+}
+
+export interface DockDayUse {
+  bookedHours: number;
+  // The local day
+  date: string;
+  dockId: number;
+  dockName: string;
+  openHours: number;
+  // Booked ÷ open, percent; none when closed all day
+  utilization?: number | null;
+}
+
 // A new or changed dock.
 export interface DockDto {
   mapHeight?: number | null;
@@ -825,6 +997,15 @@ export interface DockDto {
   name: string;
 }
 
+export interface DockHours {
+  // HH:MM; at or before `opens` means the next morning
+  closes: string;
+  // HH:MM, local time
+  opens: string;
+  // 0 = Monday
+  weekday: number;
+}
+
 export interface DockKpis {
   // Docks with a load at them (at the dock, unloading or loading)
   occupied: number;
@@ -832,9 +1013,36 @@ export interface DockKpis {
   utilizationPct: number;
 }
 
+export interface DockSettings {
+  direction: string;
+  dockId: number;
+  // None: open around the clock; a weekday missing is closed
+  hours: DockHours[];
+  name: string;
+}
+
+export interface DockSettingsDto {
+  // INBOUND, OUTBOUND or BOTH
+  direction: string;
+  // Empty: open around the clock
+  hours: DockHours[];
+}
+
+export interface DockSlots {
+  direction: string;
+  dockId: number;
+  dockName: string;
+  // Start times that are free for the whole length
+  slots: string[];
+}
+
 // A dock, with how many open loads use it.
 export interface DockView {
+  // INBOUND, OUTBOUND or BOTH (design.md §19.1)
+  direction: string;
   id: number;
+  // Dock appointments booked or under way
+  liveAppointments: number;
   mapHeight?: number | null;
   mapWidth?: number | null;
   mapX?: number | null;
@@ -1103,6 +1311,23 @@ export interface InventoryTransaction {
   // The cost per base unit the row is valued at (design.md §16.10)
   unitCost?: number | null;
   warehouseId: number;
+}
+
+export interface Invitation {
+  // Whether the link was emailed (needs SMTP_URL)
+  emailed: boolean;
+  expiresAt: string;
+  // The page to set a password: `/invite/<token>`. Shown once; only its hash is kept.
+  invitePath: string;
+  message: string;
+  userId: number;
+  username: string;
+}
+
+export interface InviteDto {
+  emailAddress: string;
+  firstName: string;
+  lastName: string;
 }
 
 export interface Item {
@@ -1900,6 +2125,27 @@ export interface ObjectOverlay {
   value: number;
 }
 
+export interface OnTimeReport {
+  from: string;
+  // carrier, vendor or week
+  groupBy: string;
+  rows: OnTimeRow[];
+  to: string;
+  total: OnTimeRow;
+}
+
+export interface OnTimeRow {
+  appointments: number;
+  early: number;
+  key: string;
+  label: string;
+  late: number;
+  noShow: number;
+  onTime: number;
+  // Early or on time, of those that came or didn't (cancelled left out), percent
+  onTimePct?: number | null;
+}
+
 export interface OpenCartonDto {
   // Absent: a carton of no standard type (enter its size when closing)
   cartonTypeId?: number | null;
@@ -2271,7 +2517,7 @@ export interface PerformanceRow {
   utilization?: number | null;
 }
 
-export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIONS' | 'MANAGE_OPERATIONS' | 'RESOLVE_EXCEPTIONS' | 'MANAGE_COUNTS' | 'MANAGE_MAINTENANCE' | 'MANAGE_WORKFORCE' | 'VIEW_FINANCIALS' | 'FLOOR_WORK' | 'APPROVE_ADJUSTMENTS' | 'MANAGE_QUALITY';
+export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIONS' | 'MANAGE_OPERATIONS' | 'RESOLVE_EXCEPTIONS' | 'MANAGE_COUNTS' | 'MANAGE_MAINTENANCE' | 'MANAGE_WORKFORCE' | 'VIEW_FINANCIALS' | 'FLOOR_WORK' | 'APPROVE_ADJUSTMENTS' | 'MANAGE_QUALITY' | 'BOOK_APPOINTMENTS';
 
 export interface Pick {
   // Who has the task
@@ -2626,6 +2872,17 @@ export interface ReplenishmentRun {
   created: number[];
   // Faces below min with no reserve stock to refill them
   noReserve: PickFace[];
+}
+
+// A change: another time, dock or length, or other details.
+export interface RescheduleDto {
+  contactEmail?: string | null;
+  dockId?: number | null;
+  // Staff only
+  minutes?: number | null;
+  note?: string | null;
+  reference?: string | null;
+  startsAt?: string | null;
 }
 
 export interface ResolveAction {
@@ -3265,6 +3522,20 @@ export interface TransferStatusDto {
   status: string;
 }
 
+// A load still to book.
+export interface UnbookedLoad {
+  carrierCompanyId?: number | null;
+  carrierName?: string | null;
+  dockId?: number | null;
+  dockName?: string | null;
+  expectedDelivery: string;
+  id: number;
+  numberOfPallets?: number | null;
+  referenceNumber: string;
+  status: string;
+  type: string;
+}
+
 export interface UpcomingLoad {
   dockName?: string | null;
   expectedDelivery: string;
@@ -3343,6 +3614,14 @@ export interface ValuationRow {
   unitCost?: number | null;
   value?: number | null;
   warehouse: string;
+  warehouseId: number;
+}
+
+export interface WarehouseDockSettings {
+  // Closures not yet over
+  closures: DockClosure[];
+  docks: DockSettings[];
+  timeZone: string;
   warehouseId: number;
 }
 

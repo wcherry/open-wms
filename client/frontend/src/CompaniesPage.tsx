@@ -11,10 +11,13 @@ import SearchBar from './components/SearchBar';
 import { CheckBoxOutlineBlank } from '@mui/icons-material';
 import { CheckBoxOutlined } from '@mui/icons-material';
 import Page from './components/Page';
+import CarrierUsersDialog from './CarrierUsersDialog';
+import Typography from '@mui/material/Typography';
 
 export default function  CompaniesPage(props: BaseProps) {
     const [companies, setCompanies] = useState([]);
     const [selectedType, setSelectedType] = useState<string>('ALL');
+    const [carrier, setCarrier] = useState<{ id: number; name: string } | null>(null);
 
     const formatBoolean = (it: boolean) => {
         return it?<CheckBoxOutlined /> : <CheckBoxOutlineBlank />;
@@ -55,7 +58,10 @@ export default function  CompaniesPage(props: BaseProps) {
           </FormControl>
           <SearchBar />
           </PanelBar>
-            <BasicTable headers={headers} data={companies.map((it: Company) => {return {...it, ...it.address}})} />
+            <Typography variant="body2" color="text.secondary" sx={{ mx: 3, mb: 1 }}>Click a carrier to manage its dock-booking portal users.</Typography>
+            <BasicTable headers={headers} data={companies.map((it: Company) => {return {...it, ...it.address}})}
+              onRowClick={(row: { id: number; name: string; isCarrier?: boolean }) => { if (row.isCarrier) setCarrier(row); }} />
+            {carrier && <CarrierUsersDialog companyId={carrier.id} companyName={carrier.name} onClose={() => setCarrier(null)} />}
         </Page>
     );
 };

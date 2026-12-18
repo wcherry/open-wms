@@ -121,7 +121,7 @@ describe('GatePage', () => {
       }
       if (u === '/api/gate/check-in') {
         posted.push(JSON.parse(String(init?.body)));
-        return respond({ id: 9, loadIds: [4], docks: ['Load 4: Dock 2'], message: 'Checked in 7ABC123; go to Load 4: Dock 2' });
+        return respond({ id: 9, loadIds: [4], docks: ['Load 4: Dock 2'], message: 'Checked in 7ABC123; go to Load 4: Dock 2', appointment: { appointmentId: 5, arrival: 'LATE', dockName: '2', loadIds: [4] } });
       }
       return respond({});
     });
@@ -134,6 +134,7 @@ describe('GatePage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Check in' }));
 
     await waitFor(() => expect(notify).toHaveBeenCalledWith('Checked in 7ABC123; go to Load 4: Dock 2'));
+    expect(await screen.findByText('Appointment 5 at dock 2: late')).toBeInTheDocument();
     expect(posted[0]).toMatchObject({ warehouseId: 1, plateNumber: '7ABC123', driverName: 'Dana', referenceNumbers: ['PO-1', 'PO-2'] });
     expect(await screen.findByText('#4')).toBeInTheDocument();
   });

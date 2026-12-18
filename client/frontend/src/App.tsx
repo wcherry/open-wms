@@ -6,7 +6,7 @@ import { makeQueryClient } from './queryClient';
 import { loadLocale } from './locale';
 import GatePage from './GatePage';
 import IntegrationsPage from './IntegrationsPage';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router';
+import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router';
 import ExceptionsPage from './ExceptionsPage';
 import InventoryPage from './InventoryPage';
 import { AuthUser } from './schema';
@@ -47,6 +47,9 @@ import TimesheetPage from './TimesheetPage';
 import WarehouseStoragePage from './WarehouseStoragePage';
 import MaintenancePage from './MaintenancePage';
 import LoadSchedulePage from './LoadSchedulePage';
+import DockSchedulePage from './DockSchedulePage';
+import CarrierPortal from './CarrierPortal';
+import InvitePage from './InvitePage';
 
 function Shell() {
   const { session, setSession } = useAuth();
@@ -56,7 +59,9 @@ function Shell() {
   const [popNotification, setPopNotification] = useState(0);
 
   // Dates show in the warehouse's time zone once the settings are read (KI-43).
-  const locale = useQuery({ queryKey: ['locale'], queryFn: loadLocale, enabled: session !== null && !onLoginPage, staleTime: Infinity });
+  // A carrier user sees only the carrier portal (design.md §19.1), which reads no settings.
+  const carrier = session?.user.role === 'carrier';
+  const locale = useQuery({ queryKey: ['locale'], queryFn: loadLocale, enabled: session !== null && !onLoginPage && !carrier, staleTime: Infinity });
 
   const applyNotification = (s : string) =>{
     setNotification(s);
@@ -71,6 +76,18 @@ function Shell() {
   const page = (element: React.ReactNode) => <RequireAuth>{element}</RequireAuth>;
   const only = (anyOf: Permission[], element: React.ReactNode) => <RequirePermission anyOf={anyOf}>{element}</RequirePermission>;
 
+  if (carrier && !onLoginPage) {
+    return (
+      <Box sx={{ minHeight: '100vh' }}>
+        <Notification message={notification} showNotification={popNotification} />
+        <Routes>
+          <Route path="/account" element={page(<><CarrierPortalBack /><AccountSettingsPage setNotification={n} /></>)} />
+          <Route path="*" element={page(<CarrierPortal />)} />
+        </Routes>
+      </Box>
+    );
+  }
+
   return (
       <Box key={locale.dataUpdatedAt} sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
         {session && !onLoginPage ? <NavBar /> : null}
@@ -78,6 +95,7 @@ function Shell() {
         <Box component="main" sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <Routes>
           <Route path="/" element={page(<LandingPage user={session?.user as unknown as AuthUser ?? null} />)} />
+          <Route path="/invite/:token" element={<InvitePage />} />
           <Route path="/login" element={<LoginPage setUser={setAuthUser} setNotification={n} />} />
           <Route path="/logout" element={<LoginPage setUser={setAuthUser} logout={true} setNotification={n}/>} />
           <Route path="/reports" element={page(<ReportsPage setNotification={n} />)} />
@@ -107,6 +125,8 @@ function Shell() {
           <Route path="/schedule" element={page(<SchedulePage setNotification={n} />)} />
           <Route path="/schedule/loads" element={page(<LoadSchedulePage setNotification={n} />)} />
           <Route path="/ship-receive" element={page(<ShipRecvPage setNotification={n} />)} />
+          <Route path="/docks/schedule" element={page(<DockSchedulePage setNotification={n} />)} />
+          <Route path="/carrier" element={only(['BOOK_APPOINTMENTS'], <CarrierPortal />)} />
           <Route path="/gate" element={only(['FLOOR_WORK'], <GatePage setNotification={n} />)} />
           <Route path="/workers" element={only(['MANAGE_WORKFORCE'], <WorkersPage setNotification={n} />)} />
           <Route path="/users" element={only(['MANAGE_USERS'], <UsersPage setNotification={n} />)} />
@@ -118,6 +138,10 @@ function Shell() {
         </Box>
       </Box>
   );
+}
+
+function CarrierPortalBack() {
+  return <Box sx={{ p: 2 }}><Link to="/">← Back to dock appointments</Link></Box>;
 }
 
 const queryClient = makeQueryClient();

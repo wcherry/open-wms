@@ -118,6 +118,15 @@ export default function GatePage({ setNotification }: BaseProps) {
           {field('notes', 'Notes')}
           {checkIn.isError && <Alert severity="error">{errorMessage(checkIn.error)}</Alert>}
           {result && <Alert severity="success">{result.message}</Alert>}
+          {result?.appointment && (
+            <Chip
+              sx={{ alignSelf: 'flex-start' }}
+              color={result.appointment.arrival === 'ON_TIME' ? 'success' : result.appointment.arrival === 'UNSCHEDULED' ? 'default' : 'warning'}
+              label={result.appointment.appointmentId
+                ? `Appointment ${result.appointment.appointmentId}${result.appointment.dockName ? ` at dock ${result.appointment.dockName}` : ''}: ${result.appointment.arrival.toLowerCase().replace('_', ' ')}`
+                : 'No dock appointment'}
+            />
+          )}
           <Stack direction="row">
             <Button variant="contained" onClick={submit} disabled={checkIn.isPending || !form.plateNumber.trim() || !form.driverName.trim() || !warehouse}>
               Check in
