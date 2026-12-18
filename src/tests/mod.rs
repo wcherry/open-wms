@@ -36,3 +36,4 @@ mod users;
 mod layout;
 mod unified_tasks;
 mod labor;
+mod labor_plan;

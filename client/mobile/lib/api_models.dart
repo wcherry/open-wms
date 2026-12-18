@@ -4065,6 +4065,51 @@ class ItemUomDto {
       };
 }
 
+/// One kind of work in a shift.
+class KindPlan {
+  /// Scheduled workers who may do this kind
+  final int ableWorkers;
+  /// What the same shift usually needs (the last four same weekdays)
+  final double baselineHours;
+  final String kind;
+  final int lines;
+  /// The known work's hours at the expected utilization
+  final double requiredHours;
+  /// Known work: tasks, units and lines
+  final int tasks;
+  final int units;
+
+  const KindPlan({
+    required this.ableWorkers,
+    required this.baselineHours,
+    required this.kind,
+    required this.lines,
+    required this.requiredHours,
+    required this.tasks,
+    required this.units,
+  });
+
+  factory KindPlan.fromJson(Map<String, dynamic> json) => KindPlan(
+        ableWorkers: (json['ableWorkers'] as num).toInt(),
+        baselineHours: (json['baselineHours'] as num).toDouble(),
+        kind: json['kind'] as String,
+        lines: (json['lines'] as num).toInt(),
+        requiredHours: (json['requiredHours'] as num).toDouble(),
+        tasks: (json['tasks'] as num).toInt(),
+        units: (json['units'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'ableWorkers': ableWorkers,
+        'baselineHours': baselineHours,
+        'kind': kind,
+        'lines': lines,
+        'requiredHours': requiredHours,
+        'tasks': tasks,
+        'units': units,
+      };
+}
+
 class KitStatusDto {
   /// DONE: the assembly location scanned, checked when given
   final String? assemblyScanCode;
@@ -4220,6 +4265,57 @@ class KitWorkOrderDto {
         'lotId': lotId,
         'note': note,
         'qty': qty,
+        'warehouseId': warehouseId,
+      };
+}
+
+class LaborPlan {
+  final int breakMinutes;
+  final DateTime computedAt;
+  final String from;
+  /// What it was over the last four weeks (§21.2), for comparison; none without timed work
+  final double? historicalUtilization;
+  final List<ShiftPlan> shifts;
+  final String to;
+  /// Hours of known work that falls in no shift of the period (no shift scheduled for it)
+  final double unplacedHours;
+  /// The utilization the plan assumes, as a percentage
+  final double utilization;
+  final int warehouseId;
+
+  const LaborPlan({
+    required this.breakMinutes,
+    required this.computedAt,
+    required this.from,
+    this.historicalUtilization,
+    required this.shifts,
+    required this.to,
+    required this.unplacedHours,
+    required this.utilization,
+    required this.warehouseId,
+  });
+
+  factory LaborPlan.fromJson(Map<String, dynamic> json) => LaborPlan(
+        breakMinutes: (json['breakMinutes'] as num).toInt(),
+        computedAt: DateTime.parse(json['computedAt'] as String),
+        from: json['from'] as String,
+        historicalUtilization: json['historicalUtilization'] == null ? null : (json['historicalUtilization'] as num).toDouble(),
+        shifts: (json['shifts'] as List<dynamic>).map((e) => ShiftPlan.fromJson(e as Map<String, dynamic>)).toList(),
+        to: json['to'] as String,
+        unplacedHours: (json['unplacedHours'] as num).toDouble(),
+        utilization: (json['utilization'] as num).toDouble(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'breakMinutes': breakMinutes,
+        'computedAt': computedAt.toUtc().toIso8601String(),
+        'from': from,
+        'historicalUtilization': historicalUtilization,
+        'shifts': shifts.map((e) => e.toJson()).toList(),
+        'to': to,
+        'unplacedHours': unplacedHours,
+        'utilization': utilization,
         'warehouseId': warehouseId,
       };
 }
@@ -9494,6 +9590,98 @@ class ShiftLoadSchedule {
         'endTime': endTime.toUtc().toIso8601String(),
         'loads': loads.map((e) => e.toJson()).toList(),
         'shiftCode': shiftCode,
+        'shiftId': shiftId,
+        'startTime': startTime.toUtc().toIso8601String(),
+        'warehouseId': warehouseId,
+        'workers': workers,
+      };
+}
+
+/// A shift: what it needs against what it has.
+class ShiftPlan {
+  final double baselineHours;
+  /// The schedule day the shift belongs to (from its id)
+  final String date;
+  final DateTime endTime;
+  /// Scheduled less needed: negative is short
+  final double gapHours;
+  /// Workers assigned less people needed: negative is short
+  final int gapPeople;
+  /// Working hours a worker gives the shift: its length less the break
+  final double hoursPerWorker;
+  /// The shift's id (`shifts.id`)
+  final int id;
+  final List<KindPlan> kinds;
+  /// The larger of the known work and the baseline
+  final double neededHours;
+  /// 1, 2 or 3
+  final int number;
+  /// People the needed hours take
+  final int peopleNeeded;
+  /// Known work
+  final double requiredHours;
+  final double scheduledHours;
+  /// e.g. 2026-12-18-1 (its day, then its number; a night shift starts after midnight)
+  final String shiftId;
+  final DateTime startTime;
+  final int warehouseId;
+  /// Workers assigned
+  final int workers;
+
+  const ShiftPlan({
+    required this.baselineHours,
+    required this.date,
+    required this.endTime,
+    required this.gapHours,
+    required this.gapPeople,
+    required this.hoursPerWorker,
+    required this.id,
+    required this.kinds,
+    required this.neededHours,
+    required this.number,
+    required this.peopleNeeded,
+    required this.requiredHours,
+    required this.scheduledHours,
+    required this.shiftId,
+    required this.startTime,
+    required this.warehouseId,
+    required this.workers,
+  });
+
+  factory ShiftPlan.fromJson(Map<String, dynamic> json) => ShiftPlan(
+        baselineHours: (json['baselineHours'] as num).toDouble(),
+        date: json['date'] as String,
+        endTime: DateTime.parse(json['endTime'] as String),
+        gapHours: (json['gapHours'] as num).toDouble(),
+        gapPeople: (json['gapPeople'] as num).toInt(),
+        hoursPerWorker: (json['hoursPerWorker'] as num).toDouble(),
+        id: (json['id'] as num).toInt(),
+        kinds: (json['kinds'] as List<dynamic>).map((e) => KindPlan.fromJson(e as Map<String, dynamic>)).toList(),
+        neededHours: (json['neededHours'] as num).toDouble(),
+        number: (json['number'] as num).toInt(),
+        peopleNeeded: (json['peopleNeeded'] as num).toInt(),
+        requiredHours: (json['requiredHours'] as num).toDouble(),
+        scheduledHours: (json['scheduledHours'] as num).toDouble(),
+        shiftId: json['shiftId'] as String,
+        startTime: DateTime.parse(json['startTime'] as String),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        workers: (json['workers'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'baselineHours': baselineHours,
+        'date': date,
+        'endTime': endTime.toUtc().toIso8601String(),
+        'gapHours': gapHours,
+        'gapPeople': gapPeople,
+        'hoursPerWorker': hoursPerWorker,
+        'id': id,
+        'kinds': kinds.map((e) => e.toJson()).toList(),
+        'neededHours': neededHours,
+        'number': number,
+        'peopleNeeded': peopleNeeded,
+        'requiredHours': requiredHours,
+        'scheduledHours': scheduledHours,
         'shiftId': shiftId,
         'startTime': startTime.toUtc().toIso8601String(),
         'warehouseId': warehouseId,

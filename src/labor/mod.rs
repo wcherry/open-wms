@@ -2,6 +2,7 @@
 //! performance and utilization, labor standards, and indirect work. A worker sees their own
 //! numbers; MANAGE_WORKFORCE sees everyone's and edits the standards.
 
+pub mod plan;
 pub mod service;
 
 use std::collections::HashMap;
@@ -15,6 +16,7 @@ use crate::auth::rbac::{has, require, require_floor, Permission};
 use crate::common::{query_i64, AppState, FlowError, ServiceError};
 use crate::reports::{csv_response, csv_row, wants_csv};
 
+pub use plan::{KindPlan, LaborPlan, ShiftPlan};
 pub use service::{
     FinishedTask, IndirectActivity, IndirectDto, LaborStandard, LaborStandardDto, LaborStandards, LiveWorker, MyDay, PerformanceReport, PerformanceRow,
 };
@@ -192,6 +194,38 @@ pub async fn get_my_day(user: AuthenticatedUser, app: web::Data<AppState>) -> Re
     Ok(HttpResponse::Ok().json(service::my_day(&mut conn, user.user_id).await?))
 }
 
+/// Labor plan: hours needed against hours scheduled
+///
+/// For each shift of the period: the known work (inbound pallets, order lines to pick, counts,
+/// live moves and putaways) at the labor standards ÷ the expected utilization; what the same
+/// shift usually needs (the last four same weekdays); the hours and people scheduled; the gap.
+/// `utilization` is the what-if (percent). Worked out on each call. MANAGE_WORKFORCE.
+#[utoipa::path(get, tag = "Labor", path = "/api/labor/plan",
+    params(
+        ("warehouseId" = Option<i64>, Query, description = "0 or none: every warehouse"),
+        ("from" = Option<String>, Query, description = "First day, YYYY-MM-DD (default today)"),
+        ("to" = Option<String>, Query, description = "Last day (default: `labor_forecast_days` from today, 7 days)"),
+        ("utilization" = Option<f64>, Query, description = "What-if: the utilization to plan with, percent (default `labor_plan_utilization`, 85)"),
+    ),
+    responses((status = 200, body = LaborPlan)))]
+#[get("/labor/plan")]
+pub async fn get_plan(web::Query(q): web::Query<HashMap<String, String>>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    require(&user, Permission::ManageWorkforce)?;
+    let warehouse_id = query_i64(&q, "warehouseId", 0)?;
+    let today = Utc::now().date_naive();
+    let from = date(&q, "from", today)?;
+    let days = app.get_setting_as_i64_or_default(warehouse_id, "labor_forecast_days", 7).clamp(1, 31);
+    let to = date(&q, "to", from + Duration::days(days - 1))?;
+    let utilization = match q.get("utilization").map(|v| v.trim()).filter(|v| !v.is_empty()) {
+        None => None,
+        Some(v) => Some(v.parse::<f64>().map_err(|_| ServiceError::BadRequest("utilization must be a number".to_string()))?),
+    };
+    let query = plan::PlanQuery { warehouse_id, from, to, utilization };
+    let mut conn = app.pool.acquire().await.map_err(internal)?;
+    let result = plan::plan(&mut conn, &query, |w, key, default| app.get_setting_as_i64_or_default(w, key, default)).await?;
+    Ok(HttpResponse::Ok().json(result))
+}
+
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf.service(get_live)
         .service(get_performance)
@@ -199,5 +233,6 @@ pub fn configure(conf: &mut web::ServiceConfig) {
         .service(put_standard)
         .service(post_indirect)
         .service(put_end_indirect)
-        .service(get_my_day);
+        .service(get_my_day)
+        .service(get_plan);
 }

@@ -7,6 +7,8 @@ import { calcThisWeekEndDate, calcThisWeekStartDate } from './helper';
 import { DatePicker } from '@mui/x-date-pickers';
 import dayjs from 'dayjs';
 import Page from './components/Page';
+import { useAuth } from './auth';
+import type { LaborPlan, ShiftPlan } from './api-types';
 
 const SHIFT_COLORS = ['default', 'primary', 'secondary', 'warning'] as const;
 
@@ -14,6 +16,10 @@ const SHIFT_COLORS = ['default', 'primary', 'secondary', 'warning'] as const;
 const isoDate = (d: Date) => dayjs(d).format('YYYY-MM-DD');
 
 type Cell = { worker: WorkerSummary, date: string };
+
+/** The plan's shifts on a day (design.md §21.3), first shift first. */
+export const plannedOn = (shifts: ShiftPlan[], date: string) =>
+  shifts.filter((s) => s.date === date).sort((a, b) => a.number - b.number || a.warehouseId - b.warehouseId);
 
 /**
  * The weekly worker grid. Click a cell to choose a shift or a day off; drag a shift onto another
@@ -33,11 +39,22 @@ export default function SchedulePage(props : BaseProps) {
   const [dragged, setDragged] = useState<Cell | null>(null);
 
   const location = useLocation();
+  const { can } = useAuth();
+  const [plan, setPlan] = useState<ShiftPlan[]>([]);
 
   const getSchedules = async () => {
     console.log("Getting schedules, ", startDate, endDate, selectedWarehouse);
     const schedules = await fetchAll(`/api/schedules`,{warehouseId: selectedWarehouse, startDate: isoDate(startDate), endDate: isoDate(endDate)});
     setSchedules(schedules);
+    // People needed against scheduled, per shift (MANAGE_WORKFORCE)
+    if (can('MANAGE_WORKFORCE')) {
+      try {
+        const p = await api<LaborPlan>('GET', `/api/labor/plan?warehouseId=${selectedWarehouse}&from=${isoDate(startDate)}&to=${isoDate(endDate)}`);
+        setPlan(p.shifts);
+      } catch {
+        setPlan([]);
+      }
+    }
   }
 
   const getWorkers = async () => {
@@ -274,6 +291,24 @@ export default function SchedulePage(props : BaseProps) {
                 })}
               </TableRow>
             ))}
+            {plan.length > 0 && (
+              <TableRow data-testid="needed-row">
+                <TableCell component="th" scope="row" colSpan={2}>
+                  <b>Scheduled / needed</b>
+                  <div style={{ fontSize: 12, color: '#888' }}>people per shift (People → Labor → Plan)</div>
+                </TableCell>
+                {dateHeaders.map((it) => (
+                  <TableCell key={it}>
+                    {plannedOn(plan, it).map((s) => (
+                      <div key={s.id} style={{ fontSize: 12, whiteSpace: 'nowrap', color: s.gapPeople < 0 ? '#d32f2f' : undefined }}
+                        title={`${s.neededHours} h needed, ${s.scheduledHours} h scheduled`}>
+                        {selectedWarehouse === 0 ? `W${s.warehouseId} ` : ''}S{s.number}: {s.workers}/{s.peopleNeeded}
+                      </div>
+                    ))}
+                  </TableCell>
+                ))}
+              </TableRow>
+            )}
           </TableBody>
         </Table>
       </TableContainer>

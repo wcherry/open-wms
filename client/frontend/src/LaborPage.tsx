@@ -1,5 +1,5 @@
-/** People → Labor (design.md §21.2): who is doing what now, performance and utilization, and
- * the labor standards. Supervisors (MANAGE_WORKFORCE) see everyone and edit the standards; a
+/** People → Labor (design.md §21.2, §21.3): who is doing what now, performance and utilization,
+ * the labor standards, and the plan (hours needed against scheduled per shift). Supervisors (MANAGE_WORKFORCE) see everyone and edit the standards; a
  * worker sees their own numbers only. */
 import React, { useMemo, useState } from 'react';
 import {
@@ -7,14 +7,14 @@ import {
   TableHead, TableRow, Tabs, TextField, Tooltip, Typography,
 } from '@mui/material';
 import { Download } from '@mui/icons-material';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, fetchAll } from './service';
 import { useAuth } from './auth';
 import Page from './components/Page';
 import PanelBar from './components/PanelBar';
 import { download } from './ReportsPage';
 import { TASK_KINDS, age } from './TasksPage';
-import type { LaborStandard, LaborStandards, LiveWorker, PerformanceReport, PerformanceRow } from './api-types';
+import type { LaborPlan, LaborStandard, LaborStandards, LiveWorker, PerformanceReport, PerformanceRow, ShiftPlan } from './api-types';
 import type { BaseProps, Warehouse } from './schema';
 
 const kindLabel = (k: string) => (k === 'PUTAWAY' ? 'put away' : k.toLowerCase());
@@ -263,6 +263,96 @@ function StandardsView({ warehouseId, setError }: { warehouseId: number, setErro
   );
 }
 
+// ------------------------------------------------------------------------------ plan
+
+/** A shift with `extra` workers added (or taken away, negative): the what-if. */
+export function withExtra(s: ShiftPlan, extra: number): ShiftPlan {
+  const workers = Math.max(0, s.workers + extra);
+  const scheduledHours = Math.round(workers * s.hoursPerWorker * 100) / 100;
+  return { ...s, workers, scheduledHours, gapHours: Math.round((scheduledHours - s.neededHours) * 100) / 100, gapPeople: workers - s.peopleNeeded };
+}
+
+const signed = (v: number, unit = '') => `${v > 0 ? '+' : ''}${v}${unit}`;
+
+function PlanView({ warehouseId }: { warehouseId: number }) {
+  const [utilization, setUtilization] = useState('');
+  const [extra, setExtra] = useState<Record<number, number>>({});
+  const u = Number(utilization);
+  const valid = utilization === '' || (u >= 5 && u <= 100);
+  const query = `warehouseId=${warehouseId}${utilization && valid ? `&utilization=${u}` : ''}`;
+  const plan = useQuery({
+    queryKey: ['labor', 'plan', query],
+    queryFn: () => api<LaborPlan>('GET', `/api/labor/plan?${query}`),
+    refetchInterval: 5 * 60_000,
+    placeholderData: keepPreviousData,
+  });
+  if (plan.error) return <Alert severity="error">{errorMessage(plan.error)}</Alert>;
+  if (!plan.data) return <LinearProgress />;
+  const p = plan.data;
+  const shifts = p.shifts.map((s) => withExtra(s, extra[s.id] ?? 0));
+  const adjust = (id: number, by: number) => setExtra((e) => ({ ...e, [id]: (e[id] ?? 0) + by }));
+  return (
+    <Paper sx={{ p: 2 }}>
+      <Stack direction="row" spacing={2} sx={{ mb: 1, flexWrap: 'wrap', alignItems: 'center' }}>
+        <TextField size="small" label="Utilization %" value={utilization} onChange={(e) => setUtilization(e.target.value)} error={!valid}
+          placeholder={String(p.utilization)} helperText={valid ? undefined : '5 to 100'} sx={{ width: 140 }} slotProps={{ htmlInput: { 'aria-label': 'Utilization %' } }} />
+        <Typography variant="body2" color="text.secondary">
+          Planning at {p.utilization}% utilization{p.historicalUtilization != null && ` (the last four weeks: ${p.historicalUtilization}%)`}; {p.breakMinutes} min break a shift.
+          Known work at the standards; "usual" is the same shift on the last four same weekdays. Use + and − to try more or fewer workers.
+        </Typography>
+        {Object.keys(extra).length > 0 && <Button size="small" onClick={() => setExtra({})}>Reset workers</Button>}
+      </Stack>
+      {p.unplacedHours > 0 && <Alert severity="warning" sx={{ mb: 1 }}>{p.unplacedHours} h of known work falls in no scheduled shift.</Alert>}
+      <Table size="small">
+        <TableHead>
+          <TableRow>
+            <TableCell>Day</TableCell><TableCell>Shift</TableCell><TableCell>Work</TableCell>
+            <TableCell align="right">Known h</TableCell><TableCell align="right">Usual h</TableCell><TableCell align="right">Needed h</TableCell>
+            <TableCell align="center">Workers</TableCell><TableCell align="right">Scheduled h</TableCell>
+            <TableCell align="right">People needed</TableCell><TableCell align="right">Gap</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {shifts.length === 0 && <TableRow><TableCell colSpan={10}>No shifts scheduled in these days.</TableCell></TableRow>}
+          {shifts.map((s) => {
+            const short = s.gapPeople < 0;
+            const label = `${s.date} shift ${s.number}`;
+            return (
+              <TableRow key={s.id} data-testid={`plan-${s.shiftId}`}>
+                <TableCell>{new Date(`${s.date}T00:00:00`).toLocaleDateString([], { weekday: 'short', month: 'numeric', day: 'numeric' })}</TableCell>
+                <TableCell>{s.number}</TableCell>
+                <TableCell>
+                  <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }}>
+                    {s.kinds.map((k) => (
+                      <Tooltip key={k.kind} title={`${k.tasks} tasks, ${k.units} units known; usually ${k.baselineHours} h; ${k.ableWorkers} scheduled may do it`}>
+                        <Chip size="small" variant="outlined" color={k.tasks > 0 && k.ableWorkers === 0 ? 'warning' : 'default'}
+                          label={`${kindLabel(k.kind)} ${Math.max(k.requiredHours, k.baselineHours)} h`} />
+                      </Tooltip>
+                    ))}
+                  </Stack>
+                </TableCell>
+                <TableCell align="right">{s.requiredHours}</TableCell>
+                <TableCell align="right">{s.baselineHours}</TableCell>
+                <TableCell align="right">{s.neededHours}</TableCell>
+                <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
+                  <Button size="small" sx={{ minWidth: 28 }} aria-label={`Fewer workers ${label}`} onClick={() => adjust(s.id, -1)} disabled={s.workers === 0}>−</Button>
+                  {s.workers}
+                  <Button size="small" sx={{ minWidth: 28 }} aria-label={`More workers ${label}`} onClick={() => adjust(s.id, 1)}>+</Button>
+                </TableCell>
+                <TableCell align="right">{s.scheduledHours}</TableCell>
+                <TableCell align="right">{s.peopleNeeded}</TableCell>
+                <TableCell align="right" sx={{ color: short ? 'error.main' : 'success.main', fontWeight: 600 }} aria-label={`Gap ${label}`}>
+                  {signed(s.gapPeople)} ({signed(s.gapHours, ' h')})
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </Paper>
+  );
+}
+
 // ------------------------------------------------------------------------------ the page
 
 export default function LaborPage({ setNotification }: BaseProps) {
@@ -272,7 +362,7 @@ export default function LaborPage({ setNotification }: BaseProps) {
   const [warehouseId, setWarehouseId] = useState(0);
   const [error, setError] = useState('');
   const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => fetchAll('/api/warehouses') as Promise<Warehouse[]> });
-  const tabs = useMemo(() => (manage ? ['Live', 'Performance', 'Standards'] : ['My performance']), [manage]);
+  const tabs = useMemo(() => (manage ? ['Live', 'Performance', 'Plan', 'Standards'] : ['My performance']), [manage]);
   const current = tabs[Math.min(tab, tabs.length - 1)];
   void setNotification;
   return (
@@ -292,6 +382,7 @@ export default function LaborPage({ setNotification }: BaseProps) {
       </Tabs>
       {current === 'Live' && <LiveView warehouseId={warehouseId} />}
       {(current === 'Performance' || current === 'My performance') && <PerformanceView warehouseId={warehouseId} manage={manage} setError={setError} />}
+      {current === 'Plan' && <PlanView warehouseId={warehouseId} />}
       {current === 'Standards' && <StandardsView warehouseId={warehouseId} setError={setError} />}
     </Page>
   );

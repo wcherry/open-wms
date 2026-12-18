@@ -8,7 +8,7 @@ This roadmap covers the four Group F features of [features-proposed.md](../featu
 
 It sets the build order, what each step adds to the schema, API, web and mobile apps, how each is tested, and what "done" means. It follows the Group [A](group-a-outbound.md) to [E](group-e-slotting-space.md) roadmaps.
 
-**Status (2026-12-18): F1 and F2 done** (design.md §21.1, §21.2), each shipped as its own PR at the user's request, ahead of Groups C, D and E. That changes D6, and the numbers: F1 is migration **`0027`** and F2 **`0028`** (not 0037 and 0038); exceptions 31 and 32 keep their numbers (22–30 stay reserved for Group C); design.md §21 is "Labor and tasks". F3 takes the next free migration. Not done yet (known-issues KI-93 to KI-99): yard moves (with Group D), Group E's travel cost and daily job, the nightly `labor_daily` table.
+**Status (2026-12-18): Group F done**: F1, F2 and F3 (design.md §21.1–21.3), each shipped as its own PR at the user's request, ahead of Groups C, D and E. That changes D6, and the numbers: migrations **`0027`**, **`0028`** and **`0029`** (not 0037–0039); exceptions 31 and 32 keep their numbers (22–30 stay reserved for Group C); design.md §21 is "Labor and tasks". Not done yet (known-issues KI-93 to KI-100): yard moves (with Group D), Group E's travel cost and daily job, the nightly `labor_daily` table.
 
 **Decisions (2026-12-14):** every decision in section 6 is made:
 - **D1:** the next task is chosen by priority and lateness, then by proximity.
@@ -58,7 +58,7 @@ F1 Unified tasks ──► F2 Labor productivity ──► F3 Labor planning ◄
 
 **Build order:** F1 → F2 → F3, delivered as **one PR** (D6). F1 is P1 and the base of the rest.
 
-**Numbers:** exception codes **31–32**, design.md **§21** "Labor and tasks (Group F)". Migrations: F1 is **`0027_unified_tasks.sql`** and F2 **`0028_labor.sql`** (they landed before Groups C, D and E); F3 takes the next free number.
+**Numbers:** exception codes **31–32**, design.md **§21** "Labor and tasks (Group F)". Migrations: F1 **`0027_unified_tasks.sql`**, F2 **`0028_labor.sql`**, F3 **`0029_labor_plan.sql`** (they landed before Groups C, D and E).
 
 ## 4. Milestones
 
@@ -140,6 +140,8 @@ F1 Unified tasks ──► F2 Labor productivity ──► F3 Labor planning ◄
 - **Done when:** a supervisor can see each worker's performance and utilization for any day, and who is doing what right now.
 
 ### F3. Labor planning
+
+**Done (2026-12-18)**, as built: design.md §21.3. Differences from this plan: migration 0029 holds only settings (`labor_forecast_days`, `labor_plan_utilization`, `shift_break_minutes`); no `labor_forecasts` table, the plan is worked out on each request (KI-100); inbound from expected times until Group D's appointments, no replenishment forecast until Group E's velocity (the baseline covers both); packing not counted; the expected utilization is a setting with the last four weeks' actual shown beside it.
 
 **Goal:** know how many hours of each kind of work a shift will need, against the hours scheduled, before the shift starts.
 

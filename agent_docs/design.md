@@ -909,7 +909,7 @@ The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay th
 
 ## 21. Labor and tasks (Group F)
 
-Roadmap [roadmaps/group-f-labor-tasks.md](roadmaps/group-f-labor-tasks.md). Built so far: F1 and F2. Code: `src/tasks/floor.rs` (kinds, sync, queue, supervisor actions, workers), `src/tasks/mod.rs` (the `/tasks` endpoints), `src/mobile/work.rs` (the handheld's queue), `src/labor/` (standards, settling, measures, indirect work, idle workers), `client/frontend/src/TasksPage.tsx`, `client/frontend/src/LaborPage.tsx`, `client/mobile/lib/screens/count_screen.dart`, `client/mobile/lib/screens/my_day_screen.dart`.
+Roadmap [roadmaps/group-f-labor-tasks.md](roadmaps/group-f-labor-tasks.md). Built: F1, F2 and F3 (gamification is not planned, decision D4). Code: `src/tasks/floor.rs` (kinds, sync, queue, supervisor actions, workers), `src/tasks/mod.rs` (the `/tasks` endpoints), `src/mobile/work.rs` (the handheld's queue), `src/labor/` (standards, settling, measures, indirect work, idle workers; `plan.rs` the plan), `client/frontend/src/TasksPage.tsx`, `client/frontend/src/LaborPage.tsx`, `client/mobile/lib/screens/count_screen.dart`, `client/mobile/lib/screens/my_day_screen.dart`.
 
 ### 21.1 Unified task management (F1)
 Every piece of floor work is a row in `work_tasks`, handed out from one queue and controlled from one board.
@@ -956,6 +956,20 @@ How productive each worker, team and kind of work is against a standard, and who
 - **Web:** People → Labor (`/labor`): Live, Performance (period, grouping, a bar per row against 100%, CSV) and Standards (edit per kind, "Use historical" to clear); a worker without MANAGE_WORKFORCE sees "My performance" only, by day.
 - **Mobile:** "My day" (clocked in since, the activity going on with End, tasks, units and percent of standard so far, the time split, the tasks finished with their time against standard) and "Indirect work" (choose an activity; also offered when the queue is empty). This personal feedback is what remains of gamification (decision D4): no leaderboards.
 - **Demo data** (`9007_demo_labor.sql`): yesterday's shift for four workers with a dozen finished tasks each and two indirect activities.
+
+### 21.3 Labor planning (F3)
+For each shift of the coming days, the hours the known work needs against the hours scheduled, before the shift starts (`src/labor/plan.rs`, `GET /labor/plan?warehouseId&from&to&utilization`, MANAGE_WORKFORCE; migration 0029 adds only settings). Worked out on each request; there is no `labor_forecasts` table (KI-100).
+- **Shifts:** those whose id's day (`YYYY-MM-DD-N`, as the schedule grid shows them) falls in the period: from today for `labor_forecast_days` (7) by default, a month at most.
+- **Known work**, each piece in one shift of its warehouse:
+  - **Inbound:** each pallet with INCOMING lots on a receiving load that isn't completed or cancelled is a RECEIVE and a PUTAWAY (its units and lots), in the shift containing the load's expected time. Group D's appointments will replace the expected time.
+  - **Outbound:** what is left to pick of each line of an open order (not picked, shipped, cancelled or on hold) is a PICK, in the last shift that starts before it is due: a live wave's cutoff, else the requested ship date. Packing is not counted (it has no task or standard yet).
+  - **Counts:** each pending count, in the first shift of its day (units and lots at the location).
+  - **Live putaway, moves and replenishments** (tasks already open), and anything late or without a time: the shift running now.
+  - Work after the last shift of the period is left out; work in the period that no shift covers is reported as `unplacedHours`.
+- **Required hours** = each piece's standard (§21.2, the one in use for its warehouse and kind; walking not counted) ÷ the expected utilization: `labor_plan_utilization` (85%), or `utilization` (5–100) for the what-if. The answer gives the last four weeks' actual utilization beside it.
+- **Usual hours (baseline):** the standard seconds of tasks finished in the same hours on the same weekday in each of the last four weeks, averaged and divided by the same utilization: the work not yet known (orders still to come, replenishment). Shown beside the known work; the hours **needed** are the larger of the two.
+- **Scheduled:** the workers assigned to the shift (§12) × its length less `shift_break_minutes` (30); per kind, how many of them may do it (their task kinds, §21.1). **People needed** = needed hours ÷ hours per worker, rounded up; the gap in hours and in people.
+- **Web:** People → Labor → **Plan**: per day and shift the work by kind, known, usual and needed hours, workers with + and − for the what-if (worked out on the page), scheduled hours, people needed and the gap (short in red); a utilization field asks the server again. People → Shift schedule: a "Scheduled / needed" row with workers and people needed per shift each day.
 
 ## 25. Warehouse layout (L1 + L2)
 

@@ -109,14 +109,14 @@ Planned: `roadmaps/group-e-slotting-space.md` (decisions made 2026-12-14; one PR
 
 ## F. Labor and tasks
 
-Planned: `roadmaps/group-f-labor-tasks.md` (decisions made 2026-12-14). F1 and F2 are done (each its own PR); F3 is next. Gamification is not planned.
+Planned: `roadmaps/group-f-labor-tasks.md` (decisions made 2026-12-14). Group F is done: F1, F2 and F3 (each its own PR). Gamification is not planned.
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
 | **Unified task management** | ✅ | P1 | Done (design.md §21.1): every kind is a stored task in one queue (priority, lateness, kind order, nearness), the Operations → Tasks board, a handheld Count screen, exception 31 TASK_STALLED. Yard moves wait for Group D. Before: "Get next task" computed tasks on the fly. Persist tasks (pick, putaway, replenish, move, count, yard move) with priority, assignment, start/finish and status, so supervisors can see, reassign and reprioritize work, and the system can interleave tasks (a putaway on the way to a pick). |
 | **Labor productivity** | ✅ | P2 | Done (design.md §21.2): engineered and historical standards, performance and utilization per worker, team, kind and day, the live view, indirect work, exception 32 WORKER_IDLE, My day on the handheld. Before: Manhattan, Infor and the checklists include labor management: units/tasks per hour per worker, compared with engineered or historical standards, plus a supervisor view of who is doing what. Built on timeclock + task times. |
 | **Gamification and feedback** | ⛔ | P3 | Manhattan adds goals and leaderboards on the mobile app. **Not planned** (Group F, decision D4); workers keep their own progress on the handheld. |
-| **Labor planning** | 🟡 | P3 | The load schedule exists. Forecast hours needed per shift from inbound appointments and order volume against scheduled workers. |
+| **Labor planning** | ✅ | P3 | Done (design.md §21.3): per shift, hours the known work needs at the standards against hours scheduled, the usual hours, people needed and the gap, with a what-if. Before: the load schedule existed. Forecast hours needed per shift from inbound appointments and order volume against scheduled workers. |
 
 ## G. 3PL (third-party logistics), if that is a target market
 
@@ -194,7 +194,7 @@ If this list is accepted, it could become `features-suggested.md` Phases 4–6:
   - 3PL owners, billing and portal. (Not planned.)
   - Kitting.
   - Lot costing.
-  - Labor planning. (Gamification is not planned.)
+  - ~~Labor planning~~ (done). (Gamification is not planned.)
   - Scales, RFID and the automation interface.
 
 ## Sources
