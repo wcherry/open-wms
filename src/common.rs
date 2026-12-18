@@ -322,7 +322,7 @@ pub fn parse_time_zone(name: &str) -> Option<chrono_tz::Tz> {
 
 /// A wall-clock time in a zone as UTC. In the hour a DST change skips, the time an hour later;
 /// in the hour it repeats, the earlier one.
-fn local_to_utc(tz: chrono_tz::Tz, local: chrono::NaiveDateTime) -> chrono::DateTime<chrono::Utc> {
+pub fn local_to_utc(tz: chrono_tz::Tz, local: chrono::NaiveDateTime) -> chrono::DateTime<chrono::Utc> {
     use chrono::TimeZone;
     tz.from_local_datetime(&local)
         .earliest()

@@ -269,7 +269,7 @@ const USER_COLUMNS: &str = "id, username, password, email_address, role, first_n
 pub async fn find_or_link_user(claims: &IdClaims, auto_create: bool, pool: &sqlx::SqlitePool) -> Result<User, String> {
     let subject = format!("{}|{}", claims.iss.trim_end_matches('/'), claims.sub);
     let db = |e: sqlx::Error| e.to_string();
-    let linked: Option<User> = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {USER_COLUMNS} FROM users WHERE sso_subject = ? AND active")))
+    let linked: Option<User> = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {USER_COLUMNS} FROM users WHERE sso_subject = ? AND active AND role <> 'carrier'")))
         .bind(&subject)
         .fetch_optional(pool)
         .await
@@ -279,7 +279,7 @@ pub async fn find_or_link_user(claims: &IdClaims, auto_create: bool, pool: &sqlx
     }
     let email = claims.email.as_deref().filter(|_| claims.email_verified != Some(false)).ok_or("Your account at the identity provider has no verified email address")?;
     let by_email: Option<User> =
-        sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {USER_COLUMNS} FROM users WHERE lower(email_address) = lower(?) AND active AND sso_subject IS NULL")))
+        sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {USER_COLUMNS} FROM users WHERE lower(email_address) = lower(?) AND active AND sso_subject IS NULL AND role <> 'carrier'")))
             .bind(email)
             .fetch_optional(pool)
             .await

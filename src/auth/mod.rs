@@ -432,7 +432,11 @@ pub async fn put_user_role(
     if id == auth_user.user_id {
         return Err(ServiceError::BadRequest("You can't change your own role".to_string()).into());
     }
-    let changed = sqlx::query("UPDATE users SET role = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND active")
+    if role == rbac::CARRIER {
+        return Err(ServiceError::BadRequest("Carrier users are invited from their carrier company's page".to_string()).into());
+    }
+    // A carrier given a staff role leaves their company
+    let changed = sqlx::query("UPDATE users SET role = ?, company_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND active")
         .bind(&role)
         .bind(auth_user.user_id)
         .bind(id)

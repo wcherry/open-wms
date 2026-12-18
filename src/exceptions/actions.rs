@@ -41,6 +41,8 @@ pub mod action {
     pub const REJECT_ADJUSTMENT: i32 = 181;
     pub const REALLOCATE_HELD: i32 = 190;
     pub const RELEASE_HOLDS: i32 = 191;
+    pub const FREE_SLOT: i32 = 260;
+    pub const ASK_TO_REBOOK: i32 = 261;
     pub const TASK_TO_QUEUE: i32 = 310;
     pub const REASSIGN_TASK: i32 = 311;
     pub const ASSIGN_NEXT_TASK: i32 = 320;
@@ -250,6 +252,22 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                     }
                 }
             }
+            Some(ExceptionCode::AppointmentNoShow) => {
+                let booked: Option<Option<i64>> = query_scalar("SELECT carrier_company_id FROM dock_appointments WHERE id = ? AND status = 'BOOKED'")
+                    .bind(ref_id)
+                    .fetch_optional(pool)
+                    .await?;
+                if let Some(carrier) = booked {
+                    actions.push(ResolveAction::new(action::FREE_SLOT, ref_id, format!("Free the slot: mark appointment {ref_id} a no-show (its loads keep their dock)")));
+                    if let Some(c) = carrier {
+                        let mut conn = pool.acquire().await?;
+                        let users = crate::appointments::service::carrier_emails(&mut conn, c).await?;
+                        if !users.is_empty() {
+                            actions.push(ResolveAction::new(action::ASK_TO_REBOOK, ref_id, format!("Free the slot and email the carrier's {} users to book again", users.len())));
+                        }
+                    }
+                }
+            }
             Some(ExceptionCode::WorkerIdle) => {
                 let name: Option<String> = query_scalar(
                     "SELECT u.first_name || ' ' || u.last_name FROM users u
@@ -430,6 +448,39 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
             match task.assigned_to_name {
                 Some(name) => format!("Gave task {ref_id} to {name}"),
                 None => format!("Returned task {ref_id} to the queue"),
+            }
+        }
+        action::FREE_SLOT | action::ASK_TO_REBOOK => {
+            use crate::appointments::service as appt;
+            let mut conn = pool.acquire().await?;
+            let a = appt::find(&mut conn, app_state, ref_id).await?;
+            if a.status != appt::status::BOOKED {
+                return Err(FlowError::Invalid(format!("Appointment {ref_id} is {} now", a.status.to_lowercase())));
+            }
+            let mut emailed = 0;
+            if chosen.action_id == action::ASK_TO_REBOOK {
+                if app_state.config.smtp_url.is_none() {
+                    return Err(FlowError::Invalid("Email isn't set up (SMTP_URL), so the carrier can't be emailed".to_string()));
+                }
+                let to = match a.carrier_company_id {
+                    Some(c) => appt::carrier_emails(&mut conn, c).await?,
+                    None => vec![],
+                };
+                let text = format!("{}\nThe truck didn't arrive, so the slot has been freed. Please book a new time in the carrier portal.\n", appt::describe(&a));
+                for address in &to {
+                    crate::notifications::send_email(app_state, address, &format!("Missed dock appointment {ref_id}: please book again"), text.clone())
+                        .await
+                        .map_err(FlowError::Upstream)?;
+                    emailed += 1;
+                }
+            }
+            appt::set_status(&mut conn, ref_id, appt::status::NO_SHOW, user.user_id).await?;
+            let a = appt::find(&mut conn, app_state, ref_id).await?;
+            crate::integrations::emit(app_state, crate::integrations::event::APPOINTMENT_CHANGED, appt::event_data(&a));
+            if emailed > 0 {
+                format!("Marked appointment {ref_id} a no-show and emailed {emailed} carrier users to book again")
+            } else {
+                format!("Marked appointment {ref_id} a no-show; its slot is free")
             }
         }
         action::ASSIGN_NEXT_TASK => {

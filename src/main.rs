@@ -6,6 +6,7 @@
 //!
 //! [`documentation`]: http://localhost:8080/swagger-ui/
 
+mod appointments;
 mod auth;
 mod common;
 mod companies;
@@ -208,6 +209,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(orders::configure)
             .configure(tasks::configure)
             .configure(labor::configure)
+            .configure(appointments::configure)
             .configure(packing::configure)
             .configure(shipping::configure)
             .configure(waves::configure)

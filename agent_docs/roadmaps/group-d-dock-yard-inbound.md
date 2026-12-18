@@ -8,7 +8,7 @@ This roadmap covers the four Group D features of [features-proposed.md](../featu
 
 It sets the build order, what each step adds to the schema, API, web and mobile apps, how each is tested, and what "done" means. It follows the [Group A](group-a-outbound.md), [Group B](group-b-inventory-control.md) and [Group C](group-c-returns.md) roadmaps.
 
-**Status and decisions (2026-12-14):** not started. Every decision in section 6 is made:
+**Status (2026-12-18):** D1 built (design.md §19.1); D2, D3 and D4 not started. **Decisions (2026-12-14):** Every decision in section 6 is made:
 - **D1:** carriers book through their own **carrier accounts**, scoped to their company's loads.
 - **D2:** an appointment decides its loads' dock and time; loads without one keep the automatic assignment.
 - **D3:** trailers get their own table, linked to gate visits (taken as recommended).

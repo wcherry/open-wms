@@ -1,6 +1,43 @@
 // Generated from the OpenAPI document by `cargo run -- --generate-clients` (src/codegen.rs). Do not edit.
 // ignore_for_file: constant_identifier_names, non_constant_identifier_names
 
+class AcceptDto {
+  final String password;
+  final String token;
+
+  const AcceptDto({
+    required this.password,
+    required this.token,
+  });
+
+  factory AcceptDto.fromJson(Map<String, dynamic> json) => AcceptDto(
+        password: json['password'] as String,
+        token: json['token'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'password': password,
+        'token': token,
+      };
+}
+
+class Accepted {
+  /// Sign in with this
+  final String username;
+
+  const Accepted({
+    required this.username,
+  });
+
+  factory Accepted.fromJson(Map<String, dynamic> json) => Accepted(
+        username: json['username'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'username': username,
+      };
+}
+
 /// What address validation found.
 class AddressCheck {
   /// Why not, or what was corrected
@@ -438,6 +475,245 @@ class ApiKeyDto {
       };
 }
 
+class Appointment {
+  /// EARLY, ON_TIME or LATE, once arrived
+  final String? arrival;
+  /// Minutes after the start the truck arrived (negative: early)
+  final int? arrivalMinutes;
+  final DateTime? arrivedAt;
+  final int bookedBy;
+  /// Booked in the carrier portal
+  final bool bookedByCarrier;
+  final String? bookedByName;
+  final int? carrierCompanyId;
+  final String? carrierName;
+  final String? contactEmail;
+  final DateTime? createdAt;
+  final int? customerCompanyId;
+  /// INBOUND or OUTBOUND
+  final String direction;
+  final int dockId;
+  final String? dockName;
+  final DateTime endsAt;
+  final int id;
+  final List<AppointmentLoad> loads;
+  final String? note;
+  /// PO, BOL or ASN
+  final String? reference;
+  final DateTime startsAt;
+  /// BOOKED, ARRIVED, AT_DOCK, DONE, NO_SHOW or CANCELLED
+  final String status;
+  /// The warehouse's time zone, to show the times in
+  final String timeZone;
+  final int? vendorCompanyId;
+  final int warehouseId;
+  final String? warehouseName;
+
+  const Appointment({
+    this.arrival,
+    this.arrivalMinutes,
+    this.arrivedAt,
+    required this.bookedBy,
+    required this.bookedByCarrier,
+    this.bookedByName,
+    this.carrierCompanyId,
+    this.carrierName,
+    this.contactEmail,
+    this.createdAt,
+    this.customerCompanyId,
+    required this.direction,
+    required this.dockId,
+    this.dockName,
+    required this.endsAt,
+    required this.id,
+    required this.loads,
+    this.note,
+    this.reference,
+    required this.startsAt,
+    required this.status,
+    required this.timeZone,
+    this.vendorCompanyId,
+    required this.warehouseId,
+    this.warehouseName,
+  });
+
+  factory Appointment.fromJson(Map<String, dynamic> json) => Appointment(
+        arrival: json['arrival'] == null ? null : json['arrival'] as String,
+        arrivalMinutes: json['arrivalMinutes'] == null ? null : (json['arrivalMinutes'] as num).toInt(),
+        arrivedAt: json['arrivedAt'] == null ? null : DateTime.parse(json['arrivedAt'] as String),
+        bookedBy: (json['bookedBy'] as num).toInt(),
+        bookedByCarrier: json['bookedByCarrier'] as bool,
+        bookedByName: json['bookedByName'] == null ? null : json['bookedByName'] as String,
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        carrierName: json['carrierName'] == null ? null : json['carrierName'] as String,
+        contactEmail: json['contactEmail'] == null ? null : json['contactEmail'] as String,
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        customerCompanyId: json['customerCompanyId'] == null ? null : (json['customerCompanyId'] as num).toInt(),
+        direction: json['direction'] as String,
+        dockId: (json['dockId'] as num).toInt(),
+        dockName: json['dockName'] == null ? null : json['dockName'] as String,
+        endsAt: DateTime.parse(json['endsAt'] as String),
+        id: (json['id'] as num).toInt(),
+        loads: (json['loads'] as List<dynamic>).map((e) => AppointmentLoad.fromJson(e as Map<String, dynamic>)).toList(),
+        note: json['note'] == null ? null : json['note'] as String,
+        reference: json['reference'] == null ? null : json['reference'] as String,
+        startsAt: DateTime.parse(json['startsAt'] as String),
+        status: json['status'] as String,
+        timeZone: json['timeZone'] as String,
+        vendorCompanyId: json['vendorCompanyId'] == null ? null : (json['vendorCompanyId'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        warehouseName: json['warehouseName'] == null ? null : json['warehouseName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'arrival': arrival,
+        'arrivalMinutes': arrivalMinutes,
+        'arrivedAt': arrivedAt?.toUtc().toIso8601String(),
+        'bookedBy': bookedBy,
+        'bookedByCarrier': bookedByCarrier,
+        'bookedByName': bookedByName,
+        'carrierCompanyId': carrierCompanyId,
+        'carrierName': carrierName,
+        'contactEmail': contactEmail,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'customerCompanyId': customerCompanyId,
+        'direction': direction,
+        'dockId': dockId,
+        'dockName': dockName,
+        'endsAt': endsAt.toUtc().toIso8601String(),
+        'id': id,
+        'loads': loads.map((e) => e.toJson()).toList(),
+        'note': note,
+        'reference': reference,
+        'startsAt': startsAt.toUtc().toIso8601String(),
+        'status': status,
+        'timeZone': timeZone,
+        'vendorCompanyId': vendorCompanyId,
+        'warehouseId': warehouseId,
+        'warehouseName': warehouseName,
+      };
+}
+
+/// A booking, by staff or a carrier.
+class AppointmentDto {
+  final String? contactEmail;
+  /// None: the first free dock that fits
+  final int? dockId;
+  final List<int> loadIds;
+  /// Staff only: the length; default from the loads' dock time
+  final int? minutes;
+  final String? note;
+  final String? reference;
+  final DateTime startsAt;
+  /// Staff only; a carrier's comes from the loads
+  final int? warehouseId;
+
+  const AppointmentDto({
+    this.contactEmail,
+    this.dockId,
+    required this.loadIds,
+    this.minutes,
+    this.note,
+    this.reference,
+    required this.startsAt,
+    this.warehouseId,
+  });
+
+  factory AppointmentDto.fromJson(Map<String, dynamic> json) => AppointmentDto(
+        contactEmail: json['contactEmail'] == null ? null : json['contactEmail'] as String,
+        dockId: json['dockId'] == null ? null : (json['dockId'] as num).toInt(),
+        loadIds: (json['loadIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        minutes: json['minutes'] == null ? null : (json['minutes'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        reference: json['reference'] == null ? null : json['reference'] as String,
+        startsAt: DateTime.parse(json['startsAt'] as String),
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'contactEmail': contactEmail,
+        'dockId': dockId,
+        'loadIds': loadIds,
+        'minutes': minutes,
+        'note': note,
+        'reference': reference,
+        'startsAt': startsAt.toUtc().toIso8601String(),
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A load an appointment covers.
+class AppointmentLoad {
+  final int id;
+  final int? numberOfPallets;
+  final String referenceNumber;
+  final String status;
+  final String type;
+
+  const AppointmentLoad({
+    required this.id,
+    this.numberOfPallets,
+    required this.referenceNumber,
+    required this.status,
+    required this.type,
+  });
+
+  factory AppointmentLoad.fromJson(Map<String, dynamic> json) => AppointmentLoad(
+        id: (json['id'] as num).toInt(),
+        numberOfPallets: json['numberOfPallets'] == null ? null : (json['numberOfPallets'] as num).toInt(),
+        referenceNumber: json['referenceNumber'] as String,
+        status: json['status'] as String,
+        type: json['type'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'numberOfPallets': numberOfPallets,
+        'referenceNumber': referenceNumber,
+        'status': status,
+        'type': type,
+      };
+}
+
+/// What the gate learned about the truck's appointment.
+class Arrival {
+  final int? appointmentId;
+  /// EARLY, ON_TIME, LATE, or UNSCHEDULED (no appointment)
+  final String arrival;
+  final String? dockName;
+  /// The appointment's loads (to add to the visit)
+  final List<int> loadIds;
+  final int? minutes;
+  final DateTime? startsAt;
+
+  const Arrival({
+    this.appointmentId,
+    required this.arrival,
+    this.dockName,
+    required this.loadIds,
+    this.minutes,
+    this.startsAt,
+  });
+
+  factory Arrival.fromJson(Map<String, dynamic> json) => Arrival(
+        appointmentId: json['appointmentId'] == null ? null : (json['appointmentId'] as num).toInt(),
+        arrival: json['arrival'] as String,
+        dockName: json['dockName'] == null ? null : json['dockName'] as String,
+        loadIds: (json['loadIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        minutes: json['minutes'] == null ? null : (json['minutes'] as num).toInt(),
+        startsAt: json['startsAt'] == null ? null : DateTime.parse(json['startsAt'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'appointmentId': appointmentId,
+        'arrival': arrival,
+        'dockName': dockName,
+        'loadIds': loadIds,
+        'minutes': minutes,
+        'startsAt': startsAt?.toUtc().toIso8601String(),
+      };
+}
+
 /// An advance ship notice: an inbound shipment, its pallets (SSCC / license plates) and what is
 /// on each. Imported as a receiving load.
 class AsnDto {
@@ -635,6 +911,44 @@ class AssignmentDto {
         'shiftNumber': shiftNumber,
         'warehouseId': warehouseId,
         'workerId': workerId,
+      };
+}
+
+class Availability {
+  /// The local day
+  final String date;
+  final List<DockSlots> docks;
+  /// The length asked for
+  final int minutes;
+  final int slotMinutes;
+  final String timeZone;
+  final int warehouseId;
+
+  const Availability({
+    required this.date,
+    required this.docks,
+    required this.minutes,
+    required this.slotMinutes,
+    required this.timeZone,
+    required this.warehouseId,
+  });
+
+  factory Availability.fromJson(Map<String, dynamic> json) => Availability(
+        date: json['date'] as String,
+        docks: (json['docks'] as List<dynamic>).map((e) => DockSlots.fromJson(e as Map<String, dynamic>)).toList(),
+        minutes: (json['minutes'] as num).toInt(),
+        slotMinutes: (json['slotMinutes'] as num).toInt(),
+        timeZone: json['timeZone'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'date': date,
+        'docks': docks.map((e) => e.toJson()).toList(),
+        'minutes': minutes,
+        'slotMinutes': slotMinutes,
+        'timeZone': timeZone,
+        'warehouseId': warehouseId,
       };
 }
 
@@ -1071,6 +1385,177 @@ class Carrier {
       };
 }
 
+/// A carrier's booking.
+class CarrierBookingDto {
+  final String? contactEmail;
+  /// One of the docks the availability offered; none: the first free
+  final int? dockId;
+  final List<int> loadIds;
+  final String? note;
+  final String? reference;
+  final DateTime startsAt;
+
+  const CarrierBookingDto({
+    this.contactEmail,
+    this.dockId,
+    required this.loadIds,
+    this.note,
+    this.reference,
+    required this.startsAt,
+  });
+
+  factory CarrierBookingDto.fromJson(Map<String, dynamic> json) => CarrierBookingDto(
+        contactEmail: json['contactEmail'] == null ? null : json['contactEmail'] as String,
+        dockId: json['dockId'] == null ? null : (json['dockId'] as num).toInt(),
+        loadIds: (json['loadIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        note: json['note'] == null ? null : json['note'] as String,
+        reference: json['reference'] == null ? null : json['reference'] as String,
+        startsAt: DateTime.parse(json['startsAt'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'contactEmail': contactEmail,
+        'dockId': dockId,
+        'loadIds': loadIds,
+        'note': note,
+        'reference': reference,
+        'startsAt': startsAt.toUtc().toIso8601String(),
+      };
+}
+
+/// One of the carrier's loads.
+class CarrierLoad {
+  /// The live appointment, if booked
+  final int? appointmentId;
+  final DateTime? appointmentStartsAt;
+  final String? appointmentStatus;
+  final DateTime expectedDelivery;
+  final int id;
+  final int? numberOfPallets;
+  final String referenceNumber;
+  final String status;
+  final String timeZone;
+  final String type;
+  final int warehouseId;
+  final String? warehouseName;
+
+  const CarrierLoad({
+    this.appointmentId,
+    this.appointmentStartsAt,
+    this.appointmentStatus,
+    required this.expectedDelivery,
+    required this.id,
+    this.numberOfPallets,
+    required this.referenceNumber,
+    required this.status,
+    required this.timeZone,
+    required this.type,
+    required this.warehouseId,
+    this.warehouseName,
+  });
+
+  factory CarrierLoad.fromJson(Map<String, dynamic> json) => CarrierLoad(
+        appointmentId: json['appointmentId'] == null ? null : (json['appointmentId'] as num).toInt(),
+        appointmentStartsAt: json['appointmentStartsAt'] == null ? null : DateTime.parse(json['appointmentStartsAt'] as String),
+        appointmentStatus: json['appointmentStatus'] == null ? null : json['appointmentStatus'] as String,
+        expectedDelivery: DateTime.parse(json['expectedDelivery'] as String),
+        id: (json['id'] as num).toInt(),
+        numberOfPallets: json['numberOfPallets'] == null ? null : (json['numberOfPallets'] as num).toInt(),
+        referenceNumber: json['referenceNumber'] as String,
+        status: json['status'] as String,
+        timeZone: json['timeZone'] as String,
+        type: json['type'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        warehouseName: json['warehouseName'] == null ? null : json['warehouseName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'appointmentId': appointmentId,
+        'appointmentStartsAt': appointmentStartsAt?.toUtc().toIso8601String(),
+        'appointmentStatus': appointmentStatus,
+        'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
+        'id': id,
+        'numberOfPallets': numberOfPallets,
+        'referenceNumber': referenceNumber,
+        'status': status,
+        'timeZone': timeZone,
+        'type': type,
+        'warehouseId': warehouseId,
+        'warehouseName': warehouseName,
+      };
+}
+
+/// A carrier's change.
+class CarrierRescheduleDto {
+  final int? dockId;
+  final String? note;
+  final DateTime startsAt;
+
+  const CarrierRescheduleDto({
+    this.dockId,
+    this.note,
+    required this.startsAt,
+  });
+
+  factory CarrierRescheduleDto.fromJson(Map<String, dynamic> json) => CarrierRescheduleDto(
+        dockId: json['dockId'] == null ? null : (json['dockId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        startsAt: DateTime.parse(json['startsAt'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'dockId': dockId,
+        'note': note,
+        'startsAt': startsAt.toUtc().toIso8601String(),
+      };
+}
+
+class CarrierUser {
+  /// Whether they have set their password
+  final bool accepted;
+  final bool active;
+  final String emailAddress;
+  final String firstName;
+  final int id;
+  /// An unused invitation's expiry: they haven't set a password yet
+  final DateTime? invitationExpiresAt;
+  final String lastName;
+  final String username;
+
+  const CarrierUser({
+    required this.accepted,
+    required this.active,
+    required this.emailAddress,
+    required this.firstName,
+    required this.id,
+    this.invitationExpiresAt,
+    required this.lastName,
+    required this.username,
+  });
+
+  factory CarrierUser.fromJson(Map<String, dynamic> json) => CarrierUser(
+        accepted: json['accepted'] as bool,
+        active: json['active'] as bool,
+        emailAddress: json['emailAddress'] as String,
+        firstName: json['firstName'] as String,
+        id: (json['id'] as num).toInt(),
+        invitationExpiresAt: json['invitationExpiresAt'] == null ? null : DateTime.parse(json['invitationExpiresAt'] as String),
+        lastName: json['lastName'] as String,
+        username: json['username'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'accepted': accepted,
+        'active': active,
+        'emailAddress': emailAddress,
+        'firstName': firstName,
+        'id': id,
+        'invitationExpiresAt': invitationExpiresAt?.toUtc().toIso8601String(),
+        'lastName': lastName,
+        'username': username,
+      };
+}
+
 class Carton {
   final int? cartonTypeId;
   final String? cartonTypeName;
@@ -1419,6 +1904,9 @@ class CheckInDto {
 }
 
 class CheckInResponse {
+  /// The dock appointment matched, and whether the truck is early, on time or late
+  /// (design.md §19.1); UNSCHEDULED when it has none
+  final Arrival appointment;
   /// Each load's dock, where it has one, to send the driver to
   final List<String> docks;
   final int id;
@@ -1426,6 +1914,7 @@ class CheckInResponse {
   final String message;
 
   const CheckInResponse({
+    required this.appointment,
     required this.docks,
     required this.id,
     required this.loadIds,
@@ -1433,6 +1922,7 @@ class CheckInResponse {
   });
 
   factory CheckInResponse.fromJson(Map<String, dynamic> json) => CheckInResponse(
+        appointment: Arrival.fromJson(json['appointment'] as Map<String, dynamic>),
         docks: (json['docks'] as List<dynamic>).map((e) => e as String).toList(),
         id: (json['id'] as num).toInt(),
         loadIds: (json['loadIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
@@ -1440,6 +1930,7 @@ class CheckInResponse {
       );
 
   Map<String, dynamic> toJson() => {
+        'appointment': appointment.toJson(),
         'docks': docks,
         'id': id,
         'loadIds': loadIds,
@@ -2770,6 +3261,110 @@ class DiffRemoved {
       };
 }
 
+class DockClosure {
+  /// 0: every dock
+  final int dockId;
+  final DateTime endsAt;
+  final int id;
+  final String? reason;
+  final DateTime startsAt;
+  final int warehouseId;
+
+  const DockClosure({
+    required this.dockId,
+    required this.endsAt,
+    required this.id,
+    this.reason,
+    required this.startsAt,
+    required this.warehouseId,
+  });
+
+  factory DockClosure.fromJson(Map<String, dynamic> json) => DockClosure(
+        dockId: (json['dockId'] as num).toInt(),
+        endsAt: DateTime.parse(json['endsAt'] as String),
+        id: (json['id'] as num).toInt(),
+        reason: json['reason'] == null ? null : json['reason'] as String,
+        startsAt: DateTime.parse(json['startsAt'] as String),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'dockId': dockId,
+        'endsAt': endsAt.toUtc().toIso8601String(),
+        'id': id,
+        'reason': reason,
+        'startsAt': startsAt.toUtc().toIso8601String(),
+        'warehouseId': warehouseId,
+      };
+}
+
+class DockClosureDto {
+  /// 0 or none: every dock of the warehouse
+  final int? dockId;
+  final DateTime endsAt;
+  final String? reason;
+  final DateTime startsAt;
+
+  const DockClosureDto({
+    this.dockId,
+    required this.endsAt,
+    this.reason,
+    required this.startsAt,
+  });
+
+  factory DockClosureDto.fromJson(Map<String, dynamic> json) => DockClosureDto(
+        dockId: json['dockId'] == null ? null : (json['dockId'] as num).toInt(),
+        endsAt: DateTime.parse(json['endsAt'] as String),
+        reason: json['reason'] == null ? null : json['reason'] as String,
+        startsAt: DateTime.parse(json['startsAt'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'dockId': dockId,
+        'endsAt': endsAt.toUtc().toIso8601String(),
+        'reason': reason,
+        'startsAt': startsAt.toUtc().toIso8601String(),
+      };
+}
+
+class DockDayUse {
+  final double bookedHours;
+  /// The local day
+  final String date;
+  final int dockId;
+  final String dockName;
+  final double openHours;
+  /// Booked ÷ open, percent; none when closed all day
+  final double? utilization;
+
+  const DockDayUse({
+    required this.bookedHours,
+    required this.date,
+    required this.dockId,
+    required this.dockName,
+    required this.openHours,
+    this.utilization,
+  });
+
+  factory DockDayUse.fromJson(Map<String, dynamic> json) => DockDayUse(
+        bookedHours: (json['bookedHours'] as num).toDouble(),
+        date: json['date'] as String,
+        dockId: (json['dockId'] as num).toInt(),
+        dockName: json['dockName'] as String,
+        openHours: (json['openHours'] as num).toDouble(),
+        utilization: json['utilization'] == null ? null : (json['utilization'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bookedHours': bookedHours,
+        'date': date,
+        'dockId': dockId,
+        'dockName': dockName,
+        'openHours': openHours,
+        'utilization': utilization,
+      };
+}
+
 /// A new or changed dock.
 class DockDto {
   final int? mapHeight;
@@ -2804,6 +3399,33 @@ class DockDto {
       };
 }
 
+class DockHours {
+  /// HH:MM; at or before `opens` means the next morning
+  final String closes;
+  /// HH:MM, local time
+  final String opens;
+  /// 0 = Monday
+  final int weekday;
+
+  const DockHours({
+    required this.closes,
+    required this.opens,
+    required this.weekday,
+  });
+
+  factory DockHours.fromJson(Map<String, dynamic> json) => DockHours(
+        closes: json['closes'] as String,
+        opens: json['opens'] as String,
+        weekday: (json['weekday'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'closes': closes,
+        'opens': opens,
+        'weekday': weekday,
+      };
+}
+
 class DockKpis {
   /// Docks with a load at them (at the dock, unloading or loading)
   final int occupied;
@@ -2829,9 +3451,93 @@ class DockKpis {
       };
 }
 
+class DockSettings {
+  final String direction;
+  final int dockId;
+  /// None: open around the clock; a weekday missing is closed
+  final List<DockHours> hours;
+  final String name;
+
+  const DockSettings({
+    required this.direction,
+    required this.dockId,
+    required this.hours,
+    required this.name,
+  });
+
+  factory DockSettings.fromJson(Map<String, dynamic> json) => DockSettings(
+        direction: json['direction'] as String,
+        dockId: (json['dockId'] as num).toInt(),
+        hours: (json['hours'] as List<dynamic>).map((e) => DockHours.fromJson(e as Map<String, dynamic>)).toList(),
+        name: json['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'direction': direction,
+        'dockId': dockId,
+        'hours': hours.map((e) => e.toJson()).toList(),
+        'name': name,
+      };
+}
+
+class DockSettingsDto {
+  /// INBOUND, OUTBOUND or BOTH
+  final String direction;
+  /// Empty: open around the clock
+  final List<DockHours> hours;
+
+  const DockSettingsDto({
+    required this.direction,
+    required this.hours,
+  });
+
+  factory DockSettingsDto.fromJson(Map<String, dynamic> json) => DockSettingsDto(
+        direction: json['direction'] as String,
+        hours: (json['hours'] as List<dynamic>).map((e) => DockHours.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'direction': direction,
+        'hours': hours.map((e) => e.toJson()).toList(),
+      };
+}
+
+class DockSlots {
+  final String direction;
+  final int dockId;
+  final String dockName;
+  /// Start times that are free for the whole length
+  final List<DateTime> slots;
+
+  const DockSlots({
+    required this.direction,
+    required this.dockId,
+    required this.dockName,
+    required this.slots,
+  });
+
+  factory DockSlots.fromJson(Map<String, dynamic> json) => DockSlots(
+        direction: json['direction'] as String,
+        dockId: (json['dockId'] as num).toInt(),
+        dockName: json['dockName'] as String,
+        slots: (json['slots'] as List<dynamic>).map((e) => DateTime.parse(e as String)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'direction': direction,
+        'dockId': dockId,
+        'dockName': dockName,
+        'slots': slots.map((e) => e.toUtc().toIso8601String()).toList(),
+      };
+}
+
 /// A dock, with how many open loads use it.
 class DockView {
+  /// INBOUND, OUTBOUND or BOTH (design.md §19.1)
+  final String direction;
   final int id;
+  /// Dock appointments booked or under way
+  final int liveAppointments;
   final int? mapHeight;
   final int? mapWidth;
   final int? mapX;
@@ -2842,7 +3548,9 @@ class DockView {
   final int warehouseId;
 
   const DockView({
+    required this.direction,
     required this.id,
+    required this.liveAppointments,
     this.mapHeight,
     this.mapWidth,
     this.mapX,
@@ -2853,7 +3561,9 @@ class DockView {
   });
 
   factory DockView.fromJson(Map<String, dynamic> json) => DockView(
+        direction: json['direction'] as String,
         id: (json['id'] as num).toInt(),
+        liveAppointments: (json['liveAppointments'] as num).toInt(),
         mapHeight: json['mapHeight'] == null ? null : (json['mapHeight'] as num).toInt(),
         mapWidth: json['mapWidth'] == null ? null : (json['mapWidth'] as num).toInt(),
         mapX: json['mapX'] == null ? null : (json['mapX'] as num).toInt(),
@@ -2864,7 +3574,9 @@ class DockView {
       );
 
   Map<String, dynamic> toJson() => {
+        'direction': direction,
         'id': id,
+        'liveAppointments': liveAppointments,
         'mapHeight': mapHeight,
         'mapWidth': mapWidth,
         'mapX': mapX,
@@ -3738,6 +4450,68 @@ class InventoryTransaction {
         'txnType': txnType,
         'unitCost': unitCost,
         'warehouseId': warehouseId,
+      };
+}
+
+class Invitation {
+  /// Whether the link was emailed (needs SMTP_URL)
+  final bool emailed;
+  final DateTime expiresAt;
+  /// The page to set a password: `/invite/<token>`. Shown once; only its hash is kept.
+  final String invitePath;
+  final String message;
+  final int userId;
+  final String username;
+
+  const Invitation({
+    required this.emailed,
+    required this.expiresAt,
+    required this.invitePath,
+    required this.message,
+    required this.userId,
+    required this.username,
+  });
+
+  factory Invitation.fromJson(Map<String, dynamic> json) => Invitation(
+        emailed: json['emailed'] as bool,
+        expiresAt: DateTime.parse(json['expiresAt'] as String),
+        invitePath: json['invitePath'] as String,
+        message: json['message'] as String,
+        userId: (json['userId'] as num).toInt(),
+        username: json['username'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'emailed': emailed,
+        'expiresAt': expiresAt.toUtc().toIso8601String(),
+        'invitePath': invitePath,
+        'message': message,
+        'userId': userId,
+        'username': username,
+      };
+}
+
+class InviteDto {
+  final String emailAddress;
+  final String firstName;
+  final String lastName;
+
+  const InviteDto({
+    required this.emailAddress,
+    required this.firstName,
+    required this.lastName,
+  });
+
+  factory InviteDto.fromJson(Map<String, dynamic> json) => InviteDto(
+        emailAddress: json['emailAddress'] as String,
+        firstName: json['firstName'] as String,
+        lastName: json['lastName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'emailAddress': emailAddress,
+        'firstName': firstName,
+        'lastName': lastName,
       };
 }
 
@@ -6381,6 +7155,84 @@ class ObjectOverlay {
       };
 }
 
+class OnTimeReport {
+  final String from;
+  /// carrier, vendor or week
+  final String groupBy;
+  final List<OnTimeRow> rows;
+  final String to;
+  final OnTimeRow total;
+
+  const OnTimeReport({
+    required this.from,
+    required this.groupBy,
+    required this.rows,
+    required this.to,
+    required this.total,
+  });
+
+  factory OnTimeReport.fromJson(Map<String, dynamic> json) => OnTimeReport(
+        from: json['from'] as String,
+        groupBy: json['groupBy'] as String,
+        rows: (json['rows'] as List<dynamic>).map((e) => OnTimeRow.fromJson(e as Map<String, dynamic>)).toList(),
+        to: json['to'] as String,
+        total: OnTimeRow.fromJson(json['total'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'from': from,
+        'groupBy': groupBy,
+        'rows': rows.map((e) => e.toJson()).toList(),
+        'to': to,
+        'total': total.toJson(),
+      };
+}
+
+class OnTimeRow {
+  final int appointments;
+  final int early;
+  final String key;
+  final String label;
+  final int late;
+  final int noShow;
+  final int onTime;
+  /// Early or on time, of those that came or didn't (cancelled left out), percent
+  final double? onTimePct;
+
+  const OnTimeRow({
+    required this.appointments,
+    required this.early,
+    required this.key,
+    required this.label,
+    required this.late,
+    required this.noShow,
+    required this.onTime,
+    this.onTimePct,
+  });
+
+  factory OnTimeRow.fromJson(Map<String, dynamic> json) => OnTimeRow(
+        appointments: (json['appointments'] as num).toInt(),
+        early: (json['early'] as num).toInt(),
+        key: json['key'] as String,
+        label: json['label'] as String,
+        late: (json['late'] as num).toInt(),
+        noShow: (json['noShow'] as num).toInt(),
+        onTime: (json['onTime'] as num).toInt(),
+        onTimePct: json['onTimePct'] == null ? null : (json['onTimePct'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'appointments': appointments,
+        'early': early,
+        'key': key,
+        'label': label,
+        'late': late,
+        'noShow': noShow,
+        'onTime': onTime,
+        'onTimePct': onTimePct,
+      };
+}
+
 class OpenCartonDto {
   /// Absent: a carton of no standard type (enter its size when closing)
   final int? cartonTypeId;
@@ -7671,7 +8523,8 @@ abstract final class Permission {
   static const floorWork = 'FLOOR_WORK';
   static const approveAdjustments = 'APPROVE_ADJUSTMENTS';
   static const manageQuality = 'MANAGE_QUALITY';
-  static const values = <String>[manageUsers, manageSettings, manageIntegrations, manageOperations, resolveExceptions, manageCounts, manageMaintenance, manageWorkforce, viewFinancials, floorWork, approveAdjustments, manageQuality];
+  static const bookAppointments = 'BOOK_APPOINTMENTS';
+  static const values = <String>[manageUsers, manageSettings, manageIntegrations, manageOperations, resolveExceptions, manageCounts, manageMaintenance, manageWorkforce, viewFinancials, floorWork, approveAdjustments, manageQuality, bookAppointments];
 }
 
 class Pick {
@@ -8842,6 +9695,44 @@ class ReplenishmentRun {
   Map<String, dynamic> toJson() => {
         'created': created,
         'noReserve': noReserve.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// A change: another time, dock or length, or other details.
+class RescheduleDto {
+  final String? contactEmail;
+  final int? dockId;
+  /// Staff only
+  final int? minutes;
+  final String? note;
+  final String? reference;
+  final DateTime? startsAt;
+
+  const RescheduleDto({
+    this.contactEmail,
+    this.dockId,
+    this.minutes,
+    this.note,
+    this.reference,
+    this.startsAt,
+  });
+
+  factory RescheduleDto.fromJson(Map<String, dynamic> json) => RescheduleDto(
+        contactEmail: json['contactEmail'] == null ? null : json['contactEmail'] as String,
+        dockId: json['dockId'] == null ? null : (json['dockId'] as num).toInt(),
+        minutes: json['minutes'] == null ? null : (json['minutes'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        reference: json['reference'] == null ? null : json['reference'] as String,
+        startsAt: json['startsAt'] == null ? null : DateTime.parse(json['startsAt'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'contactEmail': contactEmail,
+        'dockId': dockId,
+        'minutes': minutes,
+        'note': note,
+        'reference': reference,
+        'startsAt': startsAt?.toUtc().toIso8601String(),
       };
 }
 
@@ -10963,6 +11854,59 @@ class TransferStatusDto {
       };
 }
 
+/// A load still to book.
+class UnbookedLoad {
+  final int? carrierCompanyId;
+  final String? carrierName;
+  final int? dockId;
+  final String? dockName;
+  final DateTime expectedDelivery;
+  final int id;
+  final int? numberOfPallets;
+  final String referenceNumber;
+  final String status;
+  final String type;
+
+  const UnbookedLoad({
+    this.carrierCompanyId,
+    this.carrierName,
+    this.dockId,
+    this.dockName,
+    required this.expectedDelivery,
+    required this.id,
+    this.numberOfPallets,
+    required this.referenceNumber,
+    required this.status,
+    required this.type,
+  });
+
+  factory UnbookedLoad.fromJson(Map<String, dynamic> json) => UnbookedLoad(
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        carrierName: json['carrierName'] == null ? null : json['carrierName'] as String,
+        dockId: json['dockId'] == null ? null : (json['dockId'] as num).toInt(),
+        dockName: json['dockName'] == null ? null : json['dockName'] as String,
+        expectedDelivery: DateTime.parse(json['expectedDelivery'] as String),
+        id: (json['id'] as num).toInt(),
+        numberOfPallets: json['numberOfPallets'] == null ? null : (json['numberOfPallets'] as num).toInt(),
+        referenceNumber: json['referenceNumber'] as String,
+        status: json['status'] as String,
+        type: json['type'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrierCompanyId': carrierCompanyId,
+        'carrierName': carrierName,
+        'dockId': dockId,
+        'dockName': dockName,
+        'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
+        'id': id,
+        'numberOfPallets': numberOfPallets,
+        'referenceNumber': referenceNumber,
+        'status': status,
+        'type': type,
+      };
+}
+
 class UpcomingLoad {
   final String? dockName;
   final DateTime expectedDelivery;
@@ -11238,6 +12182,35 @@ class ValuationRow {
         'unitCost': unitCost,
         'value': value,
         'warehouse': warehouse,
+        'warehouseId': warehouseId,
+      };
+}
+
+class WarehouseDockSettings {
+  /// Closures not yet over
+  final List<DockClosure> closures;
+  final List<DockSettings> docks;
+  final String timeZone;
+  final int warehouseId;
+
+  const WarehouseDockSettings({
+    required this.closures,
+    required this.docks,
+    required this.timeZone,
+    required this.warehouseId,
+  });
+
+  factory WarehouseDockSettings.fromJson(Map<String, dynamic> json) => WarehouseDockSettings(
+        closures: (json['closures'] as List<dynamic>).map((e) => DockClosure.fromJson(e as Map<String, dynamic>)).toList(),
+        docks: (json['docks'] as List<dynamic>).map((e) => DockSettings.fromJson(e as Map<String, dynamic>)).toList(),
+        timeZone: json['timeZone'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'closures': closures.map((e) => e.toJson()).toList(),
+        'docks': docks.map((e) => e.toJson()).toList(),
+        'timeZone': timeZone,
         'warehouseId': warehouseId,
       };
 }

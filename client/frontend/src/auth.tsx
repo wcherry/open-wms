@@ -48,6 +48,7 @@ export const MIN_PASSWORD_LENGTH = 8;
 export const ALL_PERMISSIONS: Permission[] = [
   'MANAGE_USERS', 'MANAGE_SETTINGS', 'MANAGE_INTEGRATIONS', 'MANAGE_OPERATIONS', 'RESOLVE_EXCEPTIONS',
   'MANAGE_COUNTS', 'MANAGE_MAINTENANCE', 'MANAGE_WORKFORCE', 'VIEW_FINANCIALS', 'FLOOR_WORK', 'APPROVE_ADJUSTMENTS', 'MANAGE_QUALITY',
+  'BOOK_APPOINTMENTS',
 ];
 
 type AuthContextValue = {
@@ -91,9 +92,9 @@ export function AuthProvider({ children, initial }: { children: React.ReactNode;
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-/** The login and logout pages, which make no calls on behalf of a saved session. */
+/** The login and logout pages, and the invitation page, which make no calls on behalf of a saved session. */
 export function isLoginPath(pathname: string) {
-  return pathname === '/login' || pathname === '/logout';
+  return pathname === '/login' || pathname === '/logout' || pathname.startsWith('/invite/');
 }
 
 export function useAuth() {

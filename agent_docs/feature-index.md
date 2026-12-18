@@ -340,6 +340,41 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | GET | `/gate/visits?warehouseId&all` | `get_visits` | floor work | ✅ | On site, or the last 7 days |
 | PUT | `/gate/visits/{id}/check-out` | `put_check_out` | floor work | ✅ | 409 if already out |
 
+Check-in also matches the truck to a dock appointment (by its loads, a reference, then the carrier, ±12 h), marks it ARRIVED and answers `appointment` with EARLY, ON_TIME, LATE or UNSCHEDULED (design.md §19.1).
+
+### Dock appointments (`src/appointments/`, design.md §19.1)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/docks/availability?warehouseId&date&direction&minutes` | `get_availability` | any | ✅ | Per dock taking the direction, the free slot starts that local day |
+| GET | `/dock-appointments?warehouseId&date` (or `from&to`, `status`, `dockId`, `carrierCompanyId`) | `get_appointments` | any | ✅ | With loads, arrival, the time zone |
+| GET | `/dock-appointments/{id}` | `get_appointment` | any | ✅ | |
+| GET | `/dock-appointments/unbooked-loads?warehouseId` | `get_unbooked_loads` | any | ✅ | Open loads without a live appointment |
+| POST | `/dock-appointments` | `post_appointment` | MANAGE_OPERATIONS | ✅ | `{loadIds, startsAt, dockId?, minutes?, reference?, contactEmail?, note?}`; sets the loads' dock and time; 409 with the reason when it doesn't fit; 201 |
+| PUT | `/dock-appointments/{id}` | `put_appointment` | MANAGE_OPERATIONS | ✅ | Move a BOOKED one (start, dock, length, note); 409 otherwise |
+| PUT | `/dock-appointments/{id}/cancel` | `put_cancel` | MANAGE_OPERATIONS | ✅ | BOOKED or ARRIVED |
+| GET | `/warehouses/{id}/dock-settings` | `get_dock_settings` | any | ✅ | Docks with direction and hours, closures ahead, the time zone |
+| PUT | `/docks/{id}/settings` | `put_dock_settings` | MANAGE_SETTINGS | ✅ | `{direction, hours: [{weekday, opens, closes}]}`; empty hours = around the clock |
+| POST | `/warehouses/{id}/dock-closures` | `post_closure` | MANAGE_SETTINGS | ✅ | `{dockId (0 = every dock), startsAt, endsAt, reason}`; 201 |
+| DELETE | `/dock-closures/{id}` | `delete_closure` | MANAGE_SETTINGS | ✅ | |
+| GET | `/reports/appointments?warehouseId&from&to&groupBy&format` | `get_on_time` | MANAGE_OPERATIONS | ✅ | On time by carrier, vendor or week, with a total; `format=csv` |
+| GET | `/reports/dock-utilization?warehouseId&from&to&format` | `get_dock_utilization` | MANAGE_OPERATIONS | ✅ | Booked against open minutes per dock and day; `format=csv` |
+
+### Carrier portal and carrier users (`src/appointments/carrier.rs`, `accounts.rs`, design.md §19.1)
+Carrier users may call only these, `/me`, `/me/password` and `/logout`; everything else is 403.
+
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/carrier/loads` | `get_loads` | BOOK_APPOINTMENTS | ✅ | The company's open loads and their live appointment. Staff pass `companyId` |
+| GET | `/carrier/availability?loadIds&date&exceptAppointment` | `get_availability` | BOOK_APPOINTMENTS | ✅ | Within the notice and booking-days window; another company's load is 404 |
+| GET | `/carrier/appointments` | `get_appointments` | BOOK_APPOINTMENTS | ✅ | The company's |
+| POST | `/carrier/appointments` | `post_appointment` | BOOK_APPOINTMENTS | ✅ | `{loadIds, startsAt, dockId?, reference?, contactEmail?, note?}`; 409 inside the notice, 400 beyond the booking days; 201 |
+| PUT | `/carrier/appointments/{id}` | `put_appointment` | BOOK_APPOINTMENTS | ✅ | Move; same window |
+| PUT | `/carrier/appointments/{id}/cancel` | `put_cancel` | BOOK_APPOINTMENTS | ✅ | Same window |
+| GET | `/companies/{id}/users` | `get_users` | MANAGE_USERS | ✅ | The carrier's portal users, accepted or not |
+| POST | `/companies/{id}/users` | `post_user` | MANAGE_USERS | ✅ | `{emailAddress, firstName, lastName}`: the user and a 72-hour single-use link (emailed when SMTP_URL is set); 400 for a company that isn't a carrier; 201 |
+| POST | `/companies/{id}/users/{userId}/invite` | `post_reinvite` | MANAGE_USERS | ✅ | A new link; earlier ones end |
+| POST | `/invitations/accept` | `post_accept` | none | ✅ | `{token, password}`; any bad token is the same 400 |
+
 ### Work queue (`src/mobile/work.rs`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
@@ -402,7 +437,10 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/users` | `UsersPage` | `GET /users`, `GET /roles`, `PUT /users/{id}/role` | ✅ Users with a role picker (MANAGE_USERS) |
 | `/labor` | `LaborPage` (`LaborPage.tsx`) | `GET /labor/live`, `GET /labor/performance`, `GET`/`PUT /labor/standards` | ✅ People → Labor (design.md §21.2): Live (who is doing what, against standard, idle), Performance (period, group by, bar against 100%, CSV), Plan (per shift needed against scheduled, what-if workers and utilization; §21.3), Standards (edit per kind, use historical). Without MANAGE_WORKFORCE: My performance only |
 | `/timesheets` | `TimesheetPage` | `GET /workers/timeclocks` | ⚠️ Works. The page fills the weekday columns from `days[0..6]` by position, so a worker who skips a day has the following days shifted left. |
-| `/companies` | `CompaniesPage` | `GET /companies?type=` | ✅ |
+| `/companies` | `CompaniesPage`, `CarrierUsersDialog` | `GET /companies?type=`, the carrier user endpoints | ✅ Click a carrier for its portal users: invite (shows the link), new link, deactivate |
+| `/docks/schedule` | `DockSchedulePage` | the dock appointment endpoints | ✅ Ship & Receive → Dock schedule (design.md §19.1): the day by dock in the warehouse's clock, drag to move, edit, cancel, Book; Docks and hours (direction, weekly hours, closures); Reports (on time, dock use, CSV) |
+| `/carrier` (and every path, for a carrier user) | `CarrierPortal` | the `/carrier/*` endpoints | ✅ A carrier user's whole app: My loads (book a time, move), My appointments (cancel), password, sign out. No staff navigation |
+| `/invite/:token` | `InvitePage` | `POST /invitations/accept` | ✅ Set a password from an invitation link; no session |
 | `/settings` | `SettingsPage` | `GET /settings`, `PUT /settings`, `DELETE /settings/…` | ✅ Global values or one warehouse's overrides; Save, Reset to global, Add; below, the adjustment reasons editor (`AdjustmentReasonsEditor`, `PUT /adjustment-reasons/{code}`) |
 | `/maintenance` | `MaintenancePage` | maintenance endpoints | ✅ Filters, Report issue (with photo), and a detail dialog to assign, resolve and view or replace the photo |
 | `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, by lot, costing method, CSV, print), Cost of goods shipped (dates, CSV, ledger CSV; §16.10), Timesheets (CSV download), Manifest / BOL (simple or VICS format; print; `?tab=manifest&loadId=N&format=vics`), Packing lists (every order on a load; `?tab=packing&loadId=N`) |
@@ -450,6 +488,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | (inline) count variance | `cycle_counts/service.rs::submit_count` | 12 | – |
 | `schedule_due_counts` (schedules counts, no exception) | `cycle_counts/service.rs` | – | `cycle_count_interval_days` (default 30; 0 = off) |
 | `task_stalled` | `operations_rules.rs` | 31 | `task_stalled_minutes` (default 30; design.md §21.1) |
+| `appointment_no_show` | `loading_rules.rs` | 26 | `appointment_no_show_min` (default 120; design.md §19.1). `load_unload_is_overdue` (2) leaves out loads with a live appointment |
 | `worker_idle` (also settles finished tasks and refreshes historical standards) | `operations_rules.rs` | 32 | `worker_idle_minutes` (default 15; 0 = off), `labor_history_days` (default 30; design.md §21.2) |
 
 ## 5. Settings keys (seeded in `migrations/0002_bootstrap.sql`, global `warehouse_id = 0`)
@@ -468,6 +507,13 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `labor_forecast_days` | 7 (migration 0029) | ✅ the days the labor plan covers by default |
 | `labor_plan_utilization` | 85 (migration 0029) | ✅ the utilization (%) the labor plan assumes |
 | `shift_break_minutes` | 30 (migration 0029) | ✅ taken off each shift's length in the labor plan |
+| `appointment_slot_min` | 30 (migration 0030) | ✅ dock appointment slot grid and rounding |
+| `appointment_grace_min` | 15 (migration 0030) | ✅ within this either side of the start an arrival is on time |
+| `appointment_no_show_min` | 120 (migration 0030) | ✅ APPOINTMENT_NO_SHOW rule (code 26) |
+| `appointment_booking_days` | 14 (migration 0030) | ✅ how far ahead carriers may book |
+| `appointment_min_notice_hours` | 2 (migration 0030) | ✅ carriers book, move and cancel only this far ahead |
+| `max_inbound_appointments_per_slot` | 0 (migration 0030) | ✅ inbound appointments starting together per warehouse; 0 = no limit |
+| `carrier_booking_enabled` | 'true' (migration 0030) | ✅ turns the carrier portal's booking off per warehouse |
 | `shift_{1,2,3}_{start,end}_time` | 08:00 / 16:00 / 24:00 | ✅ when a shift is created by schedule editing |
 | `max_late_clock_in_min` | 10 | ✅ missed clock-in rule (code 7) |
 | `putaway_overdue_min` | 120 (migration 0007) | ✅ not-put-away rule (code 10) |
@@ -507,6 +553,9 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `exceptions`, `exception_resolve_actions` | exceptions, rules | Resolving records the action, its ref and note on both |
 | `settings` | common, settings | |
 | `companies` (+ a legacy `company` in `temp.db`) | companies | |
+| `dock_hours`, `dock_closures` | appointments | Dock opening hours per weekday and closures (design.md §19.1); `docks.direction` |
+| `dock_appointments`, `appointment_loads` | appointments, gate, loads, rules | A dock and time for loads, its status and arrival |
+| `user_invitations` | appointments (accounts) | Carrier user invitation links: hashed token, expiry, used, accepted; `users.company_id` |
 | `container_details`, `container_loads` | gate, integrations | Gate visits (truck, driver, carrier, in/out) and their loads (design.md §15.7) |
 | `api_keys` | auth | Hashed integration keys with a role |
 | `integration_webhooks`, `integration_deliveries` | integrations | Event webhooks and their delivery attempts |

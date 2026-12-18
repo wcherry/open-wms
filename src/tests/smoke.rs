@@ -81,6 +81,9 @@ async fn login_helpers_log_in_as_admin_and_as_a_regular_user() {
 #[actix_web::test]
 async fn each_test_gets_an_isolated_database() {
     let first = test_state().await;
+    sqlx::query("DELETE FROM appointment_loads").execute(&first.pool).await.unwrap();
+    sqlx::query("DELETE FROM dock_appointments").execute(&first.pool).await.unwrap();
+    sqlx::query("DELETE FROM dock_hours").execute(&first.pool).await.unwrap();
     sqlx::query("DELETE FROM docks").execute(&first.pool).await.unwrap();
 
     let second = test_state().await;

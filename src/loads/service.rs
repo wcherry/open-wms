@@ -12,7 +12,7 @@ use super::status::{LoadStatus, RECEIVING, SHIPPING};
 use super::{CreateLoadDto, LoadDto};
 
 /// Each load's pallet count comes from `pallets.load_id`.
-const LOAD_COLUMNS: &str = "loads.*,
+pub const LOAD_COLUMNS: &str = "loads.*,
     (SELECT COUNT(*) FROM pallets p WHERE p.load_id = loads.id) AS number_of_pallets,
     (SELECT d.name FROM docks d WHERE d.id = loads.dock_id) AS dock_name,
     (SELECT c.name FROM companies c WHERE c.id = loads.carrier_company_id) AS carrier_name";
@@ -382,7 +382,16 @@ pub async fn compute_dock_for_load(
     let (start, end) = dock_window(load, app_state);
     let nearby = find_loads_expected_between(load.warehouse_id, start - chrono::Duration::minutes(longest), end, conn).await?;
 
+    let direction = crate::appointments::service::direction_of(&load.load_type);
     for dock in docks {
+        // A dock for the other direction, or booked by an appointment then, is taken (design.md §19.1)
+        let direction_ok: String = query_scalar("SELECT direction FROM docks WHERE id = ?").bind(dock.id).fetch_one(&mut *conn).await?;
+        if !crate::appointments::service::takes(&direction_ok, direction) {
+            continue;
+        }
+        if crate::appointments::service::appointment_overlaps(conn, dock.id, start, end, None).await?.is_some() {
+            continue;
+        }
         let taken = nearby
             .iter()
             .any(|other| other.dock_id == Some(dock.id) && compute_overlapping_delivery_windows(other, load, app_state));
@@ -473,6 +482,8 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
         .await?;
 
     let load = find_load(load_id, &mut trans).await?;
+    // Its dock appointment follows (design.md §19.1)
+    crate::appointments::service::on_load_status(&mut trans, load_id, to.as_str(), user.user_id).await?;
     crate::tasks::service::sync_pick_tasks(&mut trans, user.user_id).await?;
     // A receiving load at the dock has a RECEIVE task per pallet (design.md §21.1)
     crate::tasks::floor::sync_floor_tasks(&mut trans, Some(load.warehouse_id), user.user_id).await?;
@@ -545,6 +556,7 @@ pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64,
         .bind(load_id)
         .execute(&mut *trans)
         .await?;
+    crate::appointments::service::on_load_status(&mut trans, load_id, "UNLOADING", user_id).await?;
 
     let holds = if result.rows_affected() > 0 { crate::quality::service::on_receipt(&mut trans, pallet_id, user_id).await? } else { Vec::new() };
     let received = if transfer.is_some() { crate::transfers::service::after_receipt(&mut trans, load_id, user_id).await? } else { None };

@@ -2,6 +2,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use super::dto::TokenClaims;
+use super::rbac::CARRIER;
 use crate::common::{AppState, ServiceError};
 use actix_web::{dev::Payload, Error as ActixWebError};
 use actix_web::{http, web, FromRequest, HttpMessage, HttpRequest};
@@ -47,15 +48,27 @@ impl FromRequest for AuthenticatedUser {
             let state = state.ok_or_else(|| actix_web::error::ErrorInternalServerError("application state is missing"))?;
             let user = match (token, api_key) {
                 (Some(token), _) => {
-                    let user = from_token(&token, &state)?;
-                    // A user disabled since the token was issued is logged out at once.
-                    let active: Option<bool> = sqlx::query_scalar("SELECT active FROM users WHERE id = ?")
-                        .bind(user.user_id)
-                        .fetch_optional(&state.pool)
-                        .await
-                        .map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
-                    if active != Some(true) {
+                    let mut user = from_token(&token, &state)?;
+                    // A user disabled since the token was issued is logged out at once; so is a
+                    // carrier user whose company is no longer an active carrier.
+                    let found: Option<(bool, String, Option<bool>)> = sqlx::query_as(
+                        "SELECT u.active, u.role, (SELECT c.active AND c.is_carrier FROM companies c WHERE c.id = u.company_id) FROM users u WHERE u.id = ?",
+                    )
+                    .bind(user.user_id)
+                    .fetch_optional(&state.pool)
+                    .await
+                    .map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
+                    let Some((active, role, company_ok)) = found else { return Err(unauthorized("Your account is disabled")) };
+                    if !active {
                         return Err(unauthorized("Your account is disabled"));
+                    }
+                    // A carrier in the token or in the database is a carrier (the safe side while
+                    // a role change waits for the next login).
+                    if role == CARRIER || user.role == CARRIER {
+                        if company_ok != Some(true) {
+                            return Err(unauthorized("Your company's access has ended"));
+                        }
+                        user.role = CARRIER.to_string();
                     }
                     user
                 }
@@ -65,10 +78,21 @@ impl FromRequest for AuthenticatedUser {
                     .ok_or_else(|| unauthorized("Invalid API key"))?,
                 (None, None) => return Err(unauthorized("You are not logged in, please provide token")),
             };
+            if user.role == CARRIER && !carrier_may_call(req.path()) {
+                log::info!("Carrier user {} refused {}", user.user_id, req.path());
+                return Err(ServiceError::Forbidden("Carrier accounts may only use the carrier portal".to_string()).into());
+            }
             req.extensions_mut().insert::<i64>(user.user_id);
             Ok(user)
         })
     }
+}
+
+/// The only paths a carrier user may call (design.md §19.1): the carrier portal, and their own
+/// sign-in details. Everything else is refused here, before any handler runs, so a staff
+/// endpoint that only asks for a signed-in user can't leak to them.
+pub fn carrier_may_call(path: &str) -> bool {
+    path.starts_with("/api/carrier/") || matches!(path, "/api/me" | "/api/me/password" | "/api/logout")
 }
 
 fn from_token(token: &str, state: &AppState) -> Result<AuthenticatedUser, ActixWebError> {

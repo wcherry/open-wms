@@ -121,7 +121,60 @@ erDiagram
         int id PK
         varchar name
         varchar layout_object_key
+        varchar direction "INBOUND, OUTBOUND, BOTH (0030)"
         bigint warehouse_id FK
+    }
+
+    dock_hours {
+        int id PK
+        bigint dock_id FK
+        int weekday "0 = Monday"
+        varchar opens "HH:MM local"
+        varchar closes "HH:MM local; <= opens = next morning"
+    }
+
+    dock_closures {
+        int id PK
+        bigint warehouse_id FK
+        bigint dock_id "0 = every dock"
+        timestamp starts_at
+        timestamp ends_at
+        varchar reason
+        bool active
+    }
+
+    dock_appointments {
+        int id PK
+        bigint warehouse_id FK
+        bigint dock_id FK
+        varchar direction
+        timestamp starts_at
+        timestamp ends_at
+        bigint carrier_company_id FK
+        bigint vendor_company_id
+        bigint customer_company_id
+        varchar reference
+        varchar contact_email
+        varchar status "BOOKED ARRIVED AT_DOCK DONE NO_SHOW CANCELLED"
+        timestamp arrived_at
+        int arrival_minutes "negative = early"
+        bigint booked_by FK
+    }
+
+    appointment_loads {
+        int id PK
+        bigint appointment_id FK
+        bigint load_id FK
+    }
+
+    user_invitations {
+        int id PK
+        bigint user_id FK
+        varchar token_hash "SHA-256, unique"
+        timestamp expires_at
+        timestamp used_at
+        timestamp accepted_at
+        bigint created_by
     }
 
     storage_space {
@@ -552,4 +605,13 @@ erDiagram
     %% Shipping & Carriers
     container_details ||--o{ container_loads : "carries"
     companies ||--o{ container_details : "operates"
+
+    %% Dock appointments and carrier accounts (design.md §19.1)
+    docks ||--o{ dock_hours : "open"
+    docks ||--o{ dock_appointments : "booked for"
+    dock_appointments ||--o{ appointment_loads : "brings"
+    loads ||--o| appointment_loads : "booked in"
+    companies ||--o{ dock_appointments : "carries"
+    companies ||--o{ users : "carrier users (users.company_id)"
+    users ||--o{ user_invitations : "invited by link"
 ```

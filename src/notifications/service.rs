@@ -257,7 +257,7 @@ async fn send_webhook(url: &str, body: &serde_json::Value) -> Result<(), String>
     }
 }
 
-async fn send_email(app_state: &AppState, to: &str, subject: &str, text: String) -> Result<(), String> {
+pub(crate) async fn send_email(app_state: &AppState, to: &str, subject: &str, text: String) -> Result<(), String> {
     use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
     let url = app_state.config.smtp_url.as_deref().ok_or("SMTP_URL isn't set, so email can't be sent")?;
     let message = Message::builder()

@@ -5,7 +5,7 @@
 use actix_web::{get, post, put, web, Error, HttpResponse};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{query, query_as, query_scalar, FromRow, SqlitePool};
+use sqlx::{query, query_as, query_scalar, FromRow};
 use std::collections::HashMap;
 use utoipa::ToSchema;
 
@@ -87,6 +87,9 @@ pub struct CheckInResponse {
     /// Each load's dock, where it has one, to send the driver to
     pub docks: Vec<String>,
     pub message: String,
+    /// The dock appointment matched, and whether the truck is early, on time or late
+    /// (design.md §19.1); UNSCHEDULED when it has none
+    pub appointment: crate::appointments::Arrival,
 }
 
 fn visit_select() -> String {
@@ -114,7 +117,8 @@ fn optional(value: &Option<String>) -> Option<String> {
     value.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(|v| v.chars().take(256).collect())
 }
 
-pub async fn check_in(dto: &CheckInDto, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<CheckInResponse> {
+pub async fn check_in(dto: &CheckInDto, user: &AuthenticatedUser, app: &AppState) -> FlowResult<CheckInResponse> {
+    let pool = &app.pool;
     let plate = required(&dto.plate_number, "The plate number")?;
     let driver = required(&dto.driver_name, "The driver's name")?;
     let container_type = dto.container_type.as_deref().unwrap_or("TRAILER").trim().to_uppercase();
@@ -170,6 +174,10 @@ pub async fn check_in(dto: &CheckInDto, user: &AuthenticatedUser, pool: &SqliteP
         let id = found.ok_or_else(|| FlowError::Invalid(format!("No open load has reference {reference}")))?;
         load_ids.push(id);
     }
+    // The truck's appointment, by its loads, paperwork or carrier; its loads come with it
+    let references: Vec<String> = dto.reference_numbers.iter().map(|r| r.trim().to_string()).collect();
+    let arrival = crate::appointments::service::arrive(&mut trans, app, dto.warehouse_id, &load_ids, &references, dto.carrier_company_id, user.user_id).await?;
+    load_ids.extend(arrival.load_ids.iter().copied());
     load_ids.sort_unstable();
     load_ids.dedup();
 
@@ -209,8 +217,19 @@ pub async fn check_in(dto: &CheckInDto, user: &AuthenticatedUser, pool: &SqliteP
         }
     }
     trans.commit().await?;
-    let message = if docks.is_empty() { format!("Checked in {plate}") } else { format!("Checked in {plate}; go to {}", docks.join(", ")) };
-    Ok(CheckInResponse { id, load_ids, docks, message })
+    let mut message = if docks.is_empty() { format!("Checked in {plate}") } else { format!("Checked in {plate}; go to {}", docks.join(", ")) };
+    match (arrival.appointment_id, arrival.minutes) {
+        (Some(a), Some(m)) => {
+            let how = match arrival.arrival.as_str() {
+                "EARLY" => format!("{} min early", -m),
+                "LATE" => format!("{m} min late"),
+                _ => "on time".to_string(),
+            };
+            message.push_str(&format!(" (appointment {a}, {how})"));
+        }
+        _ => message.push_str(" (no appointment)"),
+    }
+    Ok(CheckInResponse { id, load_ids, docks, message, appointment: arrival })
 }
 
 /// Visits at a warehouse: those on site (default), or all of the last 7 days
@@ -252,7 +271,12 @@ async fn get_visits(
 #[post("/gate/check-in")]
 async fn post_check_in(web::Json(body): web::Json<CheckInDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     rbac::require_floor(&user, &app.pool).await?;
-    let result = check_in(&body, &user, &app.pool).await?;
+    let result = check_in(&body, &user, &app).await?;
+    if let Some(a) = result.appointment.appointment_id {
+        let mut conn = app.pool.acquire().await.map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
+        let appt = crate::appointments::service::find(&mut conn, &app, a).await?;
+        integrations::emit(&app, event::APPOINTMENT_ARRIVED, crate::appointments::service::event_data(&appt));
+    }
     integrations::emit(&app, event::GATE_CHECKED_IN, serde_json::json!({
         "visitId": result.id, "warehouseId": body.warehouse_id, "plateNumber": body.plate_number.trim(),
         "trailerNumber": body.trailer_number, "carrierCompanyId": body.carrier_company_id, "loadIds": result.load_ids,

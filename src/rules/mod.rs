@@ -1,5 +1,5 @@
 mod inventory_rules;
-mod loading_rules;
+pub(crate) mod loading_rules;
 pub(crate) mod operations_rules;
 
 use crate::common::AppState;
