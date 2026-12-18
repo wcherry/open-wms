@@ -379,6 +379,21 @@ async fn transfer_overdue(app_state: &AppState) -> Result<usize, DbError> {
     raise(app_state, exceptions).await
 }
 
+/// Tasks in progress longer than `task_stalled_minutes` since they were started or resumed
+/// (design.md §21.1). Raised once per task.
+async fn task_stalled(app_state: &AppState) -> Result<usize, DbError> {
+    let mut conn = app_state.pool.acquire().await?;
+    let stalled = crate::tasks::floor::stalled(&mut conn, |wh| app_state.get_setting_as_i64_or_default(wh, "task_stalled_minutes", 30)).await?;
+    drop(conn);
+    let exceptions = stalled
+        .into_iter()
+        .map(|(id, warehouse_id, title, who, minutes)| {
+            ExceptionDto::new(format!("{title} (task {id}) has been in progress with {who} for {minutes} minutes"), warehouse_id, ExceptionLevel::Warning, ExceptionCode::TaskStalled, id)
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
 pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
     info!("..Running Operations Rules");
     let added = low_stock(app_state).await?
@@ -393,7 +408,8 @@ pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
         + wave_at_risk(app_state).await?
         + cross_dock_stale(app_state).await?
         + qc_overdue(app_state).await?
-        + transfer_overdue(app_state).await?;
+        + transfer_overdue(app_state).await?
+        + task_stalled(app_state).await?;
     let (replenished, no_reserve) = crate::replenishment::replenish_all(app_state).await?;
     let added = added + no_reserve;
     if replenished > 0 {

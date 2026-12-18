@@ -1,10 +1,11 @@
 /** Pick tasks for supervisors (design.md §17.3): who is picking what, reassign, reprioritise. */
 import React, { useState } from 'react';
-import { Alert, Chip, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material';
+import { Alert, Chip, Link, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material';
+import { Link as RouterLink } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from './service';
 import { useAuth } from './auth';
-import type { Picker, PickTask } from './api-types';
+import type { FloorWorker, PickTask } from './api-types';
 
 export const TASK_STATUSES = ['OPEN', 'ASSIGNED', 'IN_PROGRESS', 'DONE', 'SHORT', 'CANCELLED'] as const;
 const LIVE = 'OPEN,ASSIGNED,IN_PROGRESS';
@@ -24,15 +25,16 @@ export default function PickTasks({ warehouseId, setNotification }: { warehouseI
   const params = new URLSearchParams({ warehouseId: String(warehouseId) });
   if (status) params.set('status', status);
   if (assignee) params.set('assignedTo', String(assignee));
-  const tasks = useQuery({ queryKey: ['pick-tasks', params.toString()], queryFn: () => api<PickTask[]>('GET', `/api/pick-tasks?${params}`), refetchInterval: 15_000 });
-  const pickers = useQuery({ queryKey: ['pickers'], queryFn: () => api<Picker[]>('GET', '/api/pick-tasks/pickers') });
+  const tasks = useQuery({ queryKey: ['pick-tasks', params.toString()], queryFn: () => api<PickTask[]>('GET', `/api/tasks/picks?${params}`), refetchInterval: 15_000 });
+  const pickers = useQuery({ queryKey: ['task-workers', warehouseId], queryFn: () => api<FloorWorker[]>('GET', `/api/tasks/workers?warehouseId=${warehouseId}`) });
 
   const change = async (task: PickTask, path: 'assign' | 'priority', body: object, done: string) => {
     try {
-      await api('PUT', `/api/pick-tasks/${task.id}/${path}`, body);
+      await api('PUT', `/api/tasks/${task.id}/${path}`, body);
       setNotification(done);
       queryClient.invalidateQueries({ queryKey: ['pick-tasks'] });
-      queryClient.invalidateQueries({ queryKey: ['pickers'] });
+      queryClient.invalidateQueries({ queryKey: ['task-workers'] });
+      queryClient.invalidateQueries({ queryKey: ['tasks'] });
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -50,9 +52,9 @@ export default function PickTasks({ warehouseId, setNotification }: { warehouseI
         </TextField>
         <TextField select size="small" label="Picker" sx={{ minWidth: 180 }} value={assignee} onChange={(e) => setAssignee(Number(e.target.value))}>
           <MenuItem value={0}>Anyone</MenuItem>
-          {(pickers.data ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{p.name} ({p.openTasks})</MenuItem>)}
+          {(pickers.data ?? []).map((p) => <MenuItem key={p.id} value={p.id}>{p.name} ({p.queued + (p.currentTaskId ? 1 : 0)})</MenuItem>)}
         </TextField>
-        <Typography variant="body2" color="text.secondary">In walk order; pickers get them from "Get next task" on the handheld.</Typography>
+        <Typography variant="body2" color="text.secondary">In walk order; pickers get them from "Get next task" on the handheld. All floor work is on the <Link component={RouterLink} to="/tasks">Tasks board</Link>.</Typography>
       </Stack>
       {(error || tasks.error) && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error || errorMessage(tasks.error)}</Alert>}
       <Table size="small">

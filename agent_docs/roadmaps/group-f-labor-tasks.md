@@ -8,7 +8,9 @@ This roadmap covers the four Group F features of [features-proposed.md](../featu
 
 It sets the build order, what each step adds to the schema, API, web and mobile apps, how each is tested, and what "done" means. It follows the Group [A](group-a-outbound.md) to [E](group-e-slotting-space.md) roadmaps.
 
-**Status and decisions (2026-12-14):** not started. Every decision in section 6 is made:
+**Status (2026-12-17): F1 done** (design.md §21.1), shipped as its own PR at the user's request, ahead of Groups C, D and E. That changes D6 for F1 only (F2 and F3 may still go together) and the numbers: F1 is migration **`0027`** (not 0037), exception 31 keeps its number (22–30 stay reserved for Group C), and design.md §21 is "Labor and tasks". F2 and F3 take the next free migrations when they're built. Not in F1 (known-issues KI-93 to KI-96): the dashboard tiles and demo data (with F2), yard moves (with Group D), Group E's travel cost.
+
+**Decisions (2026-12-14):** every decision in section 6 is made:
 - **D1:** the next task is chosen by priority and lateness, then by proximity.
 - **D2:** labor standards are historical by default, with engineered standards to override.
 - **D3:** workers see their own numbers and supervisors their team's, and **idle workers raise an exception**.
@@ -56,11 +58,13 @@ F1 Unified tasks ──► F2 Labor productivity ──► F3 Labor planning ◄
 
 **Build order:** F1 → F2 → F3, delivered as **one PR** (D6). F1 is P1 and the base of the rest.
 
-**Numbers** (assuming Groups C, D and E land first; renumber otherwise): exception codes **31–32**, migrations **`0037`–`0039`**, design.md **§21** "Labor and tasks (Group F)".
+**Numbers:** exception codes **31–32**, design.md **§21** "Labor and tasks (Group F)". Migrations: F1 is **`0027_unified_tasks.sql`** (it landed before Groups C, D and E); F2 and F3 take the next free numbers.
 
 ## 4. Milestones
 
 ### F1. Unified task management
+
+**Done (2026-12-17)**, as built: design.md §21.1. Differences from this plan: migration 0027; `GET /tasks/picks` and `GET /tasks/moves` keep the kind-specific lists for the Pick tasks tab and the Moves page; `PUT /tasks/workers/{id}` sets a worker's kinds and regions; a PUTAWAY task's suggested location is filled when the queue or the board is read; the event list adds HELD and RELEASED.
 
 **Goal:** every piece of floor work is a task that supervisors can see, assign and reprioritize, handed out from one queue that interleaves work sensibly.
 

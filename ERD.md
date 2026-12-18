@@ -398,6 +398,52 @@ erDiagram
     }
 
     %% Auth & Identity
+    work_tasks {
+        int id PK
+        int warehouse_id FK
+        varchar kind "PICK MOVE REPLENISH RECEIVE PUTAWAY COUNT"
+        varchar status "OPEN ASSIGNED IN_PROGRESS DONE SHORT CANCELLED"
+        int priority
+        int assigned_to FK
+        int pick_id FK
+        int lot_id FK
+        int load_id FK
+        int pallet_id FK
+        int cycle_count_id FK
+        int from_storage_id FK
+        int to_storage_id FK
+        int order_id FK
+        int wave_id FK
+        int group_id
+        varchar tote_scan_code
+        timestamp claimed_at
+        timestamp started_at
+        timestamp finished_at
+        timestamp due_at
+        varchar zone
+        bool held
+    }
+
+    work_task_events {
+        int id PK
+        int task_id FK
+        varchar event
+        int user_id FK
+        timestamp at
+        varchar detail
+    }
+
+    worker_task_kinds {
+        int user_id PK
+        varchar kind PK
+        int rank
+    }
+
+    worker_zones {
+        int user_id PK
+        varchar region PK
+    }
+
     users ||--o{ user_devices : "registered on"
     users ||--o{ auth_events : "generates"
     users ||--o{ timeclock : "tracked by"
@@ -419,6 +465,13 @@ erDiagram
     warehouses ||--o{ warehouse_layouts : "has (superseded by layout_versions)"
     warehouses ||--o{ layout_versions : "has"
     layout_versions ||--o{ layout_objects : "contains"
+    warehouses ||--o{ work_tasks : "has"
+    users ||--o{ work_tasks : "assigned_to"
+    work_tasks ||--o{ work_task_events : "what happened"
+    pallets ||--o{ work_tasks : "RECEIVE, PUTAWAY, MOVE"
+    cycle_counts ||--o| work_tasks : "COUNT"
+    users ||--o{ worker_task_kinds : "may do"
+    users ||--o{ worker_zones : "works in"
     warehouses ||--o{ layout_templates : "has"
     warehouses ||--o{ docks : "has"
     warehouses ||--o{ storage_space : "has"

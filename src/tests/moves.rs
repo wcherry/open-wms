@@ -122,7 +122,7 @@ async fn move_tasks_are_claimed_and_confirmed_at_their_destination() {
     let cool = cooler(&state, "COOL-B", 2).await;
     let later = lot_on(&state, "DEMO-S-0001").await;
     let load = scalar(&state, "SELECT id FROM loads WHERE reference_number = 'DEMO-SHIP-1'").await;
-    let create = |body: Value| test::TestRequest::post().uri("/api/inventory/move-tasks").set_json(body);
+    let create = |body: Value| test::TestRequest::post().uri("/api/tasks/moves").set_json(body);
 
     call(&app, create(json!({ "lotId": later, "qty": 45, "toStorageId": cool })), &picker, StatusCode::FORBIDDEN).await;
     call(&app, create(json!({ "lotId": later, "qty": 51 })), &admin, StatusCode::CONFLICT).await;
@@ -138,26 +138,26 @@ async fn move_tasks_are_claimed_and_confirmed_at_their_destination() {
     assert_eq!(allocation["shortages"][0]["qty"], 15);
 
     // The worker claims it, and must take it where it says.
-    let next = call(&app, test::TestRequest::get().uri("/api/mobile/move-tasks/next?warehouseId=1"), &picker, StatusCode::OK).await;
-    assert_eq!((next["id"].as_i64(), next["status"].as_str()), (Some(id), Some("ASSIGNED")));
-    let confirm = |body: Value| test::TestRequest::put().uri(&format!("/api/inventory/move-tasks/{id}/confirm")).set_json(body);
+    let next = call(&app, test::TestRequest::get().uri("/api/mobile/tasks/next?warehouseId=1&kinds=MOVE,REPLENISH"), &picker, StatusCode::OK).await;
+    assert_eq!((next["taskId"].as_i64(), next["kind"].as_str()), (Some(id), Some("MOVE")));
+    let confirm = |body: Value| test::TestRequest::put().uri(&format!("/api/tasks/{id}/confirm")).set_json(body);
     let wrong = call(&app, confirm(json!({ "toStorageScanCode": "123-123-123" })), &picker, StatusCode::BAD_REQUEST).await;
     assert!(wrong["message"].as_str().unwrap().contains("Take it to Cooler COOL-B"), "{wrong}");
     let done = call(&app, confirm(json!({ "toStorageScanCode": "COOL-B" })), &picker, StatusCode::OK).await;
-    assert_eq!((done["status"].as_str(), done["qty"].as_i64()), (Some("DONE"), Some(45)));
+    assert_eq!((done["task"]["status"].as_str(), done["move"]["qty"].as_i64()), (Some("DONE"), Some(45)));
     assert_eq!(scalar(&state, &format!("SELECT COALESCE(SUM(item_qty), 0) FROM lots WHERE storage_id = {cool}")).await, 45);
     call(&app, confirm(json!({ "toStorageScanCode": "COOL-B" })), &picker, StatusCode::CONFLICT).await;
-    call(&app, test::TestRequest::get().uri("/api/mobile/move-tasks/next?warehouseId=1"), &picker, StatusCode::NO_CONTENT).await;
+    call(&app, test::TestRequest::get().uri("/api/mobile/tasks/next?warehouseId=1&kinds=MOVE,REPLENISH"), &picker, StatusCode::NO_CONTENT).await;
 
     // A whole-pallet task, cancelled.
     let pallet = scalar(&state, "SELECT id FROM pallets WHERE scan_code = 'DEMO-S-0002'").await;
     let other = call(&app, create(json!({ "palletId": pallet })), &admin, StatusCode::OK).await;
-    let cancel = test::TestRequest::put().uri(&format!("/api/inventory/move-tasks/{}/cancel", other["id"]));
+    let cancel = test::TestRequest::put().uri(&format!("/api/tasks/{}/cancel", other["id"]));
     call(&app, cancel, &picker, StatusCode::FORBIDDEN).await;
-    let cancel = test::TestRequest::put().uri(&format!("/api/inventory/move-tasks/{}/cancel", other["id"]));
+    let cancel = test::TestRequest::put().uri(&format!("/api/tasks/{}/cancel", other["id"]));
     assert_eq!(call(&app, cancel, &admin, StatusCode::OK).await["status"], "CANCELLED");
 
-    let listed = call(&app, test::TestRequest::get().uri("/api/inventory/move-tasks?warehouseId=1&status=DONE,CANCELLED"), &picker, StatusCode::OK).await;
+    let listed = call(&app, test::TestRequest::get().uri("/api/tasks/moves?warehouseId=1&status=DONE,CANCELLED"), &picker, StatusCode::OK).await;
     assert_eq!(listed.as_array().unwrap().len(), 2);
     ledger_ok(&state).await;
 }

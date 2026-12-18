@@ -725,7 +725,7 @@ pub async fn start_cluster(conn: &mut SqliteConnection, dto: &StartClusterDto, u
     let wave: Option<(i64, String, i64)> = query_as(
         "SELECT w.id, w.name, w.cluster_size FROM waves w
          WHERE w.warehouse_id = ? AND w.active AND w.strategy = 'CLUSTER' AND w.status IN ('RELEASED', 'PICKING')
-           AND EXISTS (SELECT 1 FROM work_tasks t WHERE t.wave_id = w.id AND t.active AND t.status = 'OPEN' AND t.tote_scan_code IS NULL)
+           AND EXISTS (SELECT 1 FROM work_tasks t WHERE t.wave_id = w.id AND t.active AND t.status = 'OPEN' AND t.tote_scan_code IS NULL AND NOT t.held)
          ORDER BY w.cutoff_at IS NULL, w.cutoff_at, w.id LIMIT 1",
     )
     .bind(dto.warehouse_id)
@@ -736,7 +736,7 @@ pub async fn start_cluster(conn: &mut SqliteConnection, dto: &StartClusterDto, u
     };
     let orders: Vec<(i64, String)> = query_as(
         "SELECT o.id, o.order_number FROM orders o WHERE o.id IN (
-            SELECT t.order_id FROM work_tasks t WHERE t.wave_id = ? AND t.active AND t.status = 'OPEN' AND t.tote_scan_code IS NULL)
+            SELECT t.order_id FROM work_tasks t WHERE t.wave_id = ? AND t.active AND t.status = 'OPEN' AND t.tote_scan_code IS NULL AND NOT t.held)
          ORDER BY o.priority, o.requested_ship_date, o.id",
     )
     .bind(wave_id)
@@ -748,8 +748,8 @@ pub async fn start_cluster(conn: &mut SqliteConnection, dto: &StartClusterDto, u
         let Some(tote) = free.next() else { break };
         // Only OPEN tasks are taken, so a picker starting a cluster at the same time can't get them too.
         let taken = query(
-            "UPDATE work_tasks SET tote_scan_code = ?, assigned_to = ?, status = 'ASSIGNED', updated_by = ?, updated_at = CURRENT_TIMESTAMP
-             WHERE wave_id = ? AND order_id = ? AND active AND status = 'OPEN' AND tote_scan_code IS NULL",
+            "UPDATE work_tasks SET tote_scan_code = ?, assigned_to = ?, status = 'ASSIGNED', claimed_at = CURRENT_TIMESTAMP, updated_by = ?, updated_at = CURRENT_TIMESTAMP
+             WHERE wave_id = ? AND order_id = ? AND active AND status = 'OPEN' AND tote_scan_code IS NULL AND NOT held",
         )
         .bind(&tote)
         .bind(user_id)
@@ -758,6 +758,15 @@ pub async fn start_cluster(conn: &mut SqliteConnection, dto: &StartClusterDto, u
         .bind(order_id)
         .execute(&mut *conn)
         .await?;
+        query("INSERT INTO work_task_events (task_id, event, user_id, detail)
+            SELECT id, 'CLAIMED', ?, 'Cluster tote ' || ? FROM work_tasks WHERE wave_id = ? AND order_id = ? AND tote_scan_code = ? AND status = 'ASSIGNED' AND active")
+            .bind(user_id)
+            .bind(&tote)
+            .bind(wave_id)
+            .bind(order_id)
+            .bind(&tote)
+            .execute(&mut *conn)
+            .await?;
         if taken.rows_affected() > 0 {
             out.push(ClusterTote { tote_scan_code: tote, order_id, order_number, tasks: taken.rows_affected() as i64 });
         }

@@ -62,7 +62,7 @@ fn next() -> test::TestRequest {
 }
 
 fn confirm(task: i64, location: &str, item: &str, to: &str) -> test::TestRequest {
-    test::TestRequest::put().uri(&format!("/api/pick-tasks/{task}/confirm")).set_json(json!({ "locationScan": location, "itemScan": item, "toScanCode": to }))
+    test::TestRequest::put().uri(&format!("/api/tasks/{task}/confirm")).set_json(json!({ "locationScan": location, "itemScan": item, "toScanCode": to }))
 }
 
 #[actix_web::test]
@@ -73,7 +73,7 @@ async fn allocation_creates_tasks_that_pickers_claim_one_each() {
     let picker = login_user(&app).await;
     let s = allocated(&state, &app, &admin).await;
 
-    let tasks = call(&app, test::TestRequest::get().uri(&format!("/api/pick-tasks?loadId={}", s.load)), &picker, StatusCode::OK).await;
+    let tasks = call(&app, test::TestRequest::get().uri(&format!("/api/tasks/picks?loadId={}", s.load)), &picker, StatusCode::OK).await;
     let tasks: Vec<(i64, i64, &str)> = tasks.as_array().unwrap().iter().map(|t| (t["id"].as_i64().unwrap(), t["qty"].as_i64().unwrap(), t["status"].as_str().unwrap())).collect();
     assert_eq!(tasks.iter().map(|t| (t.1, t.2)).collect::<Vec<_>>(), vec![(60, "OPEN"), (20, "OPEN")]);
     let (a, b) = (tasks[0].0, tasks[1].0);
@@ -85,7 +85,7 @@ async fn allocation_creates_tasks_that_pickers_claim_one_each() {
     let theirs = call(&app, next(), &admin, StatusCode::OK).await;
     assert_eq!(theirs["taskId"].as_i64(), Some(b));
     assert_eq!(call(&app, next(), &picker, StatusCode::OK).await["taskId"].as_i64(), Some(a));
-    let task = call(&app, test::TestRequest::get().uri(&format!("/api/pick-tasks/{a}")), &picker, StatusCode::OK).await;
+    let task = call(&app, test::TestRequest::get().uri(&format!("/api/tasks/{a}")), &picker, StatusCode::OK).await;
     assert_eq!((task["status"].as_str(), task["assignedToName"].as_str(), task["lotScanCode"].as_str()), (Some("ASSIGNED"), Some("Jack Black"), Some("LOT-SOON")));
 
     // Skipping hands the task back; the other is taken, so there is nothing left.
@@ -94,8 +94,8 @@ async fn allocation_creates_tasks_that_pickers_claim_one_each() {
     assert_eq!(text(&state, &format!("SELECT status FROM work_tasks WHERE id = {a}")).await, "OPEN");
 
     // Someone else's task can't be started; the load's pick list shows who has what.
-    call(&app, test::TestRequest::put().uri(&format!("/api/pick-tasks/{b}/start")), &picker, StatusCode::CONFLICT).await;
-    let started = call(&app, test::TestRequest::put().uri(&format!("/api/pick-tasks/{a}/start")), &picker, StatusCode::OK).await;
+    call(&app, test::TestRequest::put().uri(&format!("/api/tasks/{b}/start")), &picker, StatusCode::CONFLICT).await;
+    let started = call(&app, test::TestRequest::put().uri(&format!("/api/tasks/{a}/start")), &picker, StatusCode::OK).await;
     assert_eq!(started["status"], "IN_PROGRESS");
     let picks = call(&app, test::TestRequest::get().uri(&format!("/api/loads/{}/picks", s.load)), &picker, StatusCode::OK).await;
     let shown: Vec<(&str, Option<&str>)> = picks.as_array().unwrap().iter().map(|p| (p["taskStatus"].as_str().unwrap(), p["assignedToName"].as_str())).collect();
@@ -169,7 +169,7 @@ async fn a_short_pick_takes_what_is_there_and_reallocates_the_rest() {
     let picker = login_user(&app).await;
     let s = allocated(&state, &app, &admin).await;
     let task = call(&app, next(), &picker, StatusCode::OK).await["taskId"].as_i64().unwrap();
-    let short = |body: Value| test::TestRequest::put().uri(&format!("/api/pick-tasks/{task}/short")).set_json(body);
+    let short = |body: Value| test::TestRequest::put().uri(&format!("/api/tasks/{task}/short")).set_json(body);
 
     let bad = [
         (json!({ "qty": 60, "reason": "x", "locationScan": s.location, "toScanCode": "OUT-1" }), "0 to 59"),
@@ -207,7 +207,7 @@ async fn a_short_pick_takes_what_is_there_and_reallocates_the_rest() {
 
     // Nothing at all found: the pick is cancelled and the rest allocated elsewhere.
     let other = call(&app, next(), &picker, StatusCode::OK).await["taskId"].as_i64().unwrap();
-    let result = call(&app, test::TestRequest::put().uri(&format!("/api/pick-tasks/{other}/short")).set_json(json!({ "qty": 0, "reason": "Empty", "locationScan": s.location })), &picker, StatusCode::OK).await;
+    let result = call(&app, test::TestRequest::put().uri(&format!("/api/tasks/{other}/short")).set_json(json!({ "qty": 0, "reason": "Empty", "locationScan": s.location })), &picker, StatusCode::OK).await;
     assert_eq!(result["shortQty"], 20);
     // The later lot is the short one now, and the 10 missing from the first are held until
     // Fresh Veggies is counted: nothing is left to allocate.
@@ -261,8 +261,8 @@ async fn supervisors_assign_and_reprioritise_tasks() {
     let picker = login_user(&app).await;
     let s = allocated(&state, &app, &admin).await;
     let second = scalar(&state, &format!("SELECT MAX(id) FROM work_tasks WHERE load_id = {}", s.load)).await;
-    let assign = |body: Value| test::TestRequest::put().uri(&format!("/api/pick-tasks/{second}/assign")).set_json(body);
-    let priority = |p: i64| test::TestRequest::put().uri(&format!("/api/pick-tasks/{second}/priority")).set_json(json!({ "priority": p }));
+    let assign = |body: Value| test::TestRequest::put().uri(&format!("/api/tasks/{second}/assign")).set_json(body);
+    let priority = |p: i64| test::TestRequest::put().uri(&format!("/api/tasks/{second}/priority")).set_json(json!({ "priority": p }));
 
     call(&app, assign(json!({ "userId": 2 })), &picker, StatusCode::FORBIDDEN).await;
     call(&app, assign(json!({ "userId": 999 })), &admin, StatusCode::BAD_REQUEST).await;
@@ -277,12 +277,12 @@ async fn supervisors_assign_and_reprioritise_tasks() {
     assert_eq!(call(&app, priority(1), &admin, StatusCode::OK).await["priority"], 1);
     // Most urgent first: the admin now gets it ahead of the first task in the walk.
     assert_eq!(call(&app, next(), &admin, StatusCode::OK).await["taskId"].as_i64(), Some(second));
-    let open = call(&app, test::TestRequest::get().uri("/api/pick-tasks?warehouseId=1&status=OPEN,ASSIGNED"), &admin, StatusCode::OK).await;
+    let open = call(&app, test::TestRequest::get().uri("/api/tasks/picks?warehouseId=1&status=OPEN,ASSIGNED"), &admin, StatusCode::OK).await;
     assert_eq!(open.as_array().unwrap().len(), 2);
-    call(&app, test::TestRequest::get().uri("/api/pick-tasks?status=LOST"), &admin, StatusCode::BAD_REQUEST).await;
+    call(&app, test::TestRequest::get().uri("/api/tasks/picks?status=LOST"), &admin, StatusCode::BAD_REQUEST).await;
 
     // The people tasks can go to: floor roles and workers, not office users.
-    let pickers = call(&app, test::TestRequest::get().uri("/api/pick-tasks/pickers"), &admin, StatusCode::OK).await;
+    let pickers = call(&app, test::TestRequest::get().uri("/api/tasks/workers"), &admin, StatusCode::OK).await;
     let names: Vec<&str> = pickers.as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
     assert!(names.contains(&"Jack Black") && !names.contains(&"Harold Warehouse"), "{names:?}");
 }

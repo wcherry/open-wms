@@ -86,8 +86,8 @@ async fn a_kit_build_brings_components_by_fefo_and_makes_the_kit_lot() {
     // Not yet: the moves first. The floor brings the components; then it is BUILDING.
     call(&app, status(id, "DONE"), &picker, StatusCode::BAD_REQUEST).await;
     for _ in 0..2 {
-        let task = call(&app, test::TestRequest::get().uri("/api/mobile/move-tasks/next?warehouseId=1"), &picker, StatusCode::OK).await;
-        let confirm = test::TestRequest::put().uri(&format!("/api/inventory/move-tasks/{}/confirm", task["id"])).set_json(json!({ "toStorageScanCode": "ASM-1" }));
+        let task = call(&app, test::TestRequest::get().uri("/api/mobile/tasks/next?warehouseId=1&kinds=MOVE,REPLENISH"), &picker, StatusCode::OK).await;
+        let confirm = test::TestRequest::put().uri(&format!("/api/tasks/{}/confirm", task["taskId"])).set_json(json!({ "toStorageScanCode": "ASM-1" }));
         call(&app, confirm, &picker, StatusCode::OK).await;
     }
     let ready = call(&app, test::TestRequest::get().uri(&format!("/api/kit-work-orders/{id}")), &picker, StatusCode::OK).await;

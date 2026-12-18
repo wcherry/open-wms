@@ -346,6 +346,8 @@ pub async fn put_away_pallet(pallet_id: i64, storage_scan_code: &str, user: &Aut
     let cause = ledger::Cause::new(ledger::txn_type::PUTAWAY, ledger::ref_type::PALLET, pallet_id, user.user_id);
     ledger::record(&mut trans, &cause, &before, &after).await?;
     let storage = find_location(location.id, &mut trans).await?.unwrap_or(location);
+    // The pallet's PUTAWAY task is done (design.md §21.1)
+    crate::tasks::floor::sync_floor_tasks(&mut trans, Some(storage.warehouse_id), user.user_id).await?;
     trans.commit().await?;
     Ok(PutawayResult { pallet_id, storage, lots: result.rows_affected() })
 }

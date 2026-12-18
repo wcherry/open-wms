@@ -139,8 +139,28 @@ pub async fn get_worker_timecard(
     Ok(HttpResponse::Ok().json(timecard))
 }
 
+/// The oldest handheld app build this server works with. Raise it when an endpoint the app
+/// calls changes incompatibly (as F1 moved picks and moves to `/tasks`).
+pub const MIN_MOBILE_BUILD: i64 = 2;
+
+/// The server's version, and the oldest handheld app build it accepts.
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerVersion {
+    pub version: String,
+    /// The handheld asks to be updated when its build number is below this
+    pub min_mobile_build: i64,
+}
+
+/// The server's version, and the oldest handheld app build it accepts. No sign-in needed.
+#[utoipa::path(get, tag = "Mobile", path = "/api/version", responses((status = 200, body = ServerVersion)))]
+#[get("/version")]
+pub async fn get_version() -> HttpResponse {
+    HttpResponse::Ok().json(ServerVersion { version: env!("CARGO_PKG_VERSION").to_string(), min_mobile_build: MIN_MOBILE_BUILD })
+}
+
 pub fn configure(conf: &mut web::ServiceConfig) {
-    conf.service(work::get_next_task);
+    conf.service(work::get_next_task).service(get_version);
     conf.service(get_mobile_worker)
         .service(get_mobile_worker_shifts)
         .service(put_worker_timecard)

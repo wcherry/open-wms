@@ -1,5 +1,5 @@
 //! Pick faces and replenishment (agent_docs/design.md §16.6). REPLENISH tasks are listed,
-//! claimed and confirmed with the move tasks (`/inventory/move-tasks?kind=REPLENISH`).
+//! claimed and confirmed with the move tasks (`/tasks?kind=REPLENISH`, `/tasks/moves`).
 
 pub mod service;
 

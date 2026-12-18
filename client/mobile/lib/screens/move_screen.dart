@@ -138,12 +138,14 @@ class _MoveScreenState extends State<MoveScreen> {
 }
 
 /// The move and replenish task queue (design.md §16.5): claim the next task, take the pallet,
-/// scan the destination.
+/// scan the destination. Opened from "Get next task" with [taskId], it does that one task
+/// (started when it opens) and goes back when it is done.
 class MoveTasksScreen extends StatefulWidget {
-  const MoveTasksScreen({super.key, required this.service, required this.warehouseId});
+  const MoveTasksScreen({super.key, required this.service, required this.warehouseId, this.taskId});
 
   final Service service;
   final int warehouseId;
+  final int? taskId;
 
   @override
   State<MoveTasksScreen> createState() => _MoveTasksScreenState();
@@ -175,7 +177,9 @@ class _MoveTasksScreenState extends State<MoveTasksScreen> {
       to.clear();
     });
     try {
-      final t = await widget.service.nextMoveTask(widget.warehouseId);
+      final id = widget.taskId;
+      final t = id == null ? await widget.service.nextMoveTask(widget.warehouseId) : await widget.service.getMoveTask(id);
+      if (t != null) await widget.service.startTask(t.id);
       if (mounted) setState(() => task = t);
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
@@ -194,6 +198,10 @@ class _MoveTasksScreenState extends State<MoveTasksScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(done == null ? 'Offline: the confirmation is queued' : 'Task ${done.id} done')));
+      if (widget.taskId != null) {
+        Navigator.of(context).pop(true);
+        return;
+      }
       await _next();
     } catch (e) {
       setState(() => error = e.toString());

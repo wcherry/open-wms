@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
 import { AuthProvider } from './auth';
 import PickTasks from './PickTasks';
@@ -11,7 +12,10 @@ const tasks = [
     qty: 60, qtyDisplay: '1 PL + 12 CS', lotId: 3, lotScanCode: 'LOT-A', storageName: 'Fresh Veggies', assignedTo: 2, assignedToName: 'Jack Black' },
   { id: 12, warehouseId: 1, status: 'SHORT', priority: 3, pickId: 2, loadId: 5, sku: 'S', qty: 10, lotId: 4, shortQty: 10, shortReason: 'Damaged' },
 ];
-const pickers = [{ id: 2, name: 'Jack Black', openTasks: 1 }, { id: 3, name: 'Ann Picker', openTasks: 0 }];
+const pickers = [
+  { id: 2, name: 'Jack Black', role: 'user', clockedIn: true, queued: 1, kinds: ['PICK'], zones: [] },
+  { id: 3, name: 'Ann Picker', role: 'picker', clockedIn: false, queued: 0, kinds: ['PICK'], zones: [] },
+];
 const user = { id: 1, username: 'admin', emailAddress: 'a@x', role: 'admin', firstName: 'A', lastName: 'B' };
 
 function mockApi() {
@@ -20,7 +24,7 @@ function mockApi() {
     const url = String(input);
     const method = init?.method ?? 'GET';
     calls.push({ url, method, body: init?.body ? JSON.parse(init.body) : undefined });
-    const body = url.includes('/pickers') ? pickers : url.startsWith('/api/pick-tasks?') ? tasks : { ...tasks[0], assignedTo: 3 };
+    const body = url.includes('/api/tasks/workers') ? pickers : url.startsWith('/api/tasks/picks?') ? tasks : { ...tasks[0], assignedTo: 3 };
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
   });
   return calls;
@@ -30,7 +34,7 @@ function show(permissions: string[], setNotification = vi.fn()) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <AuthProvider initial={{ user, permissions, tenant: 'default' } as any}>
-        <PickTasks warehouseId={1} setNotification={setNotification} />
+        <MemoryRouter><PickTasks warehouseId={1} setNotification={setNotification} /></MemoryRouter>
       </AuthProvider>
     </QueryClientProvider>,
   );
@@ -44,13 +48,13 @@ describe('pick tasks', () => {
     const calls = mockApi();
     const notify = show(['MANAGE_OPERATIONS']);
     expect(await screen.findByText('1 PL + 12 CS')).toBeInTheDocument();
-    expect(calls[0].url).toContain('status=OPEN%2CASSIGNED%2CIN_PROGRESS');
+    expect(calls.find((c) => c.url.startsWith('/api/tasks/picks'))!.url).toContain('status=OPEN%2CASSIGNED%2CIN_PROGRESS');
     expect(screen.getByText('10 short: Damaged')).toBeInTheDocument();
 
     await userEvent.click(within(screen.getByLabelText('Picker for task 11')).getByRole('combobox'));
     await userEvent.click(await screen.findByRole('option', { name: 'Ann Picker' }));
     await waitFor(() => expect(notify).toHaveBeenCalledWith('Task 11 given to Ann Picker'));
-    expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ url: '/api/pick-tasks/11/assign', body: { userId: 3 } });
+    expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ url: '/api/tasks/11/assign', body: { userId: 3 } });
   });
 
   it('shows read-only pickers without MANAGE_OPERATIONS', async () => {
