@@ -1198,6 +1198,21 @@ export interface ItemUomDto {
   width?: number | null;
 }
 
+// One kind of work in a shift.
+export interface KindPlan {
+  // Scheduled workers who may do this kind
+  ableWorkers: number;
+  // What the same shift usually needs (the last four same weekdays)
+  baselineHours: number;
+  kind: string;
+  lines: number;
+  // The known work's hours at the expected utilization
+  requiredHours: number;
+  // Known work: tasks, units and lines
+  tasks: number;
+  units: number;
+}
+
 export interface KitStatusDto {
   // DONE: the assembly location scanned, checked when given
   assemblyScanCode?: string | null;
@@ -1240,6 +1255,21 @@ export interface KitWorkOrderDto {
   lotId?: number | null;
   note?: string | null;
   qty: number;
+  warehouseId: number;
+}
+
+export interface LaborPlan {
+  breakMinutes: number;
+  computedAt: string;
+  from: string;
+  // What it was over the last four weeks (§21.2), for comparison; none without timed work
+  historicalUtilization?: number | null;
+  shifts: ShiftPlan[];
+  to: string;
+  // Hours of known work that falls in no shift of the period (no shift scheduled for it)
+  unplacedHours: number;
+  // The utilization the plan assumes, as a percentage
+  utilization: number;
   warehouseId: number;
 }
 
@@ -2823,6 +2853,38 @@ export interface ShiftLoadSchedule {
   startTime: string;
   warehouseId: number;
   // How many workers are assigned to the shift
+  workers: number;
+}
+
+// A shift: what it needs against what it has.
+export interface ShiftPlan {
+  baselineHours: number;
+  // The schedule day the shift belongs to (from its id)
+  date: string;
+  endTime: string;
+  // Scheduled less needed: negative is short
+  gapHours: number;
+  // Workers assigned less people needed: negative is short
+  gapPeople: number;
+  // Working hours a worker gives the shift: its length less the break
+  hoursPerWorker: number;
+  // The shift's id (`shifts.id`)
+  id: number;
+  kinds: KindPlan[];
+  // The larger of the known work and the baseline
+  neededHours: number;
+  // 1, 2 or 3
+  number: number;
+  // People the needed hours take
+  peopleNeeded: number;
+  // Known work
+  requiredHours: number;
+  scheduledHours: number;
+  // e.g. 2026-12-18-1 (its day, then its number; a night shift starts after midnight)
+  shiftId: string;
+  startTime: string;
+  warehouseId: number;
+  // Workers assigned
   workers: number;
 }
 

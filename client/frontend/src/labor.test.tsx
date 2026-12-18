@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
 import { AuthProvider } from './auth';
-import LaborPage, { doing, duration } from './LaborPage';
+import LaborPage, { doing, duration, withExtra } from './LaborPage';
+import { plannedOn } from './SchedulePage';
 import { taskDetail } from './LandingPage';
 
 type Call = { url: string; method: string; body?: any };
@@ -31,6 +32,16 @@ const standards = {
   ],
   history: [],
 };
+const shift = (id: number, number: number, workers: number, peopleNeeded: number, extra: object = {}) => ({
+  id, warehouseId: 1, shiftId: `2026-12-19-${number}`, date: '2026-12-19', number, startTime: now, endTime: now, hoursPerWorker: 7.5, workers,
+  scheduledHours: workers * 7.5, requiredHours: 4, baselineHours: 6, neededHours: peopleNeeded * 7.5 - 1, gapHours: workers * 7.5 - (peopleNeeded * 7.5 - 1),
+  peopleNeeded, gapPeople: workers - peopleNeeded,
+  kinds: [{ kind: 'PICK', tasks: 3, units: 40, lines: 3, requiredHours: 4, baselineHours: 6, ableWorkers: workers }], ...extra,
+});
+const plan = (utilization: number) => ({
+  warehouseId: 0, from: '2026-12-19', to: '2026-12-19', utilization, historicalUtilization: 72.5, breakMinutes: 30, unplacedHours: 0, computedAt: now,
+  shifts: [shift(11, 1, 3, 2), shift(12, 2, 1, 2)],
+});
 const user = { id: 1, username: 'admin', emailAddress: 'a@x', role: 'admin', firstName: 'A', lastName: 'B' };
 
 function mockApi() {
@@ -41,6 +52,7 @@ function mockApi() {
     const body = url.startsWith('/api/warehouses') ? [{ id: 1, name: 'San Jose' }]
       : url.startsWith('/api/labor/live') ? live
       : url.startsWith('/api/labor/performance') ? report
+      : url.startsWith('/api/labor/plan') ? plan(url.includes('utilization=') ? Number(url.split('utilization=')[1]) : 85)
       : standards;
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
   });
@@ -109,6 +121,33 @@ describe('labor page', () => {
     const moveRow = screen.getByLabelText('move Base s').closest('tr')!;
     await userEvent.click(within(moveRow as HTMLElement).getByRole('button', { name: 'Use historical' }));
     await waitFor(() => expect(calls.filter((c) => c.method === 'PUT')[1]?.body).toMatchObject({ kind: 'MOVE', clear: true }));
+  });
+
+  it('plans each shift: needed against scheduled, with a what-if', async () => {
+    const calls = mockApi();
+    show(['MANAGE_WORKFORCE']);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Plan' }));
+    expect(await screen.findByText(/Planning at 85% utilization \(the last four weeks: 72.5%\)/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Gap 2026-12-19 shift 1')).toHaveTextContent('+1 (+8.5 h)');
+    expect(screen.getByLabelText('Gap 2026-12-19 shift 2')).toHaveTextContent('-1 (-6.5 h)');
+    expect(screen.getAllByText('pick 6 h')).toHaveLength(2);
+    // One more on the second shift closes its gap
+    await userEvent.click(screen.getByRole('button', { name: 'More workers 2026-12-19 shift 2' }));
+    expect(screen.getByLabelText('Gap 2026-12-19 shift 2')).toHaveTextContent('0 (+1 h)');
+    await userEvent.click(screen.getByRole('button', { name: 'Reset workers' }));
+    expect(screen.getByLabelText('Gap 2026-12-19 shift 2')).toHaveTextContent('-1 (-6.5 h)');
+    // Another utilization asks the server again
+    await userEvent.type(screen.getByLabelText('Utilization %'), '70');
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/labor/plan?warehouseId=0&utilization=70')).toBe(true));
+    expect(await screen.findByText(/Planning at 70% utilization/)).toBeInTheDocument();
+  });
+
+  it('works out the what-if and the schedule row', () => {
+    const s = shift(1, 1, 2, 3) as any;
+    expect(withExtra(s, 1)).toMatchObject({ workers: 3, scheduledHours: 22.5, gapPeople: 0, gapHours: 1 });
+    expect(withExtra(s, -5)).toMatchObject({ workers: 0, scheduledHours: 0, gapPeople: -3 });
+    const shifts = [shift(2, 2, 1, 1), shift(1, 1, 2, 3), { ...shift(3, 1, 0, 0), date: '2026-12-20' }] as any;
+    expect(plannedOn(shifts, '2026-12-19').map((x: any) => x.number)).toEqual([1, 2]);
   });
 
   it('formats durations, what a worker is doing and the dashboard task line', () => {

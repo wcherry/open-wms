@@ -80,7 +80,7 @@ src/
 ├── packing/         # carton types, cartonization, SSCC, pack verification, weight check (§17.4)
 ├── shipping.rs      # the shipment notice (shipment.confirmed) of a completed load (§17.5)
 ├── tasks/           # work_tasks, the one model of floor work (§21.1): every kind in one queue (floor.rs: RECEIVE, PUTAWAY, COUNT kept in step, scoring, events, hold, bulk, workers); pick tasks follow their picks (service.rs, §17.3)
-├── labor/           # labor productivity (§21.2): standards (engineered, historical), settling finished tasks (standard and actual time), indirect work, performance and utilization, the live view, idle workers
+├── labor/           # labor productivity (§21.2): standards (engineered, historical), settling finished tasks (standard and actual time), indirect work, performance and utilization, the live view, idle workers; the labor plan per shift (§21.3, `plan.rs`)
 ├── waves/           # waves and templates: choosing orders, release, batch groups, cluster totes, progress (§17.6)
 ├── freight/         # item freight descriptions, the VICS bill of lading, packing lists (§17.7)
 ├── parcel/          # parcel shipping: the provider trait and EasyPost client, rates, labels, manifests, tracking (§17.9)

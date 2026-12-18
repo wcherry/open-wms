@@ -248,6 +248,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | POST | `/labor/indirect` | `post_indirect` | floor work | ✅ | `{activity, note?, warehouseId?}` for yourself (MEETING, TRAINING, CLEANING, EQUIPMENT, WAITING, BREAK, OTHER); pauses the task in progress; 201 |
 | PUT | `/labor/indirect/{id}/end` | `put_end_indirect` | floor work (own) or MANAGE_WORKFORCE | ✅ | 409 when already ended. Starting a task also ends it |
 | GET | `/labor/me` | `get_my_day` | any | ✅ | My day: clocked in since, the activity going on, today's numbers, tasks finished |
+| GET | `/labor/plan?warehouseId&from&to&utilization` | `get_plan` | MANAGE_WORKFORCE | ✅ | Per shift (design.md §21.3): known work by kind (inbound pallets, order lines to pick, counts, live tasks) at the standards ÷ utilization, the usual hours (last four same weekdays), workers and scheduled hours, people needed, the gap. `utilization` is the what-if |
 
 ### Waves (`src/waves/`, design.md §17.6)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -391,7 +392,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/containers` | `ContainersPage` (`Containers.tsx`) | `GET`/`POST /containers`, `PUT /containers/{id}/nest`, `PUT /containers/{id}/unnest` | ✅ Containers under Inventory: find an LPN, its tree, New LPNs, Put on, Take off |
 | `/transfers` | `TransfersPage` (`Transfers.tsx`) | `GET`/`POST /transfers`, `PUT /transfers/{id}/status` | ✅ Transfers under Inventory: create, start picking, ship, cancel; late ones are flagged |
 | `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest, VICS BOL and packing lists. Auto-refreshes every 30 seconds. |
-| `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. |
+| `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy`, `GET /labor/plan` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. A "Scheduled / needed" row gives workers against people needed per shift each day (MANAGE_WORKFORCE; design.md §21.3). |
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
 | `/warehouses` | `WarehousesPage`, `WarehouseCreateModel` | `GET /warehouses/summary`, `POST /warehouses` | ✅ |
 | `/warehouse/:id` | `WarehousePage`, `FloorMap` | `GET /warehouses/{id}?embed=address`, docks and layout endpoints | ✅ Address, the SVG floor map (size editor, regions coloured, occupancy shown) and dock management; links to the layout editor |
@@ -399,7 +400,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | `/warehouse/storage` | `WarehouseStoragePage`, `StorageDetailsModal` | `GET /warehouses/{id}/storage`, `GET /settings/warehouse`, `GET /warehouses` | ✅ Create New POSTs to `/warehouses/{id}/storage`; clicking a row edits it with PUT |
 | `/workers` | `WorkersPage`, `WorkerDetailsModal`, `UserDeviceRegisterModal` | `GET /warehouses/{id}/workers`, `GET /users?filter=workers`, `POST /workers`, `PATCH /workers/{id}/pin` | ⚠️ Setting the PIN fails (see the API table) |
 | `/users` | `UsersPage` | `GET /users`, `GET /roles`, `PUT /users/{id}/role` | ✅ Users with a role picker (MANAGE_USERS) |
-| `/labor` | `LaborPage` (`LaborPage.tsx`) | `GET /labor/live`, `GET /labor/performance`, `GET`/`PUT /labor/standards` | ✅ People → Labor (design.md §21.2): Live (who is doing what, against standard, idle), Performance (period, group by, bar against 100%, CSV), Standards (edit per kind, use historical). Without MANAGE_WORKFORCE: My performance only |
+| `/labor` | `LaborPage` (`LaborPage.tsx`) | `GET /labor/live`, `GET /labor/performance`, `GET`/`PUT /labor/standards` | ✅ People → Labor (design.md §21.2): Live (who is doing what, against standard, idle), Performance (period, group by, bar against 100%, CSV), Plan (per shift needed against scheduled, what-if workers and utilization; §21.3), Standards (edit per kind, use historical). Without MANAGE_WORKFORCE: My performance only |
 | `/timesheets` | `TimesheetPage` | `GET /workers/timeclocks` | ⚠️ Works. The page fills the weekday columns from `days[0..6]` by position, so a worker who skips a day has the following days shifted left. |
 | `/companies` | `CompaniesPage` | `GET /companies?type=` | ✅ |
 | `/settings` | `SettingsPage` | `GET /settings`, `PUT /settings`, `DELETE /settings/…` | ✅ Global values or one warehouse's overrides; Save, Reset to global, Add; below, the adjustment reasons editor (`AdjustmentReasonsEditor`, `PUT /adjustment-reasons/{code}`) |
@@ -464,6 +465,9 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `task_stalled_minutes` | 30 (migration 0027) | ✅ TASK_STALLED rule |
 | `worker_idle_minutes` | 15 (migration 0028) | ✅ WORKER_IDLE rule; 0 turns it off |
 | `labor_history_days` | 30 (migration 0028) | ✅ the window historical labor standards are worked out from |
+| `labor_forecast_days` | 7 (migration 0029) | ✅ the days the labor plan covers by default |
+| `labor_plan_utilization` | 85 (migration 0029) | ✅ the utilization (%) the labor plan assumes |
+| `shift_break_minutes` | 30 (migration 0029) | ✅ taken off each shift's length in the labor plan |
 | `shift_{1,2,3}_{start,end}_time` | 08:00 / 16:00 / 24:00 | ✅ when a shift is created by schedule editing |
 | `max_late_clock_in_min` | 10 | ✅ missed clock-in rule (code 7) |
 | `putaway_overdue_min` | 120 (migration 0007) | ✅ not-put-away rule (code 10) |

@@ -249,14 +249,14 @@ pub async fn refresh_historical(conn: &mut SqliteConnection, days_for: impl Fn(i
 // ------------------------------------------------------------------------------ settling tasks
 
 /// A task's units (items handled) and lines, as SQL on `work_tasks AS t`.
-const UNITS_SQL: &str = "CASE
+pub(crate) const UNITS_SQL: &str = "CASE
     WHEN t.kind = 'PICK' THEN MAX(0, COALESCE((SELECT p.qty FROM picks p WHERE p.id = t.pick_id), 0)
         - CASE WHEN t.status = 'SHORT' THEN COALESCE(t.short_qty, 0) ELSE 0 END)
     WHEN t.kind IN ('MOVE', 'REPLENISH') THEN COALESCE(t.qty, (SELECT SUM(l.item_qty) FROM lots l WHERE l.pallet_id = t.pallet_id AND l.active), 0)
     WHEN t.kind IN ('RECEIVE', 'PUTAWAY') THEN COALESCE((SELECT SUM(l.item_qty) FROM lots l WHERE l.pallet_id = t.pallet_id AND l.active), 0)
     WHEN t.kind = 'COUNT' THEN COALESCE((SELECT SUM(c.counted_qty) FROM cycle_count_lines c WHERE c.cycle_count_id = t.cycle_count_id), 0)
     ELSE 0 END";
-const LINES_SQL: &str = "CASE
+pub(crate) const LINES_SQL: &str = "CASE
     WHEN t.kind IN ('RECEIVE', 'PUTAWAY') THEN MAX(1, (SELECT COUNT(*) FROM lots l WHERE l.pallet_id = t.pallet_id AND l.active))
     WHEN t.kind = 'COUNT' THEN (SELECT COUNT(*) FROM cycle_count_lines c WHERE c.cycle_count_id = t.cycle_count_id)
     ELSE 1 END";
