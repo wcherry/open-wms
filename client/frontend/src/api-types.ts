@@ -756,6 +756,8 @@ export interface Dashboard {
   outbound: LoadKpis;
   // The latest open exceptions
   recentExceptions: RecentException[];
+  // Open tasks of each kind that has any
+  tasks: TaskKindKpis[];
   // The next open loads, soonest first
   upcomingLoads: UpcomingLoad[];
   warehouseId: number;
@@ -892,6 +894,18 @@ export interface ExceptionKpis {
   warnings: number;
 }
 
+// A task the worker finished today.
+export interface FinishedTask {
+  actualSeconds?: number | null;
+  finishedAt?: string | null;
+  id: number;
+  kind: string;
+  standardSeconds?: number | null;
+  status: string;
+  title: string;
+  units?: number | null;
+}
+
 // Someone who does floor work, and what they are doing.
 export interface FloorWorker {
   // Clocked in now
@@ -1014,6 +1028,24 @@ export interface ImportResult {
 export interface ImportedOrder {
   id: number;
   orderNumber: string;
+}
+
+export interface IndirectActivity {
+  // MEETING, TRAINING, CLEANING, EQUIPMENT, WAITING, BREAK or OTHER
+  activity: string;
+  endedAt?: string | null;
+  id: number;
+  note?: string | null;
+  startedAt: string;
+  userId: number;
+  warehouseId: number;
+}
+
+export interface IndirectDto {
+  activity: string;
+  note?: string | null;
+  // Default: the worker's warehouse
+  warehouseId?: number | null;
 }
 
 export interface InspectionDto {
@@ -1211,6 +1243,45 @@ export interface KitWorkOrderDto {
   warehouseId: number;
 }
 
+export interface LaborStandard {
+  baseSeconds: number;
+  effectiveFrom: string;
+  endedAt?: string | null;
+  id: number;
+  kind: string;
+  // Seconds per metre walked
+  perDistanceSeconds: number;
+  perLineSeconds: number;
+  perUnitSeconds: number;
+  // HISTORICAL: the tasks it was worked out from; 0 for a starting point
+  samples: number;
+  // ENGINEERED or HISTORICAL
+  source: string;
+  // 0: every warehouse
+  warehouseId: number;
+}
+
+// A manager's (ENGINEERED) standard for a kind (`PUT /labor/standards`).
+export interface LaborStandardDto {
+  baseSeconds?: number;
+  // Remove the engineered standard: the historical one applies again
+  clear?: boolean;
+  kind: string;
+  perDistanceSeconds?: number;
+  perLineSeconds?: number;
+  perUnitSeconds?: number;
+  // 0: every warehouse
+  warehouseId?: number;
+}
+
+// The standards for a warehouse: the one in use for each kind, and every one there has been
+// (its own and the all-warehouse ones), newest first.
+export interface LaborStandards {
+  history: LaborStandard[];
+  inUse: LaborStandard[];
+  warehouseId: number;
+}
+
 // The check's answer: problems, and the location diff.
 export interface LayoutCheck {
   // No errors, and no location to be removed is in use
@@ -1325,6 +1396,28 @@ export interface LedgerBalance {
 
 // How a value reads: NONE (nothing to flag), OK, WARN or ALERT.
 export type Level = 'NONE' | 'OK' | 'WARN' | 'ALERT';
+
+// Who is doing what right now.
+export interface LiveWorker {
+  activity?: IndirectActivity | null;
+  // Clocked in since; none when not clocked in (but working)
+  clockedInAt?: string | null;
+  // Minutes with nothing going on; none while busy
+  idleMinutes?: number | null;
+  // Their last task event, or when they clocked in or ended an activity
+  lastEventAt?: string | null;
+  name: string;
+  taskId?: number | null;
+  taskKind?: string | null;
+  // When they started (or resumed) it
+  taskSince?: string | null;
+  // How long it should take, by the standard in use
+  taskStandardSeconds?: number | null;
+  taskTitle?: string | null;
+  // Today so far
+  today: PerformanceRow;
+  userId: number;
+}
 
 export interface LoadCarrierDto {
   // A carrier company, or null to clear
@@ -1706,6 +1799,15 @@ export interface MovedLot {
   palletScanCode?: string | null;
   qty: number;
   sku: string;
+}
+
+// "My day" on the handheld: today's numbers, the activity going on and the tasks finished.
+export interface MyDay {
+  activity?: IndirectActivity | null;
+  clockedInAt?: string | null;
+  // The latest first, at most 50
+  finished: FinishedTask[];
+  today: PerformanceRow;
 }
 
 export interface NestDto {
@@ -2095,6 +2197,48 @@ export interface PasswordChangeDto {
 // A new password set by an admin (`PUT /api/users/{id}/password`).
 export interface PasswordResetDto {
   password: string;
+}
+
+export interface PerformanceReport {
+  from: string;
+  // worker, team, kind or day
+  groupBy: string;
+  rows: PerformanceRow[];
+  to: string;
+  total: PerformanceRow;
+}
+
+// Productivity of one worker, team, kind of work or day.
+export interface PerformanceRow {
+  // Seconds clocked in; none when grouped by kind
+  clockedSeconds?: number | null;
+  // Seconds spent on the timed tasks
+  directSeconds: number;
+  // Standard seconds earned by the timed tasks
+  earnedSeconds: number;
+  indirectSeconds?: number | null;
+  // The user id, shift number, task kind or date
+  key: string;
+  label: string;
+  lines: number;
+  linesPerHour?: number | null;
+  // Earned ÷ direct, as a percentage; 100 is at standard
+  performance?: number | null;
+  // Scans the server refused while confirming (a wrong location, item or pallet)
+  refusedScans: number;
+  // Tasks that ended short
+  shorts: number;
+  tasks: number;
+  tasksPerHour?: number | null;
+  // Tasks timed on a handheld, the ones performance is measured on
+  timedTasks: number;
+  // Clocked time that is neither a task nor an indirect activity
+  unaccountedSeconds?: number | null;
+  units: number;
+  // Per hour clocked in (per hour on tasks when grouped by kind)
+  unitsPerHour?: number | null;
+  // Direct ÷ clocked, as a percentage
+  utilization?: number | null;
 }
 
 export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIONS' | 'MANAGE_OPERATIONS' | 'RESOLVE_EXCEPTIONS' | 'MANAGE_COUNTS' | 'MANAGE_MAINTENANCE' | 'MANAGE_WORKFORCE' | 'VIEW_FINANCIALS' | 'FLOOR_WORK' | 'APPROVE_ADJUSTMENTS' | 'MANAGE_QUALITY';
@@ -2974,6 +3118,18 @@ export interface TaskEvent {
   userName?: string | null;
 }
 
+// Open floor work by kind (design.md §21.1).
+export interface TaskKindKpis {
+  inProgress: number;
+  kind: string;
+  // Live and past their due time
+  late: number;
+  // Minutes the oldest waiting task has waited
+  oldestMinutes?: number | null;
+  // Waiting in the queue or for the worker it is assigned to
+  waiting: number;
+}
+
 export interface TaskPriorityDto {
   // 1 (most urgent) to 5
   priority: number;
@@ -3345,8 +3501,12 @@ export interface Worker {
 }
 
 export interface WorkerKpis {
+  // Clocked in with a task in progress or on indirect work
+  busy: number;
   // Users clocked in now
   clockedIn: number;
+  // Clocked in with nothing going on (design.md §21.2)
+  idle: number;
   // Workers assigned to a shift running now
   onShift: number;
 }

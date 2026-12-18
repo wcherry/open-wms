@@ -60,6 +60,7 @@ export const SECTIONS: Section[] = [
     label: 'People', children: [
       { to: '/schedule', end: true, label: 'Shift schedule' },
       { to: '/workers', label: 'Workers', needs: 'MANAGE_WORKFORCE' },
+      { to: '/labor', label: 'Labor' },
       { to: '/timesheets', label: 'Timesheets', needs: 'MANAGE_WORKFORCE' },
       { to: '/reports?tab=timesheets', label: 'Timesheet export', needs: 'MANAGE_WORKFORCE' },
     ],

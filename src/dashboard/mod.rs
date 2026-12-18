@@ -75,6 +75,24 @@ pub struct WorkerKpis {
     pub on_shift: i64,
     /// Users clocked in now
     pub clocked_in: i64,
+    /// Clocked in with a task in progress or on indirect work
+    pub busy: i64,
+    /// Clocked in with nothing going on (design.md §21.2)
+    pub idle: i64,
+}
+
+/// Open floor work by kind (design.md §21.1).
+#[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskKindKpis {
+    pub kind: String,
+    /// Waiting in the queue or for the worker it is assigned to
+    pub waiting: i64,
+    pub in_progress: i64,
+    /// Live and past their due time
+    pub late: i64,
+    /// Minutes the oldest waiting task has waited
+    pub oldest_minutes: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -118,6 +136,8 @@ pub struct Dashboard {
     pub inventory: InventoryKpis,
     pub workers: WorkerKpis,
     pub cycle_counts: CycleCountKpis,
+    /// Open tasks of each kind that has any
+    pub tasks: Vec<TaskKindKpis>,
     /// The next open loads, soonest first
     pub upcoming_loads: Vec<UpcomingLoad>,
     /// The latest open exceptions
@@ -235,7 +255,30 @@ pub async fn build_dashboard(warehouse_id: i64, app_state: &AppState) -> Result<
             pool,
         )
         .await?,
+        busy: count(
+            "SELECT COUNT(DISTINCT t.user_id) FROM timeclock t
+             LEFT JOIN workers wk ON wk.user_id = t.user_id
+             WHERE t.clock_out IS NULL AND (? = 0 OR wk.default_warehouse_id = ?)
+               AND (EXISTS (SELECT 1 FROM work_tasks k WHERE k.assigned_to = t.user_id AND k.active AND k.status = 'IN_PROGRESS')
+                 OR EXISTS (SELECT 1 FROM indirect_activities i WHERE i.user_id = t.user_id AND i.active AND i.ended_at IS NULL))",
+            w,
+            pool,
+        )
+        .await?,
+        idle: 0,
     };
+    let workers = WorkerKpis { idle: workers.clocked_in - workers.busy, ..workers };
+    let tasks = query_as(
+        "SELECT kind, SUM(status IN ('OPEN', 'ASSIGNED')) AS waiting, SUM(status = 'IN_PROGRESS') AS in_progress,
+            SUM(due_at IS NOT NULL AND due_at < datetime('now')) AS late,
+            CAST((julianday('now') - julianday(MIN(CASE WHEN status IN ('OPEN', 'ASSIGNED') THEN created_at END))) * 1440 AS INTEGER) AS oldest_minutes
+         FROM work_tasks WHERE active AND status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') AND (? = 0 OR warehouse_id = ?)
+         GROUP BY kind ORDER BY kind",
+    )
+    .bind(w)
+    .bind(w)
+    .fetch_all(pool)
+    .await?;
 
     let cycle_counts = CycleCountKpis {
         pending: count("SELECT COUNT(*) FROM cycle_counts WHERE active AND status = 'PENDING' AND (? = 0 OR warehouse_id = ?)", w, pool).await?,
@@ -278,6 +321,7 @@ pub async fn build_dashboard(warehouse_id: i64, app_state: &AppState) -> Result<
         inventory,
         workers,
         cycle_counts,
+        tasks,
         upcoming_loads,
         recent_exceptions,
     })

@@ -19,6 +19,7 @@ use crate::mobile;
 use crate::picking;
 use crate::orders;
 use crate::tasks;
+use crate::labor;
 use crate::packing;
 use crate::receiving;
 use crate::schedules;
@@ -150,6 +151,13 @@ use crate::sso;
         tasks::put_skip,
         tasks::put_confirm,
         tasks::put_short,
+        labor::get_live,
+        labor::get_performance,
+        labor::get_standards,
+        labor::put_standard,
+        labor::post_indirect,
+        labor::put_end_indirect,
+        labor::get_my_day,
         packing::get_carton_types,
         packing::post_carton_type,
         packing::put_carton_type,
@@ -331,6 +339,17 @@ use crate::sso;
             crate::mobile::ServerVersion,
             crate::tasks::TaskEvent,
             crate::tasks::FloorWorker,
+            crate::labor::LiveWorker,
+            crate::dashboard::TaskKindKpis,
+            crate::labor::PerformanceReport,
+            crate::labor::PerformanceRow,
+            crate::labor::LaborStandard,
+            crate::labor::LaborStandards,
+            crate::labor::LaborStandardDto,
+            crate::labor::IndirectActivity,
+            crate::labor::IndirectDto,
+            crate::labor::MyDay,
+            crate::labor::FinishedTask,
             crate::tasks::WorkerTasksDto,
             crate::tasks::BulkTasksDto,
             crate::tasks::ConfirmTaskBody,

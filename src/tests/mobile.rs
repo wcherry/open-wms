@@ -63,8 +63,9 @@ async fn insert_open_punch(pool: &SqlitePool, user_id: i64, shift_worker_id: i64
 }
 
 /// (shift_worker_id, clock_out) of the user's punches, oldest first.
+/// The user's punches made by the test (the demo data's are from yesterday or before).
 async fn punches(pool: &SqlitePool, user_id: i64) -> Vec<(Option<i64>, Option<String>)> {
-    sqlx::query_as("SELECT shift_worker_id, clock_out FROM timeclock WHERE user_id = ? ORDER BY id")
+    sqlx::query_as("SELECT shift_worker_id, clock_out FROM timeclock WHERE user_id = ? AND clock_in > datetime('now', '-12 hours') ORDER BY id")
         .bind(user_id)
         .fetch_all(pool)
         .await

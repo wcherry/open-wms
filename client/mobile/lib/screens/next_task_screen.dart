@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile/api_models.dart' show WorkTask;
 import 'package:mobile/screens/count_screen.dart';
 import 'package:mobile/screens/move_screen.dart';
+import 'package:mobile/screens/my_day_screen.dart';
 import 'package:mobile/screens/pick_screen.dart';
 import 'package:mobile/service.dart';
 
@@ -180,6 +181,11 @@ class _NextTaskScreenState extends State<NextTaskScreen> {
                         const Text('Nothing to do right now.', key: Key('noTask')),
                         const Text('Tasks you skipped come back to you after a few minutes.'),
                         TextButton(onPressed: _load, child: const Text('Check again')),
+                        TextButton.icon(
+                            key: const Key('indirectFromQueue'),
+                            onPressed: () => chooseIndirectWork(context, widget.service),
+                            icon: const Icon(Icons.timer),
+                            label: const Text('Indirect work')),
                       ])
                     : Card(
                         child: Padding(

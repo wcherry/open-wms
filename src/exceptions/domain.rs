@@ -50,10 +50,12 @@ pub enum ExceptionCode {
     /// A transfer is still in transit past its expected date plus `transfer_overdue_grace_hours` (`ref_id` = transfer id).
     TransferOverdue = 21,
     TaskStalled = 31,
+    /// A worker is clocked in with nothing going on for `worker_idle_minutes` (`ref_id` = user id; design.md §21.2).
+    WorkerIdle = 32,
 }
 
 impl ExceptionCode {
-    pub const ALL: [ExceptionCode; 22] = [
+    pub const ALL: [ExceptionCode; 23] = [
         Self::LotExpiry,
         Self::LoadOverdue,
         Self::NoDockAvailable,
@@ -76,6 +78,7 @@ impl ExceptionCode {
         Self::QcOverdue,
         Self::TransferOverdue,
         Self::TaskStalled,
+        Self::WorkerIdle,
     ];
 
     pub fn from_i32(code: i32) -> Option<Self> {
@@ -107,6 +110,7 @@ impl ExceptionCode {
             Self::QcOverdue => "QC_OVERDUE",
             Self::TransferOverdue => "TRANSFER_OVERDUE",
             Self::TaskStalled => "TASK_STALLED",
+            Self::WorkerIdle => "WORKER_IDLE",
         }
     }
 
@@ -135,6 +139,7 @@ impl ExceptionCode {
             Self::QcOverdue => "A lot has waited too long for its QC inspection",
             Self::TransferOverdue => "A transfer between warehouses is late",
             Self::TaskStalled => "A task has been in progress far longer than it should take",
+            Self::WorkerIdle => "A worker is clocked in with no task, activity or scan for a while",
         }
     }
 
@@ -156,6 +161,7 @@ impl ExceptionCode {
             Self::QcOverdue => "HOLD",
             Self::TransferOverdue => "TRANSFER",
             Self::TaskStalled => "TASK",
+            Self::WorkerIdle => "USER",
         }
     }
 }

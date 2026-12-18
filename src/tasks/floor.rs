@@ -40,6 +40,9 @@ pub mod event {
     pub const REPRIORITIZED: &str = "REPRIORITIZED";
     pub const HELD: &str = "HELD";
     pub const RELEASED: &str = "RELEASED";
+    /// A scan the server refused while confirming (a wrong location, item or pallet): the
+    /// quality measure of labor productivity (design.md §21.2)
+    pub const REFUSED: &str = "REFUSED";
 }
 
 const LIVE: &str = "('OPEN', 'ASSIGNED', 'IN_PROGRESS')";
@@ -196,6 +199,8 @@ pub async fn sync_floor_tasks(conn: &mut SqliteConnection, warehouse_id: Option<
     .bind(warehouse_id)
     .execute(&mut *conn)
     .await?;
+    // What finished tasks took against their standard (labor productivity, §21.2)
+    crate::labor::service::settle(conn).await?;
     Ok(())
 }
 
@@ -591,6 +596,8 @@ pub async fn start(conn: &mut SqliteConnection, id: i64, user: &AuthenticatedUse
         .execute(&mut *conn)
         .await?;
     record(conn, id, if task.started_at.is_some() { event::RESUMED } else { event::STARTED }, user.user_id, None).await?;
+    // Starting a task ends indirect work and closes an idle exception (§21.2).
+    crate::labor::service::back_at_work(conn, user.user_id, None).await?;
     find_task(conn, id).await
 }
 

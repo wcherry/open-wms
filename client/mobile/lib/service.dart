@@ -6,7 +6,7 @@ import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:mobile/device_settings.dart';
-import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, ContainerView, KitWorkOrder, MoveResult, MoveTask, PickTask, QcInspection, QcPending, ServerVersion, ShortPickResult, Task, WorkTask;
+import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, ContainerView, IndirectActivity, KitWorkOrder, MoveResult, MoveTask, MyDay, PickTask, QcInspection, QcPending, ServerVersion, ShortPickResult, Task, WorkTask;
 import 'package:mobile/model.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/token_store.dart';
@@ -397,6 +397,25 @@ class Service {
         description: 'Count $id (${counted.length} lots)');
     return answer != null;
   }
+
+  /// The worker's day so far (design.md §21.2): clocked in since, their indirect activity,
+  /// today's numbers and the tasks they finished.
+  Future<MyDay> getMyDay() async {
+    final response = await _client.get(Uri.parse('$hostName/api/labor/me'), headers: _headers);
+    return MyDay.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  /// Starts indirect work (MEETING, TRAINING, CLEANING, EQUIPMENT, WAITING, BREAK or OTHER);
+  /// the task in progress is paused, and the activity ends when the next task starts. Returns
+  /// null when it was queued offline.
+  Future<IndirectActivity?> startIndirect(String activity, {String? note}) async {
+    final answer = await sendOrQueue('POST', '/api/labor/indirect',
+        body: {'activity': activity, if (note != null && note.trim().isNotEmpty) 'note': note.trim()}, description: 'Start ${activity.toLowerCase()}');
+    return answer == null ? null : IndirectActivity.fromJson(answer as Map<String, dynamic>);
+  }
+
+  /// Ends the worker's indirect activity.
+  Future<void> endIndirect(int id) => sendOrQueue('PUT', '/api/labor/indirect/$id/end', description: 'End indirect work $id');
 
   /// The server's version and the oldest app build it accepts. No sign-in needed.
   Future<ServerVersion> getServerVersion() async {

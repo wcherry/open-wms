@@ -158,7 +158,9 @@ async fn move_tasks_are_claimed_and_confirmed_at_their_destination() {
     assert_eq!(call(&app, cancel, &admin, StatusCode::OK).await["status"], "CANCELLED");
 
     let listed = call(&app, test::TestRequest::get().uri("/api/tasks/moves?warehouseId=1&status=DONE,CANCELLED"), &picker, StatusCode::OK).await;
-    assert_eq!(listed.as_array().unwrap().len(), 2);
+    // The two above (the demo data has finished moves of its own)
+    let ours = listed.as_array().unwrap().iter().filter(|t| t["id"] == id || t["id"] == other["id"]).count();
+    assert_eq!(ours, 2);
     ledger_ok(&state).await;
 }
 
