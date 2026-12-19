@@ -272,11 +272,34 @@ class Service {
     return ScannedPallet.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
-  /// Receives a pallet of an inbound load; returns the server's message. Offline, the receipt
-  /// is queued and sent later.
-  Future<String> receivePallet(int loadId, int palletId) async {
-    final answer = await sendOrQueue('PUT', '/api/loads/$loadId/receive/$palletId', description: 'Receive pallet $palletId of load $loadId');
+  /// Receives a pallet of an inbound load, with [counts] when the quantity differs (design.md
+  /// §19.2); returns the server's message. Offline, the receipt is queued and sent later.
+  Future<String> receivePallet(int loadId, int palletId, {List<LotCount>? counts}) async {
+    final answer = await sendOrQueue('PUT', '/api/loads/$loadId/receive/$palletId',
+        body: counts == null ? null : {'lots': [for (final c in counts) c.toJson()]},
+        description: counts == null ? 'Receive pallet $palletId of load $loadId' : 'Receive pallet $palletId of load $loadId (counted)');
     return answer == null ? 'Saved offline; it will be sent when the network is back' : (answer as Map<String, dynamic>)['message'] as String;
+  }
+
+  /// Records stock that wasn't on the ASN onto a new pallet of the load. Returns the new pallet's
+  /// scan code, or null when it was queued offline.
+  Future<String?> receiveExtra(int loadId, {required String sku, required int qty, String? lotCode, String? note}) async {
+    final answer = await sendOrQueue('POST', '/api/loads/$loadId/extras',
+        body: {
+          'sku': sku.trim(),
+          'qty': qty,
+          if (lotCode != null && lotCode.trim().isNotEmpty) 'lotCode': lotCode.trim(),
+          if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+        },
+        description: 'Unexpected $qty × ${sku.trim()} on load $loadId');
+    return answer == null ? null : (answer as Map<String, dynamic>)['palletScanCode'] as String;
+  }
+
+  /// Attaches a photo (JPEG, PNG or WebP) to a received pallet. Online only.
+  Future<void> uploadReceiptPhoto(int loadId, int palletId, Uint8List bytes, String contentType) async {
+    final response = await _client.put(Uri.parse('$hostName/api/loads/$loadId/receive/$palletId/photo'),
+        headers: {..._headers, "Content-Type": contentType}, body: bytes);
+    _decode(response);
   }
 
   /// Where to put a received pallet.

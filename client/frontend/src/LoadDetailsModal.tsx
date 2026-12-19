@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Table, TableBody, TableCell,
-  TableHead, TableRow, TextField, Typography,
+  TableHead, TableRow, TextField, Typography, Select, MenuItem,
 } from '@mui/material';
 import { Allocation, HistoryEntry, Load, LoadLine, Pallet, Pick, StorageLocation } from './schema';
 import { api, errorMessage } from './service';
+import { ExtraPanel, ReceiptReportView, ReceivePanel } from './ReceiptParts';
 import { formatShortDate, formatShortDateTime } from './helper';
 import BarCode from './components/BarCode';
 
@@ -51,6 +52,10 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
   const [pickPallet, setPickPallet] = useState<Record<number, string>>({});
   // Serials of a serialized item, one per unit (design.md §16.8)
   const [pickSerials, setPickSerials] = useState<Record<number, string>>({});
+  // Receiving a pallet, with counts if the quantity differs, or stock not on the ASN (design.md §19.2)
+  const [receiving, setReceiving] = useState<Pallet | null>(null);
+  const [extra, setExtra] = useState(false);
+  const [vendors, setVendors] = useState<{ id: number, name: string }[]>([]);
 
   const refresh = useCallback(async () => {
     if (!value) return;
@@ -80,8 +85,13 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
       setError('');
       setShortages([]);
       setPutaway(null);
+      setReceiving(null);
+      setExtra(false);
       setHistory(null);
       refresh();
+      if (value.type === 'RECEIVING') {
+        api<{ id: number, name: string }[]>('GET', '/api/companies?type=VENDOR').then((c) => setVendors(c ?? [])).catch(() => setVendors([]));
+      }
     }
   }, [show, value, refresh]);
 
@@ -107,10 +117,18 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
       return `Load ${load!.id} is now ${statusLabel(status).toLowerCase()}`;
     });
 
-  const receive = (pallet: Pallet) =>
+  /** After a receipt or an extra: show what happened and refresh. */
+  const received = (message: string) =>
     run(async () => {
-      const result = await api<{ message: string }>('PUT', `/api/loads/${load!.id}/receive/${pallet.id}`);
-      return `Pallet ${pallet.scanCode}: ${result.message.toLowerCase()}`;
+      setReceiving(null);
+      setExtra(false);
+      return message;
+    });
+
+  const setVendor = (vendorCompanyId: number | null) =>
+    run(async () => {
+      await api('PUT', `/api/loads/${load!.id}/vendor`, { vendorCompanyId });
+      return vendorCompanyId ? 'Vendor set' : 'Vendor cleared';
     });
 
   const startPutaway = async (pallet: Pallet) => {
@@ -170,6 +188,16 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
           <Typography>Expected: <b>{formatShortDateTime(load.expectedDelivery)}</b></Typography>
           {load.actualDelivery && <Typography>Arrived: <b>{formatShortDateTime(load.actualDelivery)}</b></Typography>}
           {load.completedAt && <Typography>Completed: <b>{formatShortDateTime(load.completedAt)}</b></Typography>}
+          {load.type === 'RECEIVING' && (open ? (
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <Typography>Vendor:</Typography>
+              <Select size="small" variant="standard" value={load.vendorCompanyId ?? ''} displayEmpty disabled={busy}
+                onChange={(e) => { const v = e.target.value as number | ''; setVendor(v === '' ? null : Number(v)); }} inputProps={{ 'aria-label': 'Vendor' }}>
+                <MenuItem value="">None</MenuItem>
+                {vendors.map((v) => <MenuItem key={v.id} value={v.id}>{v.name}</MenuItem>)}
+              </Select>
+            </Stack>
+          ) : <Typography>Vendor: <b>{load.vendorName ?? 'none'}</b></Typography>)}
         </Stack>
 
         {load.nextStatuses?.length > 0 && (
@@ -185,6 +213,13 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
         )}
 
         {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
+
+        {receiving && (
+          <ReceivePanel key={receiving.id} load={load} pallet={receiving} onDone={received} onCancel={() => setReceiving(null)} />
+        )}
+        {extra && <ExtraPanel load={load} onDone={received} onCancel={() => setExtra(false)} />}
+
+        {load.type === 'RECEIVING' && load.status === 'COMPLETED' && <ReceiptReportView loadId={load.id} onChanged={onChanged} />}
 
         {putaway && (
           <Box sx={{ p: 2, mb: 2, border: 1, borderColor: 'divider', borderRadius: 1 }}>
@@ -272,7 +307,10 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
           </>
         )}
 
-        <Typography variant="h6">Pallets</Typography>
+        <Stack direction="row" sx={{ alignItems: 'center' }}>
+          <Typography variant="h6" sx={{ flexGrow: 1 }}>Pallets</Typography>
+          {load.type !== 'SHIPPING' && open && !extra && <Button size="small" disabled={busy} onClick={() => setExtra(true)}>Unexpected item</Button>}
+        </Stack>
         <Table size="small">
           <TableHead>
             <TableRow><TableCell>Pallet</TableCell><TableCell>Lots</TableCell><TableCell>Status</TableCell><TableCell>Bar code</TableCell><TableCell /></TableRow>
@@ -289,7 +327,7 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
                   <TableCell><BarCode uuid={pallet.scanCode} /></TableCell>
                   <TableCell>
                     {load.type !== 'SHIPPING' && open && step === 'RECEIVE' && (
-                      <Button size="small" variant="contained" disabled={busy} onClick={() => receive(pallet)}>Receive</Button>
+                      <Button size="small" variant="contained" disabled={busy} onClick={() => { setPutaway(null); setReceiving(pallet); }}>Receive</Button>
                     )}
                     {load.type !== 'SHIPPING' && step === 'PUTAWAY' && (
                       <Button size="small" variant="contained" disabled={busy} onClick={() => startPutaway(pallet)}>Put away</Button>

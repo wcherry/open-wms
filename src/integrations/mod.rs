@@ -62,8 +62,10 @@ pub mod event {
     pub const APPOINTMENT_CANCELLED: &str = "appointment.cancelled";
     /// The truck checked in at the gate
     pub const APPOINTMENT_ARRIVED: &str = "appointment.arrived";
+    /// A receiving load was completed: its receipt report (design.md §19.2)
+    pub const RECEIPT_COMPLETED: &str = "receipt.completed";
     pub const TEST: &str = "test";
-    pub const ALL: [&str; 22] = [
+    pub const ALL: [&str; 23] = [
         LOAD_CREATED,
         LOAD_STATUS_CHANGED,
         LOAD_COMPLETED,
@@ -86,6 +88,7 @@ pub mod event {
         APPOINTMENT_CHANGED,
         APPOINTMENT_CANCELLED,
         APPOINTMENT_ARRIVED,
+        RECEIPT_COMPLETED,
     ];
 }
 
@@ -514,6 +517,9 @@ pub struct AsnDto {
     /// A carrier company (`isCarrier`)
     #[serde(default)]
     pub carrier_company_id: Option<i64>,
+    /// The vendor company (`isVendor`) sending it; its receipt report goes to the vendor (design.md §19.2)
+    #[serde(default)]
+    pub vendor_company_id: Option<i64>,
     pub pallets: Vec<AsnPalletDto>,
 }
 
@@ -606,6 +612,7 @@ pub fn asn_to_load(asn: AsnDto) -> FlowResult<CreateLoadDto> {
             actual_delivery: None,
             number_of_pallets: None,
             carrier_company_id: asn.carrier_company_id,
+            vendor_company_id: asn.vendor_company_id,
             created_at: None,
             updated_at: None,
             created_by: None,

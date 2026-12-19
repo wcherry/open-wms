@@ -213,6 +213,8 @@ export interface AsnDto {
   carrierCompanyId?: number | null;
   expectedDelivery: string;
   pallets: AsnPalletDto[];
+  // The vendor company (`isVendor`) sending it; its receipt report goes to the vendor (design.md §19.2)
+  vendorCompanyId?: number | null;
   warehouseId: number;
 }
 
@@ -636,6 +638,8 @@ export interface CompanyDto {
   isVendor: boolean;
   // Company name
   name: string;
+  // Where a vendor wants receipt reports (design.md §19.2); else `contactEmail`
+  receivingReportEmail?: string | null;
   // METADATA: Updated at timestamp
   updatedAt?: string | null;
   // METADATA: Updated by user id
@@ -1100,6 +1104,28 @@ export interface ExceptionKpis {
   errors: number;
   // Open exceptions at level 1
   warnings: number;
+}
+
+// Stock that arrived but wasn't on the ASN.
+export interface ExtraDto {
+  bestBy?: string | null;
+  lotCode?: string | null;
+  note?: string | null;
+  // The new pallet's scan code; absent makes one (`X-` + load + number)
+  palletScanCode?: string | null;
+  // In the item's base unit
+  qty: number;
+  // For items tracked by serial from receipt (FULL): one per unit
+  serials?: string[] | null;
+  sku: string;
+}
+
+// The pallet and lot made for unexpected stock.
+export interface ExtraResult {
+  id: number;
+  lotId: number;
+  palletId: number;
+  palletScanCode: string;
 }
 
 // A task the worker finished today.
@@ -1709,6 +1735,8 @@ export interface LoadDto {
   updatedAt?: string | null;
   // METADATA: Updated by user id
   updatedBy?: number | null;
+  // The vendor company (`companies.is_vendor`) sending a receiving load; its receipt report goes to it (design.md §19.2)
+  vendorCompanyId?: number | null;
   // The warehouse id where the load is to be delivered or picked up
   warehouseId: number;
 }
@@ -1774,6 +1802,11 @@ export interface LoadStatusDto {
   status: string;
 }
 
+export interface LoadVendorDto {
+  // A vendor company, or null to clear
+  vendorCompanyId?: number | null;
+}
+
 // What publishing would do to the warehouse's locations.
 export interface LocationDiff {
   added: DiffAdded[];
@@ -1809,6 +1842,23 @@ export interface LoginResponseDto {
   tenant: string;
   token: string;
   user: User;
+}
+
+// What arrived of one expected lot.
+export interface LotCountDto {
+  // Why they are damaged (needed with `qtyDamaged`), e.g. "Crushed"
+  damageReason?: string | null;
+  // The damaged units' serials (FULL items with `qtyDamaged`)
+  damagedSerials?: string[] | null;
+  lotId: number;
+  note?: string | null;
+  // Damaged units; they are split off onto their own lot, on a DAMAGE hold
+  qtyDamaged?: number;
+  // Good units received
+  qtyReceived: number;
+  // For items tracked by serial from receipt (FULL): the serials that arrived, good and
+  // damaged. Not needed when every registered serial arrived.
+  serials?: string[] | null;
 }
 
 export interface LotDto {
@@ -2829,6 +2879,63 @@ export interface RateQuote {
   serviceLevel?: string | null;
 }
 
+// A receiving load's receipt report.
+export interface ReceiptReport {
+  acknowledgedAt?: string | null;
+  arrivedAt?: string | null;
+  carrierName?: string | null;
+  completedAt?: string | null;
+  // Why the email was skipped, or the last error
+  emailNote?: string | null;
+  // NONE, PENDING, SENT, FAILED or SKIPPED
+  emailStatus: string;
+  extras: ReportExtra[];
+  id: number;
+  lines: ReportLine[];
+  loadId: number;
+  note?: string | null;
+  photos: ReportPhoto[];
+  referenceNumber: string;
+  schemaVersion: number;
+  sentAt?: string | null;
+  sentTo?: string | null;
+  // OPEN, SENT or ACKNOWLEDGED
+  status: string;
+  totals: Totals;
+  vendorCompanyId?: number | null;
+  vendorName?: string | null;
+  warehouseId: number;
+  warehouseName?: string | null;
+}
+
+// A receipt report without its lines.
+export interface ReceiptReportSummary {
+  completedAt?: string | null;
+  discrepancy: boolean;
+  emailStatus: string;
+  id: number;
+  lines: number;
+  linesAsExpected: number;
+  loadId: number;
+  referenceNumber: string;
+  sentAt?: string | null;
+  status: string;
+  unitsDamaged: number;
+  unitsExpected: number;
+  unitsExtra: number;
+  unitsOver: number;
+  unitsReceived: number;
+  unitsShort: number;
+  vendorCompanyId?: number | null;
+  vendorName?: string | null;
+  warehouseId: number;
+}
+
+// What a pallet's receipt counted, lot by lot. Lots left out are received as expected.
+export interface ReceiveDto {
+  lots?: LotCountDto[] | null;
+}
+
 export interface RecentException {
   code: number;
   createdAt?: string | null;
@@ -2872,6 +2979,59 @@ export interface ReplenishmentRun {
   created: number[];
   // Faces below min with no reserve stock to refill them
   noReserve: PickFace[];
+}
+
+export interface ReportEmailDto {
+  // Where the vendor wants receipt reports, or null to use its contact email
+  receivingReportEmail?: string | null;
+}
+
+// Stock that arrived without being on the ASN.
+export interface ReportExtra {
+  bestBy?: string | null;
+  itemName?: string | null;
+  lotCode?: string | null;
+  lotId: number;
+  note?: string | null;
+  palletId: number;
+  palletScanCode: string;
+  qty: number;
+  sku: string;
+}
+
+// One expected lot in the report.
+export interface ReportLine {
+  // Within tolerance and nothing damaged
+  asExpected: boolean;
+  damageReason?: string | null;
+  damaged: number;
+  damagedLotId?: number | null;
+  expected: number;
+  itemName?: string | null;
+  lotCode?: string | null;
+  lotId: number;
+  // The pallet never arrived
+  neverArrived: boolean;
+  note?: string | null;
+  over: number;
+  palletId: number;
+  palletScanCode: string;
+  // Good units received
+  received: number;
+  short: number;
+  sku: string;
+}
+
+// A pallet's photo: `GET /api/loads/{loadId}/receive/{palletId}/photo`.
+export interface ReportPhoto {
+  palletId: number;
+  palletScanCode: string;
+}
+
+export interface ReportStatusDto {
+  note?: string | null;
+  // OPEN, SENT or ACKNOWLEDGED (the vendor accepted it)
+  status: string;
 }
 
 // A change: another time, dock or length, or other details.
@@ -3454,6 +3614,20 @@ export interface TaskPriorityDto {
   priority: number;
 }
 
+// The totals of a receipt.
+export interface Totals {
+  // A line is outside tolerance or damaged, or something unexpected arrived
+  discrepancy: boolean;
+  lines: number;
+  linesAsExpected: number;
+  unitsDamaged: number;
+  unitsExpected: number;
+  unitsExtra: number;
+  unitsOver: number;
+  unitsReceived: number;
+  unitsShort: number;
+}
+
 // A transfer between warehouses.
 export interface Transfer {
   carrier?: string | null;
@@ -3615,6 +3789,27 @@ export interface ValuationRow {
   value?: number | null;
   warehouse: string;
   warehouseId: number;
+}
+
+// A vendor's receipts in a month.
+export interface VendorAccuracy {
+  // Lines as expected, in percent of lines (100 with no lines)
+  lineAccuracyPct: number;
+  lines: number;
+  linesAsExpected: number;
+  // YYYY-MM
+  month: string;
+  shipments: number;
+  // Shipments with no difference
+  shipmentsAsExpected: number;
+  unitsDamaged: number;
+  unitsExpected: number;
+  unitsExtra: number;
+  unitsOver: number;
+  unitsReceived: number;
+  unitsShort: number;
+  vendorCompanyId?: number | null;
+  vendorName: string;
 }
 
 export interface WarehouseDockSettings {

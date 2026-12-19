@@ -177,6 +177,78 @@ erDiagram
         bigint created_by
     }
 
+    receipt_lines {
+        int id PK
+        bigint load_id FK
+        bigint pallet_id FK
+        bigint lot_id FK "unique"
+        bigint warehouse_id
+        varchar sku
+        varchar lot_code
+        bigint qty_expected
+        bigint qty_received "good units"
+        bigint qty_damaged
+        varchar damage_reason
+        bigint damaged_lot_id FK "the split-off lot on a DAMAGE hold"
+        varchar note
+        bool never_arrived
+        bigint received_by
+        timestamp received_at
+    }
+
+    receipt_extras {
+        int id PK
+        bigint load_id FK
+        bigint pallet_id FK "a new pallet"
+        bigint lot_id FK
+        bigint warehouse_id
+        varchar sku
+        bigint qty
+        varchar lot_code
+        timestamp best_by
+        varchar note
+        bigint created_by
+        timestamp created_at
+    }
+
+    receipt_photos {
+        bigint pallet_id PK
+        bigint load_id FK
+        varchar content_type
+        blob data
+        bigint created_by
+        timestamp created_at
+    }
+
+    receipt_reports {
+        int id PK
+        bigint load_id FK "unique"
+        bigint warehouse_id
+        bigint vendor_company_id FK
+        bigint lines
+        bigint lines_as_expected
+        bigint units_expected
+        bigint units_received
+        bigint units_damaged
+        bigint units_short
+        bigint units_over
+        bigint units_extra
+        bool discrepancy
+        varchar status "OPEN, SENT, ACKNOWLEDGED"
+        varchar note
+        varchar email_status "NONE, PENDING, SENT, FAILED, SKIPPED"
+        varchar email_note
+        bigint email_attempts
+        timestamp next_email_at
+        timestamp sent_at
+        varchar sent_to
+        bigint acknowledged_by
+        timestamp acknowledged_at
+        timestamp created_at
+        timestamp updated_at
+        bigint updated_by
+    }
+
     storage_space {
         int id PK
         varchar name
@@ -258,6 +330,7 @@ erDiagram
         timestamp expected_delivery
         timestamp actual_delivery
         timestamp completed_at
+        bigint vendor_company_id FK "receiving loads (design.md §19.2)"
     }
 
     pallets {
@@ -307,6 +380,7 @@ erDiagram
         bool is_carrier
         bool is_vendor
         bool is_customer
+        varchar receiving_report_email "a vendor's receipt reports go here, else contact_email"
     }
 
     container_details {
@@ -614,4 +688,13 @@ erDiagram
     companies ||--o{ dock_appointments : "carries"
     companies ||--o{ users : "carrier users (users.company_id)"
     users ||--o{ user_invitations : "invited by link"
+
+    %% Receiving with discrepancies (design.md §19.2)
+    companies ||--o{ loads : "vendor (loads.vendor_company_id)"
+    loads ||--o{ receipt_lines : "counted"
+    lots ||--o| receipt_lines : "as received"
+    loads ||--o{ receipt_extras : "not on the ASN"
+    pallets ||--o| receipt_photos : "photographed"
+    loads ||--o| receipt_reports : "reported"
+    companies ||--o{ receipt_reports : "vendor"
 ```

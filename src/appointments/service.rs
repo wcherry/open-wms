@@ -989,9 +989,12 @@ pub async fn on_time(conn: &mut SqliteConnection, app: &AppState, warehouse_id: 
         return Err(FlowError::Invalid("Ask for up to a year, from before to".to_string()));
     }
     let rows: Vec<(i64, DateTime<Utc>, String, Option<i64>, Option<i64>, Option<String>, Option<String>)> = query_as(
-        "SELECT a.warehouse_id, a.starts_at, a.status, a.arrival_minutes, CASE WHEN ? = 'vendor' THEN a.vendor_company_id ELSE a.carrier_company_id END,
-            (SELECT name FROM companies WHERE id = a.carrier_company_id), (SELECT name FROM companies WHERE id = a.vendor_company_id)
-         FROM dock_appointments a
+        "SELECT a.warehouse_id, a.starts_at, a.status, a.arrival_minutes, CASE WHEN ? = 'vendor' THEN a.vendor ELSE a.carrier_company_id END,
+            (SELECT name FROM companies WHERE id = a.carrier_company_id), (SELECT name FROM companies WHERE id = a.vendor)
+         FROM (SELECT x.*, COALESCE(x.vendor_company_id,
+                 (SELECT l.vendor_company_id FROM appointment_loads al JOIN loads l ON l.id = al.load_id
+                   WHERE al.appointment_id = x.id AND l.vendor_company_id IS NOT NULL ORDER BY l.id LIMIT 1)) AS vendor
+               FROM dock_appointments x) a
          WHERE (? = 0 OR a.warehouse_id = ?) AND date(a.starts_at) BETWEEN ? AND ? AND a.status <> 'CANCELLED'",
     )
     .bind(group_by)

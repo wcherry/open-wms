@@ -306,18 +306,20 @@ async fn parcel_orders_are_planned_onto_the_days_parcel_load() {
     let state = test_state().await;
     let app = test_app(&state).await;
     let admin = login_admin(&app).await;
-    let order = |number: &str, method: &str| json!({ "warehouseId": 1, "orderNumber": number, "shipMethod": method, "requestedShipDate": "2026-12-20T15:00:00Z", "lines": [{ "sku": STRAWBERRIES, "qty": 5 }] });
+    // The demo order SO-1003 ships by parcel two days from now (seed 9005).
+    let day = (chrono::Utc::now() + chrono::Duration::days(2)).date_naive().to_string();
+    let order = |number: &str, method: &str| json!({ "warehouseId": 1, "orderNumber": number, "shipMethod": method, "requestedShipDate": format!("{day}T15:00:00Z"), "lines": [{ "sku": STRAWBERRIES, "qty": 5 }] });
     for (n, m) in [("P-1", "PARCEL"), ("P-2", "PARCEL"), ("T-1", "LTL")] {
         call(&app, test::TestRequest::post().uri("/api/orders").set_json(order(n, m)), &admin, StatusCode::OK).await;
     }
-    let plan = || test::TestRequest::post().uri("/api/orders/plan").set_json(json!({ "warehouseId": 1, "date": "2026-12-20", "groupBy": "customer" }));
+    let plan = || test::TestRequest::post().uri("/api/orders/plan").set_json(json!({ "warehouseId": 1, "date": day, "groupBy": "customer" }));
     let planned = call(&app, plan(), &admin, StatusCode::OK).await;
     let parcel = planned.as_array().unwrap().iter().find(|p| p["group"] == "PARCEL").expect("a parcel group");
     // Demo order SO-1003 ships by parcel too; the LTL order doesn't join.
     assert_eq!(parcel["orderNumbers"], json!(["SO-1003", "P-1", "P-2"]));
     let load = parcel["loadId"].as_i64().unwrap();
     let lines = scalar(&state, &format!("SELECT COUNT(*) FROM load_lines WHERE load_id = {load} AND active")).await;
-    assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM loads WHERE id = {load} AND reference_number = 'PARCEL 2026-12-20'")).await, 1);
+    assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM loads WHERE id = {load} AND reference_number = 'PARCEL {day}'")).await, 1);
 
     // A later parcel order joins the same load.
     call(&app, test::TestRequest::post().uri("/api/orders").set_json(order("P-3", "PARCEL")), &admin, StatusCode::OK).await;

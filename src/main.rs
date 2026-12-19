@@ -7,6 +7,7 @@
 //! [`documentation`]: http://localhost:8080/swagger-ui/
 
 mod appointments;
+mod receipts;
 mod auth;
 mod common;
 mod companies;
@@ -210,6 +211,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(tasks::configure)
             .configure(labor::configure)
             .configure(appointments::configure)
+            .configure(receipts::configure)
             .configure(packing::configure)
             .configure(shipping::configure)
             .configure(waves::configure)
@@ -286,6 +288,8 @@ async fn main() -> io::Result<()> {
             loop {
                 sleep(Duration::from_secs(30)).await;
                 integrations::deliver_due(&outbox).await;
+                // Receipt reports to vendors, the same way (design.md §19.2).
+                receipts::service::deliver_due(&outbox).await;
             }
         });
         let rules_engine = RulesEngine { app_state: state };

@@ -11,6 +11,7 @@ use crate::history;
 use crate::notifications;
 use crate::reports;
 use crate::appointments;
+use crate::receipts;
 use crate::docks;
 use crate::exceptions;
 use crate::inventory;
@@ -183,6 +184,16 @@ use crate::sso;
         appointments::accounts::post_user,
         appointments::accounts::post_reinvite,
         appointments::accounts::post_accept,
+        receipts::post_extra,
+        receipts::put_receipt_photo,
+        receipts::get_receipt_photo,
+        receipts::get_receipt_report,
+        receipts::put_receipt_report,
+        receipts::post_send_receipt_report,
+        receipts::get_receipt_reports,
+        receipts::get_vendor_accuracy,
+        receipts::put_load_vendor,
+        receipts::put_report_email,
         packing::get_carton_types,
         packing::post_carton_type,
         packing::put_carton_type,
@@ -403,6 +414,20 @@ use crate::sso;
             crate::appointments::accounts::Invitation,
             crate::appointments::accounts::AcceptDto,
             crate::appointments::accounts::Accepted,
+            crate::receipts::service::ReceiveDto,
+            crate::receipts::service::LotCountDto,
+            crate::receipts::service::ExtraDto,
+            crate::receipts::service::ExtraResult,
+            crate::receipts::service::ReceiptReport,
+            crate::receipts::service::ReportLine,
+            crate::receipts::service::ReportExtra,
+            crate::receipts::service::ReportPhoto,
+            crate::receipts::service::Totals,
+            crate::receipts::service::ReceiptReportSummary,
+            crate::receipts::service::VendorAccuracy,
+            crate::receipts::ReportStatusDto,
+            crate::receipts::LoadVendorDto,
+            crate::receipts::ReportEmailDto,
             crate::tasks::WorkerTasksDto,
             crate::tasks::BulkTasksDto,
             crate::tasks::ConfirmTaskBody,

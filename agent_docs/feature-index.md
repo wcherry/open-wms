@@ -31,7 +31,8 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 ### Companies (`src/companies/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| GET | `/companies?type=ALL\|CARRIER\|VENDOR\|CUSTOMER` | `get_all_companies` | any | ✅ | `address` is null for a company with no address |
+| GET | `/companies?type=ALL\|CARRIER\|VENDOR\|CUSTOMER` | `get_all_companies` | any | ✅ | `address` is null for a company with no address; `receivingReportEmail` for vendors |
+| PUT | `/companies/{id}/receiving-report-email` | `put_receiving_report_email` (`src/receipts/`) | manage operations | ✅ | `{receivingReportEmail}` (null clears it: the contact email is used). 400 for a bad address or a company that isn't a vendor (design.md §19.2) |
 
 ### Warehouses (`src/warehouses/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -62,7 +63,20 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | PUT | `/loads/{id}/status` | `put_load_status` | admin or worker | ✅ | Body `{status}`. Moves along the lifecycle (design.md §13.1); 400 for a move that isn't allowed or a failed completion guard. A shipping load with an open carton can't complete (409); completing loads its cartons and sends `shipment.confirmed` (§17.5) |
 | PUT | `/loads/{id}/scan/{scanCode}` | `scan_pallet_for_load` | admin or worker | ✅ | Returns the pallet with its lots |
 | GET | `/loads/{id}/pallets` | `get_all_pallets_for_load` | any | ✅ | |
-| PUT | `/loads/{id}/receive/{palletId}` | `put_load_receive_pallet` | admin or worker | ✅ | Marks the pallet's `INCOMING` lots `RECEIVED`, sets `actual_delivery`, moves the load to UNLOADING. 400 for a shipping or finished load, 404 if the pallet isn't on the load. Returns `{id, message}`. |
+| PUT | `/loads/{id}/receive/{palletId}` | `put_load_receive_pallet` | admin or worker | ✅ | Marks the pallet's `INCOMING` lots `RECEIVED`, sets `actual_delivery`, moves the load to UNLOADING. 400 for a shipping or finished load, 404 if the pallet isn't on the load. Returns `{id, message}`. Optional body `{lots: [{lotId, qtyReceived, qtyDamaged?, damageReason?, note?, serials?, damagedSerials?}]}` receives what was counted: damage split onto its own lot on a DAMAGE hold (exception 28), over beyond `receipt_over_pct` a 400, an already received pallet a no-op (design.md §19.2) |
+
+### Receipts (`src/receipts/`, design.md §19.2)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| POST | `/loads/{id}/extras` | `post_extra` | floor work | ✅ | `{sku, qty, lotCode?, bestBy?, palletScanCode?, note?, serials?}`: stock not on the ASN onto a new pallet (`X-{load}-{n}`), RECEIVE row reason UNEXPECTED. 400 unknown SKU, qty ≤ 0 or transfer load; 409 pallet code in use. Returns `{id, palletId, palletScanCode, lotId}` |
+| PUT | `/loads/{loadId}/receive/{palletId}/photo` | `put_receipt_photo` | floor work | ✅ | JPEG, PNG or WebP body, at most 5 MB; one per pallet |
+| GET | `/loads/{loadId}/receive/{palletId}/photo` | `get_receipt_photo` | any | ✅ | The photo; 404 when none |
+| PUT | `/loads/{id}/vendor` | `put_load_vendor` | manage operations | ✅ | `{vendorCompanyId}` (null clears); open receiving loads only, the company must be a vendor |
+| GET | `/loads/{id}/receipt-report?format=csv\|html` | `get_receipt_report` | any | ✅ | The report (schemaVersion 1): totals, lines, extras, photos, status and email state; CSV (formulas made safe) or a printable page. 404 until the load is completed |
+| PUT | `/loads/{id}/receipt-report` | `put_receipt_report` | manage operations | ✅ | `{status: OPEN\|SENT\|ACKNOWLEDGED, note?}`; ACKNOWLEDGED resolves exception 27 |
+| POST | `/loads/{id}/receipt-report/send` | `post_send_receipt_report` | manage operations | ✅ | Emails the report to the vendor now; 400 without a vendor, address or SMTP_URL; 502 when the mail server refuses (tried again later) |
+| GET | `/receipt-reports?warehouseId&vendorId&from&to&discrepancyOnly` | `get_receipt_reports` | any | ✅ | Report summaries, newest first |
+| GET | `/receipt-reports/vendor-accuracy?warehouseId&vendorId&from&to` | `get_vendor_accuracy` | any | ✅ | Per vendor and month: shipments and lines as expected, line accuracy %, units short, over, damaged and not on the ASN |
 
 ### Receiving and putaway (`src/receiving/`)
 | Method | Path | Handler | Auth | Status | Notes |
@@ -426,7 +440,7 @@ Carrier users may call only these, `/me`, `/me/password` and `/logout`; everythi
 | `/serials` | `SerialsPage` (`Serials.tsx`) | `GET /serials/{sku}/{serial}`, `GET`/`POST /serials`, `PUT /items/{sku}/serial-tracking` | ✅ Serials under Inventory: look up a serial (where, or which customer, and history), list an item's, register serials on a lot, set tracking |
 | `/containers` | `ContainersPage` (`Containers.tsx`) | `GET`/`POST /containers`, `PUT /containers/{id}/nest`, `PUT /containers/{id}/unnest` | ✅ Containers under Inventory: find an LPN, its tree, New LPNs, Put on, Take off |
 | `/transfers` | `TransfersPage` (`Transfers.tsx`) | `GET`/`POST /transfers`, `PUT /transfers/{id}/status` | ✅ Transfers under Inventory: create, start picking, ship, cancel; late ones are flagged |
-| `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive and Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest, VICS BOL and packing lists. Auto-refreshes every 30 seconds. |
+| `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive per pallet (a panel: Quantity differs for counts, damage and a photo; §19.2), Unexpected item, the Vendor of a receiving load, the Receipt report of a completed one (Print, CSV, Send to vendor, Acknowledge), Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest, VICS BOL and packing lists. Auto-refreshes every 30 seconds. |
 | `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy`, `GET /labor/plan` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. A "Scheduled / needed" row gives workers against people needed per shift each day (MANAGE_WORKFORCE; design.md §21.3). |
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
 | `/warehouses` | `WarehousesPage`, `WarehouseCreateModel` | `GET /warehouses/summary`, `POST /warehouses` | ✅ |
@@ -437,13 +451,13 @@ Carrier users may call only these, `/me`, `/me/password` and `/logout`; everythi
 | `/users` | `UsersPage` | `GET /users`, `GET /roles`, `PUT /users/{id}/role` | ✅ Users with a role picker (MANAGE_USERS) |
 | `/labor` | `LaborPage` (`LaborPage.tsx`) | `GET /labor/live`, `GET /labor/performance`, `GET`/`PUT /labor/standards` | ✅ People → Labor (design.md §21.2): Live (who is doing what, against standard, idle), Performance (period, group by, bar against 100%, CSV), Plan (per shift needed against scheduled, what-if workers and utilization; §21.3), Standards (edit per kind, use historical). Without MANAGE_WORKFORCE: My performance only |
 | `/timesheets` | `TimesheetPage` | `GET /workers/timeclocks` | ⚠️ Works. The page fills the weekday columns from `days[0..6]` by position, so a worker who skips a day has the following days shifted left. |
-| `/companies` | `CompaniesPage`, `CarrierUsersDialog` | `GET /companies?type=`, the carrier user endpoints | ✅ Click a carrier for its portal users: invite (shows the link), new link, deactivate |
+| `/companies` | `CompaniesPage`, `CarrierUsersDialog`, `VendorReportEmailDialog` | `GET /companies?type=`, the carrier user endpoints, `PUT /companies/{id}/receiving-report-email` | ✅ Click a carrier for its portal users: invite (shows the link), new link, deactivate. Click a vendor to set where its receipt reports go (§19.2) |
 | `/docks/schedule` | `DockSchedulePage` | the dock appointment endpoints | ✅ Ship & Receive → Dock schedule (design.md §19.1): the day by dock in the warehouse's clock, drag to move, edit, cancel, Book; Docks and hours (direction, weekly hours, closures); Reports (on time, dock use, CSV) |
 | `/carrier` (and every path, for a carrier user) | `CarrierPortal` | the `/carrier/*` endpoints | ✅ A carrier user's whole app: My loads (book a time, move), My appointments (cancel), password, sign out. No staff navigation |
 | `/invite/:token` | `InvitePage` | `POST /invitations/accept` | ✅ Set a password from an invitation link; no session |
 | `/settings` | `SettingsPage` | `GET /settings`, `PUT /settings`, `DELETE /settings/…` | ✅ Global values or one warehouse's overrides; Save, Reset to global, Add; below, the adjustment reasons editor (`AdjustmentReasonsEditor`, `PUT /adjustment-reasons/{code}`) |
 | `/maintenance` | `MaintenancePage` | maintenance endpoints | ✅ Filters, Report issue (with photo), and a detail dialog to assign, resolve and view or replace the photo |
-| `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, by lot, costing method, CSV, print), Cost of goods shipped (dates, CSV, ledger CSV; §16.10), Timesheets (CSV download), Manifest / BOL (simple or VICS format; print; `?tab=manifest&loadId=N&format=vics`), Packing lists (every order on a load; `?tab=packing&loadId=N`) |
+| `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, by lot, costing method, CSV, print), Cost of goods shipped (dates, CSV, ledger CSV; §16.10), Timesheets (CSV download), Manifest / BOL (simple or VICS format; print; `?tab=manifest&loadId=N&format=vics`), Packing lists (every order on a load; `?tab=packing&loadId=N`), Vendor accuracy (by vendor and month, CSV; `?tab=vendors`, §19.2) |
 
 Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchBar`, `WarehouseDropdown`, `TimeFrameDropdown`, `BarCode`, `QRCode`.
 
@@ -461,7 +475,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | (from Next task) | `CountScreen` (`count_screen.dart`) | `GET /cycle-counts/{id}`, `PUT /cycle-counts/{id}`, `PUT /tasks/{id}/start` | ✅ Scan the location, enter what was found for each lot (blind), scan a lot or pallet to jump to it, submit; queued offline |
 | (from Next task) | `PickScreen` | `GET /tasks/{id}`, `PUT /tasks/{id}/start`, `confirm`, `short` | ✅ Scan location → item or lot → pallet or tote; Short; confirms queue offline (design.md §17.3) |
 | `/barCodeScanner` | `QuickScanPanel` | – | 🚧 Shows the scanned value only |
-| `/receive` | `ReceiveScreen` | `GET /pallets/scan/{code}`, `PUT /loads/{id}/receive/{pallet}`, `GET`/`PUT /pallets/{id}/putaway` | ✅ Scan (or type) a pallet, receive it, see the suggested location, scan the location to store it; or, when an order needs it soon, the cross-dock plan and scan the lane (`PUT /pallets/{id}/cross-dock`, online only). Opened from the landing screen. Offline, receive and putaway are queued and sent later, once (design.md §15.8). |
+| `/receive` | `ReceiveScreen` | `GET /pallets/scan/{code}`, `PUT /loads/{id}/receive/{pallet}`, `GET`/`PUT /pallets/{id}/putaway` | ✅ Scan (or type) a pallet, receive it, see the suggested location, scan the location to store it; or, when an order needs it soon, the cross-dock plan and scan the lane (`PUT /pallets/{id}/cross-dock`, online only). Opened from the landing screen. Offline, receive and putaway are queued and sent later, once (design.md §15.8). Quantity differs (good, damaged and reason per lot), Take photo and Unexpected item (`POST /loads/{id}/extras`, queued offline; §19.2). |
 | `/reportIssue` | `ReportIssueScreen` | `GET /mobile/worker`, `POST /maintenance`, `PUT /maintenance/{id}/photo` | ✅ Type, priority, description and a photo (camera or gallery, `image_picker`), filed in the worker's default warehouse |
 | `/adjust` | `AdjustScreen` | `GET /pallets/scan/{code}`, `GET /adjustment-reasons`, `POST /inventory/adjustments` | ✅ Scan a pallet, choose the lot, remove or add a quantity with a reason that fits; queued offline. Opened from the landing screen (Adjust stock) |
 | `/inspect` | `InspectScreen` | `GET /pallets/scan/{code}`, `GET /qc/pending?palletId`, `POST /qc/inspections`, `PUT /qc/inspections/{id}/photo` | ✅ Scan a pallet, choose the lot waiting for QC, pass or fail each checklist item, an optional photo; online only. Opened from the landing screen (QC inspect). The receive screen shows a held pallet's note ("QC hold: take it to quarantine") |
@@ -489,6 +503,8 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `schedule_due_counts` (schedules counts, no exception) | `cycle_counts/service.rs` | – | `cycle_count_interval_days` (default 30; 0 = off) |
 | `task_stalled` | `operations_rules.rs` | 31 | `task_stalled_minutes` (default 30; design.md §21.1) |
 | `appointment_no_show` | `loading_rules.rs` | 26 | `appointment_no_show_min` (default 120; design.md §19.1). `load_unload_is_overdue` (2) leaves out loads with a live appointment |
+| (inline) receipt with differences | `receipts/service.rs::after_complete` | 27 | `receipt_tolerance_pct`, `receipt_tolerance_units` (design.md §19.2). Actions 270 resend to the vendor, 271 acknowledge |
+| (inline) damaged on receipt | `receipts/service.rs::raise_damaged` | 28 | – (§19.2). Actions 280 release the DAMAGE hold, 282 scrap (QUALITY_REJECT); 281 vendor return waits for Group C |
 | `worker_idle` (also settles finished tasks and refreshes historical standards) | `operations_rules.rs` | 32 | `worker_idle_minutes` (default 15; 0 = off), `labor_history_days` (default 30; design.md §21.2) |
 
 ## 5. Settings keys (seeded in `migrations/0002_bootstrap.sql`, global `warehouse_id = 0`)
@@ -514,6 +530,10 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `appointment_min_notice_hours` | 2 (migration 0030) | ✅ carriers book, move and cancel only this far ahead |
 | `max_inbound_appointments_per_slot` | 0 (migration 0030) | ✅ inbound appointments starting together per warehouse; 0 = no limit |
 | `carrier_booking_enabled` | 'true' (migration 0030) | ✅ turns the carrier portal's booking off per warehouse |
+| `receipt_tolerance_pct` | 0 (migration 0031) | ✅ a receipt line within this % of expected (and within every other limit set) is as expected (§19.2) |
+| `receipt_tolerance_units` | 0 (migration 0031) | ✅ the same, in units |
+| `receipt_over_pct` | 0 (migration 0031) | ✅ how far over expected a lot may be counted; beyond it, record an unexpected item |
+| `receipt_report_email` | DISCREPANCY_ONLY (migration 0031) | ✅ when the receipt report is emailed to the vendor: DISCREPANCY_ONLY, ALWAYS or NEVER |
 | `shift_{1,2,3}_{start,end}_time` | 08:00 / 16:00 / 24:00 | ✅ when a shift is created by schedule editing |
 | `max_late_clock_in_min` | 10 | ✅ missed clock-in rule (code 7) |
 | `putaway_overdue_min` | 120 (migration 0007) | ✅ not-put-away rule (code 10) |
@@ -556,6 +576,9 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `dock_hours`, `dock_closures` | appointments | Dock opening hours per weekday and closures (design.md §19.1); `docks.direction` |
 | `dock_appointments`, `appointment_loads` | appointments, gate, loads, rules | A dock and time for loads, its status and arrival |
 | `user_invitations` | appointments (accounts) | Carrier user invitation links: hashed token, expiry, used, accepted; `users.company_id` |
+| `receipt_lines`, `receipt_extras` | receipts, loads | What arrived of each expected lot (expected, received, damaged, reason, never arrived) and stock not on the ASN (design.md §19.2) |
+| `receipt_photos` | receipts | One photo per received pallet |
+| `receipt_reports` | receipts | One per completed receiving load: totals, discrepancy, status, email state; `loads.vendor_company_id`, `companies.receiving_report_email` |
 | `container_details`, `container_loads` | gate, integrations | Gate visits (truck, driver, carrier, in/out) and their loads (design.md §15.7) |
 | `api_keys` | auth | Hashed integration keys with a role |
 | `integration_webhooks`, `integration_deliveries` | integrations | Event webhooks and their delivery attempts |
