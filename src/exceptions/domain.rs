@@ -51,13 +51,17 @@ pub enum ExceptionCode {
     TransferOverdue = 21,
     /// A booked truck hasn't arrived `appointment_no_show_min` after its appointment (`ref_id` = appointment id; design.md §19.1).
     AppointmentNoShow = 26,
+    /// A completed receiving load's receipt differed from its ASN beyond tolerance (`ref_id` = load id; design.md §19.2).
+    ReceiptDiscrepancy = 27,
+    /// Stock arrived damaged and is on a DAMAGE hold (`ref_id` = the damaged lot's id; design.md §19.2).
+    DamagedOnReceipt = 28,
     TaskStalled = 31,
     /// A worker is clocked in with nothing going on for `worker_idle_minutes` (`ref_id` = user id; design.md §21.2).
     WorkerIdle = 32,
 }
 
 impl ExceptionCode {
-    pub const ALL: [ExceptionCode; 24] = [
+    pub const ALL: [ExceptionCode; 26] = [
         Self::LotExpiry,
         Self::LoadOverdue,
         Self::NoDockAvailable,
@@ -80,6 +84,8 @@ impl ExceptionCode {
         Self::QcOverdue,
         Self::TransferOverdue,
         Self::AppointmentNoShow,
+        Self::ReceiptDiscrepancy,
+        Self::DamagedOnReceipt,
         Self::TaskStalled,
         Self::WorkerIdle,
     ];
@@ -113,6 +119,8 @@ impl ExceptionCode {
             Self::QcOverdue => "QC_OVERDUE",
             Self::TransferOverdue => "TRANSFER_OVERDUE",
             Self::AppointmentNoShow => "APPOINTMENT_NO_SHOW",
+            Self::ReceiptDiscrepancy => "RECEIPT_DISCREPANCY",
+            Self::DamagedOnReceipt => "DAMAGED_ON_RECEIPT",
             Self::TaskStalled => "TASK_STALLED",
             Self::WorkerIdle => "WORKER_IDLE",
         }
@@ -143,6 +151,8 @@ impl ExceptionCode {
             Self::QcOverdue => "A lot has waited too long for its QC inspection",
             Self::TransferOverdue => "A transfer between warehouses is late",
             Self::AppointmentNoShow => "A booked truck didn't arrive for its dock appointment",
+            Self::ReceiptDiscrepancy => "A receipt differed from what the ASN said",
+            Self::DamagedOnReceipt => "Stock arrived damaged",
             Self::TaskStalled => "A task has been in progress far longer than it should take",
             Self::WorkerIdle => "A worker is clocked in with no task, activity or scan for a while",
         }
@@ -151,8 +161,8 @@ impl ExceptionCode {
     /// What `ref_id` points at.
     pub fn ref_kind(self) -> &'static str {
         match self {
-            Self::LotExpiry | Self::TemperatureMismatch | Self::LedgerMismatch | Self::CrossDockStale => "LOT",
-            Self::LoadOverdue | Self::NoDockAvailable | Self::DockIdle | Self::EmptyLoad => "LOAD",
+            Self::LotExpiry | Self::TemperatureMismatch | Self::LedgerMismatch | Self::CrossDockStale | Self::DamagedOnReceipt => "LOT",
+            Self::LoadOverdue | Self::NoDockAvailable | Self::DockIdle | Self::EmptyLoad | Self::ReceiptDiscrepancy => "LOAD",
             Self::NoStorageAvailable | Self::NotPutAway => "PALLET",
             Self::LowStock => "ITEM",
             Self::MissedClockIn => "SHIFT_ASSIGNMENT",

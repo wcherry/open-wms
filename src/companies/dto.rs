@@ -26,6 +26,9 @@ pub struct CompanyDto {
     pub contact_fax: Option<String>,
     /// Contact URL for company
     pub contact_url: Option<String>,
+    /// Where a vendor wants receipt reports (design.md §19.2); else `contactEmail`
+    #[serde(default)]
+    pub receiving_report_email: Option<String>,
     /// Optional address for company
     pub address: Option<AddressDto>,
     /// Flag indicating if company is a carrier
@@ -57,6 +60,7 @@ impl From<&Company> for CompanyDto {
             contact_email: company.contact_email.clone(),
             contact_fax: company.contact_fax.clone(),
             contact_url: company.contact_url.clone(),
+            receiving_report_email: company.receiving_report_email.clone(),
             address: None,
             is_carrier: company.is_carrier,
             is_vendor: company.is_vendor,

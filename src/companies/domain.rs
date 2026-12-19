@@ -14,6 +14,9 @@ pub struct Company {
     pub contact_email: Option<String>,
     pub contact_fax: Option<String>,
     pub contact_url: Option<String>,
+    /// Where a vendor wants receipt reports (design.md §19.2); else `contact_email`
+    #[sqlx(default)]
+    pub receiving_report_email: Option<String>,
     pub is_carrier: bool,
     pub is_vendor: bool,
     pub is_customer: bool,

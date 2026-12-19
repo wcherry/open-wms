@@ -12,7 +12,7 @@ use log::info;
 
 pub use dto::*;
 pub use domain::*;
-pub use service::{change_load_status, save_load, find_all_pallets_for_load, find_load, find_lots_for_pallet, find_lots_for_pallets, insert_pallet, pallet_minutes, dock_minutes, LOAD_COLUMNS};
+pub use service::{change_load_status, save_load, find_all_pallets_for_load, find_load, find_lots_for_pallet, find_lots_for_pallets, insert_pallet, pallet_minutes, dock_minutes, pallet_scan_code_in_use, LOAD_COLUMNS};
 use service::*;
 use helper::*;
 
@@ -170,9 +170,10 @@ pub async fn scan_pallet_for_load(
         ("load_id" = i64, Path, description = "Id of the load"),
         ("pallet_id" = i64, Path, description = "Id of a pallet on the load"),
     ),
+    request_body(content = Option<crate::receipts::service::ReceiveDto>, description = "Optional counts (design.md §19.2): lots left out are received as expected"),
     responses(
-        (status = 200, body = CreateResponseDto, description = "The pallet's incoming lots are marked RECEIVED; returns the pallet id. The load becomes UNLOADING."),
-        (status = 400, description = "The load isn't an open receiving load"),
+        (status = 200, body = CreateResponseDto, description = "The pallet's incoming lots are marked RECEIVED, at the counted quantities; damaged units are split onto lots on a DAMAGE hold. Returns the pallet id. The load becomes UNLOADING."),
+        (status = 400, description = "The load isn't an open receiving load, or a count is wrong: over the allowance, damage without a reason, or the wrong serials"),
         (status = 403, description = "The caller is neither an admin nor a worker"),
         (status = 404, description = "The pallet isn't on that load"),
     ),
@@ -184,12 +185,16 @@ pub async fn scan_pallet_for_load(
 #[put("/loads/{load_id}/receive/{pallet_id}")]
 pub async fn put_load_receive_pallet(
     path: web::Path<(i64, i64)> ,
+    body: Option<web::Json<crate::receipts::service::ReceiveDto>>,
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     let (load_id, pallet_id) = path.into_inner();
-    let (received, holds, transfer) = receive_pallet_for_load(load_id, pallet_id, user.user_id, &app_state.pool).await?;
+    let counts = body.and_then(|b| b.into_inner().lots).unwrap_or_default();
+    let receipt = receive_pallet_for_load(&app_state, load_id, pallet_id, &counts, user.user_id).await?;
+    let (received, holds, transfer) = (receipt.lots, receipt.holds, receipt.transfer);
+    crate::receipts::service::raise_damaged(&app_state, &receipt.damaged, user.user_id).await?;
     if let Some(transfer) = transfer {
         crate::integrations::emit(&app_state, crate::integrations::event::TRANSFER_RECEIVED, serde_json::json!({ "transferId": transfer, "receivingLoadId": load_id }));
     }

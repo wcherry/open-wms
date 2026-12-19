@@ -112,9 +112,10 @@ async fn loads_move_through_their_lifecycle() {
     assert!(refused["message"].as_str().unwrap().contains("AT_DOCK"), "{refused}");
     set_status(&app, &user, load, "PARKED", StatusCode::BAD_REQUEST).await;
 
-    // A receiving load can't complete with lots still incoming.
+    // A receiving load can't complete with nothing received (pallets not received at completion
+    // are recorded short: design.md §19.2).
     let refused = set_status(&app, &user, load, "COMPLETED", StatusCode::BAD_REQUEST).await;
-    assert!(refused["message"].as_str().unwrap().contains("3 lots that aren't received"), "{refused}");
+    assert!(refused["message"].as_str().unwrap().contains("Nothing on load"), "{refused}");
 
     for code in ["DEMO-R-0001", "DEMO-R-0002", "DEMO-R-0003"] {
         let pallet = pallet_id(&state, code).await;

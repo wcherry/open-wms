@@ -36,5 +36,6 @@ mod users;
 mod layout;
 mod unified_tasks;
 mod appointments;
+mod receipts;
 mod labor;
 mod labor_plan;

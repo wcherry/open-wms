@@ -66,6 +66,7 @@ src/
 ├── integrations/    # webhooks (HMAC-signed events), ASN import, carriers (§15.6)
 ├── gate/            # truck and driver check-in/out (§15.7); matches arrivals to dock appointments
 ├── appointments/    # dock appointments (§19.1): hours, closures, availability, booking, arrival, no-shows, reports (service.rs); the carrier portal (carrier.rs); carrier users and invitations (accounts.rs)
+├── receipts/       # receiving with discrepancies (§19.2): counted receipts, damage splits and holds, unexpected stock, photos, the receipt report (CSV, HTML), vendor email with retries, vendor accuracy (service.rs); routes (mod.rs)
 ├── inventory/ledger.rs # the inventory ledger: every stock change goes through ledger::record (§16.1)
 ├── inventory/uom.rs # units of measure and GTINs; quantities converted to base units at the API edge (§16.2)
 ├── adjustments/ # stock adjustments with reason codes, approval, photo and report (§16.3)

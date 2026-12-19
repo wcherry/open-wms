@@ -43,6 +43,10 @@ pub mod action {
     pub const RELEASE_HOLDS: i32 = 191;
     pub const FREE_SLOT: i32 = 260;
     pub const ASK_TO_REBOOK: i32 = 261;
+    pub const RESEND_RECEIPT: i32 = 270;
+    pub const ACKNOWLEDGE_RECEIPT: i32 = 271;
+    pub const RELEASE_DAMAGE: i32 = 280;
+    pub const SCRAP_DAMAGED: i32 = 282;
     pub const TASK_TO_QUEUE: i32 = 310;
     pub const REASSIGN_TASK: i32 = 311;
     pub const ASSIGN_NEXT_TASK: i32 = 320;
@@ -268,6 +272,29 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                     }
                 }
             }
+            Some(ExceptionCode::ReceiptDiscrepancy) => {
+                let report: Option<String> = query_scalar("SELECT status FROM receipt_reports WHERE load_id = ?").bind(ref_id).fetch_optional(pool).await?;
+                if report.is_some_and(|s| s != crate::receipts::service::status::ACKNOWLEDGED) {
+                    let mut conn = pool.acquire().await?;
+                    if let Ok(to) = crate::receipts::service::email_target_for_load(&mut conn, app_state, ref_id).await? {
+                        actions.push(ResolveAction::new(action::RESEND_RECEIPT, ref_id, format!("Email the receipt report to the vendor ({to}) again")));
+                    }
+                    actions.push(ResolveAction::new(action::ACKNOWLEDGE_RECEIPT, ref_id, format!("Mark the receipt report of load {ref_id} acknowledged by the vendor")));
+                }
+            }
+            Some(ExceptionCode::DamagedOnReceipt) => {
+                let held: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM lot_holds_v WHERE lot_id = ? AND reason = 'DAMAGE')").bind(ref_id).fetch_one(pool).await?;
+                if held {
+                    actions.push(ResolveAction::new(action::RELEASE_DAMAGE, ref_id, format!("Release the DAMAGE hold on lot {ref_id}: the damage is cosmetic, sell it")));
+                }
+                let lot: Option<(i64, String)> = query_as("SELECT item_qty, sku FROM lots WHERE id = ? AND active AND status IN ('RECEIVED', 'STORED') AND item_qty > 0")
+                    .bind(ref_id)
+                    .fetch_optional(pool)
+                    .await?;
+                if let Some((qty, sku)) = lot {
+                    actions.push(ResolveAction::new(action::SCRAP_DAMAGED, ref_id, format!("Scrap the {qty} {sku} with a QUALITY_REJECT adjustment (it may wait for approval)")));
+                }
+            }
             Some(ExceptionCode::WorkerIdle) => {
                 let name: Option<String> = query_scalar(
                     "SELECT u.first_name || ' ' || u.last_name FROM users u
@@ -481,6 +508,51 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
                 format!("Marked appointment {ref_id} a no-show and emailed {emailed} carrier users to book again")
             } else {
                 format!("Marked appointment {ref_id} a no-show; its slot is free")
+            }
+        }
+        action::RESEND_RECEIPT => {
+            let to = crate::receipts::service::send_now(app_state, ref_id, user.user_id).await?;
+            format!("Emailed the receipt report of load {ref_id} to {to}")
+        }
+        action::ACKNOWLEDGE_RECEIPT => {
+            crate::receipts::service::set_status(app_state, ref_id, crate::receipts::service::status::ACKNOWLEDGED, None, user.user_id).await?;
+            format!("Marked the receipt report of load {ref_id} acknowledged")
+        }
+        action::RELEASE_DAMAGE | action::SCRAP_DAMAGED => {
+            if !crate::auth::rbac::has(user, crate::auth::rbac::Permission::ManageQuality) {
+                return Err(FlowError::Invalid(format!("Your role ({}) may not release or scrap held stock", user.role)));
+            }
+            let holds: Vec<i64> = query_scalar("SELECT DISTINCT hold_id FROM lot_holds_v WHERE lot_id = ? AND reason = 'DAMAGE' ORDER BY hold_id")
+                .bind(ref_id)
+                .fetch_all(pool)
+                .await?;
+            if chosen.action_id == action::RELEASE_DAMAGE {
+                let note = format!("Damage is cosmetic (exception {})", ex.id.unwrap_or_default());
+                for id in &holds {
+                    crate::quality::service::release(app_state, *id, Some(&note), user.user_id).await?;
+                }
+                format!("Released the DAMAGE hold on lot {ref_id}")
+            } else {
+                let qty: i64 = query_scalar("SELECT item_qty FROM lots WHERE id = ?").bind(ref_id).fetch_one(pool).await?;
+                let adjustment = crate::adjustments::service::request(
+                    app_state,
+                    &crate::adjustments::service::AdjustmentDto {
+                        lot_id: ref_id,
+                        qty_delta: -qty,
+                        reason_code: crate::quality::service::QUALITY_REJECT.to_string(),
+                        note: Some(format!("Arrived damaged (exception {})", ex.id.unwrap_or_default())),
+                    },
+                    user.user_id,
+                )
+                .await?;
+                if adjustment.status == "POSTED" {
+                    for id in &holds {
+                        crate::quality::service::release(app_state, *id, Some("Scrapped"), user.user_id).await?;
+                    }
+                    format!("Scrapped {qty} of lot {ref_id} (adjustment {})", adjustment.id)
+                } else {
+                    format!("Asked to scrap {qty} of lot {ref_id}: adjustment {} waits for approval, and the lot stays on hold", adjustment.id)
+                }
             }
         }
         action::ASSIGN_NEXT_TASK => {

@@ -40,6 +40,12 @@ pub struct Load {
     /// The carrier's name, for display
     #[sqlx(default)]
     pub carrier_name: Option<String>,
+    /// The vendor sending a receiving load (design.md §19.2)
+    #[sqlx(default)]
+    pub vendor_company_id: Option<i64>,
+    /// The vendor's name, for display
+    #[sqlx(default)]
+    pub vendor_name: Option<String>,
     /// When the load finished (status `COMPLETED`)
     #[sqlx(default)]
     pub completed_at: Option<chrono::DateTime<chrono::Utc>>,

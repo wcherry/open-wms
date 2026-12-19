@@ -723,6 +723,8 @@ class AsnDto {
   final int? carrierCompanyId;
   final DateTime expectedDelivery;
   final List<AsnPalletDto> pallets;
+  /// The vendor company (`isVendor`) sending it; its receipt report goes to the vendor (design.md §19.2)
+  final int? vendorCompanyId;
   final int warehouseId;
 
   const AsnDto({
@@ -730,6 +732,7 @@ class AsnDto {
     this.carrierCompanyId,
     required this.expectedDelivery,
     required this.pallets,
+    this.vendorCompanyId,
     required this.warehouseId,
   });
 
@@ -738,6 +741,7 @@ class AsnDto {
         carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
         expectedDelivery: DateTime.parse(json['expectedDelivery'] as String),
         pallets: (json['pallets'] as List<dynamic>).map((e) => AsnPalletDto.fromJson(e as Map<String, dynamic>)).toList(),
+        vendorCompanyId: json['vendorCompanyId'] == null ? null : (json['vendorCompanyId'] as num).toInt(),
         warehouseId: (json['warehouseId'] as num).toInt(),
       );
 
@@ -746,6 +750,7 @@ class AsnDto {
         'carrierCompanyId': carrierCompanyId,
         'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
         'pallets': pallets.map((e) => e.toJson()).toList(),
+        'vendorCompanyId': vendorCompanyId,
         'warehouseId': warehouseId,
       };
 }
@@ -2148,6 +2153,8 @@ class CompanyDto {
   final bool isVendor;
   /// Company name
   final String name;
+  /// Where a vendor wants receipt reports (design.md §19.2); else `contactEmail`
+  final String? receivingReportEmail;
   /// METADATA: Updated at timestamp
   final DateTime? updatedAt;
   /// METADATA: Updated by user id
@@ -2169,6 +2176,7 @@ class CompanyDto {
     required this.isCustomer,
     required this.isVendor,
     required this.name,
+    this.receivingReportEmail,
     this.updatedAt,
     this.updatedBy,
   });
@@ -2189,6 +2197,7 @@ class CompanyDto {
         isCustomer: json['isCustomer'] as bool,
         isVendor: json['isVendor'] as bool,
         name: json['name'] as String,
+        receivingReportEmail: json['receivingReportEmail'] == null ? null : json['receivingReportEmail'] as String,
         updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
         updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
       );
@@ -2209,6 +2218,7 @@ class CompanyDto {
         'isCustomer': isCustomer,
         'isVendor': isVendor,
         'name': name,
+        'receivingReportEmail': receivingReportEmail,
         'updatedAt': updatedAt?.toUtc().toIso8601String(),
         'updatedBy': updatedBy,
       };
@@ -3747,6 +3757,79 @@ class ExceptionKpis {
         'byCode': byCode.map((e) => e.toJson()).toList(),
         'errors': errors,
         'warnings': warnings,
+      };
+}
+
+/// Stock that arrived but wasn't on the ASN.
+class ExtraDto {
+  final DateTime? bestBy;
+  final String? lotCode;
+  final String? note;
+  /// The new pallet's scan code; absent makes one (`X-` + load + number)
+  final String? palletScanCode;
+  /// In the item's base unit
+  final int qty;
+  /// For items tracked by serial from receipt (FULL): one per unit
+  final List<String>? serials;
+  final String sku;
+
+  const ExtraDto({
+    this.bestBy,
+    this.lotCode,
+    this.note,
+    this.palletScanCode,
+    required this.qty,
+    this.serials,
+    required this.sku,
+  });
+
+  factory ExtraDto.fromJson(Map<String, dynamic> json) => ExtraDto(
+        bestBy: json['bestBy'] == null ? null : DateTime.parse(json['bestBy'] as String),
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        note: json['note'] == null ? null : json['note'] as String,
+        palletScanCode: json['palletScanCode'] == null ? null : json['palletScanCode'] as String,
+        qty: (json['qty'] as num).toInt(),
+        serials: json['serials'] == null ? null : (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bestBy': bestBy?.toUtc().toIso8601String(),
+        'lotCode': lotCode,
+        'note': note,
+        'palletScanCode': palletScanCode,
+        'qty': qty,
+        'serials': serials,
+        'sku': sku,
+      };
+}
+
+/// The pallet and lot made for unexpected stock.
+class ExtraResult {
+  final int id;
+  final int lotId;
+  final int palletId;
+  final String palletScanCode;
+
+  const ExtraResult({
+    required this.id,
+    required this.lotId,
+    required this.palletId,
+    required this.palletScanCode,
+  });
+
+  factory ExtraResult.fromJson(Map<String, dynamic> json) => ExtraResult(
+        id: (json['id'] as num).toInt(),
+        lotId: (json['lotId'] as num).toInt(),
+        palletId: (json['palletId'] as num).toInt(),
+        palletScanCode: json['palletScanCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'lotId': lotId,
+        'palletId': palletId,
+        'palletScanCode': palletScanCode,
       };
 }
 
@@ -5713,6 +5796,8 @@ class LoadDto {
   final DateTime? updatedAt;
   /// METADATA: Updated by user id
   final int? updatedBy;
+  /// The vendor company (`companies.is_vendor`) sending a receiving load; its receipt report goes to it (design.md §19.2)
+  final int? vendorCompanyId;
   /// The warehouse id where the load is to be delivered or picked up
   final int warehouseId;
 
@@ -5732,6 +5817,7 @@ class LoadDto {
     required this.type,
     this.updatedAt,
     this.updatedBy,
+    this.vendorCompanyId,
     required this.warehouseId,
   });
 
@@ -5751,6 +5837,7 @@ class LoadDto {
         type: json['type'] as String,
         updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
         updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        vendorCompanyId: json['vendorCompanyId'] == null ? null : (json['vendorCompanyId'] as num).toInt(),
         warehouseId: (json['warehouseId'] as num).toInt(),
       );
 
@@ -5770,6 +5857,7 @@ class LoadDto {
         'type': type,
         'updatedAt': updatedAt?.toUtc().toIso8601String(),
         'updatedBy': updatedBy,
+        'vendorCompanyId': vendorCompanyId,
         'warehouseId': warehouseId,
       };
 }
@@ -5970,6 +6058,23 @@ class LoadStatusDto {
       };
 }
 
+class LoadVendorDto {
+  /// A vendor company, or null to clear
+  final int? vendorCompanyId;
+
+  const LoadVendorDto({
+    this.vendorCompanyId,
+  });
+
+  factory LoadVendorDto.fromJson(Map<String, dynamic> json) => LoadVendorDto(
+        vendorCompanyId: json['vendorCompanyId'] == null ? null : (json['vendorCompanyId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'vendorCompanyId': vendorCompanyId,
+      };
+}
+
 /// What publishing would do to the warehouse's locations.
 class LocationDiff {
   final List<DiffAdded> added;
@@ -6094,6 +6199,53 @@ class LoginResponseDto {
         'tenant': tenant,
         'token': token,
         'user': user.toJson(),
+      };
+}
+
+/// What arrived of one expected lot.
+class LotCountDto {
+  /// Why they are damaged (needed with `qtyDamaged`), e.g. "Crushed"
+  final String? damageReason;
+  /// The damaged units' serials (FULL items with `qtyDamaged`)
+  final List<String>? damagedSerials;
+  final int lotId;
+  final String? note;
+  /// Damaged units; they are split off onto their own lot, on a DAMAGE hold
+  final int? qtyDamaged;
+  /// Good units received
+  final int qtyReceived;
+  /// For items tracked by serial from receipt (FULL): the serials that arrived, good and
+  /// damaged. Not needed when every registered serial arrived.
+  final List<String>? serials;
+
+  const LotCountDto({
+    this.damageReason,
+    this.damagedSerials,
+    required this.lotId,
+    this.note,
+    this.qtyDamaged,
+    required this.qtyReceived,
+    this.serials,
+  });
+
+  factory LotCountDto.fromJson(Map<String, dynamic> json) => LotCountDto(
+        damageReason: json['damageReason'] == null ? null : json['damageReason'] as String,
+        damagedSerials: json['damagedSerials'] == null ? null : (json['damagedSerials'] as List<dynamic>).map((e) => e as String).toList(),
+        lotId: (json['lotId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        qtyDamaged: json['qtyDamaged'] == null ? null : (json['qtyDamaged'] as num).toInt(),
+        qtyReceived: (json['qtyReceived'] as num).toInt(),
+        serials: json['serials'] == null ? null : (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'damageReason': damageReason,
+        'damagedSerials': damagedSerials,
+        'lotId': lotId,
+        'note': note,
+        'qtyDamaged': qtyDamaged,
+        'qtyReceived': qtyReceived,
+        'serials': serials,
       };
 }
 
@@ -9533,6 +9685,216 @@ class RateQuote {
       };
 }
 
+/// A receiving load's receipt report.
+class ReceiptReport {
+  final DateTime? acknowledgedAt;
+  final DateTime? arrivedAt;
+  final String? carrierName;
+  final DateTime? completedAt;
+  /// Why the email was skipped, or the last error
+  final String? emailNote;
+  /// NONE, PENDING, SENT, FAILED or SKIPPED
+  final String emailStatus;
+  final List<ReportExtra> extras;
+  final int id;
+  final List<ReportLine> lines;
+  final int loadId;
+  final String? note;
+  final List<ReportPhoto> photos;
+  final String referenceNumber;
+  final int schemaVersion;
+  final DateTime? sentAt;
+  final String? sentTo;
+  /// OPEN, SENT or ACKNOWLEDGED
+  final String status;
+  final Totals totals;
+  final int? vendorCompanyId;
+  final String? vendorName;
+  final int warehouseId;
+  final String? warehouseName;
+
+  const ReceiptReport({
+    this.acknowledgedAt,
+    this.arrivedAt,
+    this.carrierName,
+    this.completedAt,
+    this.emailNote,
+    required this.emailStatus,
+    required this.extras,
+    required this.id,
+    required this.lines,
+    required this.loadId,
+    this.note,
+    required this.photos,
+    required this.referenceNumber,
+    required this.schemaVersion,
+    this.sentAt,
+    this.sentTo,
+    required this.status,
+    required this.totals,
+    this.vendorCompanyId,
+    this.vendorName,
+    required this.warehouseId,
+    this.warehouseName,
+  });
+
+  factory ReceiptReport.fromJson(Map<String, dynamic> json) => ReceiptReport(
+        acknowledgedAt: json['acknowledgedAt'] == null ? null : DateTime.parse(json['acknowledgedAt'] as String),
+        arrivedAt: json['arrivedAt'] == null ? null : DateTime.parse(json['arrivedAt'] as String),
+        carrierName: json['carrierName'] == null ? null : json['carrierName'] as String,
+        completedAt: json['completedAt'] == null ? null : DateTime.parse(json['completedAt'] as String),
+        emailNote: json['emailNote'] == null ? null : json['emailNote'] as String,
+        emailStatus: json['emailStatus'] as String,
+        extras: (json['extras'] as List<dynamic>).map((e) => ReportExtra.fromJson(e as Map<String, dynamic>)).toList(),
+        id: (json['id'] as num).toInt(),
+        lines: (json['lines'] as List<dynamic>).map((e) => ReportLine.fromJson(e as Map<String, dynamic>)).toList(),
+        loadId: (json['loadId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        photos: (json['photos'] as List<dynamic>).map((e) => ReportPhoto.fromJson(e as Map<String, dynamic>)).toList(),
+        referenceNumber: json['referenceNumber'] as String,
+        schemaVersion: (json['schemaVersion'] as num).toInt(),
+        sentAt: json['sentAt'] == null ? null : DateTime.parse(json['sentAt'] as String),
+        sentTo: json['sentTo'] == null ? null : json['sentTo'] as String,
+        status: json['status'] as String,
+        totals: Totals.fromJson(json['totals'] as Map<String, dynamic>),
+        vendorCompanyId: json['vendorCompanyId'] == null ? null : (json['vendorCompanyId'] as num).toInt(),
+        vendorName: json['vendorName'] == null ? null : json['vendorName'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        warehouseName: json['warehouseName'] == null ? null : json['warehouseName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'acknowledgedAt': acknowledgedAt?.toUtc().toIso8601String(),
+        'arrivedAt': arrivedAt?.toUtc().toIso8601String(),
+        'carrierName': carrierName,
+        'completedAt': completedAt?.toUtc().toIso8601String(),
+        'emailNote': emailNote,
+        'emailStatus': emailStatus,
+        'extras': extras.map((e) => e.toJson()).toList(),
+        'id': id,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'loadId': loadId,
+        'note': note,
+        'photos': photos.map((e) => e.toJson()).toList(),
+        'referenceNumber': referenceNumber,
+        'schemaVersion': schemaVersion,
+        'sentAt': sentAt?.toUtc().toIso8601String(),
+        'sentTo': sentTo,
+        'status': status,
+        'totals': totals.toJson(),
+        'vendorCompanyId': vendorCompanyId,
+        'vendorName': vendorName,
+        'warehouseId': warehouseId,
+        'warehouseName': warehouseName,
+      };
+}
+
+/// A receipt report without its lines.
+class ReceiptReportSummary {
+  final DateTime? completedAt;
+  final bool discrepancy;
+  final String emailStatus;
+  final int id;
+  final int lines;
+  final int linesAsExpected;
+  final int loadId;
+  final String referenceNumber;
+  final DateTime? sentAt;
+  final String status;
+  final int unitsDamaged;
+  final int unitsExpected;
+  final int unitsExtra;
+  final int unitsOver;
+  final int unitsReceived;
+  final int unitsShort;
+  final int? vendorCompanyId;
+  final String? vendorName;
+  final int warehouseId;
+
+  const ReceiptReportSummary({
+    this.completedAt,
+    required this.discrepancy,
+    required this.emailStatus,
+    required this.id,
+    required this.lines,
+    required this.linesAsExpected,
+    required this.loadId,
+    required this.referenceNumber,
+    this.sentAt,
+    required this.status,
+    required this.unitsDamaged,
+    required this.unitsExpected,
+    required this.unitsExtra,
+    required this.unitsOver,
+    required this.unitsReceived,
+    required this.unitsShort,
+    this.vendorCompanyId,
+    this.vendorName,
+    required this.warehouseId,
+  });
+
+  factory ReceiptReportSummary.fromJson(Map<String, dynamic> json) => ReceiptReportSummary(
+        completedAt: json['completedAt'] == null ? null : DateTime.parse(json['completedAt'] as String),
+        discrepancy: json['discrepancy'] as bool,
+        emailStatus: json['emailStatus'] as String,
+        id: (json['id'] as num).toInt(),
+        lines: (json['lines'] as num).toInt(),
+        linesAsExpected: (json['linesAsExpected'] as num).toInt(),
+        loadId: (json['loadId'] as num).toInt(),
+        referenceNumber: json['referenceNumber'] as String,
+        sentAt: json['sentAt'] == null ? null : DateTime.parse(json['sentAt'] as String),
+        status: json['status'] as String,
+        unitsDamaged: (json['unitsDamaged'] as num).toInt(),
+        unitsExpected: (json['unitsExpected'] as num).toInt(),
+        unitsExtra: (json['unitsExtra'] as num).toInt(),
+        unitsOver: (json['unitsOver'] as num).toInt(),
+        unitsReceived: (json['unitsReceived'] as num).toInt(),
+        unitsShort: (json['unitsShort'] as num).toInt(),
+        vendorCompanyId: json['vendorCompanyId'] == null ? null : (json['vendorCompanyId'] as num).toInt(),
+        vendorName: json['vendorName'] == null ? null : json['vendorName'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'completedAt': completedAt?.toUtc().toIso8601String(),
+        'discrepancy': discrepancy,
+        'emailStatus': emailStatus,
+        'id': id,
+        'lines': lines,
+        'linesAsExpected': linesAsExpected,
+        'loadId': loadId,
+        'referenceNumber': referenceNumber,
+        'sentAt': sentAt?.toUtc().toIso8601String(),
+        'status': status,
+        'unitsDamaged': unitsDamaged,
+        'unitsExpected': unitsExpected,
+        'unitsExtra': unitsExtra,
+        'unitsOver': unitsOver,
+        'unitsReceived': unitsReceived,
+        'unitsShort': unitsShort,
+        'vendorCompanyId': vendorCompanyId,
+        'vendorName': vendorName,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// What a pallet's receipt counted, lot by lot. Lots left out are received as expected.
+class ReceiveDto {
+  final List<LotCountDto>? lots;
+
+  const ReceiveDto({
+    this.lots,
+  });
+
+  factory ReceiveDto.fromJson(Map<String, dynamic> json) => ReceiveDto(
+        lots: json['lots'] == null ? null : (json['lots'] as List<dynamic>).map((e) => LotCountDto.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lots': lots?.map((e) => e.toJson()).toList(),
+      };
+}
+
 class RecentException {
   final int code;
   final DateTime? createdAt;
@@ -9695,6 +10057,194 @@ class ReplenishmentRun {
   Map<String, dynamic> toJson() => {
         'created': created,
         'noReserve': noReserve.map((e) => e.toJson()).toList(),
+      };
+}
+
+class ReportEmailDto {
+  /// Where the vendor wants receipt reports, or null to use its contact email
+  final String? receivingReportEmail;
+
+  const ReportEmailDto({
+    this.receivingReportEmail,
+  });
+
+  factory ReportEmailDto.fromJson(Map<String, dynamic> json) => ReportEmailDto(
+        receivingReportEmail: json['receivingReportEmail'] == null ? null : json['receivingReportEmail'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'receivingReportEmail': receivingReportEmail,
+      };
+}
+
+/// Stock that arrived without being on the ASN.
+class ReportExtra {
+  final DateTime? bestBy;
+  final String? itemName;
+  final String? lotCode;
+  final int lotId;
+  final String? note;
+  final int palletId;
+  final String palletScanCode;
+  final int qty;
+  final String sku;
+
+  const ReportExtra({
+    this.bestBy,
+    this.itemName,
+    this.lotCode,
+    required this.lotId,
+    this.note,
+    required this.palletId,
+    required this.palletScanCode,
+    required this.qty,
+    required this.sku,
+  });
+
+  factory ReportExtra.fromJson(Map<String, dynamic> json) => ReportExtra(
+        bestBy: json['bestBy'] == null ? null : DateTime.parse(json['bestBy'] as String),
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        palletId: (json['palletId'] as num).toInt(),
+        palletScanCode: json['palletScanCode'] as String,
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bestBy': bestBy?.toUtc().toIso8601String(),
+        'itemName': itemName,
+        'lotCode': lotCode,
+        'lotId': lotId,
+        'note': note,
+        'palletId': palletId,
+        'palletScanCode': palletScanCode,
+        'qty': qty,
+        'sku': sku,
+      };
+}
+
+/// One expected lot in the report.
+class ReportLine {
+  /// Within tolerance and nothing damaged
+  final bool asExpected;
+  final String? damageReason;
+  final int damaged;
+  final int? damagedLotId;
+  final int expected;
+  final String? itemName;
+  final String? lotCode;
+  final int lotId;
+  /// The pallet never arrived
+  final bool neverArrived;
+  final String? note;
+  final int over;
+  final int palletId;
+  final String palletScanCode;
+  /// Good units received
+  final int received;
+  final int short;
+  final String sku;
+
+  const ReportLine({
+    required this.asExpected,
+    this.damageReason,
+    required this.damaged,
+    this.damagedLotId,
+    required this.expected,
+    this.itemName,
+    this.lotCode,
+    required this.lotId,
+    required this.neverArrived,
+    this.note,
+    required this.over,
+    required this.palletId,
+    required this.palletScanCode,
+    required this.received,
+    required this.short,
+    required this.sku,
+  });
+
+  factory ReportLine.fromJson(Map<String, dynamic> json) => ReportLine(
+        asExpected: json['asExpected'] as bool,
+        damageReason: json['damageReason'] == null ? null : json['damageReason'] as String,
+        damaged: (json['damaged'] as num).toInt(),
+        damagedLotId: json['damagedLotId'] == null ? null : (json['damagedLotId'] as num).toInt(),
+        expected: (json['expected'] as num).toInt(),
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        neverArrived: json['neverArrived'] as bool,
+        note: json['note'] == null ? null : json['note'] as String,
+        over: (json['over'] as num).toInt(),
+        palletId: (json['palletId'] as num).toInt(),
+        palletScanCode: json['palletScanCode'] as String,
+        received: (json['received'] as num).toInt(),
+        short: (json['short'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'asExpected': asExpected,
+        'damageReason': damageReason,
+        'damaged': damaged,
+        'damagedLotId': damagedLotId,
+        'expected': expected,
+        'itemName': itemName,
+        'lotCode': lotCode,
+        'lotId': lotId,
+        'neverArrived': neverArrived,
+        'note': note,
+        'over': over,
+        'palletId': palletId,
+        'palletScanCode': palletScanCode,
+        'received': received,
+        'short': short,
+        'sku': sku,
+      };
+}
+
+/// A pallet's photo: `GET /api/loads/{loadId}/receive/{palletId}/photo`.
+class ReportPhoto {
+  final int palletId;
+  final String palletScanCode;
+
+  const ReportPhoto({
+    required this.palletId,
+    required this.palletScanCode,
+  });
+
+  factory ReportPhoto.fromJson(Map<String, dynamic> json) => ReportPhoto(
+        palletId: (json['palletId'] as num).toInt(),
+        palletScanCode: json['palletScanCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'palletId': palletId,
+        'palletScanCode': palletScanCode,
+      };
+}
+
+class ReportStatusDto {
+  final String? note;
+  /// OPEN, SENT or ACKNOWLEDGED (the vendor accepted it)
+  final String status;
+
+  const ReportStatusDto({
+    this.note,
+    required this.status,
+  });
+
+  factory ReportStatusDto.fromJson(Map<String, dynamic> json) => ReportStatusDto(
+        note: json['note'] == null ? null : json['note'] as String,
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'note': note,
+        'status': status,
       };
 }
 
@@ -11624,6 +12174,56 @@ class TaskPriorityDto {
       };
 }
 
+/// The totals of a receipt.
+class Totals {
+  /// A line is outside tolerance or damaged, or something unexpected arrived
+  final bool discrepancy;
+  final int lines;
+  final int linesAsExpected;
+  final int unitsDamaged;
+  final int unitsExpected;
+  final int unitsExtra;
+  final int unitsOver;
+  final int unitsReceived;
+  final int unitsShort;
+
+  const Totals({
+    required this.discrepancy,
+    required this.lines,
+    required this.linesAsExpected,
+    required this.unitsDamaged,
+    required this.unitsExpected,
+    required this.unitsExtra,
+    required this.unitsOver,
+    required this.unitsReceived,
+    required this.unitsShort,
+  });
+
+  factory Totals.fromJson(Map<String, dynamic> json) => Totals(
+        discrepancy: json['discrepancy'] as bool,
+        lines: (json['lines'] as num).toInt(),
+        linesAsExpected: (json['linesAsExpected'] as num).toInt(),
+        unitsDamaged: (json['unitsDamaged'] as num).toInt(),
+        unitsExpected: (json['unitsExpected'] as num).toInt(),
+        unitsExtra: (json['unitsExtra'] as num).toInt(),
+        unitsOver: (json['unitsOver'] as num).toInt(),
+        unitsReceived: (json['unitsReceived'] as num).toInt(),
+        unitsShort: (json['unitsShort'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'discrepancy': discrepancy,
+        'lines': lines,
+        'linesAsExpected': linesAsExpected,
+        'unitsDamaged': unitsDamaged,
+        'unitsExpected': unitsExpected,
+        'unitsExtra': unitsExtra,
+        'unitsOver': unitsOver,
+        'unitsReceived': unitsReceived,
+        'unitsShort': unitsShort,
+      };
+}
+
 /// A transfer between warehouses.
 class Transfer {
   final String? carrier;
@@ -12183,6 +12783,78 @@ class ValuationRow {
         'value': value,
         'warehouse': warehouse,
         'warehouseId': warehouseId,
+      };
+}
+
+/// A vendor's receipts in a month.
+class VendorAccuracy {
+  /// Lines as expected, in percent of lines (100 with no lines)
+  final double lineAccuracyPct;
+  final int lines;
+  final int linesAsExpected;
+  /// YYYY-MM
+  final String month;
+  final int shipments;
+  /// Shipments with no difference
+  final int shipmentsAsExpected;
+  final int unitsDamaged;
+  final int unitsExpected;
+  final int unitsExtra;
+  final int unitsOver;
+  final int unitsReceived;
+  final int unitsShort;
+  final int? vendorCompanyId;
+  final String vendorName;
+
+  const VendorAccuracy({
+    required this.lineAccuracyPct,
+    required this.lines,
+    required this.linesAsExpected,
+    required this.month,
+    required this.shipments,
+    required this.shipmentsAsExpected,
+    required this.unitsDamaged,
+    required this.unitsExpected,
+    required this.unitsExtra,
+    required this.unitsOver,
+    required this.unitsReceived,
+    required this.unitsShort,
+    this.vendorCompanyId,
+    required this.vendorName,
+  });
+
+  factory VendorAccuracy.fromJson(Map<String, dynamic> json) => VendorAccuracy(
+        lineAccuracyPct: (json['lineAccuracyPct'] as num).toDouble(),
+        lines: (json['lines'] as num).toInt(),
+        linesAsExpected: (json['linesAsExpected'] as num).toInt(),
+        month: json['month'] as String,
+        shipments: (json['shipments'] as num).toInt(),
+        shipmentsAsExpected: (json['shipmentsAsExpected'] as num).toInt(),
+        unitsDamaged: (json['unitsDamaged'] as num).toInt(),
+        unitsExpected: (json['unitsExpected'] as num).toInt(),
+        unitsExtra: (json['unitsExtra'] as num).toInt(),
+        unitsOver: (json['unitsOver'] as num).toInt(),
+        unitsReceived: (json['unitsReceived'] as num).toInt(),
+        unitsShort: (json['unitsShort'] as num).toInt(),
+        vendorCompanyId: json['vendorCompanyId'] == null ? null : (json['vendorCompanyId'] as num).toInt(),
+        vendorName: json['vendorName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lineAccuracyPct': lineAccuracyPct,
+        'lines': lines,
+        'linesAsExpected': linesAsExpected,
+        'month': month,
+        'shipments': shipments,
+        'shipmentsAsExpected': shipmentsAsExpected,
+        'unitsDamaged': unitsDamaged,
+        'unitsExpected': unitsExpected,
+        'unitsExtra': unitsExtra,
+        'unitsOver': unitsOver,
+        'unitsReceived': unitsReceived,
+        'unitsShort': unitsShort,
+        'vendorCompanyId': vendorCompanyId,
+        'vendorName': vendorName,
       };
 }
 

@@ -200,7 +200,8 @@ async fn companies_without_addresses_and_empty_lists_do_not_crash() {
 
     // No companies at all (the Phase 3 seed adds a demo carrier): the address lookup gets an
     // empty id list.
-    sqlx::query("UPDATE loads SET carrier_company_id = NULL").execute(&state.pool).await.unwrap();
+    sqlx::query("UPDATE loads SET carrier_company_id = NULL, vendor_company_id = NULL").execute(&state.pool).await.unwrap();
+    sqlx::query("UPDATE receipt_reports SET vendor_company_id = NULL").execute(&state.pool).await.unwrap();
     sqlx::query("UPDATE orders SET customer_company_id = NULL, carrier_company_id = NULL").execute(&state.pool).await.unwrap();
     sqlx::query("UPDATE users SET company_id = NULL").execute(&state.pool).await.unwrap();
     sqlx::query("UPDATE dock_appointments SET carrier_company_id = NULL").execute(&state.pool).await.unwrap();

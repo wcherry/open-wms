@@ -94,6 +94,10 @@ export type Load = {
     actualDelivery?: Date,
     completedAt?: Date,
     numberOfPallets: number,
+    carrierName?: string | null,
+    /** The vendor sending a receiving load (design.md §19.2) */
+    vendorCompanyId?: number | null,
+    vendorName?: string | null,
     //METADATA
     createdAt: Date,
     updatedAt: Date,
@@ -296,6 +300,8 @@ export type Company = {
     contactEmail?: string,
     contactFax?: string,
     contactUrl?: string,
+    /** Where a vendor wants receipt reports; else contactEmail */
+    receivingReportEmail?: string | null,
     is_carrier: boolean,
     is_vendor: boolean,
     is_customer: boolean,

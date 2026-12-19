@@ -15,7 +15,8 @@ use super::{CreateLoadDto, LoadDto};
 pub const LOAD_COLUMNS: &str = "loads.*,
     (SELECT COUNT(*) FROM pallets p WHERE p.load_id = loads.id) AS number_of_pallets,
     (SELECT d.name FROM docks d WHERE d.id = loads.dock_id) AS dock_name,
-    (SELECT c.name FROM companies c WHERE c.id = loads.carrier_company_id) AS carrier_name";
+    (SELECT c.name FROM companies c WHERE c.id = loads.carrier_company_id) AS carrier_name,
+    (SELECT c.name FROM companies c WHERE c.id = loads.vendor_company_id) AS vendor_name";
 
 pub async fn find_all_loads(pool: &SqlitePool) -> Result<Vec<Load>, DbError> {
     let loads: Vec<Load> = query_as(sqlx::AssertSqlSafe(format!("SELECT {LOAD_COLUMNS} FROM loads WHERE loads.active ORDER BY datetime(loads.expected_delivery), loads.id")))
@@ -90,7 +91,7 @@ async fn find_loads_expected_between(
 }
 
 pub async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut SqliteConnection) -> Result<i64, DbError> {
-    let result = query("INSERT INTO loads (load_type, status, warehouse_id, customer_address_id, dock_id, reference_number, expected_delivery, carrier_company_id, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?)")
+    let result = query("INSERT INTO loads (load_type, status, warehouse_id, customer_address_id, dock_id, reference_number, expected_delivery, carrier_company_id, vendor_company_id, created_by, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
         .bind(&load.load_type)
         .bind(&load.status)
         .bind(load.warehouse_id)
@@ -99,6 +100,7 @@ pub async fn insert_load(user: &AuthenticatedUser, load: &Load, conn: &mut Sqlit
         .bind(&load.reference_number)
         .bind(load.expected_delivery)
         .bind(load.carrier_company_id)
+        .bind(load.vendor_company_id)
         .bind(user.user_id)
         .bind(user.user_id)
         .execute(conn)
@@ -179,6 +181,12 @@ async fn validate_new_load(create: &CreateLoadDto, conn: &mut SqliteConnection) 
         if !is_carrier {
             return Err(FlowError::Invalid(format!("Company {carrier} isn't a carrier")));
         }
+    }
+    if let Some(vendor) = load.vendor_company_id {
+        if load.load_type != RECEIVING {
+            return Err(FlowError::Invalid("Only a receiving load has a vendor".to_string()));
+        }
+        crate::receipts::service::check_vendor(conn, vendor).await?;
     }
 
     let skus: Vec<&str> = if load.load_type == RECEIVING {
@@ -405,12 +413,14 @@ pub async fn compute_dock_for_load(
 /// Moves a load to `to` if its lifecycle allows it, and returns the updated load.
 ///
 /// - Arriving (`AT_DOCK` or later) sets `actual_delivery`, once; `COMPLETED` sets `completed_at`.
-/// - A receiving load completes only when every lot on it has been received.
+/// - Completing a receiving load records pallets never received as short and builds its receipt
+///   report (design.md §19.2).
 /// - A shipping load completes only when no picks are pending; its lots become `SHIPPED`.
 /// - Cancelling a load cancels its pending picks.
 /// - The orders on the load follow (shipped, or back to unplanned when cancelled; design.md §17.2).
 pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Load> {
     let to: LoadStatus = to.parse().map_err(FlowError::Invalid)?;
+    let mut receipt_email = None;
     let mut trans = app_state.pool.begin().await?;
     let load = find_load(load_id, &mut trans).await?;
     let from: LoadStatus = load.status.parse().unwrap_or(LoadStatus::Scheduled);
@@ -451,14 +461,8 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
         let cause = ledger::Cause::new(ledger::txn_type::SHIP, ledger::ref_type::LOAD, load_id, user.user_id);
         ledger::record(&mut trans, &cause, &before, &after).await?;
     } else if to == LoadStatus::Completed {
-        let incoming: i64 = query_scalar("SELECT COUNT(*) FROM lots WHERE status = ? AND pallet_id IN (SELECT id FROM pallets WHERE load_id = ?)")
-            .bind(lot_status::INCOMING)
-            .bind(load_id)
-            .fetch_one(&mut *trans)
-            .await?;
-        if incoming > 0 {
-            return Err(FlowError::Invalid(format!("Load {load_id} has {incoming} lots that aren't received yet")));
-        }
+        // Pallets never received are short; the receipt report is built (design.md §19.2).
+        receipt_email = Some(crate::receipts::service::on_complete(&mut trans, app_state, load_id, user.user_id).await?);
     } else if to == LoadStatus::Cancelled {
         query("UPDATE picks SET status = 'CANCELLED', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE load_id = ? AND status = 'PENDING'")
             .bind(user.user_id)
@@ -493,16 +497,29 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
     if to == LoadStatus::Completed && load.load_type == SHIPPING {
         crate::shipping::confirm_shipment(app_state, load_id).await;
     }
+    if let Some(send) = receipt_email {
+        crate::receipts::service::after_complete(app_state, load_id, send, user.user_id).await?;
+    }
     Ok(load)
 }
 
-/// Receives a pallet: marks its `INCOMING` lots `RECEIVED`. The load must be an open
-/// receiving load; the first pallet received marks the load arrived and `UNLOADING`. Returns
-/// how many lots changed (0 if the pallet was already received), the QC holds placed on them
-/// (design.md §16.4; pass them to `quality::service::after_placed` once committed), and the
-/// transfer received in full by this pallet, if any (design.md §16.5).
-pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64, pool: &SqlitePool) -> FlowResult<(u64, Vec<i64>, Option<i64>)> {
-    let mut trans = pool.begin().await?;
+/// What receiving a pallet did.
+pub struct Receipt {
+    /// Lots that changed (0 if the pallet was already received)
+    pub lots: u64,
+    /// QC and DAMAGE holds placed (design.md §16.4; pass them to `quality::service::after_placed` once committed)
+    pub holds: Vec<i64>,
+    /// The transfer received in full by this pallet, if any (design.md §16.5)
+    pub transfer: Option<i64>,
+    /// Damaged lots split off (pass them to `receipts::service::raise_damaged` once committed)
+    pub damaged: Vec<crate::receipts::service::Damaged>,
+}
+
+/// Receives a pallet: marks its `INCOMING` lots `RECEIVED`, at the counted quantities when
+/// `counts` are given (design.md §19.2). The load must be an open receiving load; the first
+/// pallet received marks the load arrived and `UNLOADING`.
+pub async fn receive_pallet_for_load(app: &AppState, load_id: i64, pallet_id: i64, counts: &[crate::receipts::service::LotCountDto], user_id: i64) -> FlowResult<Receipt> {
+    let mut trans = app.pool.begin().await?;
     let on_load: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM pallets WHERE id = ? AND load_id = ?)")
         .bind(pallet_id)
         .bind(load_id)
@@ -520,14 +537,22 @@ pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64,
         return Err(FlowError::Invalid(format!("Load {load_id} is {status}")));
     }
 
-    // Serial-tracked lots need their serials (design.md §16.8).
-    let incoming: Vec<i64> = query_scalar("SELECT id FROM lots WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) AND status = ?")
+    let incoming: Vec<i64> = query_scalar("SELECT id FROM lots WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) AND status = ? ORDER BY id")
         .bind(pallet_id)
         .bind(lot_status::INCOMING)
         .fetch_all(&mut *trans)
         .await?;
-    crate::serials::service::on_receive(&mut trans, &incoming, pallet_id, user_id).await?;
+    let transfer: Option<i64> = query_scalar("SELECT transfer_id FROM loads WHERE id = ?").bind(load_id).fetch_one(&mut *trans).await?;
     let before = ledger::snapshot_pallet(&mut trans, pallet_id).await?;
+    // The counts: short, damaged and over (design.md §19.2), with a receipt line per lot.
+    let counted = crate::receipts::service::count_in(&mut trans, app, load_id, pallet_id, &incoming, counts, transfer.is_some(), user_id).await?;
+    // Serial-tracked lots need their serials (design.md §16.8); the damaged split-offs too.
+    let receiving: Vec<i64> = query_scalar("SELECT id FROM lots WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) AND status = ? ORDER BY id")
+        .bind(pallet_id)
+        .bind(lot_status::INCOMING)
+        .fetch_all(&mut *trans)
+        .await?;
+    crate::serials::service::on_receive(&mut trans, &receiving, pallet_id, user_id).await?;
     let result = query("UPDATE lots
         SET status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
         WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) AND status = ?")
@@ -537,9 +562,9 @@ pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64,
         .bind(lot_status::INCOMING)
         .execute(&mut *trans)
         .await?;
-    let after = ledger::snapshot_pallet(&mut trans, pallet_id).await?;
+    // A lot counted at none was never on hand: no ledger row.
+    let after: Vec<_> = ledger::snapshot_pallet(&mut trans, pallet_id).await?.into_iter().filter(|l| !counted.removed.contains(&l.id)).collect();
     // A transferred pallet comes in as TRANSFER_IN (design.md §16.5).
-    let transfer: Option<i64> = query_scalar("SELECT transfer_id FROM loads WHERE id = ?").bind(load_id).fetch_one(&mut *trans).await?;
     let (txn, note) = match transfer {
         Some(t) => (ledger::txn_type::TRANSFER_IN, format!("Load {load_id}, transfer {t}")),
         None => (ledger::txn_type::RECEIVE, format!("Load {load_id}")),
@@ -558,11 +583,14 @@ pub async fn receive_pallet_for_load(load_id: i64, pallet_id: i64, user_id: i64,
         .await?;
     crate::appointments::service::on_load_status(&mut trans, load_id, "UNLOADING", user_id).await?;
 
-    let holds = if result.rows_affected() > 0 { crate::quality::service::on_receipt(&mut trans, pallet_id, user_id).await? } else { Vec::new() };
+    let mut holds = crate::receipts::service::hold_damaged(&mut trans, &counted.damaged, user_id).await?;
+    if result.rows_affected() > 0 {
+        holds.extend(crate::quality::service::on_receipt(&mut trans, pallet_id, user_id).await?);
+    }
     let received = if transfer.is_some() { crate::transfers::service::after_receipt(&mut trans, load_id, user_id).await? } else { None };
     // The pallet's RECEIVE task is done and its PUTAWAY task made (design.md §21.1)
     let warehouse_id: Option<i64> = sqlx::query_scalar("SELECT warehouse_id FROM loads WHERE id = ?").bind(load_id).fetch_optional(&mut *trans).await?;
     crate::tasks::floor::sync_floor_tasks(&mut trans, warehouse_id, user_id).await?;
     trans.commit().await?;
-    Ok((result.rows_affected(), holds, received))
+    Ok(Receipt { lots: result.rows_affected() + counted.removed.len() as u64, holds, transfer: received, damaged: counted.damaged })
 }

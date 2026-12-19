@@ -30,8 +30,10 @@ pub mod scope {
 pub const QC_PENDING: &str = "QC_PENDING";
 pub const QC_FAILED: &str = "QC_FAILED";
 pub const TEMPERATURE: &str = "TEMPERATURE";
+/// Stock that arrived damaged (design.md §19.2), among others
+pub const DAMAGE: &str = "DAMAGE";
 /// Why stock is held.
-pub const REASONS: [&str; 7] = [QC_PENDING, QC_FAILED, "DAMAGE", "RECALL", "CUSTOMER", "INVESTIGATION", TEMPERATURE];
+pub const REASONS: [&str; 7] = [QC_PENDING, QC_FAILED, DAMAGE, "RECALL", "CUSTOMER", "INVESTIGATION", TEMPERATURE];
 /// The storage space type that takes held stock.
 pub const QUARANTINE: &str = "QUARANTINE";
 /// The adjustment reason a failed REJECT inspection posts.
@@ -635,7 +637,7 @@ pub async fn on_receipt(conn: &mut SqliteConnection, pallet_id: i64, user_id: i6
     let lots: Vec<(i64, i64, String, i64)> = query_as(
         "SELECT l.id, COALESCE(l.warehouse_id, 0), l.sku, l.item_qty FROM lots l
          WHERE l.pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) AND l.status = 'RECEIVED' AND l.active
-           AND NOT EXISTS (SELECT 1 FROM lot_holds_v v WHERE v.lot_id = l.id AND v.reason IN ('QC_PENDING', 'QC_FAILED')) ORDER BY l.id",
+           AND NOT EXISTS (SELECT 1 FROM lot_holds_v v WHERE v.lot_id = l.id AND v.reason IN ('QC_PENDING', 'QC_FAILED', 'DAMAGE')) ORDER BY l.id",
     )
     .bind(pallet_id)
     .fetch_all(&mut *conn)

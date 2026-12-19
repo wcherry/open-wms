@@ -241,6 +241,25 @@ class PalletLot {
       );
 }
 
+/// What arrived of one expected lot (design.md §19.2): good units, damaged units and why.
+class LotCount {
+  final int lotId;
+  final int received;
+  final int damaged;
+  final String? damageReason;
+  final String? note;
+
+  const LotCount({required this.lotId, required this.received, this.damaged = 0, this.damageReason, this.note});
+
+  Map<String, dynamic> toJson() => {
+        'lotId': lotId,
+        'qtyReceived': received,
+        'qtyDamaged': damaged,
+        if (damageReason != null && damageReason!.trim().isNotEmpty) 'damageReason': damageReason!.trim(),
+        if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
+      };
+}
+
 /// A storage location: a putaway suggestion, or where a pallet is.
 class StorageLocation {
   final int id;

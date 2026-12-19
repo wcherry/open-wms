@@ -270,6 +270,40 @@ pub(crate) async fn send_email(app_state: &AppState, to: &str, subject: &str, te
     mailer.send(message).await.map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Sends an email with an HTML alternative to the text and, optionally, one attachment
+/// (file name, content type, bytes).
+pub(crate) async fn send_email_with(
+    app_state: &AppState,
+    to: &str,
+    subject: &str,
+    text: String,
+    html: Option<String>,
+    attachment: Option<(String, &str, Vec<u8>)>,
+) -> Result<(), String> {
+    use lettre::message::{header::ContentType, Attachment, MultiPart, SinglePart};
+    use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+    let url = app_state.config.smtp_url.as_deref().ok_or("SMTP_URL isn't set, so email can't be sent")?;
+    let body = match html {
+        Some(html) => MultiPart::alternative_plain_html(text, html),
+        None => MultiPart::mixed().singlepart(SinglePart::plain(text)),
+    };
+    let body = match attachment {
+        Some((name, content_type, bytes)) => {
+            let content_type = ContentType::parse(content_type).map_err(|e| e.to_string())?;
+            MultiPart::mixed().multipart(body).singlepart(Attachment::new(name).body(bytes, content_type))
+        }
+        None => body,
+    };
+    let message = Message::builder()
+        .from(app_state.config.smtp_from.parse().map_err(|e| format!("SMTP_FROM: {e}"))?)
+        .to(to.parse().map_err(|e| format!("{to}: {e}"))?)
+        .subject(subject)
+        .multipart(body)
+        .map_err(|e| e.to_string())?;
+    let mailer = AsyncSmtpTransport::<Tokio1Executor>::from_url(url).map_err(|e| e.to_string())?.timeout(Some(Duration::from_secs(10))).build();
+    mailer.send(message).await.map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Sends one email or webhook notification and records the attempt.
 async fn deliver(app_state: &AppState, sub: &Subscription, exception_id: Option<i64>, ex: &Exception) -> Result<(), String> {
     let target = sub.target.clone().unwrap_or_default();

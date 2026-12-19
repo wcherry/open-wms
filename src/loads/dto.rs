@@ -34,6 +34,9 @@ pub struct LoadDto {
     /// The carrier company (`companies.is_carrier`) bringing or taking the load
     #[serde(default)]
     pub carrier_company_id: Option<i64>,
+    /// The vendor company (`companies.is_vendor`) sending a receiving load; its receipt report goes to it (design.md §19.2)
+    #[serde(default)]
+    pub vendor_company_id: Option<i64>,
     /// METADATA: Created at timestamp
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     /// METADATA: Updated at timestamp
@@ -61,6 +64,8 @@ impl Into <Load> for LoadDto {
             number_of_pallets: self.number_of_pallets,
             carrier_company_id: self.carrier_company_id,
             carrier_name: None,
+            vendor_company_id: self.vendor_company_id,
+            vendor_name: None,
             completed_at: None,
             dock_name: None,
             next_statuses: vec![],
