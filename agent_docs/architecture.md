@@ -66,6 +66,7 @@ src/
 ├── integrations/    # webhooks (HMAC-signed events), ASN import, carriers (§15.6)
 ├── gate/            # truck and driver check-in/out (§15.7); matches arrivals to dock appointments
 ├── appointments/    # dock appointments (§19.1): hours, closures, availability, booking, arrival, no-shows, reports (service.rs); the carrier portal (carrier.rs); carrier users and invitations (accounts.rs)
+├── labels/         # receiving labels (§19.4): SSCC LPNs at the dock, GS1-128 label data, ZPL, GS1 scans of LPNs (service.rs); routes (mod.rs)
 ├── yard/           # yard management (§19.3): spots, trailers placed at check-in, drop and hook, YARD_MOVE tasks and their confirm, trailer state from loads, detention, the dwell report (service.rs); routes (mod.rs)
 ├── receipts/       # receiving with discrepancies (§19.2): counted receipts, damage splits and holds, unexpected stock, photos, the receipt report (CSV, HTML), vendor email with retries, vendor accuracy (service.rs); routes (mod.rs)
 ├── inventory/ledger.rs # the inventory ledger: every stock change goes through ledger::record (§16.1)

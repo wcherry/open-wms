@@ -13,6 +13,7 @@ use crate::reports;
 use crate::appointments;
 use crate::receipts;
 use crate::yard;
+use crate::labels;
 use crate::docks;
 use crate::exceptions;
 use crate::inventory;
@@ -207,6 +208,9 @@ use crate::sso;
         yard::get_next_move,
         yard::put_free_hours,
         yard::get_dwell,
+        labels::post_label,
+        labels::get_label,
+        labels::get_open_pallets,
         packing::get_carton_types,
         packing::post_carton_type,
         packing::put_carton_type,
@@ -454,6 +458,12 @@ use crate::sso;
             crate::yard::ConfirmMoveDto,
             crate::yard::FreeHoursDto,
             crate::gate::CheckOutDto,
+            crate::labels::service::PalletLabel,
+            crate::labels::service::LabelBarcode,
+            crate::labels::service::LabelLine,
+            crate::labels::service::LabelDto,
+            crate::labels::OpenLoad,
+            crate::labels::OpenPallet,
             crate::tasks::WorkerTasksDto,
             crate::tasks::BulkTasksDto,
             crate::tasks::ConfirmTaskBody,

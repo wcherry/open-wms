@@ -6,7 +6,7 @@ import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:mobile/device_settings.dart';
-import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, ContainerView, IndirectActivity, KitWorkOrder, MoveResult, MoveTask, MyDay, PickTask, QcInspection, QcPending, ServerVersion, ShortPickResult, Task, WorkTask;
+import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, ContainerView, ExtraResult, IndirectActivity, KitWorkOrder, MoveResult, MoveTask, MyDay, OpenLoad, PalletLabel, PickTask, QcInspection, QcPending, ServerVersion, ShortPickResult, Task, WorkTask;
 import 'package:mobile/model.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/token_store.dart';
@@ -297,9 +297,9 @@ class Service {
     return answer == null ? 'Saved offline; it will be sent when the network is back' : (answer as Map<String, dynamic>)['message'] as String;
   }
 
-  /// Records stock that wasn't on the ASN onto a new pallet of the load. Returns the new pallet's
-  /// scan code, or null when it was queued offline.
-  Future<String?> receiveExtra(int loadId, {required String sku, required int qty, String? lotCode, String? note}) async {
+  /// Records stock that wasn't on the ASN onto a new pallet of the load. Returns the new pallet,
+  /// or null when it was queued offline.
+  Future<ExtraResult?> receiveExtra(int loadId, {required String sku, required int qty, String? lotCode, String? note}) async {
     final answer = await sendOrQueue('POST', '/api/loads/$loadId/extras',
         body: {
           'sku': sku.trim(),
@@ -308,7 +308,22 @@ class Service {
           if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
         },
         description: 'Unexpected $qty × ${sku.trim()} on load $loadId');
-    return answer == null ? null : (answer as Map<String, dynamic>)['palletScanCode'] as String;
+    return answer == null ? null : ExtraResult.fromJson(answer as Map<String, dynamic>);
+  }
+
+  /// Receiving loads at the docks with their pallets still to receive, to choose one that came
+  /// without a usable bar code (design.md §19.4). Online only.
+  Future<List<OpenLoad>> openPallets(int warehouseId) async {
+    final response = await _client.get(Uri.parse('$hostName/api/mobile/receiving/open-pallets?warehouseId=$warehouseId'), headers: _headers);
+    return [for (final l in _decode(response) as List<dynamic>) OpenLoad.fromJson(l as Map<String, dynamic>)];
+  }
+
+  /// Gives a pallet of a load its LPN (a new one with [replace] when its code won't scan) and
+  /// returns its label. Online only: the new code must be known before the pallet is scanned.
+  Future<PalletLabel> labelPallet(int loadId, int palletId, {bool replace = false}) async {
+    final response = await _client.post(Uri.parse('$hostName/api/loads/$loadId/pallets/$palletId/label'),
+        headers: _headers, body: jsonEncode({'replace': replace}));
+    return PalletLabel.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
   /// Attaches a photo (JPEG, PNG or WebP) to a received pallet. Online only.
