@@ -55,13 +55,15 @@ pub enum ExceptionCode {
     ReceiptDiscrepancy = 27,
     /// Stock arrived damaged and is on a DAMAGE hold (`ref_id` = the damaged lot's id; design.md §19.2).
     DamagedOnReceipt = 28,
+    /// A trailer has been in the yard past its carrier's free time with loads not finished (`ref_id` = trailer id; design.md §19.3).
+    TrailerDetention = 29,
     TaskStalled = 31,
     /// A worker is clocked in with nothing going on for `worker_idle_minutes` (`ref_id` = user id; design.md §21.2).
     WorkerIdle = 32,
 }
 
 impl ExceptionCode {
-    pub const ALL: [ExceptionCode; 26] = [
+    pub const ALL: [ExceptionCode; 27] = [
         Self::LotExpiry,
         Self::LoadOverdue,
         Self::NoDockAvailable,
@@ -86,6 +88,7 @@ impl ExceptionCode {
         Self::AppointmentNoShow,
         Self::ReceiptDiscrepancy,
         Self::DamagedOnReceipt,
+        Self::TrailerDetention,
         Self::TaskStalled,
         Self::WorkerIdle,
     ];
@@ -121,6 +124,7 @@ impl ExceptionCode {
             Self::AppointmentNoShow => "APPOINTMENT_NO_SHOW",
             Self::ReceiptDiscrepancy => "RECEIPT_DISCREPANCY",
             Self::DamagedOnReceipt => "DAMAGED_ON_RECEIPT",
+            Self::TrailerDetention => "TRAILER_DETENTION",
             Self::TaskStalled => "TASK_STALLED",
             Self::WorkerIdle => "WORKER_IDLE",
         }
@@ -153,6 +157,7 @@ impl ExceptionCode {
             Self::AppointmentNoShow => "A booked truck didn't arrive for its dock appointment",
             Self::ReceiptDiscrepancy => "A receipt differed from what the ASN said",
             Self::DamagedOnReceipt => "Stock arrived damaged",
+            Self::TrailerDetention => "A trailer has waited in the yard past its carrier's free time",
             Self::TaskStalled => "A task has been in progress far longer than it should take",
             Self::WorkerIdle => "A worker is clocked in with no task, activity or scan for a while",
         }
@@ -176,6 +181,7 @@ impl ExceptionCode {
             Self::QcOverdue => "HOLD",
             Self::TransferOverdue => "TRANSFER",
             Self::AppointmentNoShow => "APPOINTMENT",
+            Self::TrailerDetention => "TRAILER",
             Self::TaskStalled => "TASK",
             Self::WorkerIdle => "USER",
         }
@@ -189,7 +195,7 @@ pub struct ExceptionCodeInfo {
     pub code: i32,
     pub name: &'static str,
     pub description: &'static str,
-    /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD or TRANSFER
+    /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD, TRANSFER, APPOINTMENT, TRAILER, TASK or USER
     pub ref_kind: &'static str,
 }
 

@@ -96,7 +96,7 @@ pub async fn prune_requests(pool: &SqlitePool) -> Result<u64, sqlx::Error> {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkTask {
-    /// PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY or COUNT
+    /// PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY, COUNT or YARD_MOVE
     pub kind: String,
     /// `KIND:id`, to skip it in the next request
     pub key: String,
@@ -200,6 +200,13 @@ async fn work_task(conn: &mut sqlx::SqliteConnection, id: i64) -> Result<WorkTas
             // The suggested location; the worker may choose another
             work.location = t.to_location.clone();
         }
+        "YARD_MOVE" => {
+            // The destination is what the jockey scans to confirm (design.md §19.3)
+            work.detail = format!("Trailer {} from {} to {}", t.trailer_number.clone().unwrap_or_default(),
+                t.trailer_from.clone().unwrap_or_else(|| "where it is".to_string()), t.to_location.clone().unwrap_or_default());
+            work.scan_code = t.to_scan_code.clone();
+            work.location = t.to_location.clone();
+        }
         "COUNT" => {
             work.detail = format!("Due {}", t.due_at.map(|d| (d - chrono::Duration::days(1)).format("%Y-%m-%d").to_string()).unwrap_or_default());
         }
@@ -221,7 +228,7 @@ fn list(q: &HashMap<String, String>, name: &str) -> Vec<String> {
     get, tag = "Mobile", path = "/api/mobile/tasks/next",
     params(
         ("warehouseId" = i64, Query, description = "The warehouse"),
-        ("kinds" = Option<String>, Query, description = "Only these kinds, comma-separated: PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY, COUNT"),
+        ("kinds" = Option<String>, Query, description = "Only these kinds, comma-separated: PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY, COUNT, YARD_MOVE"),
         ("skip" = Option<String>, Query, description = "Task keys to skip first, comma-separated (e.g. PICK:12); same as PUT /tasks/{id}/skip"),
         ("zone" = Option<String>, Query, description = "Only claim open tasks in this storage region (zone picking)"),
     ),

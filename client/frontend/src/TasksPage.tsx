@@ -15,12 +15,12 @@ import PanelBar from './components/PanelBar';
 import type { FloorWorker, Task } from './api-types';
 import type { BaseProps, Warehouse } from './schema';
 
-export const TASK_KINDS = ['PICK', 'REPLENISH', 'MOVE', 'RECEIVE', 'PUTAWAY', 'COUNT'] as const;
+export const TASK_KINDS = ['PICK', 'REPLENISH', 'MOVE', 'RECEIVE', 'PUTAWAY', 'COUNT', 'YARD_MOVE'] as const;
 const COLUMNS = ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] as const;
 const label = (s: string) => s.replace(/_/g, ' ').toLowerCase();
-const kindLabel = (k: string) => (k === 'PUTAWAY' ? 'put away' : k.toLowerCase());
+const kindLabel = (k: string) => (k === 'PUTAWAY' ? 'put away' : k === 'YARD_MOVE' ? 'yard move' : k.toLowerCase());
 /** Moves, replenishments and counts can be cancelled here; the rest follow their cause. */
-export const cancellable = (t: Task) => ['MOVE', 'REPLENISH', 'COUNT'].includes(t.kind);
+export const cancellable = (t: Task) => ['MOVE', 'REPLENISH', 'COUNT', 'YARD_MOVE'].includes(t.kind);
 
 /** "12 min", "3 h 5 min" or "2 d" since `iso`. */
 export function age(iso?: string | null, now = Date.now()): string {

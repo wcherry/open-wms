@@ -88,7 +88,7 @@ Planned: `roadmaps/group-c-returns.md` (decisions made 2026-12-14; one PR).
 
 ## D. Dock, yard and inbound planning
 
-Planned: `roadmaps/group-d-dock-yard-inbound.md` (decisions made 2026-12-14). D1 and D2 are built (design.md §19.1, §19.2); D3 and D4 are next.
+Planned: `roadmaps/group-d-dock-yard-inbound.md` (decisions made 2026-12-14). D1, D2 and D3 are built (design.md §19.1–§19.3); D4 is next.
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|

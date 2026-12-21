@@ -26,7 +26,10 @@ pub mod kind {
     pub const RECEIVE: &str = "RECEIVE";
     pub const PUTAWAY: &str = "PUTAWAY";
     pub const COUNT: &str = "COUNT";
-    pub const ALL: [&str; 6] = [PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY, COUNT];
+    /// A trailer to a yard spot or a dock (design.md §19.3). Not in any role's order: a worker
+    /// gets one when they ask for yard moves (or have it in their own list).
+    pub const YARD_MOVE: &str = "YARD_MOVE";
+    pub const ALL: [&str; 7] = [PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY, COUNT, YARD_MOVE];
 }
 
 pub mod event {
@@ -230,7 +233,7 @@ pub async fn record(conn: &mut SqliteConnection, task_id: i64, event: &str, user
 pub struct Task {
     pub id: i64,
     pub warehouse_id: i64,
-    /// PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY or COUNT
+    /// PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY, COUNT or YARD_MOVE
     pub kind: String,
     /// OPEN, ASSIGNED, IN_PROGRESS, DONE, SHORT or CANCELLED
     pub status: String,
@@ -258,8 +261,16 @@ pub struct Task {
     pub from_location: Option<String>,
     pub from_scan_code: Option<String>,
     pub to_storage_id: Option<i64>,
+    /// The destination: a location, or for YARD_MOVE "Dock #1" or "Spot S1"
     pub to_location: Option<String>,
+    /// What to scan at the destination
     pub to_scan_code: Option<String>,
+    /// YARD_MOVE: the trailer, its destination and where it was (design.md §19.3)
+    pub trailer_id: Option<i64>,
+    pub trailer_number: Option<String>,
+    pub to_dock_id: Option<i64>,
+    pub to_yard_spot_id: Option<i64>,
+    pub trailer_from: Option<String>,
     pub load_id: Option<i64>,
     pub load_reference: Option<String>,
     pub pallet_id: Option<i64>,
@@ -314,12 +325,16 @@ const TASK_SELECT: &str = "SELECT t.id, t.warehouse_id, t.kind, t.status, t.prio
             WHEN 'REPLENISH' THEN 'Replenish ' || COALESCE(d.name, '') || ' with ' || COALESCE(t.qty || ' x ' || lo.sku, 'pallet ' || pa.scan_code)
             WHEN 'RECEIVE' THEN 'Receive pallet ' || pa.scan_code
             WHEN 'PUTAWAY' THEN 'Put away pallet ' || pa.scan_code
-            WHEN 'COUNT' THEN 'Count ' || f.name END, t.kind) AS title,
+            WHEN 'COUNT' THEN 'Count ' || f.name
+            WHEN 'YARD_MOVE' THEN 'Move trailer ' || yt.trailer_number || ' to ' || COALESCE('dock ' || td.name, 'spot ' || ts.name) END, t.kind) AS title,
         t.assigned_to, CASE WHEN u.id IS NULL THEN NULL ELSE u.first_name || ' ' || u.last_name END AS assigned_to_name,
         t.created_at, t.claimed_at, t.started_at, t.finished_at, t.due_at, t.zone, lo.sku,
         CASE t.kind WHEN 'PICK' THEN p.qty ELSE t.qty END AS qty,
         f.id AS from_storage_id, f.name AS from_location, f.scan_code AS from_scan_code,
-        t.to_storage_id, d.name AS to_location, d.scan_code AS to_scan_code,
+        t.to_storage_id, COALESCE(d.name, 'Dock ' || td.name, 'Spot ' || ts.name) AS to_location,
+        COALESCE(d.scan_code, COALESCE(td.scan_code, td.name), COALESCE(ts.scan_code, ts.name)) AS to_scan_code,
+        t.trailer_id, yt.trailer_number, t.to_dock_id, t.to_yard_spot_id,
+        CASE WHEN t.from_dock_id IS NOT NULL THEN 'Dock ' || fd.name WHEN t.from_yard_spot_id IS NOT NULL THEN 'Spot ' || fs.name END AS trailer_from,
         t.load_id, ld.reference_number AS load_reference, pa.id AS pallet_id, pa.scan_code AS pallet_scan_code,
         lo.id AS lot_id, lo.scan_code AS lot_scan_code, t.pick_id, t.cycle_count_id, t.order_id, o.order_number,
         t.wave_id, w.name AS wave_name, t.group_id, t.tote_scan_code, t.ref_type, t.ref_id, t.note, t.short_qty, t.short_reason
@@ -333,6 +348,11 @@ const TASK_SELECT: &str = "SELECT t.id, t.warehouse_id, t.kind, t.status, t.prio
     LEFT JOIN orders o ON o.id = t.order_id
     LEFT JOIN waves w ON w.id = t.wave_id
     LEFT JOIN users u ON u.id = t.assigned_to
+    LEFT JOIN yard_trailers yt ON yt.id = t.trailer_id
+    LEFT JOIN docks td ON td.id = t.to_dock_id
+    LEFT JOIN yard_spots ts ON ts.id = t.to_yard_spot_id
+    LEFT JOIN docks fd ON fd.id = t.from_dock_id
+    LEFT JOIN yard_spots fs ON fs.id = t.from_yard_spot_id
     WHERE t.active";
 
 /// The order the board lists live work in, which is the queue's (without a worker's position).
@@ -482,7 +502,11 @@ pub async fn next_task(
     zone: Option<&str>,
     skip_minutes: i64,
 ) -> FlowResult<Option<i64>> {
-    let allowed: Vec<String> = kinds_for(conn, user).await?.into_iter().filter(|k| kinds.is_none_or(|ks| ks.iter().any(|x| x == k))).collect();
+    let mut allowed: Vec<String> = kinds_for(conn, user).await?.into_iter().filter(|k| kinds.is_none_or(|ks| ks.iter().any(|x| x == k))).collect();
+    // Yard moves go to whoever asks for them (the jockey's handheld), not by role (§19.3)
+    if kinds.is_some_and(|ks| ks.iter().any(|k| k == kind::YARD_MOVE)) && !allowed.iter().any(|k| k == kind::YARD_MOVE) {
+        allowed.push(kind::YARD_MOVE.to_string());
+    }
     if allowed.is_empty() {
         return Ok(None);
     }
@@ -721,6 +745,13 @@ pub async fn cancel(conn: &mut SqliteConnection, id: i64, by: i64) -> FlowResult
                 .execute(&mut *conn)
                 .await?;
             sync_floor_tasks(conn, Some(task.warehouse_id), by).await?;
+        }
+        kind::YARD_MOVE => {
+            query("UPDATE work_tasks SET status = 'CANCELLED', finished_at = CURRENT_TIMESTAMP, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+                .bind(by)
+                .bind(id)
+                .execute(&mut *conn)
+                .await?;
         }
         kind::PICK => return Err(FlowError::Invalid("A pick task follows its pick: cancel the pick on its load, or hold the task".to_string())),
         _ => return Err(FlowError::Invalid(format!("A {} task ends when the pallet is {}; hold it to keep it from being handed out",

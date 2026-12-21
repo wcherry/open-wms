@@ -350,9 +350,25 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 ### Gate (`src/gate/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| POST | `/gate/check-in` | `post_check_in` | floor work | ✅ | Plate and driver required; loads by id or reference; 409 if the plate is on site (design.md §15.7) |
+| POST | `/gate/check-in` | `post_check_in` | floor work | ✅ | Plate and driver required; loads by id or reference; 409 if the plate is on site (design.md §15.7). A trailer number puts the trailer in the yard (`trailer`: its place; 409 when that number is on site); `hookTrailerNumber` takes one from the yard (`hookedTrailerId`; 400 unknown, 409 already collected) (§19.3) |
 | GET | `/gate/visits?warehouseId&all` | `get_visits` | floor work | ✅ | On site, or the last 7 days |
-| PUT | `/gate/visits/{id}/check-out` | `put_check_out` | floor work | ✅ | 409 if already out |
+| PUT | `/gate/visits/{id}/check-out` | `put_check_out` | floor work | ✅ | 409 if already out. Optional `{dropTrailer: true}`: the trailer stays in the yard (400 without one); otherwise it and any hooked trailer leave. 409 when a trailer at a dock has a load UNLOADING or LOADING (§19.3) |
+
+### Yard (`src/yard/`, design.md §19.3)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/yard?warehouseId` | `get_yard` | any | ✅ | Spots with their trailer, docks with their trailer, trailers on site: location, state, loads, dwell, free hours, detention minutes, live move |
+| GET | `/warehouses/{id}/yard-spots` | `get_spots` | any | ✅ | Active spots |
+| POST | `/warehouses/{id}/yard-spots` | `post_spot` | manage settings | ✅ | `{name, spotType?, scanCode?, mapX?, mapY?, mapWidth?, mapHeight?}`; 409 duplicate name, 400 bad type or partial map position |
+| PUT | `/warehouses/{id}/yard-spots/{spotId}` | `put_spot` | manage settings | ✅ | The same body |
+| DELETE | `/warehouses/{id}/yard-spots/{spotId}` | `delete_spot` | manage settings | ✅ | 409 with a trailer on it or a move going to it |
+| GET | `/yard/trailers/{id}` | `get_trailer` | any | ✅ | Also a trailer that has left |
+| PUT | `/yard/trailers/{id}` | `put_trailer` | manage operations | ✅ | `{state?, sealNumber?, note?}` |
+| POST | `/yard/moves` | `post_move` | manage operations | ✅ | `{trailerId, toSpotId \| toDockId, priority?, note?}` makes a YARD_MOVE task; 400 none/both or its own place, 409 occupied, already targeted, already moving, or can't leave its dock |
+| PUT | `/yard/moves/{id}/confirm` | `put_confirm` | floor work | ✅ | `{scanCode}` of the destination (or its name); wrong scan 400 (REFUSED event). At a dock its loads go AT_DOCK with their appointments |
+| GET | `/mobile/yard-moves/next?warehouseId` | `get_next_move` | floor work | ✅ | The next yard move claimed for the caller; 204 when none |
+| PUT | `/companies/{id}/detention-free-hours` | `put_free_hours` | manage operations | ✅ | `{detentionFreeHours}` 0–72; carriers only |
+| GET | `/reports/yard-dwell?warehouseId&from&to&format=csv` | `get_dwell` | manage operations | ✅ | By carrier and UTC month of arrival: trailers, on site, average and longest dwell, detained, detention hours; default the last 90 days |
 
 Check-in also matches the truck to a dock appointment (by its loads, a reference, then the carrier, ±12 h), marks it ARRIVED and answers `appointment` with EARLY, ON_TIME, LATE or UNSCHEDULED (design.md §19.1).
 
@@ -428,7 +444,8 @@ Carrier users may call only these, `/me`, `/me/password` and `/logout`; everythi
 | `/orders` | `OrdersPage`, `OrderDetailsModal`, `PickTasks` | order, planning and `/tasks/picks` endpoints | ✅ List, New order, Import CSV, Load planning tab, Pick tasks tab (reassign, reprioritise; links to the Tasks board), Waves tab (`Waves`: plan from a template or rules with preview, Release, Cancel, progress by zone and picker, template editor); the dialog holds, releases, cancels and plans onto loads |
 | `/cycle-counts` | `CycleCountsPage` | cycle count endpoints | ✅ List by warehouse and status, Schedule counts (pick locations and a day), and a count dialog (blind entry, submit, cancel) |
 | `/login`, `/logout` | `LoginPage` | `POST /login`, `GET /logout`, `GET /sso/config`, `GET /me` | ✅ Optional Organization (tenant) field; SSO button when configured; returns to `?next=` |
-| `/gate` | `GatePage` | gate endpoints, `GET /carriers`, `GET /warehouses` | ✅ Check-in kiosk form and the on-site list with Check out (FLOOR_WORK) |
+| `/gate` | `GatePage` | gate endpoints, `GET /carriers`, `GET /warehouses`, `GET /yard` | ✅ Check-in kiosk form and the on-site list with Check out (FLOOR_WORK); Take a trailer from the yard (hook) and Drop trailer (§19.3) |
+| `/yard` | `YardPage` (`YardPage.tsx`), `FloorMap` | the yard endpoints, `GET /warehouses/{id}/layout`, `PUT /tasks/{id}/cancel` | ✅ Ship & Receive → Yard (design.md §19.3): trailers with state, place, loads, waiting and detention; Move, Cancel a move, Edit; the map with spots and trailers; Dwell and detention report with CSV |
 | `/integrations` | `IntegrationsPage` | API key and webhook endpoints, `GET /roles` | ✅ Create/revoke keys and add/test/remove webhooks; secrets shown once (MANAGE_INTEGRATIONS) |
 | `/exceptions` | `ExceptionsPage`, `ExceptionDetailsModal` | `GET /exceptions`, `GET /exceptions/codes`, `GET /exceptions/{id}/actions`, `PUT /exceptions/{id}` | ✅ Filters: warehouse, timeframe, status. Paging. Level and type columns; the dialog offers the code's actions with a note and shows the server's answer or error. |
 | `/inventory` | `InventoryPage`, `InventoryDetailsModal`, `InventoryMovements`, `ItemUnits` | `GET /inventory`, `GET /inventory/{sku}/lots`, `GET /inventory/{sku}/ledger`, `GET`/`PUT /items/{sku}/uoms` | ✅ Quantities in units ("3 PL + 6 CS"); the dialog's Movements tab shows the SKU's ledger and its Units tab edits the units; each lot has an Adjust button (`AdjustLotDialog`) |
@@ -444,14 +461,14 @@ Carrier users may call only these, `/me`, `/me/password` and `/logout`; everythi
 | `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy`, `GET /labor/plan` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. A "Scheduled / needed" row gives workers against people needed per shift each day (MANAGE_WORKFORCE; design.md §21.3). |
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
 | `/warehouses` | `WarehousesPage`, `WarehouseCreateModel` | `GET /warehouses/summary`, `POST /warehouses` | ✅ |
-| `/warehouse/:id` | `WarehousePage`, `FloorMap` | `GET /warehouses/{id}?embed=address`, docks and layout endpoints | ✅ Address, the SVG floor map (size editor, regions coloured, occupancy shown) and dock management; links to the layout editor |
+| `/warehouse/:id` | `WarehousePage`, `FloorMap` | `GET /warehouses/{id}?embed=address`, docks and layout endpoints | ✅ Address, the SVG floor map (size editor, regions coloured, occupancy shown) and dock management; Yard spots (add, edit, remove; §19.3); links to the layout editor |
 | `/warehouse/:id/layout` | `layout/LayoutPage`, `PlanCanvas`, `PropertiesPanel` | the layout endpoints | ✅ The plan and the 3D view (lazy-loaded; walk, level filter, click a location, move and rotate in a draft) (§25.8); view with live overlays, refreshed every 30 s; a wave's pick route on the plan and in 3D (§25.9); edit a draft: palette, drag, resize, rotate, undo, check, publish, versions, import/export) (§25.6) |
 | `/warehouse/storage` | `WarehouseStoragePage`, `StorageDetailsModal` | `GET /warehouses/{id}/storage`, `GET /settings/warehouse`, `GET /warehouses` | ✅ Create New POSTs to `/warehouses/{id}/storage`; clicking a row edits it with PUT |
 | `/workers` | `WorkersPage`, `WorkerDetailsModal`, `UserDeviceRegisterModal` | `GET /warehouses/{id}/workers`, `GET /users?filter=workers`, `POST /workers`, `PATCH /workers/{id}/pin` | ⚠️ Setting the PIN fails (see the API table) |
 | `/users` | `UsersPage` | `GET /users`, `GET /roles`, `PUT /users/{id}/role` | ✅ Users with a role picker (MANAGE_USERS) |
 | `/labor` | `LaborPage` (`LaborPage.tsx`) | `GET /labor/live`, `GET /labor/performance`, `GET`/`PUT /labor/standards` | ✅ People → Labor (design.md §21.2): Live (who is doing what, against standard, idle), Performance (period, group by, bar against 100%, CSV), Plan (per shift needed against scheduled, what-if workers and utilization; §21.3), Standards (edit per kind, use historical). Without MANAGE_WORKFORCE: My performance only |
 | `/timesheets` | `TimesheetPage` | `GET /workers/timeclocks` | ⚠️ Works. The page fills the weekday columns from `days[0..6]` by position, so a worker who skips a day has the following days shifted left. |
-| `/companies` | `CompaniesPage`, `CarrierUsersDialog`, `VendorReportEmailDialog` | `GET /companies?type=`, the carrier user endpoints, `PUT /companies/{id}/receiving-report-email` | ✅ Click a carrier for its portal users: invite (shows the link), new link, deactivate. Click a vendor to set where its receipt reports go (§19.2) |
+| `/companies` | `CompaniesPage`, `CarrierUsersDialog`, `VendorReportEmailDialog` | `GET /companies?type=`, the carrier user endpoints, `PUT /companies/{id}/receiving-report-email` | ✅ Click a carrier for its portal users: invite (shows the link), new link, deactivate. Click a vendor to set where its receipt reports go (§19.2). A carrier's dialog also sets its free time in the yard (§19.3) |
 | `/docks/schedule` | `DockSchedulePage` | the dock appointment endpoints | ✅ Ship & Receive → Dock schedule (design.md §19.1): the day by dock in the warehouse's clock, drag to move, edit, cancel, Book; Docks and hours (direction, weekly hours, closures); Reports (on time, dock use, CSV) |
 | `/carrier` (and every path, for a carrier user) | `CarrierPortal` | the `/carrier/*` endpoints | ✅ A carrier user's whole app: My loads (book a time, move), My appointments (cancel), password, sign out. No staff navigation |
 | `/invite/:token` | `InvitePage` | `POST /invitations/accept` | ✅ Set a password from an invitation link; no session |
@@ -471,6 +488,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `/start` | `LandingScreen` (welcome, shift list, clock in/out, notifications) | `GET /mobile/worker`, `GET /mobile/worker/shifts`, `PUT /mobile/worker/timecard/{dir}`, `GET /notifications`, `PUT /notifications/{id}/read` | ✅ Backend fixed (T7–T10); not re-tested on a device. `NotificationsCard` lists unread notifications, polled every minute. Get next task; an offline card with Sync now when changes are queued; Log out. |
 | `/settings` | `SettingsPanel` (device id, server, organization, theme) | – | ✅ Server and organization are saved on the device |
 | `/nextTask` | `NextTaskScreen` | `GET /mobile/tasks/next`, `PUT /tasks/{id}/start\|pause\|skip`, `POST /tasks/cluster` | ✅ Get next task for every kind (design.md §21.1): Start or Resume opens its screen (Pick, Move tasks, Count, or Receive for receive and putaway); Pause, Skip (recorded on the task; not for a cluster pick), Done; a zone button and Start cluster (scan totes). The Pick screen shows batch totals and the tote |
+| `/yardMoves` | `YardMovesScreen` (`yard_moves_screen.dart`) | `GET /mobile/yard-moves/next`, `PUT /yard/moves/{id}/confirm`, `PUT /tasks/{id}/skip` | ✅ Yard moves (design.md §19.3): the trailer, from and to; scan the destination and Confirm, or Skip. Online only |
 | `/myDay` | `MyDayScreen` (`my_day_screen.dart`) | `GET /labor/me`, `POST /labor/indirect`, `PUT /labor/indirect/{id}/end` | ✅ My day (design.md §21.2): clocked in since, indirect work with End, tasks, units, percent of standard, time split, tasks finished against standard. "Indirect work" on the landing screen and when the queue is empty chooses an activity; queued offline |
 | (from Next task) | `CountScreen` (`count_screen.dart`) | `GET /cycle-counts/{id}`, `PUT /cycle-counts/{id}`, `PUT /tasks/{id}/start` | ✅ Scan the location, enter what was found for each lot (blind), scan a lot or pallet to jump to it, submit; queued offline |
 | (from Next task) | `PickScreen` | `GET /tasks/{id}`, `PUT /tasks/{id}/start`, `confirm`, `short` | ✅ Scan location → item or lot → pallet or tote; Short; confirms queue offline (design.md §17.3) |
@@ -504,6 +522,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `task_stalled` | `operations_rules.rs` | 31 | `task_stalled_minutes` (default 30; design.md §21.1) |
 | `appointment_no_show` | `loading_rules.rs` | 26 | `appointment_no_show_min` (default 120; design.md §19.1). `load_unload_is_overdue` (2) leaves out loads with a live appointment |
 | (inline) receipt with differences | `receipts/service.rs::after_complete` | 27 | `receipt_tolerance_pct`, `receipt_tolerance_units` (design.md §19.2). Actions 270 resend to the vendor, 271 acknowledge |
+| `trailer_detention` | `loading_rules.rs` | 29 | `companies.detention_free_hours` (default 2; design.md §19.3). Action 290 a priority-1 move to a free dock |
 | (inline) damaged on receipt | `receipts/service.rs::raise_damaged` | 28 | – (§19.2). Actions 280 release the DAMAGE hold, 282 scrap (QUALITY_REJECT); 281 vendor return waits for Group C |
 | `worker_idle` (also settles finished tasks and refreshes historical standards) | `operations_rules.rs` | 32 | `worker_idle_minutes` (default 15; 0 = off), `labor_history_days` (default 30; design.md §21.2) |
 
@@ -578,6 +597,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `user_invitations` | appointments (accounts) | Carrier user invitation links: hashed token, expiry, used, accepted; `users.company_id` |
 | `receipt_lines`, `receipt_extras` | receipts, loads | What arrived of each expected lot (expected, received, damaged, reason, never arrived) and stock not on the ASN (design.md §19.2) |
 | `receipt_photos` | receipts | One photo per received pallet |
+| `yard_spots`, `yard_trailers`, `yard_trailer_loads` | yard, gate, loads, rules | Yard spots, trailers on site (and gone) with their place and state, and their loads (design.md §19.3); `companies.detention_free_hours`, `docks.scan_code`, `work_tasks.trailer_id` and the from/to spot and dock |
 | `receipt_reports` | receipts | One per completed receiving load: totals, discrepancy, status, email state; `loads.vendor_company_id`, `companies.receiving_report_email` |
 | `container_details`, `container_loads` | gate, integrations | Gate visits (truck, driver, carrier, in/out) and their loads (design.md §15.7) |
 | `api_keys` | auth | Hashed integration keys with a role |

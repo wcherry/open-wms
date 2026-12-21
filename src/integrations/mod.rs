@@ -64,8 +64,14 @@ pub mod event {
     pub const APPOINTMENT_ARRIVED: &str = "appointment.arrived";
     /// A receiving load was completed: its receipt report (design.md §19.2)
     pub const RECEIPT_COMPLETED: &str = "receipt.completed";
+    /// A trailer came on site at the gate (design.md §19.3)
+    pub const YARD_TRAILER_ARRIVED: &str = "yard.trailer_arrived";
+    /// A yard move put a trailer at a spot or a dock
+    pub const YARD_TRAILER_MOVED: &str = "yard.trailer_moved";
+    /// A trailer left with a truck at gate check-out
+    pub const YARD_TRAILER_DEPARTED: &str = "yard.trailer_departed";
     pub const TEST: &str = "test";
-    pub const ALL: [&str; 23] = [
+    pub const ALL: [&str; 26] = [
         LOAD_CREATED,
         LOAD_STATUS_CHANGED,
         LOAD_COMPLETED,
@@ -89,6 +95,9 @@ pub mod event {
         APPOINTMENT_CANCELLED,
         APPOINTMENT_ARRIVED,
         RECEIPT_COMPLETED,
+        YARD_TRAILER_ARRIVED,
+        YARD_TRAILER_MOVED,
+        YARD_TRAILER_DEPARTED,
     ];
 }
 

@@ -11,9 +11,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BaseProps, Warehouse } from './schema';
 import { api, errorMessage } from './service';
 import { formatDateTime } from './locale';
-import type { Carrier, CheckInDto, CheckInResponse, GateVisit } from './api-types';
+import type { Carrier, CheckInDto, CheckInResponse, GateVisit, Yard } from './api-types';
 
-const EMPTY = { plateNumber: '', trailerNumber: '', sealNumber: '', driverName: '', driverPhone: '', driverLicense: '', driverLicenseState: '', references: '', notes: '' };
+const EMPTY = { plateNumber: '', trailerNumber: '', sealNumber: '', driverName: '', driverPhone: '', driverLicense: '', driverLicenseState: '', references: '', notes: '', hook: '' };
 
 export default function GatePage({ setNotification }: BaseProps) {
   const queryClient = useQueryClient();
@@ -32,6 +32,9 @@ export default function GatePage({ setNotification }: BaseProps) {
     enabled: warehouse > 0,
     refetchInterval: 30_000,
   });
+  // Trailers in the yard a truck can take away (a hook; design.md §19.3)
+  const yard = useQuery({ queryKey: ['yard', warehouse], queryFn: () => api<Yard>('GET', `/api/yard?warehouseId=${warehouse}`), enabled: warehouse > 0 });
+  const hookable = (yard.data?.trailers ?? []).filter((t) => !t.departedVisitId);
 
   const checkIn = useMutation({
     mutationFn: (dto: CheckInDto) => api<CheckInResponse>('POST', '/api/gate/check-in', dto),
@@ -41,13 +44,15 @@ export default function GatePage({ setNotification }: BaseProps) {
       setForm({ ...EMPTY });
       setCarrier(null);
       queryClient.invalidateQueries({ queryKey: ['gate-visits'] });
+      queryClient.invalidateQueries({ queryKey: ['yard'] });
     },
   });
   const checkOut = useMutation({
-    mutationFn: (id: number) => api<GateVisit>('PUT', `/api/gate/visits/${id}/check-out`),
-    onSuccess: (v) => {
-      setNotification(`Checked out ${v.plateNumber ?? ''}`);
+    mutationFn: ({ id, drop }: { id: number, drop: boolean }) => api<GateVisit>('PUT', `/api/gate/visits/${id}/check-out`, { dropTrailer: drop }),
+    onSuccess: (v, { drop }) => {
+      setNotification(drop ? `Checked out ${v.plateNumber ?? ''}; trailer ${v.trailerNumber ?? ''} stays in the yard` : `Checked out ${v.plateNumber ?? ''}`);
       queryClient.invalidateQueries({ queryKey: ['gate-visits'] });
+      queryClient.invalidateQueries({ queryKey: ['yard'] });
     },
     onError: (e) => setNotification(errorMessage(e)),
   });
@@ -72,6 +77,7 @@ export default function GatePage({ setNotification }: BaseProps) {
       carrierName: typeof carrier === 'string' && carrier.trim() ? carrier.trim() : null,
       referenceNumbers: references,
       notes: form.notes || null,
+      hookTrailerNumber: form.hook || null,
     });
   };
 
@@ -115,9 +121,21 @@ export default function GatePage({ setNotification }: BaseProps) {
             />
             {field('references', 'Load references (PO, BOL or ASN numbers)', { helperText: 'Separate several with commas' })}
           </Stack>
-          {field('notes', 'Notes')}
+          <Stack direction="row" spacing={2}>
+            <FormControl size="small" fullWidth>
+              <InputLabel id="gate-hook">Take a trailer from the yard</InputLabel>
+              <Select labelId="gate-hook" label="Take a trailer from the yard" value={form.hook} onChange={(e) => setForm({ ...form, hook: e.target.value })}>
+                <MenuItem value=""><em>None</em></MenuItem>
+                {hookable.map((t) => <MenuItem key={t.id} value={t.trailerNumber}>{t.trailerNumber} · {t.location}{t.carrierName ? ` · ${t.carrierName}` : ''}</MenuItem>)}
+              </Select>
+            </FormControl>
+            {field('notes', 'Notes')}
+          </Stack>
           {checkIn.isError && <Alert severity="error">{errorMessage(checkIn.error)}</Alert>}
           {result && <Alert severity="success">{result.message}</Alert>}
+          {result?.trailer && (
+            <Chip sx={{ alignSelf: 'flex-start' }} color={result.trailer.dockId ? 'success' : 'default'} label={`Trailer ${result.trailer.trailerNumber}: ${result.trailer.location}`} />
+          )}
           {result?.appointment && (
             <Chip
               sx={{ alignSelf: 'flex-start' }}
@@ -158,7 +176,12 @@ export default function GatePage({ setNotification }: BaseProps) {
                 <TableCell>{formatDateTime(v.checkedInAt)}</TableCell>
                 <TableCell>{formatDateTime(v.checkedOutAt)}</TableCell>
                 <TableCell>
-                  {v.status === 'CHECKED_IN' && <Button size="small" onClick={() => checkOut.mutate(v.id)}>Check out</Button>}
+                  {v.status === 'CHECKED_IN' && <Button size="small" onClick={() => checkOut.mutate({ id: v.id, drop: false })}>Check out</Button>}
+                  {v.status === 'CHECKED_IN' && v.trailerNumber && (
+                    <Button size="small" title="The driver leaves without the trailer: it stays in the yard" onClick={() => checkOut.mutate({ id: v.id, drop: true })}>
+                      Drop trailer
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             ))}

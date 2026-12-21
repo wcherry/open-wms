@@ -53,7 +53,7 @@ export const SECTIONS: Section[] = [
   {
     label: 'Ship & Receive', children: [
       { to: '/ship-receive', label: 'Shipping & receiving' }, { to: '/schedule/loads', label: 'Load schedule' },
-      { to: '/docks/schedule', label: 'Dock schedule' },
+      { to: '/docks/schedule', label: 'Dock schedule' }, { to: '/yard', label: 'Yard' },
       { to: '/gate', label: 'Gate', needs: 'FLOOR_WORK' },
     ],
   },

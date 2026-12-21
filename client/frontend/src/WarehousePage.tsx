@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Paper, Stack, Table, TableBody,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, IconButton, InputLabel, MenuItem, Paper, Select, Stack, Table, TableBody,
   TableCell, TableHead, TableRow, TextField, Typography, Link,
 } from '@mui/material';
+import type { YardSpot } from './api-types';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import { BaseProps, Dock, Warehouse, WarehouseLayout } from './schema';
@@ -19,6 +20,12 @@ const toForm = (d?: Dock): DockForm => ({
 });
 const num = (v: string) => (v.trim() === '' ? null : Number(v));
 
+type SpotForm = DockForm & { spotType: string, scanCode: string };
+const toSpotForm = (s?: YardSpot): SpotForm => ({
+  id: s?.id, name: s?.name ?? '', spotType: s?.spotType ?? 'PARKING', scanCode: s?.scanCode ?? '',
+  mapX: s?.mapX?.toString() ?? '', mapY: s?.mapY?.toString() ?? '', mapWidth: s?.mapWidth?.toString() ?? '', mapHeight: s?.mapHeight?.toString() ?? '',
+});
+
 export default function WarehousePage({ setNotification }: BaseProps) {
   const nav = useNavigate();
   const { warehouseId } = useParams();
@@ -27,15 +34,19 @@ export default function WarehousePage({ setNotification }: BaseProps) {
   const [layout, setLayout] = useState<WarehouseLayout | null>(null);
   const [size, setSize] = useState({ width: '', height: '' });
   const [dockForm, setDockForm] = useState<DockForm | null>(null);
+  const [spots, setSpots] = useState<YardSpot[]>([]);
+  const [spotForm, setSpotForm] = useState<SpotForm | null>(null);
   const [error, setError] = useState('');
 
   const refresh = async () => {
     try {
-      const [d, l] = await Promise.all([
+      const [d, l, s] = await Promise.all([
         api<Dock[]>('GET', `/api/warehouses/${warehouseId}/docks`),
         api<WarehouseLayout>('GET', `/api/warehouses/${warehouseId}/layout`),
+        api<YardSpot[]>('GET', `/api/warehouses/${warehouseId}/yard-spots`),
       ]);
       setDocks(d);
+      setSpots(s);
       setLayout(l);
       setSize({ width: l.layoutWidth?.toString() ?? '', height: l.layoutHeight?.toString() ?? '' });
     } catch (e) {
@@ -69,6 +80,19 @@ export default function WarehousePage({ setNotification }: BaseProps) {
       dockForm.id ? `Saved dock ${body.name}` : `Added dock ${body.name}`,
     );
     if (ok) setDockForm(null);
+  };
+
+  const saveSpot = async () => {
+    if (!spotForm) return;
+    const body = {
+      name: spotForm.name.trim(), spotType: spotForm.spotType, scanCode: spotForm.scanCode.trim() || null,
+      mapX: num(spotForm.mapX), mapY: num(spotForm.mapY), mapWidth: num(spotForm.mapWidth), mapHeight: num(spotForm.mapHeight),
+    };
+    const ok = await run(
+      () => (spotForm.id ? api('PUT', `/api/warehouses/${warehouseId}/yard-spots/${spotForm.id}`, body) : api('POST', `/api/warehouses/${warehouseId}/yard-spots`, body)),
+      spotForm.id ? `Saved yard spot ${body.name}` : `Added yard spot ${body.name}`,
+    );
+    if (ok) setSpotForm(null);
   };
 
   const saveSize = () =>
@@ -129,6 +153,69 @@ export default function WarehousePage({ setNotification }: BaseProps) {
           </TableBody>
         </Table>
       </Box>
+
+      <Box sx={{ p: 2, borderTop: 1, borderColor: 'divider' }}>
+        <Stack direction="row" sx={{ alignItems: 'center', mb: 1 }}>
+          <Typography variant="h6" sx={{ flexGrow: 1 }}>Yard spots</Typography>
+          <Button variant="contained" onClick={() => setSpotForm(toSpotForm())}>Add yard spot</Button>
+        </Stack>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          Where trailers wait. Arriving trailers go to a staging spot first, then parking, then drop; the jockey scans a spot&apos;s code (its name when not set) to confirm a move.
+        </Typography>
+        <Table size="small">
+          <TableHead><TableRow><TableCell>Name</TableCell><TableCell>Type</TableCell><TableCell>Scan code</TableCell><TableCell>Trailer</TableCell><TableCell>Map position</TableCell><TableCell /></TableRow></TableHead>
+          <TableBody>
+            {spots.length === 0 && <TableRow><TableCell colSpan={6}>No yard spots. Trailers that can&apos;t go to a dock are recorded without a place.</TableCell></TableRow>}
+            {spots.map((s) => (
+              <TableRow key={s.id}>
+                <TableCell>{s.name}</TableCell>
+                <TableCell>{s.spotType.toLowerCase()}</TableCell>
+                <TableCell>{s.scanCode ?? s.name}</TableCell>
+                <TableCell>{s.trailerNumber ?? ''}</TableCell>
+                <TableCell>{s.mapX != null ? `${s.mapX}, ${s.mapY} (${s.mapWidth} × ${s.mapHeight})` : 'Not placed'}</TableCell>
+                <TableCell align="right">
+                  <IconButton aria-label={`Edit yard spot ${s.name}`} onClick={() => setSpotForm(toSpotForm(s))}><EditIcon /></IconButton>
+                  <IconButton aria-label={`Remove yard spot ${s.name}`} disabled={s.trailerId != null} title={s.trailerId != null ? 'Move its trailer first' : 'Remove'}
+                    onClick={() => run(() => api('DELETE', `/api/warehouses/${warehouseId}/yard-spots/${s.id}`), `Removed yard spot ${s.name}`)}>
+                    <DeleteIcon />
+                  </IconButton>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Box>
+
+      <Dialog open={spotForm != null} onClose={() => setSpotForm(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{spotForm?.id ? 'Edit yard spot' : 'Add yard spot'}</DialogTitle>
+        {spotForm && (
+          <DialogContent dividers>
+            <Stack spacing={2}>
+              <TextField label="Name" value={spotForm.name} slotProps={{ htmlInput: { maxLength: 32 } }} onChange={(e) => setSpotForm({ ...spotForm, name: e.target.value })} />
+              <FormControl fullWidth>
+                <InputLabel id="spot-type">Type</InputLabel>
+                <Select labelId="spot-type" label="Type" value={spotForm.spotType} onChange={(e) => setSpotForm({ ...spotForm, spotType: e.target.value })}>
+                  <MenuItem value="STAGING">Staging (near the doors)</MenuItem>
+                  <MenuItem value="PARKING">Parking</MenuItem>
+                  <MenuItem value="DROP">Drop (trailers left by drivers)</MenuItem>
+                </Select>
+              </FormControl>
+              <TextField label="Scan code (optional)" value={spotForm.scanCode} onChange={(e) => setSpotForm({ ...spotForm, scanCode: e.target.value })} />
+              <Typography variant="body2" color="text.secondary">Map position (optional; all four or none). The yard may lie outside the floor.</Typography>
+              <Stack direction="row" spacing={1}>
+                {(['mapX', 'mapY', 'mapWidth', 'mapHeight'] as const).map((field) => (
+                  <TextField key={field} size="small" type="number" label={field.replace('map', '')} value={spotForm[field]}
+                    onChange={(e) => setSpotForm({ ...spotForm, [field]: e.target.value })} />
+                ))}
+              </Stack>
+            </Stack>
+          </DialogContent>
+        )}
+        <DialogActions>
+          <Button onClick={() => setSpotForm(null)}>Cancel</Button>
+          <Button variant="contained" disabled={!spotForm?.name.trim()} onClick={saveSpot}>Save</Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={dockForm != null} onClose={() => setDockForm(null)} maxWidth="xs" fullWidth>
         <DialogTitle>{dockForm?.id ? 'Edit dock' : 'Add dock'}</DialogTitle>

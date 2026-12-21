@@ -535,6 +535,9 @@ export interface CheckInDto {
   driverLicenseState?: string | null;
   driverName: string;
   driverPhone?: string | null;
+  // A trailer already in the yard that this truck takes away (a hook; design.md §19.3). It
+  // leaves at check-out.
+  hookTrailerNumber?: string | null;
   // Loads by id
   loadIds?: number[];
   notes?: string | null;
@@ -552,9 +555,18 @@ export interface CheckInResponse {
   appointment: Arrival;
   // Each load's dock, where it has one, to send the driver to
   docks: string[];
+  // The yard trailer this truck takes away, if it hooks one
+  hookedTrailerId?: number | null;
   id: number;
   loadIds: number[];
   message: string;
+  trailer?: Placement | null;
+}
+
+// Checking a truck out.
+export interface CheckOutDto {
+  // The driver leaves without the trailer they brought: it stays in the yard (a drop)
+  dropTrailer?: boolean;
 }
 
 export interface CheckResult {
@@ -628,6 +640,8 @@ export interface CompanyDto {
   createdAt?: string | null;
   // METADATA: Created by user id
   createdBy?: number | null;
+  // A carrier's free time in the yard before detention, in hours (design.md §19.3)
+  detentionFreeHours?: number | null;
   // Unique identifier
   id?: number | null;
   // Flag indicating if company is a carrier
@@ -644,6 +658,12 @@ export interface CompanyDto {
   updatedAt?: string | null;
   // METADATA: Updated by user id
   updatedBy?: number | null;
+}
+
+// Scanning the destination of a yard move.
+export interface ConfirmMoveDto {
+  // The destination's scan code (or its name)
+  scanCode: string;
 }
 
 // Confirming a move task: scan where it went.
@@ -1069,12 +1089,29 @@ export interface DraftDto {
   units: string;
 }
 
+// Dwell and detention for one carrier in one month (by arrival, UTC).
+export interface DwellRow {
+  avgDwellHours: number;
+  carrierCompanyId?: number | null;
+  // "No carrier" when unknown
+  carrierName: string;
+  // Trailers that went past their free time
+  detained: number;
+  detentionHours: number;
+  maxDwellHours: number;
+  // YYYY-MM
+  month: string;
+  // Still on site
+  onSite: number;
+  trailers: number;
+}
+
 // An exception code, for the API (`GET /exceptions/codes`).
 export interface ExceptionCodeInfo {
   code: number;
   description: string;
   name: string;
-  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD or TRANSFER
+  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD, TRANSFER, APPOINTMENT, TRAILER, TASK or USER
   refKind: string;
 }
 
@@ -1159,6 +1196,12 @@ export interface FloorWorker {
   role: string;
   // The regions they work; empty: all
   zones: string[];
+}
+
+// A carrier's free time in the yard.
+export interface FreeHoursDto {
+  // 0 to 72 hours
+  detentionFreeHours: number;
 }
 
 export interface GateVisit {
@@ -2688,6 +2731,18 @@ export interface PickTask {
   waveStrategy?: string | null;
 }
 
+// Where an arriving trailer was put.
+export interface Placement {
+  dockId?: number | null;
+  // "Dock #1", "Spot S1" or "Not placed (no spot free)"
+  location: string;
+  // EMPTY or LOADED
+  state: string;
+  trailerId: number;
+  trailerNumber: string;
+  yardSpotId?: number | null;
+}
+
 export interface PlanLineDto {
   orderLineId: number;
   // In base units; at most what isn't planned yet
@@ -3544,7 +3599,7 @@ export interface Task {
   // Paused by a supervisor: not handed out
   held: boolean;
   id: number;
-  // PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY or COUNT
+  // PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY, COUNT or YARD_MOVE
   kind: string;
   // Past its due time
   late: boolean;
@@ -3575,11 +3630,19 @@ export interface Task {
   status: string;
   // What to do, e.g. "Pick 12 x 1000-1000-01" or "Count A-01-1"
   title: string;
+  toDockId?: number | null;
+  // The destination: a location, or for YARD_MOVE "Dock #1" or "Spot S1"
   toLocation?: string | null;
+  // What to scan at the destination
   toScanCode?: string | null;
   toStorageId?: number | null;
+  toYardSpotId?: number | null;
   // CLUSTER: the tote this pick goes into
   toteScanCode?: string | null;
+  trailerFrom?: string | null;
+  // YARD_MOVE: the trailer, its destination and where it was (design.md §19.3)
+  trailerId?: number | null;
+  trailerNumber?: string | null;
   warehouseId: number;
   waveId?: number | null;
   waveName?: string | null;
@@ -3626,6 +3689,23 @@ export interface Totals {
   unitsOver: number;
   unitsReceived: number;
   unitsShort: number;
+}
+
+// Changes what is known about a trailer.
+export interface TrailerDto {
+  note?: string | null;
+  sealNumber?: string | null;
+  // EMPTY, LOADED or PARTIAL
+  state?: string | null;
+}
+
+// A load on a trailer.
+export interface TrailerLoad {
+  id: number;
+  // RECEIVING, SHIPPING or TRANSFER
+  loadType: string;
+  referenceNumber?: string | null;
+  status: string;
 }
 
 // A transfer between warehouses.
@@ -3996,7 +4076,7 @@ export interface WorkTask {
   detail: string;
   // `KIND:id`, to skip it in the next request
   key: string;
-  // PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY or COUNT
+  // PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY, COUNT or YARD_MOVE
   kind: string;
   loadId?: number | null;
   // Where to go
@@ -4064,4 +4144,103 @@ export interface WorkerTasksDto {
   kinds?: string[];
   // The storage regions they work; empty: all
   zones?: string[];
+}
+
+// The yard at a warehouse: its spots, its docks with the trailer on each, and the trailers.
+export interface Yard {
+  docks: YardDock[];
+  spots: YardSpot[];
+  trailers: YardTrailer[];
+  warehouseId: number;
+}
+
+// A dock and the trailer at it.
+export interface YardDock {
+  // INBOUND, OUTBOUND or BOTH
+  direction: string;
+  id: number;
+  mapHeight?: number | null;
+  mapWidth?: number | null;
+  mapX?: number | null;
+  mapY?: number | null;
+  name: string;
+  scanCode?: string | null;
+  trailerId?: number | null;
+  trailerNumber?: string | null;
+}
+
+// A yard move to make: to a spot or a dock.
+export interface YardMoveDto {
+  note?: string | null;
+  // 1 (most urgent) to 5; default 3
+  priority?: number | null;
+  toDockId?: number | null;
+  toSpotId?: number | null;
+  trailerId: number;
+}
+
+// A place in the yard, with the trailer on it.
+export interface YardSpot {
+  id: number;
+  mapHeight?: number | null;
+  mapWidth?: number | null;
+  mapX?: number | null;
+  mapY?: number | null;
+  name: string;
+  // What the jockey scans (the name when not set)
+  scanCode?: string | null;
+  // PARKING, STAGING or DROP
+  spotType: string;
+  trailerId?: number | null;
+  trailerNumber?: string | null;
+  warehouseId: number;
+}
+
+// A new or changed yard spot.
+export interface YardSpotDto {
+  mapHeight?: number | null;
+  mapWidth?: number | null;
+  mapX?: number | null;
+  mapY?: number | null;
+  // Up to 32 characters, unique in the warehouse
+  name: string;
+  scanCode?: string | null;
+  // PARKING (default), STAGING or DROP
+  spotType?: string | null;
+}
+
+// A trailer on site (or one that has left), with where it is, its loads and its clocks.
+export interface YardTrailer {
+  arrivedAt: string;
+  arrivedVisitId?: number | null;
+  carrierCompanyId?: number | null;
+  carrierName?: string | null;
+  departedAt?: string | null;
+  // The visit that hooked it to take it away (set before it leaves)
+  departedVisitId?: number | null;
+  // Minutes past the free time (0 within it)
+  detentionMinutes: number;
+  dockId?: number | null;
+  dockName?: string | null;
+  // Minutes since it arrived (to its departure, once gone)
+  dwellMinutes: number;
+  // The carrier's free time before detention
+  freeHours: number;
+  id: number;
+  loads: TrailerLoad[];
+  // "Dock #1", "Spot S1", or "Not placed"
+  location: string;
+  // The live yard move, if any
+  moveTaskId?: number | null;
+  // Where the live yard move takes it
+  moveTo?: string | null;
+  movedAt?: string | null;
+  note?: string | null;
+  sealNumber?: string | null;
+  spotName?: string | null;
+  // EMPTY, LOADED or PARTIAL
+  state: string;
+  trailerNumber: string;
+  warehouseId: number;
+  yardSpotId?: number | null;
 }

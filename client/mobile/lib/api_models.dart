@@ -1846,6 +1846,9 @@ class CheckInDto {
   final String? driverLicenseState;
   final String driverName;
   final String? driverPhone;
+  /// A trailer already in the yard that this truck takes away (a hook; design.md §19.3). It
+  /// leaves at check-out.
+  final String? hookTrailerNumber;
   /// Loads by id
   final List<int>? loadIds;
   final String? notes;
@@ -1864,6 +1867,7 @@ class CheckInDto {
     this.driverLicenseState,
     required this.driverName,
     this.driverPhone,
+    this.hookTrailerNumber,
     this.loadIds,
     this.notes,
     required this.plateNumber,
@@ -1881,6 +1885,7 @@ class CheckInDto {
         driverLicenseState: json['driverLicenseState'] == null ? null : json['driverLicenseState'] as String,
         driverName: json['driverName'] as String,
         driverPhone: json['driverPhone'] == null ? null : json['driverPhone'] as String,
+        hookTrailerNumber: json['hookTrailerNumber'] == null ? null : json['hookTrailerNumber'] as String,
         loadIds: json['loadIds'] == null ? null : (json['loadIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
         notes: json['notes'] == null ? null : json['notes'] as String,
         plateNumber: json['plateNumber'] as String,
@@ -1898,6 +1903,7 @@ class CheckInDto {
         'driverLicenseState': driverLicenseState,
         'driverName': driverName,
         'driverPhone': driverPhone,
+        'hookTrailerNumber': hookTrailerNumber,
         'loadIds': loadIds,
         'notes': notes,
         'plateNumber': plateNumber,
@@ -1914,32 +1920,59 @@ class CheckInResponse {
   final Arrival appointment;
   /// Each load's dock, where it has one, to send the driver to
   final List<String> docks;
+  /// The yard trailer this truck takes away, if it hooks one
+  final int? hookedTrailerId;
   final int id;
   final List<int> loadIds;
   final String message;
+  final Placement? trailer;
 
   const CheckInResponse({
     required this.appointment,
     required this.docks,
+    this.hookedTrailerId,
     required this.id,
     required this.loadIds,
     required this.message,
+    this.trailer,
   });
 
   factory CheckInResponse.fromJson(Map<String, dynamic> json) => CheckInResponse(
         appointment: Arrival.fromJson(json['appointment'] as Map<String, dynamic>),
         docks: (json['docks'] as List<dynamic>).map((e) => e as String).toList(),
+        hookedTrailerId: json['hookedTrailerId'] == null ? null : (json['hookedTrailerId'] as num).toInt(),
         id: (json['id'] as num).toInt(),
         loadIds: (json['loadIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
         message: json['message'] as String,
+        trailer: json['trailer'] == null ? null : Placement.fromJson(json['trailer'] as Map<String, dynamic>),
       );
 
   Map<String, dynamic> toJson() => {
         'appointment': appointment.toJson(),
         'docks': docks,
+        'hookedTrailerId': hookedTrailerId,
         'id': id,
         'loadIds': loadIds,
         'message': message,
+        'trailer': trailer?.toJson(),
+      };
+}
+
+/// Checking a truck out.
+class CheckOutDto {
+  /// The driver leaves without the trailer they brought: it stays in the yard (a drop)
+  final bool? dropTrailer;
+
+  const CheckOutDto({
+    this.dropTrailer,
+  });
+
+  factory CheckOutDto.fromJson(Map<String, dynamic> json) => CheckOutDto(
+        dropTrailer: json['dropTrailer'] == null ? null : json['dropTrailer'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'dropTrailer': dropTrailer,
       };
 }
 
@@ -2143,6 +2176,8 @@ class CompanyDto {
   final DateTime? createdAt;
   /// METADATA: Created by user id
   final int? createdBy;
+  /// A carrier's free time in the yard before detention, in hours (design.md §19.3)
+  final int? detentionFreeHours;
   /// Unique identifier
   final int? id;
   /// Flag indicating if company is a carrier
@@ -2171,6 +2206,7 @@ class CompanyDto {
     this.contactUrl,
     this.createdAt,
     this.createdBy,
+    this.detentionFreeHours,
     this.id,
     required this.isCarrier,
     required this.isCustomer,
@@ -2192,6 +2228,7 @@ class CompanyDto {
         contactUrl: json['contactUrl'] == null ? null : json['contactUrl'] as String,
         createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
         createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        detentionFreeHours: json['detentionFreeHours'] == null ? null : (json['detentionFreeHours'] as num).toInt(),
         id: json['id'] == null ? null : (json['id'] as num).toInt(),
         isCarrier: json['isCarrier'] as bool,
         isCustomer: json['isCustomer'] as bool,
@@ -2213,6 +2250,7 @@ class CompanyDto {
         'contactUrl': contactUrl,
         'createdAt': createdAt?.toUtc().toIso8601String(),
         'createdBy': createdBy,
+        'detentionFreeHours': detentionFreeHours,
         'id': id,
         'isCarrier': isCarrier,
         'isCustomer': isCustomer,
@@ -2221,6 +2259,24 @@ class CompanyDto {
         'receivingReportEmail': receivingReportEmail,
         'updatedAt': updatedAt?.toUtc().toIso8601String(),
         'updatedBy': updatedBy,
+      };
+}
+
+/// Scanning the destination of a yard move.
+class ConfirmMoveDto {
+  /// The destination's scan code (or its name)
+  final String scanCode;
+
+  const ConfirmMoveDto({
+    required this.scanCode,
+  });
+
+  factory ConfirmMoveDto.fromJson(Map<String, dynamic> json) => ConfirmMoveDto(
+        scanCode: json['scanCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'scanCode': scanCode,
       };
 }
 
@@ -3639,12 +3695,65 @@ class DraftDto {
       };
 }
 
+/// Dwell and detention for one carrier in one month (by arrival, UTC).
+class DwellRow {
+  final double avgDwellHours;
+  final int? carrierCompanyId;
+  /// "No carrier" when unknown
+  final String carrierName;
+  /// Trailers that went past their free time
+  final int detained;
+  final double detentionHours;
+  final double maxDwellHours;
+  /// YYYY-MM
+  final String month;
+  /// Still on site
+  final int onSite;
+  final int trailers;
+
+  const DwellRow({
+    required this.avgDwellHours,
+    this.carrierCompanyId,
+    required this.carrierName,
+    required this.detained,
+    required this.detentionHours,
+    required this.maxDwellHours,
+    required this.month,
+    required this.onSite,
+    required this.trailers,
+  });
+
+  factory DwellRow.fromJson(Map<String, dynamic> json) => DwellRow(
+        avgDwellHours: (json['avgDwellHours'] as num).toDouble(),
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        carrierName: json['carrierName'] as String,
+        detained: (json['detained'] as num).toInt(),
+        detentionHours: (json['detentionHours'] as num).toDouble(),
+        maxDwellHours: (json['maxDwellHours'] as num).toDouble(),
+        month: json['month'] as String,
+        onSite: (json['onSite'] as num).toInt(),
+        trailers: (json['trailers'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'avgDwellHours': avgDwellHours,
+        'carrierCompanyId': carrierCompanyId,
+        'carrierName': carrierName,
+        'detained': detained,
+        'detentionHours': detentionHours,
+        'maxDwellHours': maxDwellHours,
+        'month': month,
+        'onSite': onSite,
+        'trailers': trailers,
+      };
+}
+
 /// An exception code, for the API (`GET /exceptions/codes`).
 class ExceptionCodeInfo {
   final int code;
   final String description;
   final String name;
-  /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD or TRANSFER
+  /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD, TRANSFER, APPOINTMENT, TRAILER, TASK or USER
   final String refKind;
 
   const ExceptionCodeInfo({
@@ -3938,6 +4047,24 @@ class FloorWorker {
         'queued': queued,
         'role': role,
         'zones': zones,
+      };
+}
+
+/// A carrier's free time in the yard.
+class FreeHoursDto {
+  /// 0 to 72 hours
+  final int detentionFreeHours;
+
+  const FreeHoursDto({
+    required this.detentionFreeHours,
+  });
+
+  factory FreeHoursDto.fromJson(Map<String, dynamic> json) => FreeHoursDto(
+        detentionFreeHours: (json['detentionFreeHours'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'detentionFreeHours': detentionFreeHours,
       };
 }
 
@@ -9062,6 +9189,45 @@ class PickTask {
       };
 }
 
+/// Where an arriving trailer was put.
+class Placement {
+  final int? dockId;
+  /// "Dock #1", "Spot S1" or "Not placed (no spot free)"
+  final String location;
+  /// EMPTY or LOADED
+  final String state;
+  final int trailerId;
+  final String trailerNumber;
+  final int? yardSpotId;
+
+  const Placement({
+    this.dockId,
+    required this.location,
+    required this.state,
+    required this.trailerId,
+    required this.trailerNumber,
+    this.yardSpotId,
+  });
+
+  factory Placement.fromJson(Map<String, dynamic> json) => Placement(
+        dockId: json['dockId'] == null ? null : (json['dockId'] as num).toInt(),
+        location: json['location'] as String,
+        state: json['state'] as String,
+        trailerId: (json['trailerId'] as num).toInt(),
+        trailerNumber: json['trailerNumber'] as String,
+        yardSpotId: json['yardSpotId'] == null ? null : (json['yardSpotId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'dockId': dockId,
+        'location': location,
+        'state': state,
+        'trailerId': trailerId,
+        'trailerNumber': trailerNumber,
+        'yardSpotId': yardSpotId,
+      };
+}
+
 class PlanLineDto {
   final int orderLineId;
   /// In base units; at most what isn't planned yet
@@ -11897,7 +12063,7 @@ class Task {
   /// Paused by a supervisor: not handed out
   final bool held;
   final int id;
-  /// PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY or COUNT
+  /// PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY, COUNT or YARD_MOVE
   final String kind;
   /// Past its due time
   final bool late;
@@ -11928,11 +12094,19 @@ class Task {
   final String status;
   /// What to do, e.g. "Pick 12 x 1000-1000-01" or "Count A-01-1"
   final String title;
+  final int? toDockId;
+  /// The destination: a location, or for YARD_MOVE "Dock #1" or "Spot S1"
   final String? toLocation;
+  /// What to scan at the destination
   final String? toScanCode;
   final int? toStorageId;
+  final int? toYardSpotId;
   /// CLUSTER: the tote this pick goes into
   final String? toteScanCode;
+  final String? trailerFrom;
+  /// YARD_MOVE: the trailer, its destination and where it was (design.md §19.3)
+  final int? trailerId;
+  final String? trailerNumber;
   final int warehouseId;
   final int? waveId;
   final String? waveName;
@@ -11978,10 +12152,15 @@ class Task {
     this.startedAt,
     required this.status,
     required this.title,
+    this.toDockId,
     this.toLocation,
     this.toScanCode,
     this.toStorageId,
+    this.toYardSpotId,
     this.toteScanCode,
+    this.trailerFrom,
+    this.trailerId,
+    this.trailerNumber,
     required this.warehouseId,
     this.waveId,
     this.waveName,
@@ -12027,10 +12206,15 @@ class Task {
         startedAt: json['startedAt'] == null ? null : DateTime.parse(json['startedAt'] as String),
         status: json['status'] as String,
         title: json['title'] as String,
+        toDockId: json['toDockId'] == null ? null : (json['toDockId'] as num).toInt(),
         toLocation: json['toLocation'] == null ? null : json['toLocation'] as String,
         toScanCode: json['toScanCode'] == null ? null : json['toScanCode'] as String,
         toStorageId: json['toStorageId'] == null ? null : (json['toStorageId'] as num).toInt(),
+        toYardSpotId: json['toYardSpotId'] == null ? null : (json['toYardSpotId'] as num).toInt(),
         toteScanCode: json['toteScanCode'] == null ? null : json['toteScanCode'] as String,
+        trailerFrom: json['trailerFrom'] == null ? null : json['trailerFrom'] as String,
+        trailerId: json['trailerId'] == null ? null : (json['trailerId'] as num).toInt(),
+        trailerNumber: json['trailerNumber'] == null ? null : json['trailerNumber'] as String,
         warehouseId: (json['warehouseId'] as num).toInt(),
         waveId: json['waveId'] == null ? null : (json['waveId'] as num).toInt(),
         waveName: json['waveName'] == null ? null : json['waveName'] as String,
@@ -12076,10 +12260,15 @@ class Task {
         'startedAt': startedAt?.toUtc().toIso8601String(),
         'status': status,
         'title': title,
+        'toDockId': toDockId,
         'toLocation': toLocation,
         'toScanCode': toScanCode,
         'toStorageId': toStorageId,
+        'toYardSpotId': toYardSpotId,
         'toteScanCode': toteScanCode,
+        'trailerFrom': trailerFrom,
+        'trailerId': trailerId,
+        'trailerNumber': trailerNumber,
         'warehouseId': warehouseId,
         'waveId': waveId,
         'waveName': waveName,
@@ -12221,6 +12410,62 @@ class Totals {
         'unitsOver': unitsOver,
         'unitsReceived': unitsReceived,
         'unitsShort': unitsShort,
+      };
+}
+
+/// Changes what is known about a trailer.
+class TrailerDto {
+  final String? note;
+  final String? sealNumber;
+  /// EMPTY, LOADED or PARTIAL
+  final String? state;
+
+  const TrailerDto({
+    this.note,
+    this.sealNumber,
+    this.state,
+  });
+
+  factory TrailerDto.fromJson(Map<String, dynamic> json) => TrailerDto(
+        note: json['note'] == null ? null : json['note'] as String,
+        sealNumber: json['sealNumber'] == null ? null : json['sealNumber'] as String,
+        state: json['state'] == null ? null : json['state'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'note': note,
+        'sealNumber': sealNumber,
+        'state': state,
+      };
+}
+
+/// A load on a trailer.
+class TrailerLoad {
+  final int id;
+  /// RECEIVING, SHIPPING or TRANSFER
+  final String loadType;
+  final String? referenceNumber;
+  final String status;
+
+  const TrailerLoad({
+    required this.id,
+    required this.loadType,
+    this.referenceNumber,
+    required this.status,
+  });
+
+  factory TrailerLoad.fromJson(Map<String, dynamic> json) => TrailerLoad(
+        id: (json['id'] as num).toInt(),
+        loadType: json['loadType'] as String,
+        referenceNumber: json['referenceNumber'] == null ? null : json['referenceNumber'] as String,
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'loadType': loadType,
+        'referenceNumber': referenceNumber,
+        'status': status,
       };
 }
 
@@ -13495,7 +13740,7 @@ class WorkTask {
   final String detail;
   /// `KIND:id`, to skip it in the next request
   final String key;
-  /// PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY or COUNT
+  /// PICK, MOVE, REPLENISH, RECEIVE, PUTAWAY, COUNT or YARD_MOVE
   final String kind;
   final int? loadId;
   /// Where to go
@@ -13709,5 +13954,341 @@ class WorkerTasksDto {
   Map<String, dynamic> toJson() => {
         'kinds': kinds,
         'zones': zones,
+      };
+}
+
+/// The yard at a warehouse: its spots, its docks with the trailer on each, and the trailers.
+class Yard {
+  final List<YardDock> docks;
+  final List<YardSpot> spots;
+  final List<YardTrailer> trailers;
+  final int warehouseId;
+
+  const Yard({
+    required this.docks,
+    required this.spots,
+    required this.trailers,
+    required this.warehouseId,
+  });
+
+  factory Yard.fromJson(Map<String, dynamic> json) => Yard(
+        docks: (json['docks'] as List<dynamic>).map((e) => YardDock.fromJson(e as Map<String, dynamic>)).toList(),
+        spots: (json['spots'] as List<dynamic>).map((e) => YardSpot.fromJson(e as Map<String, dynamic>)).toList(),
+        trailers: (json['trailers'] as List<dynamic>).map((e) => YardTrailer.fromJson(e as Map<String, dynamic>)).toList(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'docks': docks.map((e) => e.toJson()).toList(),
+        'spots': spots.map((e) => e.toJson()).toList(),
+        'trailers': trailers.map((e) => e.toJson()).toList(),
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A dock and the trailer at it.
+class YardDock {
+  /// INBOUND, OUTBOUND or BOTH
+  final String direction;
+  final int id;
+  final int? mapHeight;
+  final int? mapWidth;
+  final int? mapX;
+  final int? mapY;
+  final String name;
+  final String? scanCode;
+  final int? trailerId;
+  final String? trailerNumber;
+
+  const YardDock({
+    required this.direction,
+    required this.id,
+    this.mapHeight,
+    this.mapWidth,
+    this.mapX,
+    this.mapY,
+    required this.name,
+    this.scanCode,
+    this.trailerId,
+    this.trailerNumber,
+  });
+
+  factory YardDock.fromJson(Map<String, dynamic> json) => YardDock(
+        direction: json['direction'] as String,
+        id: (json['id'] as num).toInt(),
+        mapHeight: json['mapHeight'] == null ? null : (json['mapHeight'] as num).toInt(),
+        mapWidth: json['mapWidth'] == null ? null : (json['mapWidth'] as num).toInt(),
+        mapX: json['mapX'] == null ? null : (json['mapX'] as num).toInt(),
+        mapY: json['mapY'] == null ? null : (json['mapY'] as num).toInt(),
+        name: json['name'] as String,
+        scanCode: json['scanCode'] == null ? null : json['scanCode'] as String,
+        trailerId: json['trailerId'] == null ? null : (json['trailerId'] as num).toInt(),
+        trailerNumber: json['trailerNumber'] == null ? null : json['trailerNumber'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'direction': direction,
+        'id': id,
+        'mapHeight': mapHeight,
+        'mapWidth': mapWidth,
+        'mapX': mapX,
+        'mapY': mapY,
+        'name': name,
+        'scanCode': scanCode,
+        'trailerId': trailerId,
+        'trailerNumber': trailerNumber,
+      };
+}
+
+/// A yard move to make: to a spot or a dock.
+class YardMoveDto {
+  final String? note;
+  /// 1 (most urgent) to 5; default 3
+  final int? priority;
+  final int? toDockId;
+  final int? toSpotId;
+  final int trailerId;
+
+  const YardMoveDto({
+    this.note,
+    this.priority,
+    this.toDockId,
+    this.toSpotId,
+    required this.trailerId,
+  });
+
+  factory YardMoveDto.fromJson(Map<String, dynamic> json) => YardMoveDto(
+        note: json['note'] == null ? null : json['note'] as String,
+        priority: json['priority'] == null ? null : (json['priority'] as num).toInt(),
+        toDockId: json['toDockId'] == null ? null : (json['toDockId'] as num).toInt(),
+        toSpotId: json['toSpotId'] == null ? null : (json['toSpotId'] as num).toInt(),
+        trailerId: (json['trailerId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'note': note,
+        'priority': priority,
+        'toDockId': toDockId,
+        'toSpotId': toSpotId,
+        'trailerId': trailerId,
+      };
+}
+
+/// A place in the yard, with the trailer on it.
+class YardSpot {
+  final int id;
+  final int? mapHeight;
+  final int? mapWidth;
+  final int? mapX;
+  final int? mapY;
+  final String name;
+  /// What the jockey scans (the name when not set)
+  final String? scanCode;
+  /// PARKING, STAGING or DROP
+  final String spotType;
+  final int? trailerId;
+  final String? trailerNumber;
+  final int warehouseId;
+
+  const YardSpot({
+    required this.id,
+    this.mapHeight,
+    this.mapWidth,
+    this.mapX,
+    this.mapY,
+    required this.name,
+    this.scanCode,
+    required this.spotType,
+    this.trailerId,
+    this.trailerNumber,
+    required this.warehouseId,
+  });
+
+  factory YardSpot.fromJson(Map<String, dynamic> json) => YardSpot(
+        id: (json['id'] as num).toInt(),
+        mapHeight: json['mapHeight'] == null ? null : (json['mapHeight'] as num).toInt(),
+        mapWidth: json['mapWidth'] == null ? null : (json['mapWidth'] as num).toInt(),
+        mapX: json['mapX'] == null ? null : (json['mapX'] as num).toInt(),
+        mapY: json['mapY'] == null ? null : (json['mapY'] as num).toInt(),
+        name: json['name'] as String,
+        scanCode: json['scanCode'] == null ? null : json['scanCode'] as String,
+        spotType: json['spotType'] as String,
+        trailerId: json['trailerId'] == null ? null : (json['trailerId'] as num).toInt(),
+        trailerNumber: json['trailerNumber'] == null ? null : json['trailerNumber'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'mapHeight': mapHeight,
+        'mapWidth': mapWidth,
+        'mapX': mapX,
+        'mapY': mapY,
+        'name': name,
+        'scanCode': scanCode,
+        'spotType': spotType,
+        'trailerId': trailerId,
+        'trailerNumber': trailerNumber,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A new or changed yard spot.
+class YardSpotDto {
+  final int? mapHeight;
+  final int? mapWidth;
+  final int? mapX;
+  final int? mapY;
+  /// Up to 32 characters, unique in the warehouse
+  final String name;
+  final String? scanCode;
+  /// PARKING (default), STAGING or DROP
+  final String? spotType;
+
+  const YardSpotDto({
+    this.mapHeight,
+    this.mapWidth,
+    this.mapX,
+    this.mapY,
+    required this.name,
+    this.scanCode,
+    this.spotType,
+  });
+
+  factory YardSpotDto.fromJson(Map<String, dynamic> json) => YardSpotDto(
+        mapHeight: json['mapHeight'] == null ? null : (json['mapHeight'] as num).toInt(),
+        mapWidth: json['mapWidth'] == null ? null : (json['mapWidth'] as num).toInt(),
+        mapX: json['mapX'] == null ? null : (json['mapX'] as num).toInt(),
+        mapY: json['mapY'] == null ? null : (json['mapY'] as num).toInt(),
+        name: json['name'] as String,
+        scanCode: json['scanCode'] == null ? null : json['scanCode'] as String,
+        spotType: json['spotType'] == null ? null : json['spotType'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'mapHeight': mapHeight,
+        'mapWidth': mapWidth,
+        'mapX': mapX,
+        'mapY': mapY,
+        'name': name,
+        'scanCode': scanCode,
+        'spotType': spotType,
+      };
+}
+
+/// A trailer on site (or one that has left), with where it is, its loads and its clocks.
+class YardTrailer {
+  final DateTime arrivedAt;
+  final int? arrivedVisitId;
+  final int? carrierCompanyId;
+  final String? carrierName;
+  final DateTime? departedAt;
+  /// The visit that hooked it to take it away (set before it leaves)
+  final int? departedVisitId;
+  /// Minutes past the free time (0 within it)
+  final int detentionMinutes;
+  final int? dockId;
+  final String? dockName;
+  /// Minutes since it arrived (to its departure, once gone)
+  final int dwellMinutes;
+  /// The carrier's free time before detention
+  final int freeHours;
+  final int id;
+  final List<TrailerLoad> loads;
+  /// "Dock #1", "Spot S1", or "Not placed"
+  final String location;
+  /// The live yard move, if any
+  final int? moveTaskId;
+  /// Where the live yard move takes it
+  final String? moveTo;
+  final DateTime? movedAt;
+  final String? note;
+  final String? sealNumber;
+  final String? spotName;
+  /// EMPTY, LOADED or PARTIAL
+  final String state;
+  final String trailerNumber;
+  final int warehouseId;
+  final int? yardSpotId;
+
+  const YardTrailer({
+    required this.arrivedAt,
+    this.arrivedVisitId,
+    this.carrierCompanyId,
+    this.carrierName,
+    this.departedAt,
+    this.departedVisitId,
+    required this.detentionMinutes,
+    this.dockId,
+    this.dockName,
+    required this.dwellMinutes,
+    required this.freeHours,
+    required this.id,
+    required this.loads,
+    required this.location,
+    this.moveTaskId,
+    this.moveTo,
+    this.movedAt,
+    this.note,
+    this.sealNumber,
+    this.spotName,
+    required this.state,
+    required this.trailerNumber,
+    required this.warehouseId,
+    this.yardSpotId,
+  });
+
+  factory YardTrailer.fromJson(Map<String, dynamic> json) => YardTrailer(
+        arrivedAt: DateTime.parse(json['arrivedAt'] as String),
+        arrivedVisitId: json['arrivedVisitId'] == null ? null : (json['arrivedVisitId'] as num).toInt(),
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        carrierName: json['carrierName'] == null ? null : json['carrierName'] as String,
+        departedAt: json['departedAt'] == null ? null : DateTime.parse(json['departedAt'] as String),
+        departedVisitId: json['departedVisitId'] == null ? null : (json['departedVisitId'] as num).toInt(),
+        detentionMinutes: (json['detentionMinutes'] as num).toInt(),
+        dockId: json['dockId'] == null ? null : (json['dockId'] as num).toInt(),
+        dockName: json['dockName'] == null ? null : json['dockName'] as String,
+        dwellMinutes: (json['dwellMinutes'] as num).toInt(),
+        freeHours: (json['freeHours'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        loads: (json['loads'] as List<dynamic>).map((e) => TrailerLoad.fromJson(e as Map<String, dynamic>)).toList(),
+        location: json['location'] as String,
+        moveTaskId: json['moveTaskId'] == null ? null : (json['moveTaskId'] as num).toInt(),
+        moveTo: json['moveTo'] == null ? null : json['moveTo'] as String,
+        movedAt: json['movedAt'] == null ? null : DateTime.parse(json['movedAt'] as String),
+        note: json['note'] == null ? null : json['note'] as String,
+        sealNumber: json['sealNumber'] == null ? null : json['sealNumber'] as String,
+        spotName: json['spotName'] == null ? null : json['spotName'] as String,
+        state: json['state'] as String,
+        trailerNumber: json['trailerNumber'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        yardSpotId: json['yardSpotId'] == null ? null : (json['yardSpotId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'arrivedAt': arrivedAt.toUtc().toIso8601String(),
+        'arrivedVisitId': arrivedVisitId,
+        'carrierCompanyId': carrierCompanyId,
+        'carrierName': carrierName,
+        'departedAt': departedAt?.toUtc().toIso8601String(),
+        'departedVisitId': departedVisitId,
+        'detentionMinutes': detentionMinutes,
+        'dockId': dockId,
+        'dockName': dockName,
+        'dwellMinutes': dwellMinutes,
+        'freeHours': freeHours,
+        'id': id,
+        'loads': loads.map((e) => e.toJson()).toList(),
+        'location': location,
+        'moveTaskId': moveTaskId,
+        'moveTo': moveTo,
+        'movedAt': movedAt?.toUtc().toIso8601String(),
+        'note': note,
+        'sealNumber': sealNumber,
+        'spotName': spotName,
+        'state': state,
+        'trailerNumber': trailerNumber,
+        'warehouseId': warehouseId,
+        'yardSpotId': yardSpotId,
       };
 }

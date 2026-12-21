@@ -302,6 +302,7 @@ export type Company = {
     contactUrl?: string,
     /** Where a vendor wants receipt reports; else contactEmail */
     receivingReportEmail?: string | null,
+    detentionFreeHours?: number | null,
     is_carrier: boolean,
     is_vendor: boolean,
     is_customer: boolean,

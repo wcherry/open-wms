@@ -505,6 +505,7 @@ pub async fn receive_extra(app: &AppState, load_id: i64, dto: &ExtraDto, user_id
     .execute(&mut *trans)
     .await?;
     crate::appointments::service::on_load_status(&mut trans, load_id, "UNLOADING", user_id).await?;
+    crate::yard::service::on_load_status(&mut trans, load_id, user_id).await?;
     let holds = crate::quality::service::on_receipt(&mut trans, pallet_id, user_id).await?;
     crate::tasks::floor::sync_floor_tasks(&mut trans, Some(load.warehouse_id), user_id).await?;
     trans.commit().await?;
