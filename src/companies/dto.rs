@@ -29,6 +29,9 @@ pub struct CompanyDto {
     /// Where a vendor wants receipt reports (design.md §19.2); else `contactEmail`
     #[serde(default)]
     pub receiving_report_email: Option<String>,
+    /// A carrier's free time in the yard before detention, in hours (design.md §19.3)
+    #[serde(default)]
+    pub detention_free_hours: Option<i64>,
     /// Optional address for company
     pub address: Option<AddressDto>,
     /// Flag indicating if company is a carrier
@@ -61,6 +64,7 @@ impl From<&Company> for CompanyDto {
             contact_fax: company.contact_fax.clone(),
             contact_url: company.contact_url.clone(),
             receiving_report_email: company.receiving_report_email.clone(),
+            detention_free_hours: company.detention_free_hours,
             address: None,
             is_carrier: company.is_carrier,
             is_vendor: company.is_vendor,

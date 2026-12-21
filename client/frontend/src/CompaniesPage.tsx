@@ -18,8 +18,8 @@ import Typography from '@mui/material/Typography';
 export default function  CompaniesPage(props: BaseProps) {
     const [companies, setCompanies] = useState([]);
     const [selectedType, setSelectedType] = useState<string>('ALL');
-    const [carrier, setCarrier] = useState<{ id: number; name: string } | null>(null);
-    type VendorRow = { id: number; name: string; contactEmail?: string | null; receivingReportEmail?: string | null };
+    const [carrier, setCarrier] = useState<{ id: number; name: string; detentionFreeHours?: number | null } | null>(null);
+    type VendorRow = { id: number; name: string; contactEmail?: string | null; receivingReportEmail?: string | null; detentionFreeHours?: number | null };
     const [vendor, setVendor] = useState<VendorRow | null>(null);
 
     const formatBoolean = (it: boolean) => {
@@ -64,7 +64,8 @@ export default function  CompaniesPage(props: BaseProps) {
             <Typography variant="body2" color="text.secondary" sx={{ mx: 3, mb: 1 }}>Click a carrier to manage its dock-booking portal users, or a vendor to say where its receipt reports go.</Typography>
             <BasicTable headers={headers} data={companies.map((it: Company) => {return {...it, ...it.address}})}
               onRowClick={(row: VendorRow & { isCarrier?: boolean; isVendor?: boolean }) => { if (row.isCarrier) setCarrier(row); else if (row.isVendor) setVendor(row); }} />
-            {carrier && <CarrierUsersDialog companyId={carrier.id} companyName={carrier.name} onClose={() => setCarrier(null)} />}
+            {carrier && <CarrierUsersDialog companyId={carrier.id} companyName={carrier.name} freeHours={carrier.detentionFreeHours ?? 2}
+              onClose={() => { setCarrier(null); fetchCompanies(); }} />}
             {vendor && (
               <VendorReportEmailDialog companyId={vendor.id} companyName={vendor.name} contactEmail={vendor.contactEmail} current={vendor.receivingReportEmail}
                 onClose={(saved) => { setVendor(null); if (saved) fetchCompanies(); }} />

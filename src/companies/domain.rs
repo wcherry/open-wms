@@ -17,6 +17,9 @@ pub struct Company {
     /// Where a vendor wants receipt reports (design.md §19.2); else `contact_email`
     #[sqlx(default)]
     pub receiving_report_email: Option<String>,
+    /// A carrier's free time in the yard before detention (design.md §19.3)
+    #[sqlx(default)]
+    pub detention_free_hours: Option<i64>,
     pub is_carrier: bool,
     pub is_vendor: bool,
     pub is_customer: bool,

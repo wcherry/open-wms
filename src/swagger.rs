@@ -12,6 +12,7 @@ use crate::notifications;
 use crate::reports;
 use crate::appointments;
 use crate::receipts;
+use crate::yard;
 use crate::docks;
 use crate::exceptions;
 use crate::inventory;
@@ -194,6 +195,18 @@ use crate::sso;
         receipts::get_vendor_accuracy,
         receipts::put_load_vendor,
         receipts::put_report_email,
+        yard::get_yard,
+        yard::get_spots,
+        yard::post_spot,
+        yard::put_spot,
+        yard::delete_spot,
+        yard::get_trailer,
+        yard::put_trailer,
+        yard::post_move,
+        yard::put_confirm,
+        yard::get_next_move,
+        yard::put_free_hours,
+        yard::get_dwell,
         packing::get_carton_types,
         packing::post_carton_type,
         packing::put_carton_type,
@@ -428,6 +441,19 @@ use crate::sso;
             crate::receipts::ReportStatusDto,
             crate::receipts::LoadVendorDto,
             crate::receipts::ReportEmailDto,
+            crate::yard::service::YardSpot,
+            crate::yard::service::YardSpotDto,
+            crate::yard::service::YardTrailer,
+            crate::yard::service::TrailerLoad,
+            crate::yard::service::Yard,
+            crate::yard::service::YardDock,
+            crate::yard::service::TrailerDto,
+            crate::yard::service::Placement,
+            crate::yard::service::YardMoveDto,
+            crate::yard::service::DwellRow,
+            crate::yard::ConfirmMoveDto,
+            crate::yard::FreeHoursDto,
+            crate::gate::CheckOutDto,
             crate::tasks::WorkerTasksDto,
             crate::tasks::BulkTasksDto,
             crate::tasks::ConfirmTaskBody,

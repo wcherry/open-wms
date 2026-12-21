@@ -205,6 +205,22 @@ class Service {
     return WorkTask.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
+  /// The next yard move for a jockey (design.md §19.3), claimed for this worker, or null when
+  /// there is none. Yard moves come only from here, never from [nextTask].
+  Future<WorkTask?> nextYardMove(int warehouseId) async {
+    final response = await _client.get(Uri.parse('$hostName/api/mobile/yard-moves/next?warehouseId=$warehouseId'), headers: _headers);
+    if (response.statusCode == 204) return null;
+    return WorkTask.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  /// Confirms a yard move with the scan of the destination dock or spot. Online only: the yard
+  /// must be checked when the trailer gets there. Returns the server's message.
+  Future<String> confirmYardMove(int taskId, String scanCode) async {
+    final response = await _client.put(Uri.parse('$hostName/api/yard/moves/$taskId/confirm'),
+        headers: _headers, body: jsonEncode({'scanCode': scanCode}));
+    return ((_decode(response) as Map<String, dynamic>)['message'] as String?) ?? 'Moved';
+  }
+
   /// Starts a cluster pick (design.md §17.6): one order of a CLUSTER wave per scanned tote.
   /// The orders' picks then come from [nextTask], each naming its tote.
   Future<Cluster> startCluster(int warehouseId, List<String> totes) async {

@@ -12,7 +12,7 @@ import type { CarrierUser, Invitation } from './api-types';
 /** The full link to give a carrier user, from the invitation's path. */
 export const inviteLink = (inv: Pick<Invitation, 'invitePath'>) => `${window.location.origin}${inv.invitePath}`;
 
-export default function CarrierUsersDialog({ companyId, companyName, onClose }: { companyId: number; companyName: string; onClose: () => void }) {
+export default function CarrierUsersDialog({ companyId, companyName, freeHours, onClose }: { companyId: number; companyName: string; freeHours?: number; onClose: () => void }) {
   const { can } = useAuth();
   const client = useQueryClient();
   const key = ['carrier-users', companyId];
@@ -31,6 +31,13 @@ export default function CarrierUsersDialog({ companyId, companyName, onClose }: 
   const resend = (id: number) => run(async () => setInvitation(await api<Invitation>('POST', `/api/companies/${companyId}/users/${id}/invite`)));
   const setActive = (id: number, active: boolean) => run(() => api('PUT', `/api/users/${id}/active`, { active }));
   const manage = can('MANAGE_USERS');
+  // Free time in the yard before detention (design.md §19.3)
+  const [hours, setHours] = useState(String(freeHours ?? 2));
+  const [savedHours, setSavedHours] = useState('');
+  const saveHours = () => run(async () => {
+    await api('PUT', `/api/companies/${companyId}/detention-free-hours`, { detentionFreeHours: Number(hours) });
+    setSavedHours(`Free time is ${hours} hours`);
+  });
   return (
     <Dialog open onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>{companyName}: portal users</DialogTitle>
@@ -38,6 +45,13 @@ export default function CarrierUsersDialog({ companyId, companyName, onClose }: 
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
           Carrier users sign in to book dock appointments for this company's loads, and see nothing else.
         </Typography>
+        {can('MANAGE_OPERATIONS') && (
+          <Stack direction="row" spacing={1} sx={{ mb: 2, alignItems: 'center' }}>
+            <TextField size="small" type="number" label="Free time in the yard (hours)" value={hours} onChange={(e) => setHours(e.target.value)}
+              helperText={savedHours || 'Past this, a trailer with unfinished loads is in detention'} slotProps={{ htmlInput: { min: 0, max: 72 } }} />
+            <Button onClick={saveHours} disabled={hours.trim() === ''}>Save</Button>
+          </Stack>
+        )}
         {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
         {invitation && (
           <Alert severity="success" sx={{ mb: 1 }}>

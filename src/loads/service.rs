@@ -488,6 +488,8 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
     let load = find_load(load_id, &mut trans).await?;
     // Its dock appointment follows (design.md §19.1)
     crate::appointments::service::on_load_status(&mut trans, load_id, to.as_str(), user.user_id).await?;
+    // Its trailer's state follows (design.md §19.3)
+    crate::yard::service::on_load_status(&mut trans, load_id, user.user_id).await?;
     crate::tasks::service::sync_pick_tasks(&mut trans, user.user_id).await?;
     // A receiving load at the dock has a RECEIVE task per pallet (design.md §21.1)
     crate::tasks::floor::sync_floor_tasks(&mut trans, Some(load.warehouse_id), user.user_id).await?;
@@ -582,6 +584,7 @@ pub async fn receive_pallet_for_load(app: &AppState, load_id: i64, pallet_id: i6
         .execute(&mut *trans)
         .await?;
     crate::appointments::service::on_load_status(&mut trans, load_id, "UNLOADING", user_id).await?;
+    crate::yard::service::on_load_status(&mut trans, load_id, user_id).await?;
 
     let mut holds = crate::receipts::service::hold_damaged(&mut trans, &counted.damaged, user_id).await?;
     if result.rows_affected() > 0 {

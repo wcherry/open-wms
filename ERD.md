@@ -122,6 +122,7 @@ erDiagram
         varchar name
         varchar layout_object_key
         varchar direction "INBOUND, OUTBOUND, BOTH (0030)"
+        varchar scan_code "what the yard jockey scans; the name when not set (0032)"
         bigint warehouse_id FK
     }
 
@@ -247,6 +248,42 @@ erDiagram
         timestamp created_at
         timestamp updated_at
         bigint updated_by
+    }
+
+    yard_spots {
+        int id PK
+        bigint warehouse_id FK
+        varchar name "unique per warehouse while active"
+        varchar spot_type "PARKING, STAGING, DROP"
+        varchar scan_code
+        real map_x
+        real map_y
+        real map_width
+        real map_height
+        bool active
+    }
+
+    yard_trailers {
+        int id PK
+        bigint warehouse_id FK
+        varchar trailer_number "unique on site"
+        bigint carrier_company_id FK
+        varchar carrier_name
+        varchar seal_number
+        varchar state "EMPTY, LOADED, PARTIAL"
+        bigint yard_spot_id FK "or dock_id, never both"
+        bigint dock_id FK
+        bigint arrived_visit_id FK
+        bigint departed_visit_id FK "the visit that hooks it"
+        timestamp arrived_at
+        timestamp moved_at
+        timestamp departed_at
+        varchar note
+    }
+
+    yard_trailer_loads {
+        bigint trailer_id PK
+        bigint load_id PK
     }
 
     storage_space {
@@ -381,6 +418,7 @@ erDiagram
         bool is_vendor
         bool is_customer
         varchar receiving_report_email "a vendor's receipt reports go here, else contact_email"
+        int detention_free_hours "a carrier's free yard time before detention, default 2 (0032)"
     }
 
     container_details {
@@ -528,7 +566,7 @@ erDiagram
     work_tasks {
         int id PK
         int warehouse_id FK
-        varchar kind "PICK MOVE REPLENISH RECEIVE PUTAWAY COUNT"
+        varchar kind "PICK MOVE REPLENISH RECEIVE PUTAWAY COUNT YARD_MOVE"
         varchar status "OPEN ASSIGNED IN_PROGRESS DONE SHORT CANCELLED"
         int priority
         int assigned_to FK
@@ -539,6 +577,11 @@ erDiagram
         int cycle_count_id FK
         int from_storage_id FK
         int to_storage_id FK
+        int trailer_id FK "YARD_MOVE (0032)"
+        int from_yard_spot_id FK
+        int from_dock_id FK
+        int to_yard_spot_id FK
+        int to_dock_id FK
         int order_id FK
         int wave_id FK
         int group_id
@@ -697,4 +740,14 @@ erDiagram
     pallets ||--o| receipt_photos : "photographed"
     loads ||--o| receipt_reports : "reported"
     companies ||--o{ receipt_reports : "vendor"
+
+    %% Yard management (design.md §19.3)
+    warehouses ||--o{ yard_spots : "has"
+    yard_spots ||--o| yard_trailers : "holds"
+    docks ||--o| yard_trailers : "at the door"
+    companies ||--o{ yard_trailers : "carrier"
+    container_details ||--o{ yard_trailers : "brought or hooked"
+    yard_trailers ||--o{ yard_trailer_loads : "carries"
+    loads ||--o{ yard_trailer_loads : "on"
+    yard_trailers ||--o{ work_tasks : "YARD_MOVE"
 ```

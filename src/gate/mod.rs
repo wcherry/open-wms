@@ -77,6 +77,10 @@ pub struct CheckInDto {
     pub reference_numbers: Vec<String>,
     #[serde(default)]
     pub notes: Option<String>,
+    /// A trailer already in the yard that this truck takes away (a hook; design.md §19.3). It
+    /// leaves at check-out.
+    #[serde(default)]
+    pub hook_trailer_number: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -90,6 +94,19 @@ pub struct CheckInResponse {
     /// The dock appointment matched, and whether the truck is early, on time or late
     /// (design.md §19.1); UNSCHEDULED when it has none
     pub appointment: crate::appointments::Arrival,
+    /// Where the truck's trailer was put in the yard, when a trailer number was given (design.md §19.3)
+    pub trailer: Option<crate::yard::Placement>,
+    /// The yard trailer this truck takes away, if it hooks one
+    pub hooked_trailer_id: Option<i64>,
+}
+
+/// Checking a truck out.
+#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckOutDto {
+    /// The driver leaves without the trailer they brought: it stays in the yard (a drop)
+    #[serde(default)]
+    pub drop_trailer: bool,
 }
 
 fn visit_select() -> String {
@@ -204,6 +221,40 @@ pub async fn check_in(dto: &CheckInDto, user: &AuthenticatedUser, app: &AppState
     .execute(&mut *trans)
     .await?
     .last_insert_rowid();
+    // The trailer comes into the yard: at its appointment's dock when free, else a spot (§19.3).
+    // A truck that also hooks a trailer (a swap) brings the receiving loads and takes the rest.
+    let hooking = dto.hook_trailer_number.as_deref().map(str::trim).filter(|h| !h.is_empty());
+    let bringing = optional(&dto.trailer_number).is_some();
+    let mut inbound_ids = Vec::new();
+    let mut outbound_ids = Vec::new();
+    for load_id in &load_ids {
+        let t: String = query_scalar("SELECT load_type FROM loads WHERE id = ?").bind(load_id).fetch_one(&mut *trans).await?;
+        if t == "RECEIVING" { inbound_ids.push(*load_id) } else { outbound_ids.push(*load_id) }
+    }
+    let trailer = match optional(&dto.trailer_number) {
+        Some(number) => {
+            let appointment_dock: Option<i64> = match arrival.appointment_id {
+                Some(a) => query_scalar("SELECT dock_id FROM dock_appointments WHERE id = ?").bind(a).fetch_one(&mut *trans).await?,
+                None => None,
+            };
+            let arriving = crate::yard::service::Arriving {
+                warehouse_id: dto.warehouse_id,
+                visit_id: id,
+                trailer_number: &number,
+                carrier_company_id: dto.carrier_company_id,
+                carrier_name: optional(&dto.carrier_name),
+                seal_number: optional(&dto.seal_number),
+                load_ids: if hooking.is_some() { &inbound_ids } else { &load_ids },
+                appointment_dock_id: appointment_dock,
+            };
+            Some(crate::yard::service::arrive(&mut trans, &arriving, user.user_id).await?)
+        }
+        None => None,
+    };
+    let hooked_trailer_id = match hooking {
+        Some(number) => Some(crate::yard::service::hook(&mut trans, dto.warehouse_id, id, number, if bringing { &outbound_ids } else { &load_ids }, user.user_id).await?),
+        None => None,
+    };
     let mut docks = Vec::new();
     for load_id in &load_ids {
         query("INSERT INTO container_loads (container_id, load_id) VALUES (?, ?)").bind(id).bind(load_id).execute(&mut *trans).await?;
@@ -229,7 +280,13 @@ pub async fn check_in(dto: &CheckInDto, user: &AuthenticatedUser, app: &AppState
         }
         _ => message.push_str(" (no appointment)"),
     }
-    Ok(CheckInResponse { id, load_ids, docks, message, appointment: arrival })
+    if let Some(t) = &trailer {
+        message.push_str(&format!("; trailer {}: {}", t.trailer_number, t.location));
+    }
+    if hooked_trailer_id.is_some() {
+        message.push_str(&format!("; collect trailer {}", dto.hook_trailer_number.as_deref().unwrap_or_default().trim()));
+    }
+    Ok(CheckInResponse { id, load_ids, docks, message, appointment: arrival, trailer, hooked_trailer_id })
 }
 
 /// Visits at a warehouse: those on site (default), or all of the last 7 days
@@ -281,18 +338,29 @@ async fn post_check_in(web::Json(body): web::Json<CheckInDto>, user: Authenticat
         "visitId": result.id, "warehouseId": body.warehouse_id, "plateNumber": body.plate_number.trim(),
         "trailerNumber": body.trailer_number, "carrierCompanyId": body.carrier_company_id, "loadIds": result.load_ids,
     }));
+    if let Some(t) = &result.trailer {
+        let mut conn = app.pool.acquire().await.map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
+        let trailer = crate::yard::service::find_trailer(&mut conn, t.trailer_id).await?;
+        integrations::emit(&app, event::YARD_TRAILER_ARRIVED, crate::yard::service::event_data(&trailer));
+    }
     Ok(HttpResponse::Ok().json(result))
 }
 
 /// Check a truck out
+///
+/// Its trailer leaves with it, unless `dropTrailer` leaves it in the yard; a trailer it hooked
+/// leaves (design.md §19.3). 409 when a leaving trailer is at a dock where one of its loads is
+/// being unloaded or loaded.
 #[utoipa::path(
-    put, tag = "Gate", path = "/api/gate/visits/{id}/check-out", params(("id" = i64, Path)),
-    responses((status = 200, body = GateVisit), (status = 404), (status = 409, description = "Already checked out")),
+    put, tag = "Gate", path = "/api/gate/visits/{id}/check-out", params(("id" = i64, Path)), request_body(content = Option<CheckOutDto>),
+    responses((status = 200, body = GateVisit), (status = 400, description = "Nothing to drop"), (status = 404),
+        (status = 409, description = "Already checked out, or a trailer can't leave its dock yet")),
 )]
 #[put("/gate/visits/{id}/check-out")]
-async fn put_check_out(path: web::Path<i64>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+async fn put_check_out(path: web::Path<i64>, body: Option<web::Json<CheckOutDto>>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     rbac::require_floor(&user, &app.pool).await?;
     let id = path.into_inner();
+    let drop_trailer = body.map(|b| b.drop_trailer).unwrap_or(false);
     let status: Option<String> = query_scalar("SELECT status FROM container_details WHERE id = ?")
         .bind(id)
         .fetch_optional(&app.pool)
@@ -303,13 +371,23 @@ async fn put_check_out(path: web::Path<i64>, user: AuthenticatedUser, app: web::
         Some(CHECKED_OUT) => return Err(ServiceError::Conflict(format!("Visit {id} is already checked out")).into()),
         _ => {}
     }
+    let mut trans = app.pool.begin().await.map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
+    let departed = crate::yard::service::depart_for_visit(&mut trans, id, drop_trailer, user.user_id).await?;
     query("UPDATE container_details SET status = ?, checked_out_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, updated_by = ? WHERE id = ?")
         .bind(CHECKED_OUT)
         .bind(user.user_id)
         .bind(id)
-        .execute(&app.pool)
+        .execute(&mut *trans)
         .await
         .map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
+    trans.commit().await.map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
+    {
+        let mut conn = app.pool.acquire().await.map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
+        for trailer_id in departed {
+            let t = crate::yard::service::find_trailer(&mut conn, trailer_id).await?;
+            integrations::emit(&app, event::YARD_TRAILER_DEPARTED, crate::yard::service::event_data(&t));
+        }
+    }
     let visit: GateVisit = query_as(sqlx::AssertSqlSafe(format!("{} WHERE c.id = ?", visit_select())))
         .bind(id)
         .fetch_one(&app.pool)

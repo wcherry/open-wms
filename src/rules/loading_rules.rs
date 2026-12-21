@@ -45,6 +45,23 @@ pub async fn loading_rules(app_state: &AppState) -> Result<(), DbError> {
     info!("..Running Load Rules");
     load_unload_is_overdue(app_state).await?;
     appointment_no_show(app_state).await?;
+    trailer_detention(app_state).await?;
+    Ok(())
+}
+
+/// A trailer in the yard past its carrier's free time with loads not finished (design.md §19.3).
+async fn trailer_detention(app_state: &AppState) -> Result<(), DbError> {
+    let mut conn = app_state.pool.acquire().await?;
+    let detained = crate::yard::service::detained(&mut conn).await?;
+    drop(conn);
+    let mut added = 0;
+    for (warehouse_id, id, message) in detained {
+        let ex = ExceptionDto::new(message, warehouse_id, ExceptionLevel::Warning, ExceptionCode::TrailerDetention, id);
+        if add_unique_exception(ex, app_state).await? {
+            added += 1;
+        }
+    }
+    info!("......Added {added} trailer detention exceptions");
     Ok(())
 }
 

@@ -47,6 +47,7 @@ pub mod action {
     pub const ACKNOWLEDGE_RECEIPT: i32 = 271;
     pub const RELEASE_DAMAGE: i32 = 280;
     pub const SCRAP_DAMAGED: i32 = 282;
+    pub const MOVE_TO_DOCK: i32 = 290;
     pub const TASK_TO_QUEUE: i32 = 310;
     pub const REASSIGN_TASK: i32 = 311;
     pub const ASSIGN_NEXT_TASK: i32 = 320;
@@ -293,6 +294,12 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                     .await?;
                 if let Some((qty, sku)) = lot {
                     actions.push(ResolveAction::new(action::SCRAP_DAMAGED, ref_id, format!("Scrap the {qty} {sku} with a QUALITY_REJECT adjustment (it may wait for approval)")));
+                }
+            }
+            Some(ExceptionCode::TrailerDetention) => {
+                let mut conn = pool.acquire().await?;
+                if let Some((dock_id, name)) = crate::yard::service::free_dock_for(&mut conn, ref_id).await? {
+                    actions.push(ResolveAction::new(action::MOVE_TO_DOCK, dock_id, format!("Make a priority-1 yard move of the trailer to dock {name}")));
                 }
             }
             Some(ExceptionCode::WorkerIdle) => {
@@ -554,6 +561,15 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
                     format!("Asked to scrap {qty} of lot {ref_id}: adjustment {} waits for approval, and the lot stays on hold", adjustment.id)
                 }
             }
+        }
+        action::MOVE_TO_DOCK => {
+            let dto = crate::yard::service::YardMoveDto { trailer_id: ref_id, to_spot_id: None, to_dock_id: Some(chosen.ref_id), priority: Some(1),
+                note: Some(format!("Detention (exception {})", ex.id.unwrap_or_default())) };
+            let mut trans = crate::tasks::floor::begin_write(pool).await?;
+            let task = crate::yard::service::create_move(&mut trans, &dto, user.user_id).await?;
+            let title = crate::tasks::floor::find_task(&mut trans, task).await?.title;
+            trans.commit().await?;
+            format!("{title} (yard move task {task}, priority 1)")
         }
         action::ASSIGN_NEXT_TASK => {
             let (name, role): (String, String) = query_as("SELECT first_name || ' ' || last_name, role FROM users WHERE id = ?").bind(ref_id).fetch_one(pool).await?;

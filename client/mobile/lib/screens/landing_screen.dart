@@ -141,6 +141,12 @@ class _LandingScreenState extends State<LandingScreen> {
                 label: const Text('Move tasks'),
               ),
               OutlinedButton.icon(
+                key: const Key('yardMoves'),
+                onPressed: () => Navigator.of(context).pushNamed('/yardMoves', arguments: workerInfo?.defaultWarehouseId ?? 1),
+                icon: const Icon(Icons.local_shipping),
+                label: const Text('Yard moves'),
+              ),
+              OutlinedButton.icon(
                 onPressed: () => Navigator.of(context).pushNamed('/reportIssue'),
                 icon: const Icon(Icons.build),
                 label: const Text('Report issue'),

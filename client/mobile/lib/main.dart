@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile/device_settings.dart';
 import 'package:mobile/login_notification.dart';
 import 'package:mobile/model.dart';
+import 'package:mobile/screens/yard_moves_screen.dart';
 import 'package:mobile/screens/landing_screen.dart';
 import 'package:mobile/screens/login_screen.dart';
 import 'package:mobile/screens/quick_scan.dart';
@@ -86,6 +87,7 @@ class _OpenWmsState extends State<OpenWmsApp> {
           "/kitBuilds": (context) => KitBuildScreen(service: service, warehouseId: (ModalRoute.of(context)?.settings.arguments as int?) ?? 1),
           "/moveTasks": (context) => MoveTasksScreen(service: service, warehouseId: (ModalRoute.of(context)?.settings.arguments as int?) ?? 1),
           "/myDay": (context) => MyDayScreen(service: service),
+          "/yardMoves": (context) => YardMovesScreen(service: service, warehouseId: (ModalRoute.of(context)?.settings.arguments as int?) ?? 1),
           "/nextTask": (context) => NextTaskScreen(service: service, warehouseId: (ModalRoute.of(context)?.settings.arguments as int?) ?? 1),
         },
       ),

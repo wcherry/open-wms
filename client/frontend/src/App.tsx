@@ -48,6 +48,7 @@ import WarehouseStoragePage from './WarehouseStoragePage';
 import MaintenancePage from './MaintenancePage';
 import LoadSchedulePage from './LoadSchedulePage';
 import DockSchedulePage from './DockSchedulePage';
+import YardPage from './YardPage';
 import CarrierPortal from './CarrierPortal';
 import InvitePage from './InvitePage';
 
@@ -126,6 +127,7 @@ function Shell() {
           <Route path="/schedule/loads" element={page(<LoadSchedulePage setNotification={n} />)} />
           <Route path="/ship-receive" element={page(<ShipRecvPage setNotification={n} />)} />
           <Route path="/docks/schedule" element={page(<DockSchedulePage setNotification={n} />)} />
+          <Route path="/yard" element={page(<YardPage setNotification={n} />)} />
           <Route path="/carrier" element={only(['BOOK_APPOINTMENTS'], <CarrierPortal />)} />
           <Route path="/gate" element={only(['FLOOR_WORK'], <GatePage setNotification={n} />)} />
           <Route path="/workers" element={only(['MANAGE_WORKFORCE'], <WorkersPage setNotification={n} />)} />
