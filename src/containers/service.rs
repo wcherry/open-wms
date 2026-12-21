@@ -109,7 +109,7 @@ async fn row(conn: &mut SqliteConnection, id: i64) -> FlowResult<Row> {
 /// The active container with this LPN.
 pub async fn find_id(conn: &mut SqliteConnection, lpn: &str) -> FlowResult<i64> {
     query_scalar("SELECT id FROM pallets WHERE scan_code = ? AND active ORDER BY id DESC LIMIT 1")
-        .bind(lpn.trim())
+        .bind(crate::labels::service::lpn_from_scan(lpn))
         .fetch_optional(&mut *conn)
         .await?
         .ok_or_else(|| FlowError::NotFound(format!("Container {}", lpn.trim())))

@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from './service';
 import Page from './components/Page';
 import PanelBar from './components/PanelBar';
+import { PrintLabelsDialog } from './LabelParts';
 import type { ContainerView as Container } from './api-types';
 import type { BaseProps, Warehouse } from './schema';
 
@@ -77,6 +78,9 @@ export default function ContainersPage({ setNotification }: BaseProps) {
   const [container, setContainer] = useState<Container | null>(null);
   const [child, setChild] = useState('');
   const [creating, setCreating] = useState(false);
+  // LPN labels (design.md §19.4): the containers just made, or the one found
+  const [made, setMade] = useState<number[]>([]);
+  const [printing, setPrinting] = useState<number[] | null>(null);
   const [error, setError] = useState('');
 
   const look = async (code = lpn) => {
@@ -104,6 +108,8 @@ export default function ContainersPage({ setNotification }: BaseProps) {
         <TextField size="small" label="LPN" value={lpn} onChange={(e) => setLpn(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') look(); }} />
         <Button onClick={() => look()} disabled={!lpn.trim()}>Find</Button>
         <Button variant="contained" onClick={() => setCreating(true)}>New LPNs</Button>
+        {made.length > 0 && <Button onClick={() => setPrinting(made)}>Print LPN labels ({made.length})</Button>}
+        {container && <Button onClick={() => setPrinting([container.id])}>Print label</Button>}
       </PanelBar>
       <Paper sx={{ p: 2 }}>
         <Typography color="text.secondary" sx={{ mb: 2 }}>
@@ -133,7 +139,8 @@ export default function ContainersPage({ setNotification }: BaseProps) {
         )}
       </Paper>
       <NewDialog open={creating} onClose={() => setCreating(false)}
-        onDone={(cs) => { setNotification(`Created ${cs.map((c) => c.lpn).join(', ')}`); if (cs.length === 1) { setLpn(cs[0].lpn); setContainer(cs[0]); } }} />
+        onDone={(cs) => { setNotification(`Created ${cs.map((c) => c.lpn).join(', ')}`); setMade(cs.map((c) => c.id)); if (cs.length === 1) { setLpn(cs[0].lpn); setContainer(cs[0]); } }} />
+      {printing && <PrintLabelsDialog ids={printing} onClose={() => setPrinting(null)} />}
     </Page>
   );
 }

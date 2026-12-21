@@ -5253,6 +5253,87 @@ class KitWorkOrderDto {
       };
 }
 
+/// One bar code on the label.
+class LabelBarcode {
+  /// What the bar code holds. A GS1-128 bar code starts with FNC1 (implied) and has an ASCII
+  /// group separator (0x1D) as FNC1 after each variable-length element but the last
+  final String data;
+  /// GS1-128 (true) or plain Code 128
+  final bool gs1;
+  /// The line printed under it, e.g. "(00) 112345670000000017"
+  final String text;
+
+  const LabelBarcode({
+    required this.data,
+    required this.gs1,
+    required this.text,
+  });
+
+  factory LabelBarcode.fromJson(Map<String, dynamic> json) => LabelBarcode(
+        data: json['data'] as String,
+        gs1: json['gs1'] as bool,
+        text: json['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'data': data,
+        'gs1': gs1,
+        'text': text,
+      };
+}
+
+class LabelDto {
+  /// Give the pallet a new LPN even though it has a code (one that won't scan). Without it a
+  /// pallet with a code gets its label reprinted.
+  final bool? replace;
+
+  const LabelDto({
+    this.replace,
+  });
+
+  factory LabelDto.fromJson(Map<String, dynamic> json) => LabelDto(
+        replace: json['replace'] == null ? null : json['replace'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'replace': replace,
+      };
+}
+
+/// What is on a labelled pallet, by item and lot.
+class LabelLine {
+  final DateTime? bestBy;
+  final String? itemName;
+  final String? lotCode;
+  /// Base units
+  final int qty;
+  final String sku;
+
+  const LabelLine({
+    this.bestBy,
+    this.itemName,
+    this.lotCode,
+    required this.qty,
+    required this.sku,
+  });
+
+  factory LabelLine.fromJson(Map<String, dynamic> json) => LabelLine(
+        bestBy: json['bestBy'] == null ? null : DateTime.parse(json['bestBy'] as String),
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bestBy': bestBy?.toUtc().toIso8601String(),
+        'itemName': itemName,
+        'lotCode': lotCode,
+        'qty': qty,
+        'sku': sku,
+      };
+}
+
 class LaborPlan {
   final int breakMinutes;
   final DateTime computedAt;
@@ -7533,6 +7614,74 @@ class OpenCartonDto {
       };
 }
 
+/// A receiving load at a dock, with its pallets still to receive.
+class OpenLoad {
+  final String? dockName;
+  final int loadId;
+  final List<OpenPallet> pallets;
+  final String? referenceNumber;
+  final String status;
+
+  const OpenLoad({
+    this.dockName,
+    required this.loadId,
+    required this.pallets,
+    this.referenceNumber,
+    required this.status,
+  });
+
+  factory OpenLoad.fromJson(Map<String, dynamic> json) => OpenLoad(
+        dockName: json['dockName'] == null ? null : json['dockName'] as String,
+        loadId: (json['loadId'] as num).toInt(),
+        pallets: (json['pallets'] as List<dynamic>).map((e) => OpenPallet.fromJson(e as Map<String, dynamic>)).toList(),
+        referenceNumber: json['referenceNumber'] == null ? null : json['referenceNumber'] as String,
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'dockName': dockName,
+        'loadId': loadId,
+        'pallets': pallets.map((e) => e.toJson()).toList(),
+        'referenceNumber': referenceNumber,
+        'status': status,
+      };
+}
+
+/// A pallet still to receive, for labelling.
+class OpenPallet {
+  /// E.g. "10 × 1000-1000-01, 5 × 2000-2000-02"
+  final String contents;
+  final int loadId;
+  final int palletId;
+  /// Its code now (may be blank or a vendor's code that won't scan)
+  final String? scanCode;
+  final int units;
+
+  const OpenPallet({
+    required this.contents,
+    required this.loadId,
+    required this.palletId,
+    this.scanCode,
+    required this.units,
+  });
+
+  factory OpenPallet.fromJson(Map<String, dynamic> json) => OpenPallet(
+        contents: json['contents'] as String,
+        loadId: (json['loadId'] as num).toInt(),
+        palletId: (json['palletId'] as num).toInt(),
+        scanCode: json['scanCode'] == null ? null : json['scanCode'] as String,
+        units: (json['units'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'contents': contents,
+        'loadId': loadId,
+        'palletId': palletId,
+        'scanCode': scanCode,
+        'units': units,
+      };
+}
+
 class Order {
   final int? carrierCompanyId;
   /// The carrier's name, for display
@@ -8439,6 +8588,126 @@ class PalletDto {
         'lots': lots?.map((e) => e.toJson()).toList(),
         'scanCode': scanCode,
         'warehouseId': warehouseId,
+      };
+}
+
+/// A pallet's label (design.md §19.4).
+class PalletLabel {
+  /// Top to bottom
+  final List<LabelBarcode> barcodes;
+  final DateTime? bestBy;
+  /// PALLET, CASE, TOTE or CARTON
+  final String containerType;
+  final int? count;
+  final String? countUom;
+  /// GS1_128 or CODE128 (CODE128 when the LPN isn't an SSCC)
+  final String format;
+  /// 14 digits; with `gtinAi` 01 (the pallet is one trade unit) or 02 (with `count` of them)
+  final String? gtin;
+  final String? gtinAi;
+  final String? itemName;
+  final List<LabelLine> lines;
+  final int? loadId;
+  final String? loadReference;
+  /// When every lot on it has the same one
+  final String? lotCode;
+  /// The pallet's scan code
+  final String lpn;
+  final String message;
+  final int palletId;
+  /// Base units in all
+  final int qty;
+  /// E.g. "4 CS" or "2 CS + 3 EA", when the pallet holds one item
+  final String? qtyDisplay;
+  /// The code the new LPN replaced, when it was relabelled now
+  final String? replacedCode;
+  /// The item, when the pallet holds one
+  final String? sku;
+  /// The LPN when it is an SSCC-18
+  final String? sscc;
+  final String? vendorName;
+  final int? warehouseId;
+  final String? warehouseName;
+
+  const PalletLabel({
+    required this.barcodes,
+    this.bestBy,
+    required this.containerType,
+    this.count,
+    this.countUom,
+    required this.format,
+    this.gtin,
+    this.gtinAi,
+    this.itemName,
+    required this.lines,
+    this.loadId,
+    this.loadReference,
+    this.lotCode,
+    required this.lpn,
+    required this.message,
+    required this.palletId,
+    required this.qty,
+    this.qtyDisplay,
+    this.replacedCode,
+    this.sku,
+    this.sscc,
+    this.vendorName,
+    this.warehouseId,
+    this.warehouseName,
+  });
+
+  factory PalletLabel.fromJson(Map<String, dynamic> json) => PalletLabel(
+        barcodes: (json['barcodes'] as List<dynamic>).map((e) => LabelBarcode.fromJson(e as Map<String, dynamic>)).toList(),
+        bestBy: json['bestBy'] == null ? null : DateTime.parse(json['bestBy'] as String),
+        containerType: json['containerType'] as String,
+        count: json['count'] == null ? null : (json['count'] as num).toInt(),
+        countUom: json['countUom'] == null ? null : json['countUom'] as String,
+        format: json['format'] as String,
+        gtin: json['gtin'] == null ? null : json['gtin'] as String,
+        gtinAi: json['gtinAi'] == null ? null : json['gtinAi'] as String,
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        lines: (json['lines'] as List<dynamic>).map((e) => LabelLine.fromJson(e as Map<String, dynamic>)).toList(),
+        loadId: json['loadId'] == null ? null : (json['loadId'] as num).toInt(),
+        loadReference: json['loadReference'] == null ? null : json['loadReference'] as String,
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lpn: json['lpn'] as String,
+        message: json['message'] as String,
+        palletId: (json['palletId'] as num).toInt(),
+        qty: (json['qty'] as num).toInt(),
+        qtyDisplay: json['qtyDisplay'] == null ? null : json['qtyDisplay'] as String,
+        replacedCode: json['replacedCode'] == null ? null : json['replacedCode'] as String,
+        sku: json['sku'] == null ? null : json['sku'] as String,
+        sscc: json['sscc'] == null ? null : json['sscc'] as String,
+        vendorName: json['vendorName'] == null ? null : json['vendorName'] as String,
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+        warehouseName: json['warehouseName'] == null ? null : json['warehouseName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'barcodes': barcodes.map((e) => e.toJson()).toList(),
+        'bestBy': bestBy?.toUtc().toIso8601String(),
+        'containerType': containerType,
+        'count': count,
+        'countUom': countUom,
+        'format': format,
+        'gtin': gtin,
+        'gtinAi': gtinAi,
+        'itemName': itemName,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'loadId': loadId,
+        'loadReference': loadReference,
+        'lotCode': lotCode,
+        'lpn': lpn,
+        'message': message,
+        'palletId': palletId,
+        'qty': qty,
+        'qtyDisplay': qtyDisplay,
+        'replacedCode': replacedCode,
+        'sku': sku,
+        'sscc': sscc,
+        'vendorName': vendorName,
+        'warehouseId': warehouseId,
+        'warehouseName': warehouseName,
       };
 }
 

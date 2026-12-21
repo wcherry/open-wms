@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:mobile/api_models.dart' show PalletLabel;
+
 import '../components/scan_field.dart';
 import '../model.dart';
 import '../service.dart';
@@ -45,11 +47,14 @@ class _CountFields {
 
 /// Receiving: scan a pallet, receive it (counting what arrived when the quantity differs, with a
 /// photo if there is damage; design.md §19.2), see where it goes, then scan the location to store
-/// it. Stock that wasn't on the ASN is recorded with "Unexpected item".
+/// it. Stock that wasn't on the ASN is recorded with "Unexpected item". A pallet without a usable
+/// bar code is labelled first ("No label? Label this pallet", §19.4): it gets an LPN and is
+/// received in the same pass.
 class ReceiveScreen extends StatefulWidget {
-  const ReceiveScreen({super.key, required this.service});
+  const ReceiveScreen({super.key, required this.service, this.warehouseId = 1});
 
   final Service service;
+  final int warehouseId;
 
   @override
   State<ReceiveScreen> createState() => _ReceiveScreenState();
@@ -73,6 +78,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
   final extraSku = TextEditingController();
   final extraQty = TextEditingController();
   final extraLot = TextEditingController();
+  // The pallet just labelled, and the last unexpected item's pallet (to label it)
+  PalletLabel? labelled;
+  ({int loadId, int palletId, String code})? lastExtra;
 
   @override
   void dispose() {
@@ -186,17 +194,74 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           setState(() => error = 'Scan the item and enter how many');
           return;
         }
-        final code = await widget.service.receiveExtra(p.loadId, sku: extraSku.text, qty: qty, lotCode: extraLot.text);
+        final made = await widget.service.receiveExtra(p.loadId, sku: extraSku.text, qty: qty, lotCode: extraLot.text);
         setState(() {
-          message = code == null
+          lastExtra = made == null ? null : (loadId: p.loadId, palletId: made.palletId, code: made.palletScanCode);
+          message = made == null
               ? 'Unexpected $qty × ${extraSku.text.trim()} saved offline; it will be sent when the network is back.'
-              : 'Unexpected $qty × ${extraSku.text.trim()} received onto pallet $code: label it, then scan it to put it away.';
+              : 'Unexpected $qty × ${extraSku.text.trim()} received onto pallet ${made.palletScanCode}: label it, then scan it to put it away.';
           extra = false;
           extraSku.clear();
           extraQty.clear();
           extraLot.clear();
         });
       });
+
+  /// Gives the pallet its LPN and goes on with it, as if its new label had been scanned.
+  Future<void> _label(int loadId, int palletId) => _run(() async {
+        final label = await widget.service.labelPallet(loadId, palletId, replace: true);
+        setState(() {
+          labelled = label;
+          lastExtra = null;
+        });
+        await _loadPallet(label.lpn);
+        setState(() => message = label.message);
+      });
+
+  /// Chooses the pallet that came without a usable bar code among those still to receive.
+  Future<void> _chooseToLabel() async {
+    setState(() => error = null);
+    List<({int loadId, int palletId, String title, String subtitle})> choices;
+    try {
+      final loads = await widget.service.openPallets(widget.warehouseId);
+      choices = [
+        for (final l in loads)
+          for (final p in l.pallets)
+            (
+              loadId: l.loadId,
+              palletId: p.palletId,
+              title: '${l.referenceNumber ?? 'Load ${l.loadId}'}${l.dockName != null ? ' · dock ${l.dockName}' : ''}',
+              subtitle: '${p.contents}${p.scanCode != null ? ' · code ${p.scanCode}' : ' · no code'}',
+            ),
+      ];
+    } catch (e) {
+      setState(() => error = e.toString());
+      return;
+    }
+    if (!mounted) return;
+    final chosen = await showDialog<({int loadId, int palletId})>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Which pallet?'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: choices.isEmpty
+              ? const Text('No pallets are waiting to be received at the docks.', key: Key('noOpenPallets'))
+              : ListView(shrinkWrap: true, children: [
+                  for (final c in choices)
+                    ListTile(
+                      key: Key('label-${c.palletId}'),
+                      title: Text(c.title),
+                      subtitle: Text(c.subtitle),
+                      onTap: () => Navigator.pop(context, (loadId: c.loadId, palletId: c.palletId)),
+                    ),
+                ]),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
+      ),
+    );
+    if (chosen != null) await _label(chosen.loadId, chosen.palletId);
+  }
 
   Future<void> _putAway(String locationCode) => _run(() async {
         final stored = await widget.service.putAway(pallet!.id, locationCode);
@@ -236,6 +301,31 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           ScanField(key: ValueKey('pallet-$round'), label: 'Pallet', enabled: !busy, onSubmitted: _loadPallet),
+          if (p == null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                  key: const Key('noLabel'), onPressed: busy ? null : _chooseToLabel, icon: const Icon(Icons.qr_code_2), label: const Text('No label? Label this pallet')),
+            ),
+          if (labelled != null && p != null && labelled!.palletId == p.id)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.qr_code_2, size: 36),
+                title: Text(labelled!.lpn, key: const Key('newLpn'), style: Theme.of(context).textTheme.titleLarge),
+                subtitle: Text('New LPN${labelled!.sku != null ? ' · ${labelled!.qtyDisplay ?? labelled!.qty} × ${labelled!.sku}' : ''}. '
+                    'Print its label from the web (the load\'s Label button) and put it on the pallet.'),
+              ),
+            ),
+          if (lastExtra != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('labelExtra'),
+                onPressed: busy ? null : () => _label(lastExtra!.loadId, lastExtra!.palletId),
+                icon: const Icon(Icons.qr_code_2),
+                label: Text('Label pallet ${lastExtra!.code}'),
+              ),
+            ),
           const SizedBox(height: 16),
           if (busy) const LinearProgressIndicator(),
           if (message != null) Card(color: Colors.green.shade50, child: Padding(padding: const EdgeInsets.all(12), child: Text(message!))),

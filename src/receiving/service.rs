@@ -399,6 +399,9 @@ pub async fn move_lot(lot_id: i64, storage_id: i64, exception_id: i64, user: &Au
 pub async fn scan_pallet(scan_code: &str, app: &AppState) -> FlowResult<ScannedPallet> {
     let pool = &app.pool;
     let mut conn = pool.acquire().await?;
+    // A GS1-128 scan of an LPN label gives "00" and the SSCC (design.md §19.4)
+    let scan_code = crate::labels::service::lpn_from_scan(scan_code);
+    let scan_code = scan_code.as_str();
     let pallet: Option<Pallet> = query_as("SELECT * FROM pallets WHERE scan_code = ? AND active ORDER BY id DESC LIMIT 1")
         .bind(scan_code.trim())
         .fetch_optional(&mut *conn)

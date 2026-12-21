@@ -78,7 +78,7 @@ class _OpenWmsState extends State<OpenWmsApp> {
           "/settings": (context) => SettingsPanel(settings: service.settings),
           "/start": (context) => LandingScreen(service: service),
           "/barCodeScanner": (context) => const QuickScanPanel(),
-          "/receive": (context) => ReceiveScreen(service: service),
+          "/receive": (context) => ReceiveScreen(service: service, warehouseId: (ModalRoute.of(context)?.settings.arguments as int?) ?? 1),
           "/reportIssue": (context) => ReportIssueScreen(service: service),
           "/adjust": (context) => AdjustScreen(service: service),
           "/inspect": (context) => InspectScreen(service: service),

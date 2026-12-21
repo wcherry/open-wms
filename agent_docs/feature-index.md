@@ -354,6 +354,15 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | GET | `/gate/visits?warehouseId&all` | `get_visits` | floor work | ✅ | On site, or the last 7 days |
 | PUT | `/gate/visits/{id}/check-out` | `put_check_out` | floor work | ✅ | 409 if already out. Optional `{dropTrailer: true}`: the trailer stays in the yard (400 without one); otherwise it and any hooked trailer leave. 409 when a trailer at a dock has a load UNLOADING or LOADING (§19.3) |
 
+### Receiving labels (`src/labels/`, design.md §19.4)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| POST | `/loads/{id}/pallets/{palletId}/label?format=zpl` | `post_label` | floor work | ✅ | `{replace?}`: a pallet with no code (or `replace`) gets its SSCC LPN, the old code kept in `pallets_history`; otherwise a reprint. Returns the label (or ZPL). 404 not on the load, 409 the SSCC is on another pallet |
+| GET | `/pallets/{id}/label?format=zpl` | `get_label` | any | ✅ | Any pallet's or container's label as it is; 400 without a code |
+| GET | `/mobile/receiving/open-pallets?warehouseId` | `get_open_pallets` | floor work | ✅ | Receiving loads AT_DOCK or UNLOADING with their pallets still to receive |
+
+A GS1-128 scan of an LPN label (`00` + SSCC, maybe `]C1` first) is read as the SSCC by `GET /pallets/scan/{code}`, `PUT /loads/{id}/scan/{code}` and `GET /containers/{lpn}`.
+
 ### Yard (`src/yard/`, design.md §19.3)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
@@ -455,9 +464,9 @@ Carrier users may call only these, `/me`, `/me/password` and `/logout`; everythi
 | `/replenishment` | `ReplenishmentPage` (`Replenishment.tsx`) | `GET`/`POST`/`PUT`/`DELETE /pick-faces`, `POST /replenishment/run` | ✅ Replenishment under Inventory: pick faces with fill bars, editor, Retire, Replenish now |
 | `/kitting` | `KittingPage` (`Kitting.tsx`) | `GET`/`POST /kit-work-orders`, `PUT /kit-work-orders/{id}/status`, `GET`/`PUT /kits/{sku}/bom` | ✅ Kitting under Inventory: work orders with progress, Plan, Release, Complete, Cancel; the bill of materials editor |
 | `/serials` | `SerialsPage` (`Serials.tsx`) | `GET /serials/{sku}/{serial}`, `GET`/`POST /serials`, `PUT /items/{sku}/serial-tracking` | ✅ Serials under Inventory: look up a serial (where, or which customer, and history), list an item's, register serials on a lot, set tracking |
-| `/containers` | `ContainersPage` (`Containers.tsx`) | `GET`/`POST /containers`, `PUT /containers/{id}/nest`, `PUT /containers/{id}/unnest` | ✅ Containers under Inventory: find an LPN, its tree, New LPNs, Put on, Take off |
+| `/containers` | `ContainersPage` (`Containers.tsx`) | `GET`/`POST /containers`, `PUT /containers/{id}/nest`, `PUT /containers/{id}/unnest` | ✅ Containers under Inventory: find an LPN, its tree, New LPNs, Put on, Take off; Print LPN labels (the new ones) and Print label (`GET /pallets/{id}/label`, §19.4) |
 | `/transfers` | `TransfersPage` (`Transfers.tsx`) | `GET`/`POST /transfers`, `PUT /transfers/{id}/status` | ✅ Transfers under Inventory: create, start picking, ship, cancel; late ones are flagged |
-| `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive per pallet (a panel: Quantity differs for counts, damage and a photo; §19.2), Unexpected item, the Vendor of a receiving load, the Receipt report of a completed one (Print, CSV, Send to vendor, Acknowledge), Put away per pallet, and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest, VICS BOL and packing lists. Auto-refreshes every 30 seconds. |
+| `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive per pallet (a panel: Quantity differs for counts, damage and a photo; §19.2), Unexpected item, the Vendor of a receiving load, the Receipt report of a completed one (Print, CSV, Send to vendor, Acknowledge), Put away per pallet, Label per pallet (`LabelParts.tsx`: new LPN or reprint, Print, ZPL; §19.4), and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest, VICS BOL and packing lists. Auto-refreshes every 30 seconds. |
 | `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy`, `GET /labor/plan` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. A "Scheduled / needed" row gives workers against people needed per shift each day (MANAGE_WORKFORCE; design.md §21.3). |
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
 | `/warehouses` | `WarehousesPage`, `WarehouseCreateModel` | `GET /warehouses/summary`, `POST /warehouses` | ✅ |
@@ -493,7 +502,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | (from Next task) | `CountScreen` (`count_screen.dart`) | `GET /cycle-counts/{id}`, `PUT /cycle-counts/{id}`, `PUT /tasks/{id}/start` | ✅ Scan the location, enter what was found for each lot (blind), scan a lot or pallet to jump to it, submit; queued offline |
 | (from Next task) | `PickScreen` | `GET /tasks/{id}`, `PUT /tasks/{id}/start`, `confirm`, `short` | ✅ Scan location → item or lot → pallet or tote; Short; confirms queue offline (design.md §17.3) |
 | `/barCodeScanner` | `QuickScanPanel` | – | 🚧 Shows the scanned value only |
-| `/receive` | `ReceiveScreen` | `GET /pallets/scan/{code}`, `PUT /loads/{id}/receive/{pallet}`, `GET`/`PUT /pallets/{id}/putaway` | ✅ Scan (or type) a pallet, receive it, see the suggested location, scan the location to store it; or, when an order needs it soon, the cross-dock plan and scan the lane (`PUT /pallets/{id}/cross-dock`, online only). Opened from the landing screen. Offline, receive and putaway are queued and sent later, once (design.md §15.8). Quantity differs (good, damaged and reason per lot), Take photo and Unexpected item (`POST /loads/{id}/extras`, queued offline; §19.2). |
+| `/receive` | `ReceiveScreen` | `GET /pallets/scan/{code}`, `PUT /loads/{id}/receive/{pallet}`, `GET`/`PUT /pallets/{id}/putaway` | ✅ Scan (or type) a pallet, receive it, see the suggested location, scan the location to store it; or, when an order needs it soon, the cross-dock plan and scan the lane (`PUT /pallets/{id}/cross-dock`, online only). Opened from the landing screen. Offline, receive and putaway are queued and sent later, once (design.md §15.8). Quantity differs (good, damaged and reason per lot), Take photo and Unexpected item (`POST /loads/{id}/extras`, queued offline; §19.2). No label? Label this pallet (`GET /mobile/receiving/open-pallets`, `POST /loads/{id}/pallets/{pallet}/label`, online only; §19.4) and Label pallet after an unexpected item. |
 | `/reportIssue` | `ReportIssueScreen` | `GET /mobile/worker`, `POST /maintenance`, `PUT /maintenance/{id}/photo` | ✅ Type, priority, description and a photo (camera or gallery, `image_picker`), filed in the worker's default warehouse |
 | `/adjust` | `AdjustScreen` | `GET /pallets/scan/{code}`, `GET /adjustment-reasons`, `POST /inventory/adjustments` | ✅ Scan a pallet, choose the lot, remove or add a quantity with a reason that fits; queued offline. Opened from the landing screen (Adjust stock) |
 | `/inspect` | `InspectScreen` | `GET /pallets/scan/{code}`, `GET /qc/pending?palletId`, `POST /qc/inspections`, `PUT /qc/inspections/{id}/photo` | ✅ Scan a pallet, choose the lot waiting for QC, pass or fail each checklist item, an optional photo; online only. Opened from the landing screen (QC inspect). The receive screen shows a held pallet's note ("QC hold: take it to quarantine") |
@@ -553,6 +562,8 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `receipt_tolerance_units` | 0 (migration 0031) | ✅ the same, in units |
 | `receipt_over_pct` | 0 (migration 0031) | ✅ how far over expected a lot may be counted; beyond it, record an unexpected item |
 | `receipt_report_email` | DISCREPANCY_ONLY (migration 0031) | ✅ when the receipt report is emailed to the vendor: DISCREPANCY_ONLY, ALWAYS or NEVER |
+| `receiving_label_format` | GS1_128 (migration 0033) | ✅ GS1_128 (contents and (00) bar codes) or CODE128 (the LPN alone) for pallet labels (§19.4) |
+| `receiving_label_printer` | blank (migration 0033) | 🚧 a ZPL printer for Group I; unused until printers exist (KI-109) |
 | `shift_{1,2,3}_{start,end}_time` | 08:00 / 16:00 / 24:00 | ✅ when a shift is created by schedule editing |
 | `max_late_clock_in_min` | 10 | ✅ missed clock-in rule (code 7) |
 | `putaway_overdue_min` | 120 (migration 0007) | ✅ not-put-away rule (code 10) |

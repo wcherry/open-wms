@@ -9,6 +9,7 @@
 mod appointments;
 mod receipts;
 mod yard;
+mod labels;
 mod auth;
 mod common;
 mod companies;
@@ -214,6 +215,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(appointments::configure)
             .configure(receipts::configure)
             .configure(yard::configure)
+            .configure(labels::configure)
             .configure(packing::configure)
             .configure(shipping::configure)
             .configure(waves::configure)

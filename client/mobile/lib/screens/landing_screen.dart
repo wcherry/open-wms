@@ -106,7 +106,7 @@ class _LandingScreenState extends State<LandingScreen> {
                 label: const Text('Indirect work'),
               ),
               FilledButton.icon(
-                onPressed: () => Navigator.of(context).pushNamed('/receive'),
+                onPressed: () => Navigator.of(context).pushNamed('/receive', arguments: workerInfo?.defaultWarehouseId ?? 1),
                 icon: const Icon(Icons.move_to_inbox),
                 label: const Text('Receive'),
               ),

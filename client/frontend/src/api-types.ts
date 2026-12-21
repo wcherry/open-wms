@@ -1552,6 +1552,33 @@ export interface KitWorkOrderDto {
   warehouseId: number;
 }
 
+// One bar code on the label.
+export interface LabelBarcode {
+  // What the bar code holds. A GS1-128 bar code starts with FNC1 (implied) and has an ASCII
+  // group separator (0x1D) as FNC1 after each variable-length element but the last
+  data: string;
+  // GS1-128 (true) or plain Code 128
+  gs1: boolean;
+  // The line printed under it, e.g. "(00) 112345670000000017"
+  text: string;
+}
+
+export interface LabelDto {
+  // Give the pallet a new LPN even though it has a code (one that won't scan). Without it a
+  // pallet with a code gets its label reprinted.
+  replace?: boolean;
+}
+
+// What is on a labelled pallet, by item and lot.
+export interface LabelLine {
+  bestBy?: string | null;
+  itemName?: string | null;
+  lotCode?: string | null;
+  // Base units
+  qty: number;
+  sku: string;
+}
+
 export interface LaborPlan {
   breakMinutes: number;
   computedAt: string;
@@ -2245,6 +2272,26 @@ export interface OpenCartonDto {
   orderId: number;
 }
 
+// A receiving load at a dock, with its pallets still to receive.
+export interface OpenLoad {
+  dockName?: string | null;
+  loadId: number;
+  pallets: OpenPallet[];
+  referenceNumber?: string | null;
+  status: string;
+}
+
+// A pallet still to receive, for labelling.
+export interface OpenPallet {
+  // E.g. "10 × 1000-1000-01, 5 × 2000-2000-02"
+  contents: string;
+  loadId: number;
+  palletId: number;
+  // Its code now (may be blank or a vendor's code that won't scan)
+  scanCode?: string | null;
+  units: number;
+}
+
 export interface Order {
   carrierCompanyId?: number | null;
   // The carrier's name, for display
@@ -2507,6 +2554,45 @@ export interface PalletDto {
   lots?: LotDto[];
   scanCode: string;
   warehouseId?: number | null;
+}
+
+// A pallet's label (design.md §19.4).
+export interface PalletLabel {
+  // Top to bottom
+  barcodes: LabelBarcode[];
+  bestBy?: string | null;
+  // PALLET, CASE, TOTE or CARTON
+  containerType: string;
+  count?: number | null;
+  countUom?: string | null;
+  // GS1_128 or CODE128 (CODE128 when the LPN isn't an SSCC)
+  format: string;
+  // 14 digits; with `gtinAi` 01 (the pallet is one trade unit) or 02 (with `count` of them)
+  gtin?: string | null;
+  gtinAi?: string | null;
+  itemName?: string | null;
+  lines: LabelLine[];
+  loadId?: number | null;
+  loadReference?: string | null;
+  // When every lot on it has the same one
+  lotCode?: string | null;
+  // The pallet's scan code
+  lpn: string;
+  message: string;
+  palletId: number;
+  // Base units in all
+  qty: number;
+  // E.g. "4 CS" or "2 CS + 3 EA", when the pallet holds one item
+  qtyDisplay?: string | null;
+  // The code the new LPN replaced, when it was relabelled now
+  replacedCode?: string | null;
+  // The item, when the pallet holds one
+  sku?: string | null;
+  // The LPN when it is an SSCC-18
+  sscc?: string | null;
+  vendorName?: string | null;
+  warehouseId?: number | null;
+  warehouseName?: string | null;
 }
 
 // A ship-from or ship-to address, as the provider takes it.

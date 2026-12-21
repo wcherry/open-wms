@@ -6,6 +6,7 @@ import {
 import { Allocation, HistoryEntry, Load, LoadLine, Pallet, Pick, StorageLocation } from './schema';
 import { api, errorMessage } from './service';
 import { ExtraPanel, ReceiptReportView, ReceivePanel } from './ReceiptParts';
+import { LabelDialog } from './LabelParts';
 import { formatShortDate, formatShortDateTime } from './helper';
 import BarCode from './components/BarCode';
 
@@ -55,6 +56,8 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
   // Receiving a pallet, with counts if the quantity differs, or stock not on the ASN (design.md §19.2)
   const [receiving, setReceiving] = useState<Pallet | null>(null);
   const [extra, setExtra] = useState(false);
+  // Labelling a pallet that arrived without a usable bar code (design.md §19.4)
+  const [labelling, setLabelling] = useState<Pallet | null>(null);
   const [vendors, setVendors] = useState<{ id: number, name: string }[]>([]);
 
   const refresh = useCallback(async () => {
@@ -326,6 +329,9 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
                   <TableCell>{[...new Set((pallet.lots ?? []).map((l) => statusLabel(l.status)))].join(', ')}</TableCell>
                   <TableCell><BarCode uuid={pallet.scanCode} /></TableCell>
                   <TableCell>
+                    {load.type !== 'SHIPPING' && (step === 'RECEIVE' || step === 'PUTAWAY') && (
+                      <Button size="small" disabled={busy} onClick={() => setLabelling(pallet)}>Label</Button>
+                    )}
                     {load.type !== 'SHIPPING' && open && step === 'RECEIVE' && (
                       <Button size="small" variant="contained" disabled={busy} onClick={() => { setPutaway(null); setReceiving(pallet); }}>Receive</Button>
                     )}
@@ -338,6 +344,8 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
             })}
           </TableBody>
         </Table>
+
+        {labelling && <LabelDialog loadId={load.id} pallet={labelling} onClose={() => setLabelling(null)} onLabelled={() => refresh()} />}
 
         <Stack direction="row" sx={{ alignItems: 'center', mt: 2 }}>
           <Typography variant="h6" sx={{ flexGrow: 1 }}>History</Typography>

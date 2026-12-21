@@ -34,6 +34,7 @@ pub async fn find_load(load_id: i64, conn: &mut SqliteConnection) -> FlowResult<
 }
 
 pub async fn find_pallet_by_load_id_and_scan_code(load_id: i64, scan_code: String, pool: &SqlitePool) -> FlowResult<Pallet> {
+    let scan_code = crate::labels::service::lpn_from_scan(&scan_code);
     let pallet: Option<Pallet> = query_as("SELECT id, scan_code, warehouse_id, load_id, created_at, updated_at, created_by, updated_by, active FROM pallets WHERE scan_code = ? AND load_id = ?")
         .bind(&scan_code)
         .bind(load_id)
