@@ -18,8 +18,9 @@ import type { BillOfLading, CostOfGoodsShipped } from './api-types';
 import { AdjustmentsReport } from './Adjustments';
 import PaperBox from './components/PaperBox';
 import { VendorAccuracyReport } from './ReceiptParts';
+import { AbcReportView, SpaceReportView } from './SpaceParts';
 
-const TABS = ['labels', 'valuation', 'cogs', 'timesheets', 'manifest', 'packing', 'adjustments', 'vendors'] as const;
+const TABS = ['labels', 'valuation', 'cogs', 'timesheets', 'manifest', 'packing', 'adjustments', 'vendors', 'abc', 'space'] as const;
 type TabId = typeof TABS[number];
 const money = (n?: number | null) => n == null ? '–' : n.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
 
@@ -410,6 +411,8 @@ export default function ReportsPage(_props: BaseProps) {
             <Tab value="packing" label="Packing lists" />
             <Tab value="adjustments" label="Adjustments" />
             <Tab value="vendors" label="Vendor accuracy" />
+            <Tab value="abc" label="ABC analysis" />
+            <Tab value="space" label="Space utilization" />
           </Tabs>
         </PanelBar>
       </Box>
@@ -421,6 +424,8 @@ export default function ReportsPage(_props: BaseProps) {
         {tab === 'manifest' && <ManifestReport loads={loads} initialLoadId={Number(params.get('loadId') ?? 0)} initialFormat={params.get('format') ?? ''} />}
         {tab === 'adjustments' && <AdjustmentsReport warehouses={warehouses} />}
         {tab === 'vendors' && <VendorAccuracyReport warehouses={warehouses} />}
+        {tab === 'abc' && <AbcReportView warehouses={warehouses} />}
+        {tab === 'space' && <SpaceReportView warehouses={warehouses} />}
         {tab === 'packing' && <PackingListsReport loads={loads} initialLoadId={Number(params.get('loadId') ?? 0)} />}
       </Paper>
     </Page>

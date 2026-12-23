@@ -69,6 +69,7 @@ export default function InventoryPage(props : BaseProps) {
     { id: 'qtyDisplay', label: 'Quantity' },
     { id: 'numOfLots', label: 'Number of Lots'},
     { id: 'heldQty', label: 'On hold', format: (v: any) => (v ? String(v) : '') },
+    { id: 'abcClass', label: 'Class', format: (v: any) => v ?? '' },
     { label: 'Best By', id: 'bestByDate', format: (v: any) => formatShortDate(v) },
   ];
 

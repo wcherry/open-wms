@@ -363,6 +363,35 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 
 A GS1-128 scan of an LPN label (`00` + SSCC, maybe `]C1` first) is read as the SSCC by `GET /pallets/scan/{code}`, `PUT /loads/{id}/scan/{code}` and `GET /containers/{lpn}`.
 
+### Velocity (`src/velocity/`, design.md §20.1)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| POST | `/velocity/run` | `post_run` | manage operations | ✅ | `{warehouseId}`: compute velocity and ABC classes now (the VELOCITY daily job does every warehouse) |
+| GET | `/velocity?warehouseId&class&sku&page&format=csv` | `get_velocity` | any | ✅ | SKUs by rank with class, lines, units, orders, per day; value only with VIEW_FINANCIALS; 100 a page, CSV all |
+| PUT | `/velocity/{warehouseId}/{sku}/class` | `put_class` | manage operations | ✅ | `{abcClass}` locks A/B/C/N, null unlocks; 404 unknown SKU |
+| GET | `/velocity/report?warehouseId` | `get_report` | any | ✅ | Per class totals and shares, the Pareto curve, the last run's class changes |
+| GET | `/velocity/face-suggestions?warehouseId` | `get_face_suggestions` | any | ✅ | Pick face min/max from average daily demand, capped by what fits |
+
+### Space (`src/space/`, design.md §20.2)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/space/utilization?warehouseId&groupBy&format=csv` | `get_utilization` | any | ✅ | Positions, cube and weight used by warehouse, region (default), type or location; unknown sizes counted apart |
+| GET | `/space/history?warehouseId&region&type&days` | `get_history` | any | ✅ | Daily snapshot totals (90 days by default) |
+| POST | `/space/snapshot` | `post_snapshot` | manage settings | ✅ | `{warehouseId}`: retake today's snapshot and check REGION_NEARLY_FULL |
+
+### Slotting (`src/slotting/`, design.md §20.3)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/slotting/coverage?warehouseId` | `get_coverage` | any | ✅ | Cost mode, settings, each location's travel cost (base, golden-zone penalty), and data coverage |
+| POST | `/slotting/runs` | `post_run` | manage operations | ✅ | `{warehouseId, scope?}` (PICK_FACES, ALL): a DRAFT run of proposed swaps and moves; 409 without ABC, nothing to slot, or too few costs |
+| GET | `/slotting/runs?warehouseId` | `get_runs` | any | ✅ | The last 100 runs |
+| GET | `/slotting/runs/{id}` | `get_run` | any | ✅ | With its moves, their status, phase and tasks |
+| PUT | `/slotting/runs/{id}/apply` | `put_apply` | manage operations | ✅ | `{moveIds}`: accepted moves (swap pairs together) get MOVE tasks (ref SLOTTING_MOVE), stale ones are SKIPPED; 409 not a draft |
+| PUT | `/slotting/runs/{id}/discard` | `put_discard` | manage operations | ✅ | 409 not a draft |
+| POST | `/slotting/location-attributes` | `post_location_attributes` | manage operations | ✅ | `{warehouseId, csv}`: level height, max weight, slottable, pick sequence by location; all or nothing |
+
+The location endpoints (`/warehouses/{id}/storage`) also take `levelHeight`, `maxWeight` and `slottable`; `/inventory` returns each item's `abcClass` for the warehouse.
+
 ### Yard (`src/yard/`, design.md §19.3)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
@@ -454,6 +483,8 @@ Carrier users may call only these, `/me`, `/me/password` and `/logout`; everythi
 | `/cycle-counts` | `CycleCountsPage` | cycle count endpoints | ✅ List by warehouse and status, Schedule counts (pick locations and a day), and a count dialog (blind entry, submit, cancel) |
 | `/login`, `/logout` | `LoginPage` | `POST /login`, `GET /logout`, `GET /sso/config`, `GET /me` | ✅ Optional Organization (tenant) field; SSO button when configured; returns to `?next=` |
 | `/gate` | `GatePage` | gate endpoints, `GET /carriers`, `GET /warehouses`, `GET /yard` | ✅ Check-in kiosk form and the on-site list with Check out (FLOOR_WORK); Take a trailer from the yard (hook) and Drop trailer (§19.3) |
+| `/slotting` | `SlottingPage` (`Slotting.tsx`) | the slotting endpoints | ✅ Inventory → Slotting (design.md §20.3): coverage, Propose moves, accept and Apply, Discard, progress, Import heights & weights |
+| `/reports?tab=abc`, `?tab=space` | `AbcReportView`, `SpaceReportView` (`SpaceParts.tsx`) | the velocity and space endpoints | ✅ Reports → ABC analysis (Pareto, classes, lock, CSV) and Space utilization (by region/type/location, trend, snapshot, CSV) (§20.1–§20.2) |
 | `/yard` | `YardPage` (`YardPage.tsx`), `FloorMap` | the yard endpoints, `GET /warehouses/{id}/layout`, `PUT /tasks/{id}/cancel` | ✅ Ship & Receive → Yard (design.md §19.3): trailers with state, place, loads, waiting and detention; Move, Cancel a move, Edit; the map with spots and trailers; Dwell and detention report with CSV |
 | `/integrations` | `IntegrationsPage` | API key and webhook endpoints, `GET /roles` | ✅ Create/revoke keys and add/test/remove webhooks; secrets shown once (MANAGE_INTEGRATIONS) |
 | `/exceptions` | `ExceptionsPage`, `ExceptionDetailsModal` | `GET /exceptions`, `GET /exceptions/codes`, `GET /exceptions/{id}/actions`, `PUT /exceptions/{id}` | ✅ Filters: warehouse, timeframe, status. Paging. Level and type columns; the dialog offers the code's actions with a note and shows the server's answer or error. |
@@ -527,12 +558,14 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `not_put_away` | `operations_rules.rs` | 10 | `putaway_overdue_min` (default 120) |
 | `empty_load` | `operations_rules.rs` | 11 | `empty_load_warning_hours` (default 24) |
 | (inline) count variance | `cycle_counts/service.rs::submit_count` | 12 | – |
-| `schedule_due_counts` (schedules counts, no exception) | `cycle_counts/service.rs` | – | `cycle_count_interval_days` (default 30; 0 = off) |
+| `schedule_due_counts` (schedules counts, no exception) | `cycle_counts/service.rs` | – | `cycle_count_interval_days` (default 30; 0 = off), and by ABC class `cycle_count_interval_days_a`/`_b`/`_c` (30/60/90; the shortest held wins; design.md §20.1) |
 | `task_stalled` | `operations_rules.rs` | 31 | `task_stalled_minutes` (default 30; design.md §21.1) |
 | `appointment_no_show` | `loading_rules.rs` | 26 | `appointment_no_show_min` (default 120; design.md §19.1). `load_unload_is_overdue` (2) leaves out loads with a live appointment |
 | (inline) receipt with differences | `receipts/service.rs::after_complete` | 27 | `receipt_tolerance_pct`, `receipt_tolerance_units` (design.md §19.2). Actions 270 resend to the vendor, 271 acknowledge |
 | `trailer_detention` | `loading_rules.rs` | 29 | `companies.detention_free_hours` (default 2; design.md §19.3). Action 290 a priority-1 move to a free dock |
 | (inline) damaged on receipt | `receipts/service.rs::raise_damaged` | 28 | – (§19.2). Actions 280 release the DAMAGE hold, 282 scrap (QUALITY_REJECT); 281 vendor return waits for Group C |
+| `region_alerts` (in the SPACE daily job) | `space/service.rs` | 30 | `space_alert_pct` (default 90; 0 = off; design.md §20.2). Resolves itself below the level |
+| `daily_jobs`: VELOCITY and SPACE once a day (no exception) | `rules/daily.rs` | – | `abc_run_hour` (2), `space_snapshot_hour` (1), UTC; `job_runs` remembers the day |
 | `worker_idle` (also settles finished tasks and refreshes historical standards) | `operations_rules.rs` | 32 | `worker_idle_minutes` (default 15; 0 = off), `labor_history_days` (default 30; design.md §21.2) |
 
 ## 5. Settings keys (seeded in `migrations/0002_bootstrap.sql`, global `warehouse_id = 0`)
@@ -564,6 +597,13 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `receipt_report_email` | DISCREPANCY_ONLY (migration 0031) | ✅ when the receipt report is emailed to the vendor: DISCREPANCY_ONLY, ALWAYS or NEVER |
 | `receiving_label_format` | GS1_128 (migration 0033) | ✅ GS1_128 (contents and (00) bar codes) or CODE128 (the LPN alone) for pallet labels (§19.4) |
 | `receiving_label_printer` | blank (migration 0033) | 🚧 a ZPL printer for Group I; unused until printers exist (KI-109) |
+| `abc_window_days`, `abc_basis`, `abc_a_pct`, `abc_b_pct` | 90, PICK_LINES, 80, 95 (migration 0034) | ✅ the ABC analysis (§20.1) |
+| `abc_run_hour` | 2 (migration 0034) | ✅ the VELOCITY daily job's hour (UTC, warehouse 0) |
+| `cycle_count_interval_days_a`, `_b`, `_c` | 30, 60, 90 (migration 0034) | ✅ count intervals by class; 0 leaves the class out |
+| `face_min_days`, `face_max_days` | 1, 3 (migration 0034) | ✅ pick face min/max suggestions |
+| `space_alert_pct`, `space_snapshot_days`, `space_snapshot_hour` | 90, 730, 1 (migration 0036) | ✅ REGION_NEARLY_FULL, snapshot retention, the SPACE job's hour (§20.2) |
+| `golden_zone_min`, `golden_zone_max`, `golden_zone_weight` | 24, 60, 2 (migration 0035) | ✅ slotting's golden zone and its travel-cost penalty (§20.3) |
+| `slotting_max_moves`, `slotting_min_saving`, `heavy_item_weight`, `slotting_min_coverage_pct` | 50, 1, 50, 50 (migration 0035) | ✅ slotting run limits and fit |
 | `shift_{1,2,3}_{start,end}_time` | 08:00 / 16:00 / 24:00 | ✅ when a shift is created by schedule editing |
 | `max_late_clock_in_min` | 10 | ✅ missed clock-in rule (code 7) |
 | `putaway_overdue_min` | 120 (migration 0007) | ✅ not-put-away rule (code 10) |
@@ -608,6 +648,10 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `user_invitations` | appointments (accounts) | Carrier user invitation links: hashed token, expiry, used, accepted; `users.company_id` |
 | `receipt_lines`, `receipt_extras` | receipts, loads | What arrived of each expected lot (expected, received, damaged, reason, never arrived) and stock not on the ASN (design.md §19.2) |
 | `receipt_photos` | receipts | One photo per received pallet |
+| `job_runs` | rules (daily) | The last day each daily job ran, and a note (design.md §20) |
+| `item_velocity`, `item_velocity_history` | velocity, cycle counts, slotting, inventory | Per warehouse and SKU: pick lines, units, value, orders, rank, class (locked or computed); class changes (§20.1) |
+| `space_snapshots` | space | Daily positions, cube and weight per warehouse, region and type (§20.2) |
+| `slotting_runs`, `slotting_moves` | slotting, moves | Proposed and applied moves (§20.3); `storage_space.level_height`, `max_weight`, `slottable` |
 | `yard_spots`, `yard_trailers`, `yard_trailer_loads` | yard, gate, loads, rules | Yard spots, trailers on site (and gone) with their place and state, and their loads (design.md §19.3); `companies.detention_free_hours`, `docks.scan_code`, `work_tasks.trailer_id` and the from/to spot and dock |
 | `receipt_reports` | receipts | One per completed receiving load: totals, discrepancy, status, email state; `loads.vendor_company_id`, `companies.receiving_report_email` |
 | `container_details`, `container_loads` | gate, integrations | Gate visits (truck, driver, carrier, in/out) and their loads (design.md §15.7) |

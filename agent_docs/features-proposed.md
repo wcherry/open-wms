@@ -99,13 +99,13 @@ Planned: `roadmaps/group-d-dock-yard-inbound.md` (decisions made 2026-12-14). D1
 
 ## E. Slotting and space
 
-Planned: `roadmaps/group-e-slotting-space.md` (decisions made 2026-12-14; one PR). The visual layout editor that earlier work deferred to "the layout tool" is planned as a group of its own.
+Planned: `roadmaps/group-e-slotting-space.md` (decisions made 2026-12-14; one PR). E1, E3 and E2 are built (design.md §20.1–§20.3): Group E is complete. The visual layout editor that earlier work deferred to "the layout tool" is planned as a group of its own.
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
-| **ABC velocity analysis** | 🆕 | P2 | Classify items by picks or units over N days. It drives slotting, cycle-count frequency (A items counted more often) and replenishment. |
-| **Slotting optimization** | 🆕 | P2 | Dynamic slotting is listed as a key travel-time saver (IFS, Manhattan). Suggest re-slotting: fast movers near docks and at waist height, with size and weight fit, as a list of recommended moves that create move tasks. |
-| **Space utilization reporting** | 🟡 | P3 | The floor map shows occupancy. Add cube utilization by region over time. |
+| **ABC velocity analysis** | ✅ | P2 | Done (design.md §20.1): pick lines, units, value and orders per SKU, classes with locks, counts by class, face min/max suggestions, the ABC report. Before: classify items by picks or units over N days. It drives slotting, cycle-count frequency (A items counted more often) and replenishment. |
+| **Slotting optimization** | ✅ | P2 | Done (design.md §20.3): travel cost by map or pick sequence plus the golden zone, fit rules, runs of swaps and moves, applied as MOVE tasks with faces following the stock. Before: dynamic slotting is listed as a key travel-time saver (IFS, Manhattan). Suggest re-slotting: fast movers near docks and at waist height, with size and weight fit, as a list of recommended moves that create move tasks. |
+| **Space utilization reporting** | ✅ | P3 | Done (design.md §20.2): positions, cube and weight by region, type and location, daily snapshots and trend, REGION_NEARLY_FULL, a volume layer on the map. Before: the floor map shows occupancy. Add cube utilization by region over time. |
 
 ## F. Labor and tasks
 

@@ -1,6 +1,75 @@
 // Generated from the OpenAPI document by `cargo run -- --generate-clients` (src/codegen.rs). Do not edit.
 // ignore_for_file: constant_identifier_names, non_constant_identifier_names
 
+/// The ABC report (design.md §20.1).
+class AbcReport {
+  /// Class changes made by the last run, and by hand since
+  final List<ClassChange> changes;
+  final List<ClassSummary> classes;
+  /// When the classes were last computed; null before the first run
+  final String? computedAt;
+  final List<ParetoPoint> pareto;
+  final AbcSettings settings;
+  final int warehouseId;
+
+  const AbcReport({
+    required this.changes,
+    required this.classes,
+    this.computedAt,
+    required this.pareto,
+    required this.settings,
+    required this.warehouseId,
+  });
+
+  factory AbcReport.fromJson(Map<String, dynamic> json) => AbcReport(
+        changes: (json['changes'] as List<dynamic>).map((e) => ClassChange.fromJson(e as Map<String, dynamic>)).toList(),
+        classes: (json['classes'] as List<dynamic>).map((e) => ClassSummary.fromJson(e as Map<String, dynamic>)).toList(),
+        computedAt: json['computedAt'] == null ? null : json['computedAt'] as String,
+        pareto: (json['pareto'] as List<dynamic>).map((e) => ParetoPoint.fromJson(e as Map<String, dynamic>)).toList(),
+        settings: AbcSettings.fromJson(json['settings'] as Map<String, dynamic>),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'changes': changes.map((e) => e.toJson()).toList(),
+        'classes': classes.map((e) => e.toJson()).toList(),
+        'computedAt': computedAt,
+        'pareto': pareto.map((e) => e.toJson()).toList(),
+        'settings': settings.toJson(),
+        'warehouseId': warehouseId,
+      };
+}
+
+/// The warehouse's ABC settings.
+class AbcSettings {
+  final double aPct;
+  final double bPct;
+  /// PICK_LINES, UNITS or VALUE
+  final String basis;
+  final int windowDays;
+
+  const AbcSettings({
+    required this.aPct,
+    required this.bPct,
+    required this.basis,
+    required this.windowDays,
+  });
+
+  factory AbcSettings.fromJson(Map<String, dynamic> json) => AbcSettings(
+        aPct: (json['aPct'] as num).toDouble(),
+        bPct: (json['bPct'] as num).toDouble(),
+        basis: json['basis'] as String,
+        windowDays: (json['windowDays'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'aPct': aPct,
+        'bPct': bPct,
+        'basis': basis,
+        'windowDays': windowDays,
+      };
+}
+
 class AcceptDto {
   final String password;
   final String token;
@@ -475,6 +544,23 @@ class ApiKeyDto {
       };
 }
 
+class ApplyDto {
+  /// The moves accepted; the rest are rejected. Accepting one of a swap pair accepts both.
+  final List<int> moveIds;
+
+  const ApplyDto({
+    required this.moveIds,
+  });
+
+  factory ApplyDto.fromJson(Map<String, dynamic> json) => ApplyDto(
+        moveIds: (json['moveIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'moveIds': moveIds,
+      };
+}
+
 class Appointment {
   /// EARLY, ON_TIME or LATE, once arrived
   final String? arrival;
@@ -916,6 +1002,27 @@ class AssignmentDto {
         'shiftNumber': shiftNumber,
         'warehouseId': warehouseId,
         'workerId': workerId,
+      };
+}
+
+class AttributesImportResult {
+  /// Line numbers and what was wrong; nothing is changed when there are any
+  final List<String> errors;
+  final int updated;
+
+  const AttributesImportResult({
+    required this.errors,
+    required this.updated,
+  });
+
+  factory AttributesImportResult.fromJson(Map<String, dynamic> json) => AttributesImportResult(
+        errors: (json['errors'] as List<dynamic>).map((e) => e as String).toList(),
+        updated: (json['updated'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'errors': errors,
+        'updated': updated,
       };
 }
 
@@ -2001,6 +2108,101 @@ class CheckResult {
       };
 }
 
+class ClassChange {
+  final String changedAt;
+  final String newClass;
+  final String? oldClass;
+  final String sku;
+  /// RUN or MANUAL
+  final String source;
+
+  const ClassChange({
+    required this.changedAt,
+    required this.newClass,
+    this.oldClass,
+    required this.sku,
+    required this.source,
+  });
+
+  factory ClassChange.fromJson(Map<String, dynamic> json) => ClassChange(
+        changedAt: json['changedAt'] as String,
+        newClass: json['newClass'] as String,
+        oldClass: json['oldClass'] == null ? null : json['oldClass'] as String,
+        sku: json['sku'] as String,
+        source: json['source'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'changedAt': changedAt,
+        'newClass': newClass,
+        'oldClass': oldClass,
+        'sku': sku,
+        'source': source,
+      };
+}
+
+/// Locking a class by hand (`abcClass`), or unlocking it (null).
+class ClassDto {
+  /// A, B, C or N to lock it; null to unlock (the computed class applies again)
+  final String? abcClass;
+
+  const ClassDto({
+    this.abcClass,
+  });
+
+  factory ClassDto.fromJson(Map<String, dynamic> json) => ClassDto(
+        abcClass: json['abcClass'] == null ? null : json['abcClass'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'abcClass': abcClass,
+      };
+}
+
+/// One class in the ABC report.
+class ClassSummary {
+  final String abcClass;
+  final int pickLines;
+  /// % of all pick lines
+  final double shareOfLines;
+  /// % of all units picked
+  final double shareOfUnits;
+  final int skus;
+  final int units;
+  /// Only with VIEW_FINANCIALS
+  final double? value;
+
+  const ClassSummary({
+    required this.abcClass,
+    required this.pickLines,
+    required this.shareOfLines,
+    required this.shareOfUnits,
+    required this.skus,
+    required this.units,
+    this.value,
+  });
+
+  factory ClassSummary.fromJson(Map<String, dynamic> json) => ClassSummary(
+        abcClass: json['abcClass'] as String,
+        pickLines: (json['pickLines'] as num).toInt(),
+        shareOfLines: (json['shareOfLines'] as num).toDouble(),
+        shareOfUnits: (json['shareOfUnits'] as num).toDouble(),
+        skus: (json['skus'] as num).toInt(),
+        units: (json['units'] as num).toInt(),
+        value: json['value'] == null ? null : (json['value'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'abcClass': abcClass,
+        'pickLines': pickLines,
+        'shareOfLines': shareOfLines,
+        'shareOfUnits': shareOfUnits,
+        'skus': skus,
+        'units': units,
+        'value': value,
+      };
+}
+
 class CloseCartonDto {
   final double? height;
   /// Outer size; default: the carton type's
@@ -2654,6 +2856,74 @@ class CountedLotDto {
         'countedQty': countedQty,
         'lotId': lotId,
         'uom': uom,
+      };
+}
+
+/// How much of what slotting needs is known.
+class Coverage {
+  /// MAP or SEQUENCE
+  final String costMode;
+  /// Whether the warehouse has a velocity run (E1) to slot by
+  final bool hasVelocity;
+  /// Items stocked here, and how many of them have a unit size and weight
+  final int items;
+  final int itemsWithSize;
+  final int itemsWithWeight;
+  final List<LocationCost> locationCosts;
+  final int locations;
+  final int locationsWithCost;
+  final int locationsWithHeight;
+  final int locationsWithSize;
+  final int pickFaces;
+  final SlotSettings settings;
+  final int warehouseId;
+
+  const Coverage({
+    required this.costMode,
+    required this.hasVelocity,
+    required this.items,
+    required this.itemsWithSize,
+    required this.itemsWithWeight,
+    required this.locationCosts,
+    required this.locations,
+    required this.locationsWithCost,
+    required this.locationsWithHeight,
+    required this.locationsWithSize,
+    required this.pickFaces,
+    required this.settings,
+    required this.warehouseId,
+  });
+
+  factory Coverage.fromJson(Map<String, dynamic> json) => Coverage(
+        costMode: json['costMode'] as String,
+        hasVelocity: json['hasVelocity'] as bool,
+        items: (json['items'] as num).toInt(),
+        itemsWithSize: (json['itemsWithSize'] as num).toInt(),
+        itemsWithWeight: (json['itemsWithWeight'] as num).toInt(),
+        locationCosts: (json['locationCosts'] as List<dynamic>).map((e) => LocationCost.fromJson(e as Map<String, dynamic>)).toList(),
+        locations: (json['locations'] as num).toInt(),
+        locationsWithCost: (json['locationsWithCost'] as num).toInt(),
+        locationsWithHeight: (json['locationsWithHeight'] as num).toInt(),
+        locationsWithSize: (json['locationsWithSize'] as num).toInt(),
+        pickFaces: (json['pickFaces'] as num).toInt(),
+        settings: SlotSettings.fromJson(json['settings'] as Map<String, dynamic>),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'costMode': costMode,
+        'hasVelocity': hasVelocity,
+        'items': items,
+        'itemsWithSize': itemsWithSize,
+        'itemsWithWeight': itemsWithWeight,
+        'locationCosts': locationCosts.map((e) => e.toJson()).toList(),
+        'locations': locations,
+        'locationsWithCost': locationsWithCost,
+        'locationsWithHeight': locationsWithHeight,
+        'locationsWithSize': locationsWithSize,
+        'pickFaces': pickFaces,
+        'settings': settings.toJson(),
+        'warehouseId': warehouseId,
       };
 }
 
@@ -3939,6 +4209,72 @@ class ExtraResult {
         'lotId': lotId,
         'palletId': palletId,
         'palletScanCode': palletScanCode,
+      };
+}
+
+/// A suggested min and max for a pick face, from demand.
+class FaceSuggestion {
+  final String abcClass;
+  final double avgDailyUnits;
+  /// The max was lowered to what fits
+  final bool capped;
+  final int faceId;
+  /// Base units that fit in the location, when its size and the unit's are known
+  final int? fitsUnits;
+  final int maxQty;
+  /// Now, in base units
+  final int minQty;
+  final String sku;
+  final int storageId;
+  final String storageName;
+  /// `avgDailyUnits` × `face_max_days`, rounded up, at most what fits
+  final int suggestedMax;
+  /// `avgDailyUnits` × `face_min_days`, rounded up
+  final int suggestedMin;
+
+  const FaceSuggestion({
+    required this.abcClass,
+    required this.avgDailyUnits,
+    required this.capped,
+    required this.faceId,
+    this.fitsUnits,
+    required this.maxQty,
+    required this.minQty,
+    required this.sku,
+    required this.storageId,
+    required this.storageName,
+    required this.suggestedMax,
+    required this.suggestedMin,
+  });
+
+  factory FaceSuggestion.fromJson(Map<String, dynamic> json) => FaceSuggestion(
+        abcClass: json['abcClass'] as String,
+        avgDailyUnits: (json['avgDailyUnits'] as num).toDouble(),
+        capped: json['capped'] as bool,
+        faceId: (json['faceId'] as num).toInt(),
+        fitsUnits: json['fitsUnits'] == null ? null : (json['fitsUnits'] as num).toInt(),
+        maxQty: (json['maxQty'] as num).toInt(),
+        minQty: (json['minQty'] as num).toInt(),
+        sku: json['sku'] as String,
+        storageId: (json['storageId'] as num).toInt(),
+        storageName: json['storageName'] as String,
+        suggestedMax: (json['suggestedMax'] as num).toInt(),
+        suggestedMin: (json['suggestedMin'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'abcClass': abcClass,
+        'avgDailyUnits': avgDailyUnits,
+        'capped': capped,
+        'faceId': faceId,
+        'fitsUnits': fitsUnits,
+        'maxQty': maxQty,
+        'minQty': minQty,
+        'sku': sku,
+        'storageId': storageId,
+        'storageName': storageName,
+        'suggestedMax': suggestedMax,
+        'suggestedMin': suggestedMin,
       };
 }
 
@@ -6283,6 +6619,88 @@ class LoadVendorDto {
       };
 }
 
+/// Location attributes slotting uses, set in bulk.
+class LocationAttributesDto {
+  /// CSV with a header: `location` (name or scan code) and any of `level_height`, `max_weight`,
+  /// `slottable` (true/false), `pick_sequence`. An empty cell clears the value.
+  final String csv;
+  final int warehouseId;
+
+  const LocationAttributesDto({
+    required this.csv,
+    required this.warehouseId,
+  });
+
+  factory LocationAttributesDto.fromJson(Map<String, dynamic> json) => LocationAttributesDto(
+        csv: json['csv'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'csv': csv,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A location's travel cost, as the UI shows it.
+class LocationCost {
+  /// Distance to the nearest outbound dock (MAP) or pick sequence (SEQUENCE); null when unknown
+  final double? base;
+  /// base + goldenPenalty; null when the base is unknown
+  final double? cost;
+  final String? faceSku;
+  final double goldenPenalty;
+  final bool? inGoldenZone;
+  final double? levelHeight;
+  final double? maxWeight;
+  final String name;
+  final bool slottable;
+  final int storageId;
+  final String? storageRegion;
+
+  const LocationCost({
+    this.base,
+    this.cost,
+    this.faceSku,
+    required this.goldenPenalty,
+    this.inGoldenZone,
+    this.levelHeight,
+    this.maxWeight,
+    required this.name,
+    required this.slottable,
+    required this.storageId,
+    this.storageRegion,
+  });
+
+  factory LocationCost.fromJson(Map<String, dynamic> json) => LocationCost(
+        base: json['base'] == null ? null : (json['base'] as num).toDouble(),
+        cost: json['cost'] == null ? null : (json['cost'] as num).toDouble(),
+        faceSku: json['faceSku'] == null ? null : json['faceSku'] as String,
+        goldenPenalty: (json['goldenPenalty'] as num).toDouble(),
+        inGoldenZone: json['inGoldenZone'] == null ? null : json['inGoldenZone'] as bool,
+        levelHeight: json['levelHeight'] == null ? null : (json['levelHeight'] as num).toDouble(),
+        maxWeight: json['maxWeight'] == null ? null : (json['maxWeight'] as num).toDouble(),
+        name: json['name'] as String,
+        slottable: json['slottable'] as bool,
+        storageId: (json['storageId'] as num).toInt(),
+        storageRegion: json['storageRegion'] == null ? null : json['storageRegion'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'base': base,
+        'cost': cost,
+        'faceSku': faceSku,
+        'goldenPenalty': goldenPenalty,
+        'inGoldenZone': inGoldenZone,
+        'levelHeight': levelHeight,
+        'maxWeight': maxWeight,
+        'name': name,
+        'slottable': slottable,
+        'storageId': storageId,
+        'storageRegion': storageRegion,
+      };
+}
+
 /// What publishing would do to the warehouse's locations.
 class LocationDiff {
   final List<DiffAdded> added;
@@ -6353,6 +6771,71 @@ class LocationOverlay {
         'slot': slot?.toJson(),
         'storageId': storageId,
         'value': value,
+      };
+}
+
+/// One location's use.
+class LocationSpace {
+  /// Shelf volume; null when the location's size isn't known
+  final double? cubeCapacity;
+  /// Base units stored here whose size isn't known (not in `cubeUsed`)
+  final int cubeUnknownUnits;
+  final double cubeUsed;
+  final bool empty;
+  final String name;
+  final int positionsCapacity;
+  final int positionsUsed;
+  final String spaceType;
+  final int storageId;
+  /// '' when not set
+  final String storageRegion;
+  /// Base units stored here whose weight isn't known
+  final int weightUnknownUnits;
+  final double weightUsed;
+
+  const LocationSpace({
+    this.cubeCapacity,
+    required this.cubeUnknownUnits,
+    required this.cubeUsed,
+    required this.empty,
+    required this.name,
+    required this.positionsCapacity,
+    required this.positionsUsed,
+    required this.spaceType,
+    required this.storageId,
+    required this.storageRegion,
+    required this.weightUnknownUnits,
+    required this.weightUsed,
+  });
+
+  factory LocationSpace.fromJson(Map<String, dynamic> json) => LocationSpace(
+        cubeCapacity: json['cubeCapacity'] == null ? null : (json['cubeCapacity'] as num).toDouble(),
+        cubeUnknownUnits: (json['cubeUnknownUnits'] as num).toInt(),
+        cubeUsed: (json['cubeUsed'] as num).toDouble(),
+        empty: json['empty'] as bool,
+        name: json['name'] as String,
+        positionsCapacity: (json['positionsCapacity'] as num).toInt(),
+        positionsUsed: (json['positionsUsed'] as num).toInt(),
+        spaceType: json['spaceType'] as String,
+        storageId: (json['storageId'] as num).toInt(),
+        storageRegion: json['storageRegion'] as String,
+        weightUnknownUnits: (json['weightUnknownUnits'] as num).toInt(),
+        weightUsed: (json['weightUsed'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cubeCapacity': cubeCapacity,
+        'cubeUnknownUnits': cubeUnknownUnits,
+        'cubeUsed': cubeUsed,
+        'empty': empty,
+        'name': name,
+        'positionsCapacity': positionsCapacity,
+        'positionsUsed': positionsUsed,
+        'spaceType': spaceType,
+        'storageId': storageId,
+        'storageRegion': storageRegion,
+        'weightUnknownUnits': weightUnknownUnits,
+        'weightUsed': weightUsed,
       };
 }
 
@@ -8888,6 +9371,36 @@ class ParcelShipment {
         'trackingNumber': trackingNumber,
         'trackingStatus': trackingStatus,
         'warehouseId': warehouseId,
+      };
+}
+
+/// A point of the Pareto curve: after the SKUs up to this rank, this share of the basis.
+class ParetoPoint {
+  final String abcClass;
+  /// % of the basis taken by SKUs up to this one
+  final double cumulativePct;
+  final int rank;
+  final String sku;
+
+  const ParetoPoint({
+    required this.abcClass,
+    required this.cumulativePct,
+    required this.rank,
+    required this.sku,
+  });
+
+  factory ParetoPoint.fromJson(Map<String, dynamic> json) => ParetoPoint(
+        abcClass: json['abcClass'] as String,
+        cumulativePct: (json['cumulativePct'] as num).toDouble(),
+        rank: (json['rank'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'abcClass': abcClass,
+        'cumulativePct': cumulativePct,
+        'rank': rank,
+        'sku': sku,
       };
 }
 
@@ -11978,6 +12491,447 @@ class SlotRef {
       };
 }
 
+/// The settings a run uses.
+class SlotSettings {
+  final double goldenZoneMax;
+  /// Shelf heights from `goldenZoneMin` to `goldenZoneMax` are the golden zone (waist height)
+  final double goldenZoneMin;
+  /// Travel cost added per unit of height outside the golden zone
+  final double goldenZoneWeight;
+  /// Items heavier than this (per base unit) only go at or below the golden zone
+  final double heavyItemWeight;
+  final int maxMoves;
+  /// A run is refused when fewer of the candidate locations have a travel cost
+  final int minCoveragePct;
+  /// Moves saving less (picks × travel) are left out
+  final double minSaving;
+
+  const SlotSettings({
+    required this.goldenZoneMax,
+    required this.goldenZoneMin,
+    required this.goldenZoneWeight,
+    required this.heavyItemWeight,
+    required this.maxMoves,
+    required this.minCoveragePct,
+    required this.minSaving,
+  });
+
+  factory SlotSettings.fromJson(Map<String, dynamic> json) => SlotSettings(
+        goldenZoneMax: (json['goldenZoneMax'] as num).toDouble(),
+        goldenZoneMin: (json['goldenZoneMin'] as num).toDouble(),
+        goldenZoneWeight: (json['goldenZoneWeight'] as num).toDouble(),
+        heavyItemWeight: (json['heavyItemWeight'] as num).toDouble(),
+        maxMoves: (json['maxMoves'] as num).toInt(),
+        minCoveragePct: (json['minCoveragePct'] as num).toInt(),
+        minSaving: (json['minSaving'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'goldenZoneMax': goldenZoneMax,
+        'goldenZoneMin': goldenZoneMin,
+        'goldenZoneWeight': goldenZoneWeight,
+        'heavyItemWeight': heavyItemWeight,
+        'maxMoves': maxMoves,
+        'minCoveragePct': minCoveragePct,
+        'minSaving': minSaving,
+      };
+}
+
+/// A proposed (or done) move.
+class SlottingMove {
+  final String? abcClass;
+  final int doneTasks;
+  final int? faceId;
+  final double fromCost;
+  final String fromName;
+  final int fromStorageId;
+  final int id;
+  final String? itemName;
+  /// Its MOVE tasks still to do
+  final int openTasks;
+  final String? phase;
+  final int qty;
+  final String reason;
+  final int runId;
+  final String? skipReason;
+  final String sku;
+  /// PROPOSED, ACCEPTED, REJECTED, TASKED, DONE or SKIPPED
+  final String status;
+  final int? swapWithMoveId;
+  final double toCost;
+  final String toName;
+  final int toStorageId;
+  /// Picks × travel saved over a velocity window (on the faster of a swap pair)
+  final double travelSaving;
+  /// Pick lines in the velocity window
+  final double velocity;
+  final String? viaName;
+  /// The temporary location a swap goes through
+  final int? viaStorageId;
+
+  const SlottingMove({
+    this.abcClass,
+    required this.doneTasks,
+    this.faceId,
+    required this.fromCost,
+    required this.fromName,
+    required this.fromStorageId,
+    required this.id,
+    this.itemName,
+    required this.openTasks,
+    this.phase,
+    required this.qty,
+    required this.reason,
+    required this.runId,
+    this.skipReason,
+    required this.sku,
+    required this.status,
+    this.swapWithMoveId,
+    required this.toCost,
+    required this.toName,
+    required this.toStorageId,
+    required this.travelSaving,
+    required this.velocity,
+    this.viaName,
+    this.viaStorageId,
+  });
+
+  factory SlottingMove.fromJson(Map<String, dynamic> json) => SlottingMove(
+        abcClass: json['abcClass'] == null ? null : json['abcClass'] as String,
+        doneTasks: (json['doneTasks'] as num).toInt(),
+        faceId: json['faceId'] == null ? null : (json['faceId'] as num).toInt(),
+        fromCost: (json['fromCost'] as num).toDouble(),
+        fromName: json['fromName'] as String,
+        fromStorageId: (json['fromStorageId'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        openTasks: (json['openTasks'] as num).toInt(),
+        phase: json['phase'] == null ? null : json['phase'] as String,
+        qty: (json['qty'] as num).toInt(),
+        reason: json['reason'] as String,
+        runId: (json['runId'] as num).toInt(),
+        skipReason: json['skipReason'] == null ? null : json['skipReason'] as String,
+        sku: json['sku'] as String,
+        status: json['status'] as String,
+        swapWithMoveId: json['swapWithMoveId'] == null ? null : (json['swapWithMoveId'] as num).toInt(),
+        toCost: (json['toCost'] as num).toDouble(),
+        toName: json['toName'] as String,
+        toStorageId: (json['toStorageId'] as num).toInt(),
+        travelSaving: (json['travelSaving'] as num).toDouble(),
+        velocity: (json['velocity'] as num).toDouble(),
+        viaName: json['viaName'] == null ? null : json['viaName'] as String,
+        viaStorageId: json['viaStorageId'] == null ? null : (json['viaStorageId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'abcClass': abcClass,
+        'doneTasks': doneTasks,
+        'faceId': faceId,
+        'fromCost': fromCost,
+        'fromName': fromName,
+        'fromStorageId': fromStorageId,
+        'id': id,
+        'itemName': itemName,
+        'openTasks': openTasks,
+        'phase': phase,
+        'qty': qty,
+        'reason': reason,
+        'runId': runId,
+        'skipReason': skipReason,
+        'sku': sku,
+        'status': status,
+        'swapWithMoveId': swapWithMoveId,
+        'toCost': toCost,
+        'toName': toName,
+        'toStorageId': toStorageId,
+        'travelSaving': travelSaving,
+        'velocity': velocity,
+        'viaName': viaName,
+        'viaStorageId': viaStorageId,
+      };
+}
+
+/// A slotting run.
+class SlottingRun {
+  final String? appliedAt;
+  /// … if every proposed move is made
+  final double? costAfter;
+  /// Average travel cost per pick, weighted by velocity
+  final double? costBefore;
+  /// MAP or SEQUENCE
+  final String costMode;
+  final String createdAt;
+  final String? createdByName;
+  final double expectedSaving;
+  final double? goldenAAfter;
+  /// % of A picks from golden zone locations
+  final double? goldenABefore;
+  final int id;
+  final int moves;
+  final int movesDone;
+  final int movesTasked;
+  final String? note;
+  final List<SlottingMove> proposed;
+  /// PICK_FACES or ALL
+  final String scope;
+  final SlotSettings? settings;
+  /// DRAFT, APPLIED or DISCARDED
+  final String status;
+  final int warehouseId;
+
+  const SlottingRun({
+    this.appliedAt,
+    this.costAfter,
+    this.costBefore,
+    required this.costMode,
+    required this.createdAt,
+    this.createdByName,
+    required this.expectedSaving,
+    this.goldenAAfter,
+    this.goldenABefore,
+    required this.id,
+    required this.moves,
+    required this.movesDone,
+    required this.movesTasked,
+    this.note,
+    required this.proposed,
+    required this.scope,
+    this.settings,
+    required this.status,
+    required this.warehouseId,
+  });
+
+  factory SlottingRun.fromJson(Map<String, dynamic> json) => SlottingRun(
+        appliedAt: json['appliedAt'] == null ? null : json['appliedAt'] as String,
+        costAfter: json['costAfter'] == null ? null : (json['costAfter'] as num).toDouble(),
+        costBefore: json['costBefore'] == null ? null : (json['costBefore'] as num).toDouble(),
+        costMode: json['costMode'] as String,
+        createdAt: json['createdAt'] as String,
+        createdByName: json['createdByName'] == null ? null : json['createdByName'] as String,
+        expectedSaving: (json['expectedSaving'] as num).toDouble(),
+        goldenAAfter: json['goldenAAfter'] == null ? null : (json['goldenAAfter'] as num).toDouble(),
+        goldenABefore: json['goldenABefore'] == null ? null : (json['goldenABefore'] as num).toDouble(),
+        id: (json['id'] as num).toInt(),
+        moves: (json['moves'] as num).toInt(),
+        movesDone: (json['movesDone'] as num).toInt(),
+        movesTasked: (json['movesTasked'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        proposed: (json['proposed'] as List<dynamic>).map((e) => SlottingMove.fromJson(e as Map<String, dynamic>)).toList(),
+        scope: json['scope'] as String,
+        settings: json['settings'] == null ? null : SlotSettings.fromJson(json['settings'] as Map<String, dynamic>),
+        status: json['status'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'appliedAt': appliedAt,
+        'costAfter': costAfter,
+        'costBefore': costBefore,
+        'costMode': costMode,
+        'createdAt': createdAt,
+        'createdByName': createdByName,
+        'expectedSaving': expectedSaving,
+        'goldenAAfter': goldenAAfter,
+        'goldenABefore': goldenABefore,
+        'id': id,
+        'moves': moves,
+        'movesDone': movesDone,
+        'movesTasked': movesTasked,
+        'note': note,
+        'proposed': proposed.map((e) => e.toJson()).toList(),
+        'scope': scope,
+        'settings': settings?.toJson(),
+        'status': status,
+        'warehouseId': warehouseId,
+      };
+}
+
+class SlottingRunDto {
+  /// PICK_FACES (default) or ALL
+  final String? scope;
+  final int warehouseId;
+
+  const SlottingRunDto({
+    this.scope,
+    required this.warehouseId,
+  });
+
+  factory SlottingRunDto.fromJson(Map<String, dynamic> json) => SlottingRunDto(
+        scope: json['scope'] == null ? null : json['scope'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'scope': scope,
+        'warehouseId': warehouseId,
+      };
+}
+
+class SnapshotDto {
+  final int warehouseId;
+
+  const SnapshotDto({
+    required this.warehouseId,
+  });
+
+  factory SnapshotDto.fromJson(Map<String, dynamic> json) => SnapshotDto(
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'warehouseId': warehouseId,
+      };
+}
+
+class SnapshotResult {
+  /// REGION_NEARLY_FULL exceptions raised
+  final int alerts;
+  /// Region and type rows stored for today
+  final int rows;
+
+  const SnapshotResult({
+    required this.alerts,
+    required this.rows,
+  });
+
+  factory SnapshotResult.fromJson(Map<String, dynamic> json) => SnapshotResult(
+        alerts: (json['alerts'] as num).toInt(),
+        rows: (json['rows'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'alerts': alerts,
+        'rows': rows,
+      };
+}
+
+/// A day of the trend.
+class SpaceDay {
+  final double cubeCapacity;
+  final double? cubePct;
+  final int cubeUnknownUnits;
+  final double cubeUsed;
+  final int locations;
+  final int locationsEmpty;
+  final int positionsCapacity;
+  final double? positionsPct;
+  final int positionsUsed;
+  final String snapshotOn;
+  final double weightUsed;
+
+  const SpaceDay({
+    required this.cubeCapacity,
+    this.cubePct,
+    required this.cubeUnknownUnits,
+    required this.cubeUsed,
+    required this.locations,
+    required this.locationsEmpty,
+    required this.positionsCapacity,
+    this.positionsPct,
+    required this.positionsUsed,
+    required this.snapshotOn,
+    required this.weightUsed,
+  });
+
+  factory SpaceDay.fromJson(Map<String, dynamic> json) => SpaceDay(
+        cubeCapacity: (json['cubeCapacity'] as num).toDouble(),
+        cubePct: json['cubePct'] == null ? null : (json['cubePct'] as num).toDouble(),
+        cubeUnknownUnits: (json['cubeUnknownUnits'] as num).toInt(),
+        cubeUsed: (json['cubeUsed'] as num).toDouble(),
+        locations: (json['locations'] as num).toInt(),
+        locationsEmpty: (json['locationsEmpty'] as num).toInt(),
+        positionsCapacity: (json['positionsCapacity'] as num).toInt(),
+        positionsPct: json['positionsPct'] == null ? null : (json['positionsPct'] as num).toDouble(),
+        positionsUsed: (json['positionsUsed'] as num).toInt(),
+        snapshotOn: json['snapshotOn'] as String,
+        weightUsed: (json['weightUsed'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cubeCapacity': cubeCapacity,
+        'cubePct': cubePct,
+        'cubeUnknownUnits': cubeUnknownUnits,
+        'cubeUsed': cubeUsed,
+        'locations': locations,
+        'locationsEmpty': locationsEmpty,
+        'positionsCapacity': positionsCapacity,
+        'positionsPct': positionsPct,
+        'positionsUsed': positionsUsed,
+        'snapshotOn': snapshotOn,
+        'weightUsed': weightUsed,
+      };
+}
+
+/// Use summed over a group of locations.
+class SpaceGroup {
+  final double cubeCapacity;
+  /// % of cube used; null when no location has a known size
+  final double? cubePct;
+  final int cubeUnknownUnits;
+  /// Stock volume in the locations whose size is known
+  final double cubeUsed;
+  /// The region, the type, or the location's name, by `groupBy`; null for the warehouse
+  final String? key;
+  final int locations;
+  final int locationsEmpty;
+  /// Locations without a shelf size (left out of `cubeCapacity`)
+  final int locationsUnknownSize;
+  final int positionsCapacity;
+  /// % of positions used; null without capacity
+  final double? positionsPct;
+  final int positionsUsed;
+  final int weightUnknownUnits;
+  final double weightUsed;
+
+  const SpaceGroup({
+    required this.cubeCapacity,
+    this.cubePct,
+    required this.cubeUnknownUnits,
+    required this.cubeUsed,
+    this.key,
+    required this.locations,
+    required this.locationsEmpty,
+    required this.locationsUnknownSize,
+    required this.positionsCapacity,
+    this.positionsPct,
+    required this.positionsUsed,
+    required this.weightUnknownUnits,
+    required this.weightUsed,
+  });
+
+  factory SpaceGroup.fromJson(Map<String, dynamic> json) => SpaceGroup(
+        cubeCapacity: (json['cubeCapacity'] as num).toDouble(),
+        cubePct: json['cubePct'] == null ? null : (json['cubePct'] as num).toDouble(),
+        cubeUnknownUnits: (json['cubeUnknownUnits'] as num).toInt(),
+        cubeUsed: (json['cubeUsed'] as num).toDouble(),
+        key: json['key'] == null ? null : json['key'] as String,
+        locations: (json['locations'] as num).toInt(),
+        locationsEmpty: (json['locationsEmpty'] as num).toInt(),
+        locationsUnknownSize: (json['locationsUnknownSize'] as num).toInt(),
+        positionsCapacity: (json['positionsCapacity'] as num).toInt(),
+        positionsPct: json['positionsPct'] == null ? null : (json['positionsPct'] as num).toDouble(),
+        positionsUsed: (json['positionsUsed'] as num).toInt(),
+        weightUnknownUnits: (json['weightUnknownUnits'] as num).toInt(),
+        weightUsed: (json['weightUsed'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cubeCapacity': cubeCapacity,
+        'cubePct': cubePct,
+        'cubeUnknownUnits': cubeUnknownUnits,
+        'cubeUsed': cubeUsed,
+        'key': key,
+        'locations': locations,
+        'locationsEmpty': locationsEmpty,
+        'locationsUnknownSize': locationsUnknownSize,
+        'positionsCapacity': positionsCapacity,
+        'positionsPct': positionsPct,
+        'positionsUsed': positionsUsed,
+        'weightUnknownUnits': weightUnknownUnits,
+        'weightUsed': weightUsed,
+      };
+}
+
 /// Whether single sign-on is on, for the login page.
 class SsoConfig {
   final bool enabled;
@@ -12027,16 +12981,22 @@ class Storage {
   final DateTime? createdAt;
   final int? createdBy;
   final int? id;
+  /// Height of the shelf floor above the ground, in the shelf sizes' units (slotting's golden zone, design.md §20.3)
+  final double? levelHeight;
   final int? mapHeight;
   final int? mapWidth;
   /// Where the space is drawn on the warehouse map, in inches from the top-left corner
   final int? mapX;
   final int? mapY;
+  /// The most weight the location takes; none means not checked
+  final double? maxWeight;
   final String name;
   final String scanCode;
   final double? shelfDepth;
   final double? shelfHeight;
   final double? shelfWidth;
+  /// False keeps slotting from using the location (default true)
+  final bool? slottable;
   final String spaceType;
   /// The putaway region this space belongs to
   final String? storageRegion;
@@ -12051,15 +13011,18 @@ class Storage {
     this.createdAt,
     this.createdBy,
     this.id,
+    this.levelHeight,
     this.mapHeight,
     this.mapWidth,
     this.mapX,
     this.mapY,
+    this.maxWeight,
     required this.name,
     required this.scanCode,
     this.shelfDepth,
     this.shelfHeight,
     this.shelfWidth,
+    this.slottable,
     required this.spaceType,
     this.storageRegion,
     this.temperture,
@@ -12074,15 +13037,18 @@ class Storage {
         createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
         createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
         id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        levelHeight: json['levelHeight'] == null ? null : (json['levelHeight'] as num).toDouble(),
         mapHeight: json['mapHeight'] == null ? null : (json['mapHeight'] as num).toInt(),
         mapWidth: json['mapWidth'] == null ? null : (json['mapWidth'] as num).toInt(),
         mapX: json['mapX'] == null ? null : (json['mapX'] as num).toInt(),
         mapY: json['mapY'] == null ? null : (json['mapY'] as num).toInt(),
+        maxWeight: json['maxWeight'] == null ? null : (json['maxWeight'] as num).toDouble(),
         name: json['name'] as String,
         scanCode: json['scanCode'] as String,
         shelfDepth: json['shelfDepth'] == null ? null : (json['shelfDepth'] as num).toDouble(),
         shelfHeight: json['shelfHeight'] == null ? null : (json['shelfHeight'] as num).toDouble(),
         shelfWidth: json['shelfWidth'] == null ? null : (json['shelfWidth'] as num).toDouble(),
+        slottable: json['slottable'] == null ? null : json['slottable'] as bool,
         spaceType: json['spaceType'] as String,
         storageRegion: json['storageRegion'] == null ? null : json['storageRegion'] as String,
         temperture: json['temperture'] == null ? null : (json['temperture'] as num).toDouble(),
@@ -12097,15 +13063,18 @@ class Storage {
         'createdAt': createdAt?.toUtc().toIso8601String(),
         'createdBy': createdBy,
         'id': id,
+        'levelHeight': levelHeight,
         'mapHeight': mapHeight,
         'mapWidth': mapWidth,
         'mapX': mapX,
         'mapY': mapY,
+        'maxWeight': maxWeight,
         'name': name,
         'scanCode': scanCode,
         'shelfDepth': shelfDepth,
         'shelfHeight': shelfHeight,
         'shelfWidth': shelfWidth,
+        'slottable': slottable,
         'spaceType': spaceType,
         'storageRegion': storageRegion,
         'temperture': temperture,
@@ -13218,6 +14187,45 @@ class UserDetailsDto {
       };
 }
 
+/// Utilization now.
+class Utilization {
+  /// `space_alert_pct`
+  final int alertPct;
+  final String groupBy;
+  final List<SpaceGroup> groups;
+  /// Each location, for the floor map; only with groupBy=location
+  final List<LocationSpace> locations;
+  final SpaceGroup total;
+  final int warehouseId;
+
+  const Utilization({
+    required this.alertPct,
+    required this.groupBy,
+    required this.groups,
+    required this.locations,
+    required this.total,
+    required this.warehouseId,
+  });
+
+  factory Utilization.fromJson(Map<String, dynamic> json) => Utilization(
+        alertPct: (json['alertPct'] as num).toInt(),
+        groupBy: json['groupBy'] as String,
+        groups: (json['groups'] as List<dynamic>).map((e) => SpaceGroup.fromJson(e as Map<String, dynamic>)).toList(),
+        locations: (json['locations'] as List<dynamic>).map((e) => LocationSpace.fromJson(e as Map<String, dynamic>)).toList(),
+        total: SpaceGroup.fromJson(json['total'] as Map<String, dynamic>),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'alertPct': alertPct,
+        'groupBy': groupBy,
+        'groups': groups.map((e) => e.toJson()).toList(),
+        'locations': locations.map((e) => e.toJson()).toList(),
+        'total': total.toJson(),
+        'warehouseId': warehouseId,
+      };
+}
+
 class Valuation {
   /// Items with stock but no unit cost (left out of the total value)
   final int itemsWithoutCost;
@@ -13296,6 +14304,186 @@ class ValuationRow {
         'unitCost': unitCost,
         'value': value,
         'warehouse': warehouse,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A page of velocity rows.
+class VelocityPage {
+  final int page;
+  final int pageSize;
+  final List<VelocityRow> rows;
+  final int total;
+
+  const VelocityPage({
+    required this.page,
+    required this.pageSize,
+    required this.rows,
+    required this.total,
+  });
+
+  factory VelocityPage.fromJson(Map<String, dynamic> json) => VelocityPage(
+        page: (json['page'] as num).toInt(),
+        pageSize: (json['pageSize'] as num).toInt(),
+        rows: (json['rows'] as List<dynamic>).map((e) => VelocityRow.fromJson(e as Map<String, dynamic>)).toList(),
+        total: (json['total'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'page': page,
+        'pageSize': pageSize,
+        'rows': rows.map((e) => e.toJson()).toList(),
+        'total': total,
+      };
+}
+
+/// A SKU's velocity and class.
+class VelocityRow {
+  /// A, B, C or N (no picks in the window)
+  final String abcClass;
+  final double avgDailyUnits;
+  final String basis;
+  final bool classLocked;
+  final String computedAt;
+  /// The class the numbers give (differs when locked)
+  final String computedClass;
+  final String? itemName;
+  final int orders;
+  final int pickLines;
+  final int rank;
+  /// The share (%) of the basis taken by the SKUs ranked above it
+  final double shareBefore;
+  final String sku;
+  final int units;
+  /// Only with VIEW_FINANCIALS
+  final double? value;
+  final int warehouseId;
+  final int windowDays;
+
+  const VelocityRow({
+    required this.abcClass,
+    required this.avgDailyUnits,
+    required this.basis,
+    required this.classLocked,
+    required this.computedAt,
+    required this.computedClass,
+    this.itemName,
+    required this.orders,
+    required this.pickLines,
+    required this.rank,
+    required this.shareBefore,
+    required this.sku,
+    required this.units,
+    this.value,
+    required this.warehouseId,
+    required this.windowDays,
+  });
+
+  factory VelocityRow.fromJson(Map<String, dynamic> json) => VelocityRow(
+        abcClass: json['abcClass'] as String,
+        avgDailyUnits: (json['avgDailyUnits'] as num).toDouble(),
+        basis: json['basis'] as String,
+        classLocked: json['classLocked'] as bool,
+        computedAt: json['computedAt'] as String,
+        computedClass: json['computedClass'] as String,
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        orders: (json['orders'] as num).toInt(),
+        pickLines: (json['pickLines'] as num).toInt(),
+        rank: (json['rank'] as num).toInt(),
+        shareBefore: (json['shareBefore'] as num).toDouble(),
+        sku: json['sku'] as String,
+        units: (json['units'] as num).toInt(),
+        value: json['value'] == null ? null : (json['value'] as num).toDouble(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        windowDays: (json['windowDays'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'abcClass': abcClass,
+        'avgDailyUnits': avgDailyUnits,
+        'basis': basis,
+        'classLocked': classLocked,
+        'computedAt': computedAt,
+        'computedClass': computedClass,
+        'itemName': itemName,
+        'orders': orders,
+        'pickLines': pickLines,
+        'rank': rank,
+        'shareBefore': shareBefore,
+        'sku': sku,
+        'units': units,
+        'value': value,
+        'warehouseId': warehouseId,
+        'windowDays': windowDays,
+      };
+}
+
+/// What a run did.
+class VelocityRun {
+  final int a;
+  final int b;
+  final String basis;
+  final int c;
+  /// SKUs whose class changed
+  final int changed;
+  final String computedAt;
+  final int n;
+  final int skus;
+  final int warehouseId;
+  final int windowDays;
+
+  const VelocityRun({
+    required this.a,
+    required this.b,
+    required this.basis,
+    required this.c,
+    required this.changed,
+    required this.computedAt,
+    required this.n,
+    required this.skus,
+    required this.warehouseId,
+    required this.windowDays,
+  });
+
+  factory VelocityRun.fromJson(Map<String, dynamic> json) => VelocityRun(
+        a: (json['a'] as num).toInt(),
+        b: (json['b'] as num).toInt(),
+        basis: json['basis'] as String,
+        c: (json['c'] as num).toInt(),
+        changed: (json['changed'] as num).toInt(),
+        computedAt: json['computedAt'] as String,
+        n: (json['n'] as num).toInt(),
+        skus: (json['skus'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        windowDays: (json['windowDays'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'a': a,
+        'b': b,
+        'basis': basis,
+        'c': c,
+        'changed': changed,
+        'computedAt': computedAt,
+        'n': n,
+        'skus': skus,
+        'warehouseId': warehouseId,
+        'windowDays': windowDays,
+      };
+}
+
+class VelocityRunDto {
+  final int warehouseId;
+
+  const VelocityRunDto({
+    required this.warehouseId,
+  });
+
+  factory VelocityRunDto.fromJson(Map<String, dynamic> json) => VelocityRunDto(
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
         'warehouseId': warehouseId,
       };
 }

@@ -46,7 +46,7 @@ The Flutter mobile app is a separate client for warehouse floor workers (badge l
 3. For each tenant (the `default` tenant from `DATABASE_URL`, plus `TENANTS`), `open_tenant` creates the `SqlitePool` (`max_connections = MAX_DB_CONNECTIONS`, default 200), runs the migrations (demo data only in `default`) and loads its settings into its own `AppState` (design.md §15.4). The states go in a `TenantRegistry`.
 4. `load_settings()` reads the whole `settings` table into a `HashMap<warehouse_id, HashMap<name, value>>`. It is held in an `Arc<RwLock<…>>` shared by every copy of `AppState`, and reloaded before each rules run and by `POST /api/settings/reload` (admin).
 5. Build `AppState { pool, config, settings }`. It is `Clone` and shared through `web::Data`.
-6. Spawn one rules loop per tenant: `run_perodic_rules()` runs, then the task sleeps `POLLING_INTERVAL_MIN` minutes.
+6. Spawn one rules loop per tenant: `run_perodic_rules()` runs, then the task sleeps `POLLING_INTERVAL_MIN` minutes. Each pass also runs the **daily jobs** that are due (`rules/daily.rs`: VELOCITY at `abc_run_hour`, SPACE at `space_snapshot_hour`, UTC), once a day each, remembered in `job_runs` across restarts (design.md §20).
 7. Start `HttpServer` on `0.0.0.0:PORT` with permissive CORS (any origin, method and header, plus credentials) and the request `Logger`.
 
 Route registration order inside `/api`: auth, companies, exceptions, inventory, maintenance, mobile, loads, settings, storage, warehouses, workers. The `/api` scope is wrapped, outermost first, by `legacy_routes::rewrite` (deprecated singular paths), `tenancy::select_tenant` (puts the request's tenant `AppState` in front of the default one) and `mobile::work::replay` (offline replay by device and request id); it has a JSON 404 default service. Other routes: `/healthcheck` (see known issues), `/swagger-ui/{_:.*}` and `/api-docs/openapi.json`.
@@ -67,6 +67,9 @@ src/
 ├── gate/            # truck and driver check-in/out (§15.7); matches arrivals to dock appointments
 ├── appointments/    # dock appointments (§19.1): hours, closures, availability, booking, arrival, no-shows, reports (service.rs); the carrier portal (carrier.rs); carrier users and invitations (accounts.rs)
 ├── labels/         # receiving labels (§19.4): SSCC LPNs at the dock, GS1-128 label data, ZPL, GS1 scans of LPNs (service.rs); routes (mod.rs)
+├── velocity/       # ABC velocity (§20.1): pick lines, units, value per SKU from the ledger, classes, locks, the report, face min/max suggestions (service.rs); routes (mod.rs)
+├── space/          # space utilization (§20.2): positions, cube and weight by location and group, daily snapshots, REGION_NEARLY_FULL (service.rs); routes (mod.rs)
+├── slotting/       # slotting (§20.3): travel cost, fit, runs of swaps and moves, applying them as MOVE tasks a leg at a time, faces following stock, the CSV import (service.rs); routes (mod.rs)
 ├── yard/           # yard management (§19.3): spots, trailers placed at check-in, drop and hook, YARD_MOVE tasks and their confirm, trailer state from loads, detention, the dwell report (service.rs); routes (mod.rs)
 ├── receipts/       # receiving with discrepancies (§19.2): counted receipts, damage splits and holds, unexpected stock, photos, the receipt report (CSV, HTML), vendor email with retries, vendor accuracy (service.rs); routes (mod.rs)
 ├── inventory/ledger.rs # the inventory ledger: every stock change goes through ledger::record (§16.1)
@@ -95,7 +98,8 @@ src/
 ├── swagger.rs       # utoipa OpenApi aggregation (every handler)
 ├── legacy_routes.rs # deprecated singular /api paths → plural ones
 ├── rules/           # periodic rules engine
-│   ├── mod.rs           RulesEngine::run_perodic_rules (try_join! of rule groups)
+│   ├── mod.rs           RulesEngine::run_perodic_rules (try_join! of rule groups), then the daily jobs
+│   ├── daily.rs         daily jobs once a day per tenant (job_runs): velocity, space snapshots
 │   ├── inventory_rules.rs   best-by-date near/past
 │   ├── loading_rules.rs     overdue loads
 │   └── operations_rules.rs  low stock, temperature, missed clock-in, docks, putaway, empty loads,

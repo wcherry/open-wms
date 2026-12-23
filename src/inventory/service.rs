@@ -105,10 +105,12 @@ pub async fn find_all_inventory_by_sku(
 }
 
 pub async fn find_all_inventory_summary(warehouse_id: i64, app_state: &AppState) -> Result<Vec<ItemSummary>, DbError> {
-    let summary = query_as(sqlx::AssertSqlSafe(format!("SELECT {ITEM_COLUMNS}, lots.item_qty, lots.num_of_lots, lots.best_by_date, lots.held_qty FROM items JOIN
+    let summary = query_as(sqlx::AssertSqlSafe(format!("SELECT {ITEM_COLUMNS}, lots.item_qty, lots.num_of_lots, lots.best_by_date, lots.held_qty,
+        (SELECT v.abc_class FROM item_velocity v WHERE v.sku = items.sku AND v.warehouse_id = ?) AS abc_class FROM items JOIN
         (SELECT sku, CAST(SUM(item_qty) AS INT) AS item_qty, count(1) AS num_of_lots, min(item_best_by_date) best_by_date,
             CAST(COALESCE(SUM(CASE WHEN EXISTS (SELECT 1 FROM lot_holds_v h WHERE h.lot_id = lots.id) THEN item_qty END), 0) AS INT) AS held_qty
          FROM lots WHERE (warehouse_id = ? OR ? = 0) AND status NOT IN ('SHIPPED', 'EXPIRED', 'REMOVED') GROUP BY sku) lots ON lots.sku = items.sku")))
+            .bind(warehouse_id)
             .bind(warehouse_id)
             .bind(warehouse_id)
             .fetch_all(&app_state.pool).await?;

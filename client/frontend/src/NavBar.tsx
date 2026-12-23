@@ -45,7 +45,7 @@ export const SECTIONS: Section[] = [
   {
     label: 'Inventory', children: [
       { to: '/inventory', label: 'Stock' }, { to: '/adjustments', label: 'Adjustments' }, { to: '/quality', label: 'Holds & QC' },
-      { to: '/moves', label: 'Moves' }, { to: '/transfers', label: 'Transfers' }, { to: '/replenishment', label: 'Replenishment' },
+      { to: '/moves', label: 'Moves' }, { to: '/transfers', label: 'Transfers' }, { to: '/replenishment', label: 'Replenishment' }, { to: '/slotting', label: 'Slotting' },
       { to: '/containers', label: 'Containers' }, { to: '/serials', label: 'Serials' }, { to: '/kitting', label: 'Kitting' },
       { to: '/cycle-counts', label: 'Cycle counts' },
     ],
@@ -66,7 +66,9 @@ export const SECTIONS: Section[] = [
       { to: '/reports?tab=timesheets', label: 'Timesheet export', needs: 'MANAGE_WORKFORCE' },
     ],
   },
-  { label: 'Reports', children: [{ to: '/reports', label: 'Reports & printables' }] },
+  { label: 'Reports', children: [
+    { to: '/reports', label: 'Reports & printables' }, { to: '/reports?tab=abc', label: 'ABC analysis' }, { to: '/reports?tab=space', label: 'Space utilization' },
+  ] },
   {
     label: 'Admin', children: [
       { to: '/warehouses', label: 'Warehouses', match: ['/warehouse/'] }, { to: '/maintenance', label: 'Maintenance' },

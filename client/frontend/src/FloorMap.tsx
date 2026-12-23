@@ -18,8 +18,10 @@ function regionColor(region: string | undefined, regions: string[]): string {
  * region and filled in proportion to how many of its pallet places are used; docks are dark bars.
  * Spaces and docks without a map position are listed under the map.
  */
-export default function FloorMap({ layout, onSelectStorage, yard, onSelectTrailer }: {
+export default function FloorMap({ layout, onSelectStorage, yard, onSelectTrailer, cube }: {
   layout: WarehouseLayout,
+  /** The volume layer (design.md §20.2): fill by % of cube used per location id; null where the size isn't known */
+  cube?: Map<number, number | null>,
   onSelectStorage?: (id: number) => void,
   /** The yard layer (design.md §19.3): spots, and trailers on spots and at docks */
   yard?: Yard,
@@ -56,17 +58,19 @@ export default function FloorMap({ layout, onSelectStorage, yard, onSelectTraile
     <Box>
       <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', maxHeight: 560, background: '#fafafa', border: '1px solid #ccc' }} role="img" aria-label="Warehouse floor map">
         {placed.map((s) => {
-          const fill = s.capacity > 0 ? Math.min(1, s.occupied / s.capacity) : 0;
-          const full = s.occupied >= s.capacity;
+          const cubePct = cube?.get(s.id);
+          const fill = cube ? Math.min(1, (cubePct ?? 0) / 100) : s.capacity > 0 ? Math.min(1, s.occupied / s.capacity) : 0;
+          const full = cube ? (cubePct ?? 0) >= 90 : s.occupied >= s.capacity;
+          const used = cube ? (cubePct == null ? 'size unknown' : `${cubePct}% of volume`) : `${s.occupied}/${s.capacity}`;
           return (
             <g key={`s${s.id}`} style={{ cursor: onSelectStorage ? 'pointer' : undefined }} onClick={() => onSelectStorage?.(s.id)}>
-              <title>{`${s.name}${s.storageRegion ? ` (${s.storageRegion})` : ''}: ${s.occupied} of ${s.capacity} pallets${s.temperature != null ? `, ${s.temperature}°` : ''}`}</title>
+              <title>{`${s.name}${s.storageRegion ? ` (${s.storageRegion})` : ''}: ${s.occupied} of ${s.capacity} pallets${cube ? `, ${used}` : ''}${s.temperature != null ? `, ${s.temperature}°` : ''}`}</title>
               <rect x={s.mapX!} y={s.mapY!} width={s.mapWidth!} height={s.mapHeight!} fill={regionColor(s.storageRegion, regions)} fillOpacity={0.35}
                 stroke={full ? '#c62828' : '#555'} strokeWidth={full ? 4 : 2} />
               <rect x={s.mapX!} y={s.mapY! + s.mapHeight! * (1 - fill)} width={s.mapWidth!} height={s.mapHeight! * fill}
                 fill={regionColor(s.storageRegion, regions)} fillOpacity={0.9} />
               <text x={s.mapX! + 8} y={s.mapY! + 24} fontSize={20} fontWeight={700}>{s.name}</text>
-              <text x={s.mapX! + 8} y={s.mapY! + 48} fontSize={16}>{s.occupied}/{s.capacity}{s.temperature != null ? ` · ${s.temperature}°` : ''}</text>
+              <text x={s.mapX! + 8} y={s.mapY! + 48} fontSize={16}>{used}{s.temperature != null ? ` · ${s.temperature}°` : ''}</text>
             </g>
           );
         })}

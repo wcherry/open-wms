@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, IconButton, InputLabel, MenuItem, Paper, Select, Stack, Table, TableBody,
-  TableCell, TableHead, TableRow, TextField, Typography, Link,
+  TableCell, TableHead, TableRow, TextField, Typography, Link, FormControlLabel, Switch,
 } from '@mui/material';
-import type { YardSpot } from './api-types';
+import type { Utilization, YardSpot } from './api-types';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import { BaseProps, Dock, Warehouse, WarehouseLayout } from './schema';
@@ -33,6 +33,8 @@ export default function WarehousePage({ setNotification }: BaseProps) {
   const [docks, setDocks] = useState<Dock[]>([]);
   const [layout, setLayout] = useState<WarehouseLayout | null>(null);
   const [size, setSize] = useState({ width: '', height: '' });
+  const [byVolume, setByVolume] = useState(false);
+  const [cube, setCube] = useState<Map<number, number | null>>(new Map());
   const [dockForm, setDockForm] = useState<DockForm | null>(null);
   const [spots, setSpots] = useState<YardSpot[]>([]);
   const [spotForm, setSpotForm] = useState<SpotForm | null>(null);
@@ -124,7 +126,12 @@ export default function WarehousePage({ setNotification }: BaseProps) {
             ? <>This map is drawn from the published layout. Change it in the <Link component={RouterLink} to={`/warehouse/${warehouseId}/layout`}>layout editor</Link>.</>
             : <>Place storage spaces on the map from their storage page (map X, Y, width and height); place docks below. Or draw the whole floor in the <Link component={RouterLink} to={`/warehouse/${warehouseId}/layout`}>layout editor</Link>.</>}
         </Typography>
-        {layout && <FloorMap layout={layout} onSelectStorage={() => nav(`/warehouse/${warehouseId}/storage`)} />}
+        <FormControlLabel label="Fill by volume used" control={<Switch checked={byVolume} onChange={(e) => {
+          setByVolume(e.target.checked);
+          if (e.target.checked) api<Utilization>('GET', `/api/space/utilization?warehouseId=${warehouseId}&groupBy=location`)
+            .then((u) => setCube(new Map(u.locations.map((l) => [l.storageId, l.cubeCapacity ? Math.round((l.cubeUsed * 1000) / l.cubeCapacity) / 10 : null]))));
+        }} />} />
+        {layout && <FloorMap layout={layout} cube={byVolume ? cube : undefined} onSelectStorage={() => nav(`/warehouse/${warehouseId}/storage`)} />}
       </Box>
 
       <Box sx={{ p: 2, borderTop: 1, borderColor: 'divider' }}>

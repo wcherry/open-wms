@@ -1,6 +1,27 @@
 // Generated from the OpenAPI document by `cargo run -- --generate-clients` (src/codegen.rs). Do not edit.
 /* eslint-disable */
 
+// The ABC report (design.md §20.1).
+export interface AbcReport {
+  // Class changes made by the last run, and by hand since
+  changes: ClassChange[];
+  classes: ClassSummary[];
+  // When the classes were last computed; null before the first run
+  computedAt?: string | null;
+  pareto: ParetoPoint[];
+  settings: AbcSettings;
+  warehouseId: number;
+}
+
+// The warehouse's ABC settings.
+export interface AbcSettings {
+  aPct: number;
+  bPct: number;
+  // PICK_LINES, UNITS or VALUE
+  basis: string;
+  windowDays: number;
+}
+
 export interface AcceptDto {
   password: string;
   token: string;
@@ -131,6 +152,11 @@ export interface ApiKey {
 export interface ApiKeyDto {
   name: string;
   role: string;
+}
+
+export interface ApplyDto {
+  // The moves accepted; the rest are rejected. Accepting one of a swap pair accepts both.
+  moveIds: number[];
 }
 
 export interface Appointment {
@@ -266,6 +292,12 @@ export interface AssignmentDto {
   shiftNumber?: number | null;
   warehouseId: number;
   workerId: number;
+}
+
+export interface AttributesImportResult {
+  // Line numbers and what was wrong; nothing is changed when there are any
+  errors: string[];
+  updated: number;
 }
 
 export interface Availability {
@@ -576,6 +608,35 @@ export interface CheckResult {
   passed: boolean;
 }
 
+export interface ClassChange {
+  changedAt: string;
+  newClass: string;
+  oldClass?: string | null;
+  sku: string;
+  // RUN or MANUAL
+  source: string;
+}
+
+// Locking a class by hand (`abcClass`), or unlocking it (null).
+export interface ClassDto {
+  // A, B, C or N to lock it; null to unlock (the computed class applies again)
+  abcClass?: string | null;
+}
+
+// One class in the ABC report.
+export interface ClassSummary {
+  abcClass: string;
+  pickLines: number;
+  // % of all pick lines
+  shareOfLines: number;
+  // % of all units picked
+  shareOfUnits: number;
+  skus: number;
+  units: number;
+  // Only with VIEW_FINANCIALS
+  value?: number | null;
+}
+
 export interface CloseCartonDto {
   height?: number | null;
   // Outer size; default: the carton type's
@@ -786,6 +847,26 @@ export interface CountedLotDto {
   lotId: number;
   // The unit counted in (e.g. CS); absent means the base unit
   uom?: string | null;
+}
+
+// How much of what slotting needs is known.
+export interface Coverage {
+  // MAP or SEQUENCE
+  costMode: string;
+  // Whether the warehouse has a velocity run (E1) to slot by
+  hasVelocity: boolean;
+  // Items stocked here, and how many of them have a unit size and weight
+  items: number;
+  itemsWithSize: number;
+  itemsWithWeight: number;
+  locationCosts: LocationCost[];
+  locations: number;
+  locationsWithCost: number;
+  locationsWithHeight: number;
+  locationsWithSize: number;
+  pickFaces: number;
+  settings: SlotSettings;
+  warehouseId: number;
 }
 
 export interface CreateLoadDto {
@@ -1163,6 +1244,27 @@ export interface ExtraResult {
   lotId: number;
   palletId: number;
   palletScanCode: string;
+}
+
+// A suggested min and max for a pick face, from demand.
+export interface FaceSuggestion {
+  abcClass: string;
+  avgDailyUnits: number;
+  // The max was lowered to what fits
+  capped: boolean;
+  faceId: number;
+  // Base units that fit in the location, when its size and the unit's are known
+  fitsUnits?: number | null;
+  maxQty: number;
+  // Now, in base units
+  minQty: number;
+  sku: string;
+  storageId: number;
+  storageName: string;
+  // `avgDailyUnits` × `face_max_days`, rounded up, at most what fits
+  suggestedMax: number;
+  // `avgDailyUnits` × `face_min_days`, rounded up
+  suggestedMin: number;
 }
 
 // A task the worker finished today.
@@ -1877,6 +1979,31 @@ export interface LoadVendorDto {
   vendorCompanyId?: number | null;
 }
 
+// Location attributes slotting uses, set in bulk.
+export interface LocationAttributesDto {
+  // CSV with a header: `location` (name or scan code) and any of `level_height`, `max_weight`,
+  // `slottable` (true/false), `pick_sequence`. An empty cell clears the value.
+  csv: string;
+  warehouseId: number;
+}
+
+// A location's travel cost, as the UI shows it.
+export interface LocationCost {
+  // Distance to the nearest outbound dock (MAP) or pick sequence (SEQUENCE); null when unknown
+  base?: number | null;
+  // base + goldenPenalty; null when the base is unknown
+  cost?: number | null;
+  faceSku?: string | null;
+  goldenPenalty: number;
+  inGoldenZone?: boolean | null;
+  levelHeight?: number | null;
+  maxWeight?: number | null;
+  name: string;
+  slottable: boolean;
+  storageId: number;
+  storageRegion?: string | null;
+}
+
 // What publishing would do to the warehouse's locations.
 export interface LocationDiff {
   added: DiffAdded[];
@@ -1897,6 +2024,26 @@ export interface LocationOverlay {
   slot?: SlotRef | null;
   storageId: number;
   value: number;
+}
+
+// One location's use.
+export interface LocationSpace {
+  // Shelf volume; null when the location's size isn't known
+  cubeCapacity?: number | null;
+  // Base units stored here whose size isn't known (not in `cubeUsed`)
+  cubeUnknownUnits: number;
+  cubeUsed: number;
+  empty: boolean;
+  name: string;
+  positionsCapacity: number;
+  positionsUsed: number;
+  spaceType: string;
+  storageId: number;
+  // '' when not set
+  storageRegion: string;
+  // Base units stored here whose weight isn't known
+  weightUnknownUnits: number;
+  weightUsed: number;
 }
 
 export interface LoginRequestDto {
@@ -2641,6 +2788,15 @@ export interface ParcelShipment {
   trackingNumber?: string | null;
   trackingStatus?: string | null;
   warehouseId: number;
+}
+
+// A point of the Pareto curve: after the SKUs up to this rank, this share of the basis.
+export interface ParetoPoint {
+  abcClass: string;
+  // % of the basis taken by SKUs up to this one
+  cumulativePct: number;
+  rank: number;
+  sku: string;
 }
 
 // A new password for the caller (`PUT /api/me/password`): the current one proves it's them.
@@ -3568,6 +3724,138 @@ export interface SlotRef {
   position: number;
 }
 
+// The settings a run uses.
+export interface SlotSettings {
+  goldenZoneMax: number;
+  // Shelf heights from `goldenZoneMin` to `goldenZoneMax` are the golden zone (waist height)
+  goldenZoneMin: number;
+  // Travel cost added per unit of height outside the golden zone
+  goldenZoneWeight: number;
+  // Items heavier than this (per base unit) only go at or below the golden zone
+  heavyItemWeight: number;
+  maxMoves: number;
+  // A run is refused when fewer of the candidate locations have a travel cost
+  minCoveragePct: number;
+  // Moves saving less (picks × travel) are left out
+  minSaving: number;
+}
+
+// A proposed (or done) move.
+export interface SlottingMove {
+  abcClass?: string | null;
+  doneTasks: number;
+  faceId?: number | null;
+  fromCost: number;
+  fromName: string;
+  fromStorageId: number;
+  id: number;
+  itemName?: string | null;
+  // Its MOVE tasks still to do
+  openTasks: number;
+  phase?: string | null;
+  qty: number;
+  reason: string;
+  runId: number;
+  skipReason?: string | null;
+  sku: string;
+  // PROPOSED, ACCEPTED, REJECTED, TASKED, DONE or SKIPPED
+  status: string;
+  swapWithMoveId?: number | null;
+  toCost: number;
+  toName: string;
+  toStorageId: number;
+  // Picks × travel saved over a velocity window (on the faster of a swap pair)
+  travelSaving: number;
+  // Pick lines in the velocity window
+  velocity: number;
+  viaName?: string | null;
+  // The temporary location a swap goes through
+  viaStorageId?: number | null;
+}
+
+// A slotting run.
+export interface SlottingRun {
+  appliedAt?: string | null;
+  // … if every proposed move is made
+  costAfter?: number | null;
+  // Average travel cost per pick, weighted by velocity
+  costBefore?: number | null;
+  // MAP or SEQUENCE
+  costMode: string;
+  createdAt: string;
+  createdByName?: string | null;
+  expectedSaving: number;
+  goldenAAfter?: number | null;
+  // % of A picks from golden zone locations
+  goldenABefore?: number | null;
+  id: number;
+  moves: number;
+  movesDone: number;
+  movesTasked: number;
+  note?: string | null;
+  proposed: SlottingMove[];
+  // PICK_FACES or ALL
+  scope: string;
+  settings?: SlotSettings | null;
+  // DRAFT, APPLIED or DISCARDED
+  status: string;
+  warehouseId: number;
+}
+
+export interface SlottingRunDto {
+  // PICK_FACES (default) or ALL
+  scope?: string | null;
+  warehouseId: number;
+}
+
+export interface SnapshotDto {
+  warehouseId: number;
+}
+
+export interface SnapshotResult {
+  // REGION_NEARLY_FULL exceptions raised
+  alerts: number;
+  // Region and type rows stored for today
+  rows: number;
+}
+
+// A day of the trend.
+export interface SpaceDay {
+  cubeCapacity: number;
+  cubePct?: number | null;
+  cubeUnknownUnits: number;
+  cubeUsed: number;
+  locations: number;
+  locationsEmpty: number;
+  positionsCapacity: number;
+  positionsPct?: number | null;
+  positionsUsed: number;
+  snapshotOn: string;
+  weightUsed: number;
+}
+
+// Use summed over a group of locations.
+export interface SpaceGroup {
+  cubeCapacity: number;
+  // % of cube used; null when no location has a known size
+  cubePct?: number | null;
+  cubeUnknownUnits: number;
+  // Stock volume in the locations whose size is known
+  cubeUsed: number;
+  // The region, the type, or the location's name, by `groupBy`; null for the warehouse
+  key?: string | null;
+  locations: number;
+  locationsEmpty: number;
+  // Locations without a shelf size (left out of `cubeCapacity`)
+  locationsUnknownSize: number;
+  positionsCapacity: number;
+  // % of positions used; null without capacity
+  positionsPct?: number | null;
+  positionsUsed: number;
+  weightUnknownUnits: number;
+  weightUsed: number;
+}
+
 // Whether single sign-on is on, for the login page.
 export interface SsoConfig {
   enabled: boolean;
@@ -3587,16 +3875,22 @@ export interface Storage {
   createdAt?: string | null;
   createdBy?: number | null;
   id?: number | null;
+  // Height of the shelf floor above the ground, in the shelf sizes' units (slotting's golden zone, design.md §20.3)
+  levelHeight?: number | null;
   mapHeight?: number | null;
   mapWidth?: number | null;
   // Where the space is drawn on the warehouse map, in inches from the top-left corner
   mapX?: number | null;
   mapY?: number | null;
+  // The most weight the location takes; none means not checked
+  maxWeight?: number | null;
   name: string;
   scanCode: string;
   shelfDepth?: number | null;
   shelfHeight?: number | null;
   shelfWidth?: number | null;
+  // False keeps slotting from using the location (default true)
+  slottable?: boolean | null;
   spaceType: string;
   // The putaway region this space belongs to
   storageRegion?: string | null;
@@ -3932,6 +4226,18 @@ export interface UserDetailsDto {
   lastName: string;
 }
 
+// Utilization now.
+export interface Utilization {
+  // `space_alert_pct`
+  alertPct: number;
+  groupBy: string;
+  groups: SpaceGroup[];
+  // Each location, for the floor map; only with groupBy=location
+  locations: LocationSpace[];
+  total: SpaceGroup;
+  warehouseId: number;
+}
+
 export interface Valuation {
   // Items with stock but no unit cost (left out of the total value)
   itemsWithoutCost: number;
@@ -3954,6 +4260,57 @@ export interface ValuationRow {
   unitCost?: number | null;
   value?: number | null;
   warehouse: string;
+  warehouseId: number;
+}
+
+// A page of velocity rows.
+export interface VelocityPage {
+  page: number;
+  pageSize: number;
+  rows: VelocityRow[];
+  total: number;
+}
+
+// A SKU's velocity and class.
+export interface VelocityRow {
+  // A, B, C or N (no picks in the window)
+  abcClass: string;
+  avgDailyUnits: number;
+  basis: string;
+  classLocked: boolean;
+  computedAt: string;
+  // The class the numbers give (differs when locked)
+  computedClass: string;
+  itemName?: string | null;
+  orders: number;
+  pickLines: number;
+  rank: number;
+  // The share (%) of the basis taken by the SKUs ranked above it
+  shareBefore: number;
+  sku: string;
+  units: number;
+  // Only with VIEW_FINANCIALS
+  value?: number | null;
+  warehouseId: number;
+  windowDays: number;
+}
+
+// What a run did.
+export interface VelocityRun {
+  a: number;
+  b: number;
+  basis: string;
+  c: number;
+  // SKUs whose class changed
+  changed: number;
+  computedAt: string;
+  n: number;
+  skus: number;
+  warehouseId: number;
+  windowDays: number;
+}
+
+export interface VelocityRunDto {
   warehouseId: number;
 }
 

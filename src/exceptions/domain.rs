@@ -57,13 +57,16 @@ pub enum ExceptionCode {
     DamagedOnReceipt = 28,
     /// A trailer has been in the yard past its carrier's free time with loads not finished (`ref_id` = trailer id; design.md §19.3).
     TrailerDetention = 29,
+    /// A storage region's positions or cube used is above `space_alert_pct` at the daily snapshot
+    /// (`ref_id` = the region's first location; design.md §20.2).
+    RegionNearlyFull = 30,
     TaskStalled = 31,
     /// A worker is clocked in with nothing going on for `worker_idle_minutes` (`ref_id` = user id; design.md §21.2).
     WorkerIdle = 32,
 }
 
 impl ExceptionCode {
-    pub const ALL: [ExceptionCode; 27] = [
+    pub const ALL: [ExceptionCode; 28] = [
         Self::LotExpiry,
         Self::LoadOverdue,
         Self::NoDockAvailable,
@@ -89,6 +92,7 @@ impl ExceptionCode {
         Self::ReceiptDiscrepancy,
         Self::DamagedOnReceipt,
         Self::TrailerDetention,
+        Self::RegionNearlyFull,
         Self::TaskStalled,
         Self::WorkerIdle,
     ];
@@ -125,6 +129,7 @@ impl ExceptionCode {
             Self::ReceiptDiscrepancy => "RECEIPT_DISCREPANCY",
             Self::DamagedOnReceipt => "DAMAGED_ON_RECEIPT",
             Self::TrailerDetention => "TRAILER_DETENTION",
+            Self::RegionNearlyFull => "REGION_NEARLY_FULL",
             Self::TaskStalled => "TASK_STALLED",
             Self::WorkerIdle => "WORKER_IDLE",
         }
@@ -158,6 +163,7 @@ impl ExceptionCode {
             Self::ReceiptDiscrepancy => "A receipt differed from what the ASN said",
             Self::DamagedOnReceipt => "Stock arrived damaged",
             Self::TrailerDetention => "A trailer has waited in the yard past its carrier's free time",
+            Self::RegionNearlyFull => "A storage region is nearly full, by positions or by volume",
             Self::TaskStalled => "A task has been in progress far longer than it should take",
             Self::WorkerIdle => "A worker is clocked in with no task, activity or scan for a while",
         }
@@ -182,6 +188,7 @@ impl ExceptionCode {
             Self::TransferOverdue => "TRANSFER",
             Self::AppointmentNoShow => "APPOINTMENT",
             Self::TrailerDetention => "TRAILER",
+            Self::RegionNearlyFull => "REGION",
             Self::TaskStalled => "TASK",
             Self::WorkerIdle => "USER",
         }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {Alert, Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@mui/material';
+import {Alert, Button, Checkbox, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@mui/material';
 import { AuthUser, BaseProps, Storage, Dictionary, Warehouse } from './schema';
 import { api, errorMessage, fetchAll } from './service';
 import { formatPhoneNumberLive, getDict } from './helper';
@@ -159,6 +159,13 @@ export default function WorkerDetailsModal({
             <TextField key={field} margin='normal' size='small' type='number' label={`Map ${field.replace('map', '')}`}
               value={storage[field] ?? ''} onChange={(event) => setStorage({...storage, [field]: optionalInt(event.target.value)})} />
           ))}
+        </div>
+        <div style={{display: 'flex', gap: '8px', alignItems: 'center'}}>
+          <TextField margin='normal' size='small' type='number' label='Level height' helperText='Shelf floor above the ground'
+            value={storage.levelHeight ?? ''} onChange={(event) => setStorage({...storage, levelHeight: event.target.value === '' ? null : Number(event.target.value)})} />
+          <TextField margin='normal' size='small' type='number' label='Max weight' helperText='Empty: not checked'
+            value={storage.maxWeight ?? ''} onChange={(event) => setStorage({...storage, maxWeight: event.target.value === '' ? null : Number(event.target.value)})} />
+          <FormControlLabel label='Slottable' control={<Checkbox checked={storage.slottable ?? true} onChange={(event) => setStorage({...storage, slottable: event.target.checked})} />} />
         </div>
         {error && <Alert severity="error">{error}</Alert>}
       </DialogContent>

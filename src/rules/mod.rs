@@ -1,3 +1,4 @@
+pub(crate) mod daily;
 mod inventory_rules;
 pub(crate) mod loading_rules;
 pub(crate) mod operations_rules;
@@ -18,6 +19,10 @@ impl RulesEngine {
             loading_rules::loading_rules(&self.app_state),
             operations_rules::operations_rules(&self.app_state),
         );
+        // Once a day: velocity and space snapshots (design.md §20.1, §20.2)
+        if let Err(e) = daily::daily_jobs(&self.app_state).await {
+            info!("daily jobs failed; error = {e:?}");
+        }
 
         if res.is_err() {
             info!("processing failed; error = {:?}", res.err());
