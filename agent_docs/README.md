@@ -11,6 +11,7 @@ Reference documentation for Open-WMS, an open-source Warehouse Management System
 | [known-issues.md](known-issues.md) | Bugs and gaps found during the analysis, with file references |
 | [fix-tasks.md](fix-tasks.md) | Ordered, checkable task list to fix the known issues |
 | [features-suggested.md](features-suggested.md) | Suggested features and improvements, prioritized |
+| [ui-ux-standards.md](ui-ux-standards.md) | UI/UX rules for every screen: writing, layout, colour and status tones, tables, forms, feedback, permissions, accessibility, dates, charts, the handheld |
 | [history.md](history.md) | How the app evolved: commit timeline, branches, GitHub issues and PRs |
 
 ## Quick facts
@@ -19,7 +20,7 @@ Reference documentation for Open-WMS, an open-source Warehouse Management System
 - **Web client:** React 19, TypeScript, Vite, MUI (`@mui/*` only). It lives in `client/frontend` and the backend serves its build.
 - **Mobile client:** Flutter (Dart 3), `mobile_scanner` for barcode/QR, in `client/mobile`.
 - **Database:** SQLite, created from `migrations/` (plus demo seed data) at startup. No database file is committed.
-- **Tests:** backend tests in `src/tests/` (`cargo test`), and Flutter tests in `client/mobile/test/`. The web app has no tests yet.
+- **Tests:** backend tests in `src/tests/` (`cargo test`), web tests next to the pages (Vitest, `client/frontend/src/*.test.tsx`), Flutter tests in `client/mobile/test/`, and end-to-end tests against the Docker image in `e2e/` (Playwright) and `client/mobile/integration_test/` (see `e2e/README.md`).
 - **Status:** an early-stage demo with many WIP commits. The core read paths work. Several write paths are stubs or broken (see [known-issues.md](known-issues.md)).
 
 ## Related existing material in the repo

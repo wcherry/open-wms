@@ -162,6 +162,26 @@ These come from the open items left by Phases 2–3 rather than from other syste
 - Immediate role revocation (KI-55).
 - Moving the remaining pages to generated types and React Query (KI-59).
 
+## K. End-to-end testing
+
+Built on branch `feat/e2e-testing`, awaiting merge: `roadmaps/group-k-e2e-testing.md` (decisions made 2026-12-23; K1 + K2 in one PR, then one PR per step). Browser tests of the real Docker image against a fresh seeded database, through whole warehouse journeys, modelled on Neutrino's Playwright suite.
+
+| Feature | Status | Pri | What other systems do / what to build |
+|---|---|---|---|
+| **E2E harness, smoke suite and CI** | 🚧 | P1 | K1, K2: Playwright in `e2e/`, one isolated stack per run with its logs, traces and database kept, a test password for the demo users, an on-demand rules run, and a required CI job. The API and component tests don't catch wiring between screens, the production bundle, cookies and CORS, or startup on an empty database. |
+| **Journey, module, role and tenant specs** | 🚧 | P2 | K3–K5: inbound, outbound, inventory, returns, slotting and labor journeys; per-page specs; roles, tenant isolation, error states and an accessibility smoke. Cross-module flows are only checked by hand today. |
+| **Handheld E2E** | 🚧 | P3 | K6: Flutter `integration_test` against the same stack, for the floor work done on the handheld. |
+
+## M. Storybook and common UI components
+
+Planned: `roadmaps/group-m-ui-components.md` (decisions made 2026-12-23; M1 + M2 in one PR, then one PR per step). Storybook for the web client and a shared component set in `client/frontend/src/ui/`, modelled on Neutrino's `@neutrino/ui`. The rules the components carry are in [ui-ux-standards.md](ui-ux-standards.md).
+
+| Feature | Status | Pri | What other systems do / what to build |
+|---|---|---|---|
+| **Storybook and foundations** | | P1 | M1, M2: Storybook with theme, mode and density toolbars and the a11y addon, stories run as tests; status and chart tokens; no hex colours outside the theme. |
+| **Common components** | | P1 | M3–M5: dialogs and feedback, `DataTable` and display components, inputs (scan, pickers, dates in the warehouse zone). Today 89 tables, 46 dialogs and 43 status chips are built by hand, page by page. |
+| **Page migration and guard rails** | | P2 | M6, M7: every page on `ui/`, old components deleted, ESLint rules, design.md §9 rewritten. |
+
 ## Suggested grouping into phases
 
 If this list is accepted, it could become `features-suggested.md` Phases 4–6:
