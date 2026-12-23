@@ -1,0 +1,8 @@
+node_modules/
+.yarn/
+# Run output lives in RUN_DIR (/tmp/open-wms-e2e/<run-id> by default), never in the repo
+test-results/
+playwright-report/
+# Local overrides and secrets: never commit
+.env
+secrets/

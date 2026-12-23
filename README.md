@@ -94,6 +94,20 @@ Use the helpers in `src/tests/harness.rs` for new tests: `test_state()` and `tes
 app, `login_admin()` / `login_user()` log in through `POST /api/login`, `bearer()` builds the auth
 header, and `expect_status()` checks a response and includes the body in the failure message.
 
+The web app's tests are Vitest with Testing Library (`cd client/frontend && yarn test run`), and the
+mobile app's are `flutter test` in `client/mobile`.
+
+**End-to-end tests** run the built Docker image with its demo data, and drive it from a browser
+(Playwright) and from the Flutter app (`integration_test`):
+
+```
+cd e2e && corepack enable && yarn install && yarn playwright install chromium
+./scripts/run-tests.sh            # build the image and run the browser suite
+./scripts/run-handheld.sh         # the handheld app's floor flows
+```
+
+See `e2e/README.md` for the stack, the run folder each run leaves, and how to write a test.
+
 #### Modifying and Contributing Code
 
 The backend is located in the src directory, it is written in Rust and currently uses the Actix web framework, the Diesel ORM framework, and Serde for JSON parsing.

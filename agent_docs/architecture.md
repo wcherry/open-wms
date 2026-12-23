@@ -241,7 +241,7 @@ The full column list is in `ERD.md`.
 - `schema.ts` holds hand-written TypeScript mirrors of the backend DTOs; `api-types.ts` is generated from the OpenAPI document (`cargo run -- --generate-clients`, checked by `cargo test`), and new code uses it.
 - Phase 3 shell (design.md §15.10): `QueryClientProvider` (React Query) → `Router` → `AuthProvider` (`auth.tsx`: session with permissions and tenant, refreshed from `/api/me`) → routes wrapped in `RequireAuth`/`RequirePermission`. `locale.ts` formats dates in the warehouse time zone.
 - Printing: `index.css` prints only the `.print-area` and hides `.no-print` (the nav bar and the report controls), so the Reports page and manifests print as labels or documents.
-- Tests: `npx vitest run` (`loadCsv.test.ts`, `ExceptionDetailsModal.test.tsx`, `platform.test.tsx`).
+- Tests: `npx vitest run` (33 files in `src/`). End-to-end: `e2e/` (Playwright against the Docker image).
 - Page components are under `src/*.tsx`, shared components under `src/components/`. Each page takes `BaseProps { setNotification }`.
 
 ### Mobile (`client/mobile`)
@@ -259,6 +259,8 @@ The full column list is in `ERD.md`.
 | `JWT_SECRET` | yes | – | HS256 signing key |
 | `JWT_EXPIRED_IN` | yes | – | Read but **unused** (expiry is hard-coded to 12h) |
 | `JWT_MAXAGE` | yes | – | Read but **unused** (cookie max-age is hard-coded to 24h) |
+| `DEMO_PASSWORD` | no | – | The password every demo user gets when `SEED_DEMO_DATA` loads the demo into a fresh database (development and the e2e tests). |
+| `INITIAL_ADMIN_PASSWORD` | no | – | Creates user `admin` with this password in a database that has no users (a new tenant). |
 | `POLLING_INTERVAL_MIN` | no | `60` | Rules engine interval: minutes, or `1h`/`30m`. At least 1. The old name `POLLING_INTERVAL` is still read, with a warning. |
 | `MAX_DB_CONNECTIONS` | no | `200` | Pool size |
 | `PORT` | no | `8080` | HTTP port |
@@ -282,5 +284,5 @@ Runtime business settings live in the `settings` table (see `feature-index.md`).
 - `yarn build` in `client/frontend` builds the SPA that the backend serves.
 - The `Dockerfile` is a multi-stage build: a node stage builds the web app; `cargo-chef` caches the Rust dependencies and builds with the committed `.sqlx` data (`SQLX_OFFLINE=true`); the runtime (`debian:trixie-slim`) runs as a non-root user with the web build, `DATABASE_URL` on the `/data` volume and a `HEALTHCHECK` on `/healthcheck` (design.md §15.1).
 - `docker-compose.yaml` runs it with a named volume, reading secrets from `.env`.
-- CI: `.github/workflows/ci.yml` — backend tests (including the generated-client check) and clippy correctness, web build and vitest, flutter analyze and test, and an image build.
+- CI: `.github/workflows/ci.yml` — backend tests (including the generated-client check) and clippy correctness, web build and vitest, flutter analyze and test, an image build, then the end-to-end jobs on that image: `e2e` (Playwright) and `handheld` (Flutter `integration_test` on a Linux desktop build). See `e2e/README.md`.
 - Repo hygiene: no databases or build archives are committed; `.gitignore` covers `*.db`, `client.tar`, `client/mobile/build/` and `.DS_Store` (and `.env`).

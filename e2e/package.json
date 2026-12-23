@@ -1,0 +1,20 @@
+{
+  "name": "open-wms-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "yarn@4.19.0+sha512.2cb9e5a36f7f11f2bc6ff444830d87368d419e0d83b6a0fb6077d3e6fed0f476c9514dff4ba4d84b049bd34ef32954e550f264ad2fbbfebcba6c89e869530bba",
+  "scripts": {
+    "test": "./scripts/run-tests.sh",
+    "test:skip-build": "./scripts/run-tests.sh --skip-build",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.10.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.9.3"
+  }
+}
