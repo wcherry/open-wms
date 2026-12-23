@@ -3401,6 +3401,15 @@ export interface RouteStop {
   y?: number | null;
 }
 
+// What a rules run did.
+export interface RulesRunResult {
+  durationMs: number;
+  // Open exceptions after the run
+  openExceptions: number;
+  // Settings reloaded before the run
+  settings: number;
+}
+
 export interface RunDto {
   warehouseId: number;
 }

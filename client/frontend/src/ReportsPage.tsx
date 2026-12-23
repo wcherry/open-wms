@@ -6,6 +6,8 @@ import {
 } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
 import DownloadIcon from '@mui/icons-material/Download';
+import { useAuth } from './auth';
+import type { Permission } from './api-types';
 import { BaseProps, Load, Manifest, ManifestAddress, Pallet, Storage, Valuation, Warehouse, WorkerSummary } from './schema';
 import { api, errorMessage, fetchAll } from './service';
 import { formatShortDate, formatShortDateTime } from './helper';
@@ -22,6 +24,8 @@ import { AbcReportView, SpaceReportView } from './SpaceParts';
 
 const TABS = ['labels', 'valuation', 'cogs', 'timesheets', 'manifest', 'packing', 'adjustments', 'vendors', 'abc', 'space'] as const;
 type TabId = typeof TABS[number];
+/** Tabs whose report the server keeps to one permission (the rest are open to everyone). */
+const TAB_NEEDS: Partial<Record<TabId, Permission>> = { valuation: 'VIEW_FINANCIALS', cogs: 'VIEW_FINANCIALS', timesheets: 'MANAGE_WORKFORCE' };
 const money = (n?: number | null) => n == null ? '–' : n.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
 
 /** Downloads a file from the API (the session cookie goes along). */
@@ -389,7 +393,10 @@ function PackingListsReport({ loads, initialLoadId }: { loads: Load[], initialLo
  * bill of lading); `?tab=packing&loadId=N` its packing lists. */
 export default function ReportsPage(_props: BaseProps) {
   const [params, setParams] = useSearchParams();
-  const tab: TabId = (TABS as readonly string[]).includes(params.get('tab') ?? '') ? params.get('tab') as TabId : 'labels';
+  const { can } = useAuth();
+  const allowed = (t: TabId) => !TAB_NEEDS[t] || can(TAB_NEEDS[t]!);
+  const asked = params.get('tab') ?? '';
+  const tab: TabId = (TABS as readonly string[]).includes(asked) && allowed(asked as TabId) ? asked as TabId : 'labels';
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [loads, setLoads] = useState<Load[]>([]);
 
@@ -404,9 +411,9 @@ export default function ReportsPage(_props: BaseProps) {
         <PanelBar title="Reports & Printables">
           <Tabs value={tab} onChange={(_, t) => setParams({ tab: t })}>
             <Tab value="labels" label="Labels & badges" />
-            <Tab value="valuation" label="Inventory valuation" />
-            <Tab value="cogs" label="Cost of goods shipped" />
-            <Tab value="timesheets" label="Timesheets" />
+            {allowed('valuation') && <Tab value="valuation" label="Inventory valuation" />}
+            {allowed('cogs') && <Tab value="cogs" label="Cost of goods shipped" />}
+            {allowed('timesheets') && <Tab value="timesheets" label="Timesheets" />}
             <Tab value="manifest" label="Manifest / BOL" />
             <Tab value="packing" label="Packing lists" />
             <Tab value="adjustments" label="Adjustments" />

@@ -5,6 +5,7 @@ import {
 } from '@mui/material';
 import { BaseProps, Setting, Warehouse } from './schema';
 import { api, errorMessage, fetchAll } from './service';
+import type { RulesRunResult } from './api-types';
 import Title from './components/Title';
 import { AdjustmentReasonsEditor } from './Adjustments';
 import Page from './components/Page';
@@ -57,6 +58,21 @@ export default function SettingsPage({ setNotification }: BaseProps) {
   const reset = (name: string) =>
     run(() => api('DELETE', `/api/settings/${scope}/${encodeURIComponent(name)}`), `${name} uses the global value again`);
 
+  // One rules pass now (POST /api/rules/run), instead of waiting for the next timed run.
+  const [running, setRunning] = useState(false);
+  const runRules = async () => {
+    setRunning(true);
+    try {
+      const r = await api<RulesRunResult>('POST', '/api/rules/run');
+      setNotification(`Rules ran in ${(r.durationMs / 1000).toFixed(1)} s: ${r.openExceptions} open exceptions`);
+      setError('');
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setRunning(false);
+    }
+  };
+
   const add = async () => {
     if (await run(() => api('PUT', '/api/settings', { warehouseId: scope, name: newName.trim(), value: newValue }), `Added ${newName.trim()}`)) {
       setNewName('');
@@ -76,6 +92,9 @@ export default function SettingsPage({ setNotification }: BaseProps) {
             {warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
           </Select>
         </FormControl>
+        <Button variant="outlined" onClick={runRules} disabled={running} sx={{ ml: 'auto !important' }}>
+          {running ? 'Running rules…' : 'Run rules now'}
+        </Button>
         <Typography variant="body2" color="text.secondary">
           {scope ? 'Values set here override the global value for this warehouse.' : 'Changes take effect at once.'}
         </Typography>
@@ -96,21 +115,22 @@ export default function SettingsPage({ setNotification }: BaseProps) {
                 <TableCell sx={{ fontWeight: overridden ? 700 : 400 }}>{name}</TableCell>
                 <TableCell>
                   <TextField size="small" value={value} onChange={(e) => setEdits({ ...edits, [name]: e.target.value })}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && changed) save(name, value); }} />
+                    onKeyDown={(e) => { if (e.key === 'Enter' && changed) save(name, value); }}
+                    slotProps={{ htmlInput: { 'aria-label': `Value of ${name}` } }} />
                 </TableCell>
                 {scope ? <TableCell>{globals.get(name) ?? '–'}</TableCell> : null}
                 <TableCell>
                   <Stack direction="row" spacing={1}>
-                    <Button size="small" variant="contained" disabled={!changed} onClick={() => save(name, value)}>Save</Button>
-                    {overridden && <Button size="small" onClick={() => reset(name)}>Reset to global</Button>}
+                    <Button size="small" variant="contained" disabled={!changed} onClick={() => save(name, value)} aria-label={`Save ${name}`}>Save</Button>
+                    {overridden && <Button size="small" onClick={() => reset(name)} aria-label={`Reset ${name} to global`}>Reset to global</Button>}
                   </Stack>
                 </TableCell>
               </TableRow>
             );
           })}
           <TableRow>
-            <TableCell><TextField size="small" placeholder="new_setting_name" value={newName} onChange={(e) => setNewName(e.target.value)} /></TableCell>
-            <TableCell><TextField size="small" placeholder="value" value={newValue} onChange={(e) => setNewValue(e.target.value)} /></TableCell>
+            <TableCell><TextField size="small" placeholder="new_setting_name" value={newName} onChange={(e) => setNewName(e.target.value)} slotProps={{ htmlInput: { 'aria-label': 'New setting name' } }} /></TableCell>
+            <TableCell><TextField size="small" placeholder="value" value={newValue} onChange={(e) => setNewValue(e.target.value)} slotProps={{ htmlInput: { 'aria-label': 'New setting value' } }} /></TableCell>
             {scope ? <TableCell /> : null}
             <TableCell><Button size="small" disabled={!newName.trim()} onClick={add}>Add</Button></TableCell>
           </TableRow>

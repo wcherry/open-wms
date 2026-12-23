@@ -261,9 +261,19 @@ async fn open_tenant(code: &str, database_url: &str, config: &Config) -> AppStat
         .connect_with(connect_options)
         .await
         .unwrap_or_else(|err| panic!("Could not connect to the database of tenant {code}: {err}"));
-    db::run_migrations(&pool, config.seed_demo_data && code == tenancy::DEFAULT_TENANT)
+    let fresh_demo = db::run_migrations(&pool, config.seed_demo_data && code == tenancy::DEFAULT_TENANT)
         .await
         .unwrap_or_else(|err| panic!("Database migration failed for tenant {code}: {err}"));
+    // Test passwords for a new demo database, and a first admin for a tenant with no users.
+    if fresh_demo && let Some(password) = &config.demo_password {
+        let users = db::set_demo_passwords(&pool, password).await.expect("Could not set the demo passwords");
+        info!("Tenant {code}: gave {users} demo users DEMO_PASSWORD");
+    }
+    if let Some(password) = &config.initial_admin_password
+        && db::create_initial_admin(&pool, password).await.expect("Could not create the first admin")
+    {
+        info!("Tenant {code}: created user admin from INITIAL_ADMIN_PASSWORD");
+    }
     let settings = load_settings(&pool).await.expect("Could not load settings");
     AppState::new(pool, config.clone(), settings).for_tenant(code)
 }

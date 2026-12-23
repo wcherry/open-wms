@@ -66,6 +66,8 @@ export function createAppTheme(definition: ThemeDefinition, mode: ColorMode, den
       MuiSelect: { defaultProps: { size: density.controlSize } },
       MuiAutocomplete: { defaultProps: { size: density.controlSize } },
       MuiToggleButtonGroup: { defaultProps: { size: density.controlSize } },
+      // MUI's unselected toggle text (action.active) falls just short of 4.5:1 on muted surfaces.
+      MuiToggleButton: { styleOverrides: { root: { color: t.textMuted } } },
       MuiOutlinedInput: {
         styleOverrides: {
           root: { borderRadius: radius, backgroundColor: t.surface },

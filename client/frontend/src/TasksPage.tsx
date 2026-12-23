@@ -58,7 +58,7 @@ function TaskCard({ task, workers, manage, onChange }: { task: Task; workers: Fl
       </Typography>
       {manage && (
         <Stack direction="row" spacing={1} sx={{ mt: 0.75, alignItems: 'center' }}>
-          <TextField select size="small" variant="standard" value={task.assignedTo ?? 0} aria-label={`Worker for task ${task.id}`} sx={{ flex: 1 }}
+          <TextField select size="small" variant="standard" value={task.assignedTo ?? 0} slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Worker for task ${task.id}` } as React.HTMLAttributes<HTMLDivElement> } }} sx={{ flex: 1 }}
             onChange={(e) => {
               const userId = Number(e.target.value) || null;
               const name = workers.find((w) => w.id === userId)?.name;
@@ -67,7 +67,7 @@ function TaskCard({ task, workers, manage, onChange }: { task: Task; workers: Fl
             <MenuItem value={0}>Queue</MenuItem>
             {workers.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
           </TextField>
-          <TextField select size="small" variant="standard" value={task.priority} aria-label={`Priority of task ${task.id}`}
+          <TextField select size="small" variant="standard" value={task.priority} slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Priority of task ${task.id}` } as React.HTMLAttributes<HTMLDivElement> } }}
             onChange={(e) => onChange(task, { path: 'priority', body: { priority: Number(e.target.value) }, done: `Task ${task.id} is priority ${e.target.value}` })}>
             {[1, 2, 3, 4, 5].map((p) => <MenuItem key={p} value={p}>P{p}</MenuItem>)}
           </TextField>
@@ -105,7 +105,7 @@ function WorkersPanel({ workers, manage, onDropTask }: { workers: FloorWorker[];
         <Box key={w.id} {...drop(w)} aria-label={`Worker ${w.name}`}
           sx={{ p: 1, mb: 0.5, borderRadius: 1, border: 1, borderColor: over === w.id ? 'primary.main' : 'transparent', bgcolor: over === w.id ? 'action.hover' : undefined }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: w.clockedIn ? 'success.main' : 'text.disabled' }} aria-label={w.clockedIn ? 'Clocked in' : 'Not clocked in'} />
+            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: w.clockedIn ? 'success.main' : 'text.disabled' }} role="img" aria-label={w.clockedIn ? 'Clocked in' : 'Not clocked in'} />
             <Typography variant="body2" sx={{ fontWeight: 600, flex: 1 }}>{w.name}</Typography>
             {w.queued > 0 && <Chip size="small" label={`${w.queued} queued`} />}
           </Stack>

@@ -1,0 +1,57 @@
+# The end-to-end stack (agent_docs/roadmaps/group-k-e2e-testing.md, K1): the production image on
+# port 9080 with a fresh database in ${RUN_DIR}/data, plus test doubles. Started and stopped by
+# global-setup.ts and global-teardown.ts; scripts/run-tests.sh sets RUN_DIR and the secrets.
+name: open-wms-e2e
+
+services:
+  open-wms:
+    image: ${E2E_IMAGE:-open-wms:e2e}
+    container_name: open-wms-e2e
+    ports:
+      - "9080:8080"
+    environment:
+      DATABASE_URL: sqlite:///data/open_wms.db
+      # A second tenant, empty except for its first admin, to prove the two stay apart (K5).
+      TENANTS: beta=sqlite:///data/beta.db
+      SEED_DEMO_DATA: "true"
+      # Generated per run: the demo users' password, and the beta tenant's first admin.
+      DEMO_PASSWORD: ${E2E_PASSWORD:?E2E_PASSWORD must be set}
+      INITIAL_ADMIN_PASSWORD: ${E2E_PASSWORD}
+      JWT_SECRET: ${E2E_JWT_SECRET:?E2E_JWT_SECRET must be set}
+      COOKIE_SECURE: "false"
+      # Tests run the rules on demand (POST /api/rules/run); the timer runs once at start.
+      POLLING_INTERVAL_MIN: "600"
+      # Emailed links (invitations) point at the first allowed origin: the stack itself.
+      ALLOWED_ORIGINS: http://localhost:9080
+      SMTP_URL: smtp://mailpit:1025
+      SMTP_FROM: OpenWMS <wms@e2e.test>
+      TZ: UTC
+      RUST_LOG: info,sqlx=warn
+    volumes:
+      - ${RUN_DIR:?RUN_DIR must be set}/data:/data
+    depends_on:
+      - mailpit
+      - webhooks
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthcheck"]
+      interval: 2s
+      timeout: 3s
+      start_period: 10s
+      retries: 30
+
+  # Catches every email the app sends; tests read them from its API on port 9025.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    container_name: open-wms-e2e-mailpit
+    ports:
+      - "9025:8025"
+
+  # Records the webhooks the app delivers; tests read them from port 9091.
+  webhooks:
+    image: node:22-alpine
+    container_name: open-wms-e2e-webhooks
+    command: ["node", "/app/webhook-catcher.mjs"]
+    volumes:
+      - ./doubles:/app:ro
+    ports:
+      - "9091:8080"

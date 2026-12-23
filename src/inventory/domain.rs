@@ -50,7 +50,8 @@ pub struct ItemSummary {
     pub unit_cost: Option<f32>,
     pub item_qty: i32,
     pub num_of_lots: i32,
-    pub best_by_date: chrono::DateTime<chrono::Utc>,
+    /// The soonest best-by date of the item's lots; none when no lot has one (non-perishables).
+    pub best_by_date: Option<chrono::DateTime<chrono::Utc>>,
     /// The quantity in the item's units, e.g. "3 CS + 4 EA"
     #[sqlx(skip)]
     #[serde(default)]

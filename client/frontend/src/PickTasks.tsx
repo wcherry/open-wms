@@ -93,7 +93,7 @@ export default function PickTasks({ warehouseId, setNotification }: { warehouseI
               </TableCell>
               <TableCell>
                 {manage && live(t) ? (
-                  <TextField select size="small" variant="standard" value={t.priority} aria-label={`Priority of task ${t.id}`}
+                  <TextField select size="small" variant="standard" value={t.priority} slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Priority of task ${t.id}` } as React.HTMLAttributes<HTMLDivElement> } }}
                     onChange={(e) => change(t, 'priority', { priority: Number(e.target.value) }, `Task ${t.id} is priority ${e.target.value}`)}>
                     {[1, 2, 3, 4, 5].map((p) => <MenuItem key={p} value={p}>{p}</MenuItem>)}
                   </TextField>

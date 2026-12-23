@@ -17,3 +17,6 @@ client.tar
 .git/
 .claude/
 agent-os/
+
+# End-to-end tests run against the image; they are not part of it
+e2e/

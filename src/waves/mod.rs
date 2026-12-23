@@ -69,10 +69,11 @@ pub async fn post_wave_preview(web::Json(body): web::Json<WaveDto>, _user: Authe
 /// Plan a wave of the orders its rules (or template) select now. Needs MANAGE_OPERATIONS.
 #[utoipa::path(tag = "Waves", path = "/api/waves", request_body = WaveDto,
     responses((status = 200, body = WaveDetail), (status = 400, description = "No orders match, or bad rules"), (status = 404)))]
+// Waves read the orders and then write tasks: take the write lock up front (see begin_write).
 #[post("/waves")]
 pub async fn post_wave(web::Json(body): web::Json<WaveDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::tasks::floor::begin_write(&app.pool).await.map_err(internal)?;
     let wave = create_wave(&mut trans, &body, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(wave))
@@ -107,7 +108,7 @@ pub async fn get_wave(path: web::Path<i64>, _user: AuthenticatedUser, app: web::
 pub async fn put_release_wave(path: web::Path<i64>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
     let id = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::tasks::floor::begin_write(&app.pool).await.map_err(internal)?;
     let (released, changes) = release_wave(&mut trans, id, &user).await?;
     trans.commit().await.map_err(internal)?;
     emit_changes(&app, &changes);
@@ -121,7 +122,7 @@ pub async fn put_release_wave(path: web::Path<i64>, user: AuthenticatedUser, app
 #[put("/waves/{id}/cancel")]
 pub async fn put_cancel_wave(path: web::Path<i64>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::tasks::floor::begin_write(&app.pool).await.map_err(internal)?;
     let (wave, changes) = cancel_wave(&mut trans, path.into_inner(), &user).await?;
     trans.commit().await.map_err(internal)?;
     emit_changes(&app, &changes);
@@ -137,7 +138,7 @@ pub async fn put_cancel_wave(path: web::Path<i64>, user: AuthenticatedUser, app:
 #[post("/tasks/cluster")]
 pub async fn post_cluster(web::Json(body): web::Json<StartClusterDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::tasks::floor::begin_write(&app.pool).await.map_err(internal)?;
     let cluster = start_cluster(&mut trans, &body, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(cluster))

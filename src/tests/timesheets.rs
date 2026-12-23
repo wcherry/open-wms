@@ -48,3 +48,13 @@ async fn timesheets_are_empty_for_a_week_without_punches() {
 
     assert_eq!(sheets.as_array().map(Vec::len), Some(0));
 }
+
+#[actix_web::test]
+async fn timesheets_need_the_workforce_permission() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let user = login_user(&app).await;
+
+    let req = test::TestRequest::get().uri("/api/workers/timeclocks?startWeek=2024-02-05").insert_header(bearer(&user)).to_request();
+    assert_eq!(test::call_service(&app, req).await.status(), StatusCode::FORBIDDEN);
+}

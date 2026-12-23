@@ -11,8 +11,9 @@ use sqlx::migrate::{MigrateError, Migration, Migrator};
 /// Version of the first demo-data migration in `migrations/seed/`.
 const DEMO_DATA_VERSION: i64 = 9000;
 
-/// Brings the schema up to date, then loads demo data if requested.
-pub async fn run_migrations(pool: &SqlitePool, seed_demo_data: bool) -> Result<(), MigrateError> {
+/// Brings the schema up to date, then loads demo data if requested. Returns true when the demo
+/// data was loaded into an empty database just now.
+pub async fn run_migrations(pool: &SqlitePool, seed_demo_data: bool) -> Result<bool, MigrateError> {
     // The schema and demo-data migrations share the `_sqlx_migrations` table, so each
     // migrator must tolerate versions that were recorded by the other one.
     let mut schema: Migrator = sqlx::migrate!("./migrations");
@@ -20,9 +21,7 @@ pub async fn run_migrations(pool: &SqlitePool, seed_demo_data: bool) -> Result<(
     schema.run(pool).await?;
     info!("Database schema is up to date");
 
-    if seed_demo_data {
-        seed_demo_data_once(pool).await?;
-    }
+    let fresh_demo = if seed_demo_data { seed_demo_data_once(pool).await? } else { false };
 
     // Items without a base unit (created before units of measure, or demo data) get one
     // (agent_docs/design.md §16.2).
@@ -67,7 +66,31 @@ pub async fn run_migrations(pool: &SqlitePool, seed_demo_data: bool) -> Result<(
     if hashed > 0 {
         info!("Hashed {hashed} plain-text badge PINs");
     }
-    Ok(())
+    Ok(fresh_demo)
+}
+
+/// Gives every user the same password: the demo users, straight after the demo data loaded into an
+/// empty database (`DEMO_PASSWORD`). Never called for a database with real users.
+pub async fn set_demo_passwords(pool: &SqlitePool, password: &str) -> Result<u64, sqlx::Error> {
+    let done = sqlx::query("UPDATE users SET password = ?")
+        .bind(crate::auth::service::hash_secret(password))
+        .execute(pool)
+        .await?;
+    Ok(done.rows_affected())
+}
+
+/// Creates user `admin` with this password and the admin role in a database that has no users,
+/// so a new tenant can be signed into (`INITIAL_ADMIN_PASSWORD`). Returns whether it did.
+pub async fn create_initial_admin(pool: &SqlitePool, password: &str) -> Result<bool, sqlx::Error> {
+    let done = sqlx::query(
+        "INSERT INTO users (username, email_address, first_name, last_name, role, password)
+         SELECT 'admin', 'admin@localhost', 'Admin', '', 'admin', ?
+         WHERE NOT EXISTS (SELECT 1 FROM users)",
+    )
+    .bind(crate::auth::service::hash_secret(password))
+    .execute(pool)
+    .await?;
+    Ok(done.rows_affected() == 1)
 }
 
 /// Loads the demo data. A database that already has the demo data gets any newer demo-data
@@ -77,7 +100,7 @@ pub async fn run_migrations(pool: &SqlitePool, seed_demo_data: bool) -> Result<(
 /// Demo-data files that were already applied are not checked again. They are only ever run
 /// once, and an old file may be edited to keep working with a newer schema (for example,
 /// `9000` names its `timeclock` columns because `0003` added one).
-async fn seed_demo_data_once(pool: &SqlitePool) -> Result<(), MigrateError> {
+async fn seed_demo_data_once(pool: &SqlitePool) -> Result<bool, MigrateError> {
     let applied: Vec<i64> = sqlx::query_scalar("SELECT version FROM _sqlx_migrations")
         .fetch_all(pool)
         .await?;
@@ -88,7 +111,7 @@ async fn seed_demo_data_once(pool: &SqlitePool) -> Result<(), MigrateError> {
             .await?;
         if has_users {
             warn!("SEED_DEMO_DATA is set, but the database already has users; skipping demo data");
-            return Ok(());
+            return Ok(false);
         }
     }
 
@@ -97,13 +120,14 @@ async fn seed_demo_data_once(pool: &SqlitePool) -> Result<(), MigrateError> {
         .filter(|m| !applied.contains(&m.version))
         .cloned()
         .collect();
+    let fresh = !applied.contains(&DEMO_DATA_VERSION);
     if pending.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
 
     let mut demo = Migrator::with_migrations(pending);
     demo.set_ignore_missing(true);
     demo.run(pool).await?;
     info!("Loaded demo data");
-    Ok(())
+    Ok(fresh)
 }

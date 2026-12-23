@@ -1194,3 +1194,28 @@ A rack run, shelf unit, floor block, staging lane or quarantine area makes `stor
 - **Web:** on the published version, users with floor work get a **Route** picker of open waves (planned, released, picking).
   - The route is drawn on the plan with numbered stops, and as a line on the floor in 3D. It refreshes every 30 seconds.
   - The side panel gives the stops, the length, and how much shorter it is than the walk order.
+
+## 26. End-to-end tests (Group K)
+
+The plan, decisions and status are in `roadmaps/group-k-e2e-testing.md`; how to run and write
+tests is in `e2e/README.md`. The conventions the product code has to keep:
+
+- **What runs:** the production Docker image with its migrations and demo data, on a compose stack
+  with Mailpit and a webhook catcher (`e2e/docker-compose-e2e.yml`). Browser tests are Playwright on
+  Chromium (`e2e/tests`); the handheld's floor flows are Flutter `integration_test` on a desktop
+  build (`client/mobile/integration_test`). Both run in CI on every PR.
+- **Signing in:** `DEMO_PASSWORD` sets every demo user's password when `SEED_DEMO_DATA` loads the
+  demo into a fresh database, and `INITIAL_ADMIN_PASSWORD` creates `admin` in a database with no
+  users (the `beta` tenant). Neither changes an existing database.
+- **Background work on demand:** `POST /api/rules/run` (MANAGE_SETTINGS; Settings → Run rules now)
+  runs the periodic rules; velocity and space have their own run routes. Tests never wait for a timer.
+- **Accessible names are the selectors.** Every control needs a name a screen reader would read
+  (a label, or `aria-label` for icon buttons and table-cell inputs); tests find controls by role and
+  name, not by test ids or CSS. axe runs on every menu page and fails on serious or critical issues.
+- **The menu is the contract.** The smoke, roles and axe specs read `NavBar.tsx`'s `SECTIONS`. An
+  entry's `needs` must match the route's `RequirePermission` and the server's check: a page a role
+  can't open says "Not available", and a tab the server refuses isn't offered.
+- **Cookie first:** the server reads the `token` cookie before an `Authorization` header, so a test
+  client that should act as someone else must start without the browser's cookie.
+- **No test writes to a database file.** Data is made through the API (factories), with unique
+  names; the demo data is read, not relied on to stay unchanged, except the parts one spec owns.

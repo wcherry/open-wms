@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button, Chip, FormControl, InputLabel, Menu, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow} from '@mui/material';
+import { Button, Chip, Typography, FormControl, InputLabel, Menu, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow} from '@mui/material';
 import { BaseProps, WorkerSummary, Warehouse, Schedule } from './schema';
 import {useLocation} from 'react-router';
 import { api, errorMessage, fetchAll } from './service';
@@ -295,7 +295,7 @@ export default function SchedulePage(props : BaseProps) {
               <TableRow data-testid="needed-row">
                 <TableCell component="th" scope="row" colSpan={2}>
                   <b>Scheduled / needed</b>
-                  <div style={{ fontSize: 12, color: '#888' }}>people per shift (People → Labor → Plan)</div>
+                  <Typography component="div" variant="caption" color="text.secondary">people per shift (People → Labor → Plan)</Typography>
                 </TableCell>
                 {dateHeaders.map((it) => (
                   <TableCell key={it}>

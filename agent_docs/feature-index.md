@@ -453,7 +453,7 @@ Carrier users may call only these, `/me`, `/me/password` and `/logout`; everythi
 ### Workers / timesheets (`src/workers/`)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
-| GET | `/workers/timeclocks?startWeek` | `get_all_timeclocks` | any | ✅ | Closed punches for the week, with daily normal time (up to 8h) and overtime |
+| GET | `/workers/timeclocks?startWeek` | `get_all_timeclocks` | MANAGE_WORKFORCE | ✅ | Closed punches for the week, with daily normal time (up to 8h) and overtime |
 
 ### Settings (`src/settings.rs`)
 | Method | Path | Handler | Status |
@@ -461,6 +461,7 @@ Carrier users may call only these, `/me`, `/me/password` and `/logout`; everythi
 | GET | `/settings` | `get_all_settings` | ✅ |
 | GET | `/settings/warehouse` | `get_all_settings_group_by_warehouse` | ✅ |
 | POST | `/settings/reload` | `post_reload_settings` | ✅ MANAGE_SETTINGS. Reloads the settings cache from the database. |
+| POST | `/rules/run` | `post_run_rules` | ✅ MANAGE_SETTINGS. Reloads the settings and runs the periodic rules now; answers `{settings, openExceptions, durationMs}`. Settings → **Run rules now**. |
 | PUT | `/settings` | `put_setting` | ✅ MANAGE_SETTINGS. Body `{warehouseId, name, value}`; validated (`time_zone` an IANA zone, `country_code` a locale), upserted, reloaded at once (design.md §13.6) |
 | DELETE | `/settings/{warehouseId}/{name}` | `delete_setting` | ✅ MANAGE_SETTINGS. Removes a warehouse override; 400 for a global setting |
 

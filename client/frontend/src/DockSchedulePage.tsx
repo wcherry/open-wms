@@ -207,7 +207,7 @@ function DayView({ warehouseId, settings, setError }: { warehouseId: number; set
         {can('MANAGE_OPERATIONS') && <Button variant="contained" onClick={() => setBooking(true)}>Book</Button>}
       </Stack>
       {appts.error && <Alert severity="error">{errorMessage(appts.error)}</Alert>}
-      <Box sx={{ overflowX: 'auto' }}>
+      <Box sx={{ overflowX: 'auto' }} tabIndex={0} role="region" aria-label="Dock schedule">
         <Box sx={{ position: 'relative', width: 120 + 24 * 60 * PX_PER_MIN }}>
           <Box sx={{ display: 'flex', ml: '120px', borderBottom: 1, borderColor: 'divider' }}>
             {Array.from({ length: 24 }, (_, h) => (

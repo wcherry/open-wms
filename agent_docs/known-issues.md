@@ -163,3 +163,23 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 112 | P3 | Slotting (E2): the plan is greedy (fastest first, best single trade), not an optimal assignment, and only swaps and moves to empty locations: no three-way rotations. "Food" for hazmat (D3) is taken to be temperature-controlled locations; there is no food flag on items. MAP distance is straight-line to the nearest outbound dock, not along aisles. Scope ALL treats each single-SKU location as a slot and doesn't yet suggest an item's preferred region. | |
 | 113 | P3 | Slotting (E2): a swap's legs are made one after another as tasks are confirmed; cancelling a leg stops the swap and leaves the stock where it is (the temporary location may hold it, with its face pointing there) for a planner to sort out. Moves run at priority 4 with no release window, and the dashboard has no slotting or utilization tiles yet. | Dashboard tiles |
 | 114 | P3 | API schema names must be unique across modules (utoipa keys them by type name): a second `RunDto` or `ImportResult` silently replaced the first in the generated clients until renamed (`VelocityRunDto`, `SlottingRunDto`, `AttributesImportResult`). **Fixed:** `swagger::schema_name_tests` now fails on a repeated name. | |
+
+## Found while building Group K (end-to-end tests)
+
+Fixed in the same change, found by the new suites: the Stock page answered 500 when every lot of
+an item had no best-by date (summary `bestByDate` is now optional); `GET /api/workers/timeclocks`
+gave everyone's hours to any signed-in user (now MANAGE_WORKFORCE, like the page); `/packing` opened
+for roles without floor work; Reports offered the valuation, cost-of-goods and timesheet tabs to roles
+the server refuses; `POST /api/waves` could fail with "database is locked" (wave routes now take the
+write lock first); the whole app remounting when the locale arrived, which closed a dialog opened in the first half second (pages now wait for it); and the axe findings (rows announced as checkboxes, unnamed selects and settings
+fields, unlinked location labels, low-contrast toggles and hints, a nameless progress bar).
+
+| # | Sev | Problem |
+|---|---|---|
+| 115 | P2 | Write transactions start DEFERRED (`pool.begin()`): one that reads and then writes fails at once with "database is locked" if another connection wrote in between, and the busy timeout doesn't help. Seen on `POST /api/waves` (fixed with `begin_write`, as next-task already did); other read-then-write routes can hit it under load or alongside background writers (webhook outbox, notifications). Make `BEGIN IMMEDIATE` the default for write transactions. |
+| 116 | P3 | The handheld's badge login needs the camera: the scanner dialog has no typed entry, so a device without a camera (or a wedge scanner) can't sign in. The e2e handheld tests sign in through the same service call instead. The floor screens' scan fields do take typed scans. |
+| 117 | P3 | A notification subscription's test email is titled "[OpenWMS] Error in warehouse 0: Exception"; only the body says it is a test. |
+| 118 | P3 | A worker's open "Next task" claims the first task before they pick a zone, and a claimed task is offered first whatever the zone, so setting a zone afterwards doesn't change what they get until they skip or finish it. |
+| 119 | P3 | Items can only be created through the API (`POST /api/items`, CSV import or an integration): the web app has no page to add one. |
+| 120 | P3 | The handheld CI job (Linux desktop under xvfb) was written without a Linux machine to try it on; the tests pass on macOS. If the first CI run fails on the toolchain, fix the job, not the tests. |
+| 121 | P3 | Every new location gets a cycle count due the next day, so the e2e stack accumulates count tasks as specs make locations. Harmless for the tests (they set their worker's zone), but it shows on the Tasks page of a long-lived dev stack. |
