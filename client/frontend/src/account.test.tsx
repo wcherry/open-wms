@@ -43,7 +43,7 @@ describe('account settings', () => {
   it('is reached from the avatar menu', async () => {
     vi.spyOn(window, 'fetch').mockImplementation(() => respond({ unread: 0 }));
     wrap(<NavBar />);
-    await userEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Account menu/ }));
     expect(screen.getByRole('menuitem', { name: 'Settings' })).toHaveAttribute('href', '/account');
   });
 

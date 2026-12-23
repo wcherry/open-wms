@@ -128,7 +128,8 @@ function AccountMenu({ color }: { color: string }) {
   return (
     <>
       <Tooltip title="Account">
-        <IconButton aria-label="Account menu" onClick={(e) => setAnchor(e.currentTarget)} sx={{ color, p: 0.5 }}>
+        {/* The initials are part of the name: what's read out matches what's shown. */}
+        <IconButton aria-label={`Account menu, ${initials}`} onClick={(e) => setAnchor(e.currentTarget)} sx={{ color, p: 0.5 }}>
           <Avatar sx={{ width: 36, height: 36, fontSize: 14, fontWeight: 700, bgcolor: '#334155', color: '#FFFFFF' }}>{initials}</Avatar>
         </IconButton>
       </Tooltip>

@@ -108,8 +108,8 @@ export default function WorkerDetailsModal({
       <DialogTitle>{value ? "Update Shelf" : "Create New Shelf"}</DialogTitle>
       <DialogContent dividers>
         <FormControl fullWidth margin='normal'>
-          <InputLabel id="name-label">Name</InputLabel>
-          <Input placeholder='Enter shelf name' value={storage.name} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
+          <InputLabel htmlFor="storage-name">Name</InputLabel>
+          <Input id="storage-name" placeholder='Enter shelf name' value={storage.name} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
         </FormControl> 
         <FormControl style={{width: "200px"}}>            
           <InputLabel id="type-select-label">Type</InputLabel>
@@ -127,32 +127,32 @@ export default function WorkerDetailsModal({
           </Select>
         </FormControl>   
         <FormControl fullWidth margin='normal'>
-          <InputLabel id="name-label">Scan Code</InputLabel>
-          <Input placeholder='Enter scan code' value={storage.scanCode} onChange={(event) => setStorage({...storage,scanCode: event.target.value})}></Input>
+          <InputLabel htmlFor="storage-scan-code">Scan Code</InputLabel>
+          <Input id="storage-scan-code" placeholder='Enter scan code' value={storage.scanCode} onChange={(event) => setStorage({...storage,scanCode: event.target.value})}></Input>
         </FormControl> 
         <FormControl fullWidth margin='normal'>
-          <InputLabel id="region-label">Storage Region</InputLabel>
-          <Input placeholder='Enter putaway region, e.g. A1' value={storage.storageRegion ?? ''} onChange={(event) => setStorage({...storage, storageRegion: event.target.value})}></Input>
+          <InputLabel htmlFor="storage-storage-region">Storage Region</InputLabel>
+          <Input id="storage-storage-region" placeholder='Enter putaway region, e.g. A1' value={storage.storageRegion ?? ''} onChange={(event) => setStorage({...storage, storageRegion: event.target.value})}></Input>
         </FormControl> 
         <FormControl fullWidth margin='normal'>
-          <InputLabel id="name-label">Shelf Width</InputLabel>
-          <Input placeholder='Enter shelf width' value={storage.shelfWidth} onChange={(event) => setStorage({...storage, shelfWidth: parseFloat(event.target.value||"0")})}></Input>
+          <InputLabel htmlFor="storage-shelf-width">Shelf Width</InputLabel>
+          <Input id="storage-shelf-width" placeholder='Enter shelf width' value={storage.shelfWidth} onChange={(event) => setStorage({...storage, shelfWidth: parseFloat(event.target.value||"0")})}></Input>
         </FormControl> 
         <FormControl fullWidth margin='normal'>
-          <InputLabel id="name-label">Shelf Height</InputLabel>
-          <Input placeholder='Enter shelf height' value={storage.shelfHeight} onChange={(event) => setStorage({...storage, shelfHeight: parseFloat(event.target.value||"0")})}></Input>
+          <InputLabel htmlFor="storage-shelf-height">Shelf Height</InputLabel>
+          <Input id="storage-shelf-height" placeholder='Enter shelf height' value={storage.shelfHeight} onChange={(event) => setStorage({...storage, shelfHeight: parseFloat(event.target.value||"0")})}></Input>
         </FormControl> 
         <FormControl fullWidth margin='normal'>
-          <InputLabel id="name-label">Shelf Depth</InputLabel>
-          <Input placeholder='Enter shelf depth' value={storage.shelfDepth} onChange={(event) => setStorage({...storage, shelfDepth: parseFloat(event.target.value||"0")})}></Input>
+          <InputLabel htmlFor="storage-shelf-depth">Shelf Depth</InputLabel>
+          <Input id="storage-shelf-depth" placeholder='Enter shelf depth' value={storage.shelfDepth} onChange={(event) => setStorage({...storage, shelfDepth: parseFloat(event.target.value||"0")})}></Input>
         </FormControl> 
         <FormControl fullWidth margin='normal'>
-          <InputLabel id="name-label">Temperture</InputLabel>
-          <Input placeholder='Enter temperature' value={storage.temperture} onChange={(event) => setStorage({...storage, temperture: Number(event.target.value)})}></Input>
+          <InputLabel htmlFor="storage-temperature">Temperature</InputLabel>
+          <Input id="storage-temperature" placeholder='Enter temperature' value={storage.temperture} onChange={(event) => setStorage({...storage, temperture: Number(event.target.value)})}></Input>
         </FormControl> 
         <FormControl fullWidth margin='normal'>
-          <InputLabel id="capacity-label">Capacity (pallets)</InputLabel>
-          <Input type="number" value={storage.capacity ?? 1} onChange={(event) => setStorage({...storage, capacity: parseInt(event.target.value || '0', 10)})}></Input>
+          <InputLabel htmlFor="storage-capacity-pallets">Capacity (pallets)</InputLabel>
+          <Input id="storage-capacity-pallets" type="number" value={storage.capacity ?? 1} onChange={(event) => setStorage({...storage, capacity: parseInt(event.target.value || '0', 10)})}></Input>
         </FormControl>
         <div style={{display: 'flex', gap: '8px'}}>
           {(['mapX', 'mapY', 'mapWidth', 'mapHeight'] as const).map((field) => (

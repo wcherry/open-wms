@@ -18,8 +18,8 @@ export function FillBar({ face }: { face: PickFace }) {
   const pct = Math.max(0, Math.min(100, (face.available / face.maxQty) * 100));
   const low = face.available < face.minQty;
   return (
-    <Box sx={{ position: 'relative', minWidth: 120 }} aria-label={`${face.available} of ${face.maxQty}`}>
-      <LinearProgress variant="determinate" value={pct} color={low ? 'error' : 'success'} sx={{ height: 10, borderRadius: 1 }} />
+    <Box sx={{ position: 'relative', minWidth: 120 }}>
+      <LinearProgress variant="determinate" value={pct} aria-label={`${face.available} of ${face.maxQty}`} color={low ? 'error' : 'success'} sx={{ height: 10, borderRadius: 1 }} />
       <Box sx={{ position: 'absolute', top: -2, bottom: -2, left: `${(face.minQty / face.maxQty) * 100}%`, borderLeft: '2px solid', borderColor: 'text.primary' }} />
     </Box>
   );

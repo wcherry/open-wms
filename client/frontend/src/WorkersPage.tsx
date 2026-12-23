@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Button, FormControl, IconButton, InputLabel, MenuItem, Paper, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@mui/material';
+import { Button, IconButton, MenuItem, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@mui/material';
 import InventoryDetailsModal from './InventoryDetailsModal';
 import { BaseProps, WorkerSummary, Warehouse } from './schema';
 import { formatShortDate } from './helper';
@@ -13,6 +13,7 @@ import { visuallyHidden } from '@mui/utils';
 import UserRegisterModal from './UserDeviceRegisterModal';
 import { WifiPassword } from '@mui/icons-material';
 import Page from './components/Page';
+import PanelBar from './components/PanelBar';
 
 export default function WorkersPage(props : BaseProps) {
   const [loading, setLoading] = useState<boolean>(true);
@@ -89,25 +90,13 @@ export default function WorkersPage(props : BaseProps) {
     <Page>
       <WorkerDetailsModal value={selectedWorker} show={showDetailsModal} onClose={handleCloseDetailsModal} setNotification={props.setNotification}/>
       {selectedWorker ? <UserRegisterModal value={selectedWorker} show={visible} onCancel={() => setVisible(false)} /> : ''}
-      <div style={{display: "flex", padding:"8px", marginBottom: "8px"}}>
-        <FormControl style={{width: "45%"}}>
-          <InputLabel id="demo-simple-select-label">Warehouse</InputLabel>
-          <Select
-            labelId="demo-simple-select-label"
-            id="demo-simple-select"
-            value={selectedWarehouse}
-            label="All"
-            onChange={handleWarehouseChange}
-          >
-                    <MenuItem key={0} value={0}>All</MenuItem>
-            {warehouses.map(it => <MenuItem key={it.id} value={it.id}>{it.name}</MenuItem>)}
-          </Select>
-        </FormControl>
-        <FormControl style={{paddingLeft: "24px", paddingRight: "24px", paddingTop: "18px"}}>
-          <TextField placeholder={"search"}></TextField>
-        </FormControl>
-        <Button variant="contained" color="primary" style={{height: "40px", marginTop: "8px", marginLeft: "auto"}} onClick={handleAddWorker}>Add Worker</Button>
-        </div>
+      <PanelBar title="Workers">
+        <TextField select size="small" label="Warehouse" value={selectedWarehouse} onChange={handleWarehouseChange} sx={{ minWidth: 180 }}>
+          <MenuItem key={0} value={0}>All</MenuItem>
+          {warehouses.map(it => <MenuItem key={it.id} value={it.id}>{it.name}</MenuItem>)}
+        </TextField>
+        <Button variant="contained" color="primary" onClick={handleAddWorker}>Add Worker</Button>
+      </PanelBar>
       <TableContainer component={Paper} style={{height: "82%"}}>
         <Table style={{ minWidth: "80%" }}>
           <TableHead>
@@ -128,7 +117,7 @@ export default function WorkersPage(props : BaseProps) {
                 </TableRow>) :
 
             workers.map((it) => (
-              <TableRow role="checkbox" tabIndex={-1} key={it.id} onClick={() => handleWorkerDetails(it)} style={{ cursor: 'pointer' }}>
+              <TableRow hover tabIndex={0} key={it.id} onClick={() => handleWorkerDetails(it)} onKeyDown={(e) => { if (e.key === 'Enter') handleWorkerDetails(it); }} style={{ cursor: 'pointer' }}>
                 <TableCell component="th" scope="row">{it.username}</TableCell>
                 <TableCell>{it.lastName}, {it.firstName}</TableCell>
                 <TableCell>{it.warehouse}</TableCell>

@@ -49,7 +49,7 @@ export default function WarehouseStoragePage(props : BaseProps) {
     {id: 'shelfWidth', label: 'Width'},
     {id: 'shelfHeight', label: 'Height'},
     {id: 'shelfDepth', label: 'Depth'},
-    {id: 'temperture', label: 'Temperture'},
+    {id: 'temperture', label: 'Temperature'},
   // scanCode?: string,
   // warehouseId?: number,
   ];

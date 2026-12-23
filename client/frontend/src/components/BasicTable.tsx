@@ -56,10 +56,12 @@ const BasicTable: React.FC<BasicTableProps> = ({headers, data, rowId, onRowClick
               <TableCell component="th" scope="row" colSpan={headers.length} style={{ textAlign: 'center' }}>No data found. Click to refresh.</TableCell>
               </TableRow>)
               :
-            data.map((it, rowNum) => (
-              <TableRow role="checkbox" tabIndex={-1} key={it[aRowId]} style={{ cursor: 'pointer' }} onClick={() => onRowClick && onRowClick(it)}>
-                  {headers.map((header) =>
-                    <TableCell key={`${header.key||header.id}-${it[aRowId]}`} component={rowNum==1? "th": "td"} scope={rowNum==1 ? "row" : ""}>{header.format ? header.format(it[header.id]) : it[header.id]}</TableCell>
+            data.map((it) => (
+              // A clickable row opens with a click or, from the keyboard, Enter.
+              <TableRow hover key={it[aRowId]} tabIndex={onRowClick ? 0 : undefined} style={onRowClick ? { cursor: 'pointer' } : undefined}
+                onClick={() => onRowClick && onRowClick(it)} onKeyDown={(e) => { if (onRowClick && e.key === 'Enter') onRowClick(it); }}>
+                  {headers.map((header, col) =>
+                    <TableCell key={`${header.key||header.id}-${it[aRowId]}`} component={col === 0 ? "th" : "td"} scope={col === 0 ? "row" : undefined}>{header.format ? header.format(it[header.id]) : it[header.id]}</TableCell>
                   )}
                   {actions && actions?.map((action) => action.icon)}
               </TableRow>

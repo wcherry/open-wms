@@ -34,7 +34,7 @@ import ContainersPage from './Containers';
 import SerialsPage from './Serials';
 import KittingPage from './Kitting';
 import NavBar from './NavBar';
-import { Box, Typography } from '@mui/material';
+import { Box, LinearProgress, Typography } from '@mui/material';
 import { AppThemeProvider } from './theme';
 import WorkersPage from './WorkersPage';
 import SchedulePage from './SchedulePage';
@@ -95,7 +95,9 @@ function Shell() {
         {session && !onLoginPage ? <NavBar /> : null}
         <Notification message={notification} showNotification={popNotification} />
         <Box component="main" sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        <Routes>
+        {/* Pages mount once the locale is in: the key above remounts everything when it arrives,
+            which would drop a dialog opened or text typed in the meantime. */}
+        {locale.isLoading ? <LinearProgress aria-label="Loading" /> : <Routes>
           <Route path="/" element={page(<LandingPage user={session?.user as unknown as AuthUser ?? null} />)} />
           <Route path="/invite/:token" element={<InvitePage />} />
           <Route path="/login" element={<LoginPage setUser={setAuthUser} setNotification={n} />} />
@@ -112,7 +114,7 @@ function Shell() {
           <Route path="/warehouse/:warehouseId" element={page(<WarehousePage setNotification={n} />)} />
           <Route path="/exceptions" element={page(<ExceptionsPage setNotification={n} />)} />
           <Route path="/orders" element={page(<OrdersPage setNotification={n} />)} />
-          <Route path="/packing" element={page(<PackingPage setNotification={n} />)} />
+          <Route path="/packing" element={only(['FLOOR_WORK'], <PackingPage setNotification={n} />)} />
           <Route path="/inventory" element={page(<InventoryPage setNotification={n} />)} />
           <Route path="/adjustments" element={page(<AdjustmentsPage setNotification={n} />)} />
           <Route path="/quality" element={page(<QualityPage setNotification={n} />)} />
@@ -138,7 +140,7 @@ function Shell() {
           <Route path="/companies" element={page(<CompaniesPage setNotification={n}/>)} />
           <Route path="/timesheets" element={only(['MANAGE_WORKFORCE'], <TimesheetPage setNotification={n}/>)} />
           <Route path="*" element={page(<Typography sx={{ p: 4 }} variant="h5">Page not found</Typography>)} />
-        </Routes>
+        </Routes>}
         </Box>
       </Box>
   );
