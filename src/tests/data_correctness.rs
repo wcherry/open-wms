@@ -361,3 +361,19 @@ async fn scheduling_a_shift_without_workers_fails_instead_of_dividing_by_zero() 
         other => panic!("expected no shift, got {:?}", other.map(|w| w.len())),
     }
 }
+
+/// Found by the end-to-end smoke suite (Group K): an item whose lots all have no best-by date
+/// (non-perishables, like the Bakersfield dry goods in seed 9011) broke the stock summary with a
+/// 500, because the soonest best-by date was required.
+#[actix_web::test]
+async fn stock_summary_lists_items_without_best_by_dates() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    for warehouse in [0, 2] {
+        let req = test::TestRequest::get().uri(&format!("/api/inventory?warehouseId={warehouse}")).insert_header(bearer(&admin)).to_request();
+        let body: Value = expect_status(test::call_service(&app, req).await, StatusCode::OK).await;
+        let dry = body.as_array().unwrap().iter().find(|i| i["sku"] == "DRY-0001").unwrap_or_else(|| panic!("DRY-0001 in {body}"));
+        assert!(dry["bestByDate"].is_null(), "{dry}");
+    }
+}

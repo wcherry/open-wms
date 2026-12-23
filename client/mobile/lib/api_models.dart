@@ -11440,6 +11440,33 @@ class RouteStop {
       };
 }
 
+/// What a rules run did.
+class RulesRunResult {
+  final int durationMs;
+  /// Open exceptions after the run
+  final int openExceptions;
+  /// Settings reloaded before the run
+  final int settings;
+
+  const RulesRunResult({
+    required this.durationMs,
+    required this.openExceptions,
+    required this.settings,
+  });
+
+  factory RulesRunResult.fromJson(Map<String, dynamic> json) => RulesRunResult(
+        durationMs: (json['durationMs'] as num).toInt(),
+        openExceptions: (json['openExceptions'] as num).toInt(),
+        settings: (json['settings'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'durationMs': durationMs,
+        'openExceptions': openExceptions,
+        'settings': settings,
+      };
+}
+
 class RunDto {
   final int warehouseId;
 

@@ -49,7 +49,8 @@ pub use service::{convert_user_punches, find_timeclocks};
         ("startWeek"=String, Query,description="Start of the week to get time sheets for")
     ),
     responses(
-        (status = 200, body=crate::dto::CreateResponseDto, description = "Successfully got time sheets for workers")
+        (status = 200, body=crate::dto::CreateResponseDto, description = "Successfully got time sheets for workers"),
+        (status = 403, description = "Needs the manage-workforce permission"),
     ),
     security(
         ("api_key" = [])
@@ -58,9 +59,11 @@ pub use service::{convert_user_punches, find_timeclocks};
 #[get("/workers/timeclocks")]
 pub async fn get_all_timeclocks(
     Query(query): Query<HashMap<String, String>>,
-    _user: AuthenticatedUser,
+    user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
+    // Everyone's hours: for the people who manage the workforce, like the Timesheets page.
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageWorkforce)?;
     let start_week_day = query_date(&query, "startWeek", start_of_this_week())?;
     let timeclocks = find_all_timeclocks(start_week_day, &app_state.pool)
         .await

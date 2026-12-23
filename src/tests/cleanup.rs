@@ -151,7 +151,7 @@ async fn the_openapi_document_lists_every_route() {
         ("get", "/api/maintenance/{id}/photo"), ("put", "/api/maintenance/{id}/photo"),
         ("get", "/api/mobile/worker"), ("get", "/api/mobile/worker/shifts"),
         ("get", "/api/mobile/worker/timecard"), ("put", "/api/mobile/worker/timecard/{in_out}"),
-        ("get", "/api/settings"), ("get", "/api/settings/warehouse"), ("post", "/api/settings/reload"),
+        ("get", "/api/settings"), ("get", "/api/settings/warehouse"), ("post", "/api/settings/reload"), ("post", "/api/rules/run"),
         ("put", "/api/settings"), ("delete", "/api/settings/{warehouse_id}/{name}"),
         ("get", "/api/warehouses/{id}/storage"), ("post", "/api/warehouses/{id}/storage"),
         ("get", "/api/warehouses/{warehouse_id}/storage/{storage_id}"), ("put", "/api/warehouses/{warehouse_id}/storage/{storage_id}"),

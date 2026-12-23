@@ -5,7 +5,7 @@ use crate::common::{shift_time_min, AppState, DbError, FlowError, ServiceError};
 use crate::model::Setting;
 use actix_web::{delete, get, post, put, web, Error, HttpResponse};
 use log::info;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{query, query_as, query_scalar};
 use utoipa::ToSchema;
 
@@ -189,6 +189,50 @@ pub async fn post_reload_settings(
     Ok(HttpResponse::Ok().json(serde_json::json!({ "status": "success", "settings": count })))
 }
 
+/// What a rules run did.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RulesRunResult {
+    /// Settings reloaded before the run
+    pub settings: usize,
+    /// Open exceptions after the run
+    pub open_exceptions: i64,
+    pub duration_ms: i64,
+}
+
+///
+/// Run the rules engine now: reload the settings, run one pass of the rules and the daily jobs
+/// that are due, instead of waiting for the next timed run. Needs ManageSettings.
+///
+#[utoipa::path(
+    post,
+    tag = "Settings",
+    path = "/api/rules/run",
+    responses(
+        (status = 200, description = "The rules ran", body = RulesRunResult),
+        (status = 403, description = "The caller may not manage settings"),
+    ),
+)]
+#[post("/rules/run")]
+pub async fn post_run_rules(
+    app_state: web::Data<AppState>,
+    auth: AuthenticatedUser,
+) -> Result<HttpResponse, Error> {
+    crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageSettings)?;
+    let started = std::time::Instant::now();
+    let settings = app_state
+        .reload_settings()
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    crate::rules::RulesEngine { app_state: app_state.get_ref().clone() }.run_perodic_rules().await;
+    let open_exceptions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM exceptions WHERE status <> 'RESOLVED' AND active")
+        .fetch_one(&app_state.pool)
+        .await
+        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    info!("User {} ran the rules", auth.user_id);
+    Ok(HttpResponse::Ok().json(RulesRunResult { settings, open_exceptions, duration_ms: started.elapsed().as_millis() as i64 }))
+}
+
 ///
 /// Save a setting, global or for one warehouse, and reload the settings. Admin only.
 ///
@@ -286,6 +330,7 @@ pub fn configure(conf: &mut web::ServiceConfig) {
     conf.service(get_all_settings)
         .service(get_all_settings_group_by_warehouse)
         .service(post_reload_settings)
+        .service(post_run_rules)
         .service(put_setting)
         .service(delete_setting);
 }

@@ -20,6 +20,12 @@ pub struct Config {
     pub client_path: String,
     /// Load the demo data in migrations/seed/ into an empty database (development only).
     pub seed_demo_data: bool,
+    /// Password given to the demo users when the demo data loads into an empty database
+    /// (`DEMO_PASSWORD`; end-to-end tests and local checks, agent_docs/roadmaps/group-k-e2e-testing.md).
+    pub demo_password: Option<String>,
+    /// Password of an `admin` user created in a tenant database that has no users at startup
+    /// (`INITIAL_ADMIN_PASSWORD`), so a new tenant can be signed into.
+    pub initial_admin_password: Option<String>,
     /// SMTP server for email notifications (`SMTP_URL`, e.g. `smtps://user:pass@host:465`).
     /// Email subscriptions fail without it.
     pub smtp_url: Option<String>,
@@ -176,6 +182,8 @@ impl Config {
                 .expect("PORT must be a port number"),
             client_path: std::env::var("CLIENT_PATH").unwrap_or("./client/frontend/build/".to_string()),
             seed_demo_data: env_flag("SEED_DEMO_DATA", false),
+            demo_password: std::env::var("DEMO_PASSWORD").ok().filter(|v| !v.trim().is_empty()),
+            initial_admin_password: std::env::var("INITIAL_ADMIN_PASSWORD").ok().filter(|v| !v.trim().is_empty()),
             smtp_url: std::env::var("SMTP_URL").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             tenants: crate::tenancy::parse_tenants(&std::env::var("TENANTS").unwrap_or_default()).unwrap_or_else(|err| panic!("{err}")),
             oidc: OidcConfig::from_env(),

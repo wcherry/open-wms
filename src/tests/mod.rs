@@ -44,3 +44,4 @@ mod space;
 mod velocity;
 mod labor;
 mod labor_plan;
+mod e2e_hooks;

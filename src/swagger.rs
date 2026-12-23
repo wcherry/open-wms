@@ -363,6 +363,7 @@ use crate::sso;
         settings::get_all_settings,
         settings::get_all_settings_group_by_warehouse,
         settings::post_reload_settings,
+        settings::post_run_rules,
         settings::put_setting,
         settings::delete_setting,
 
@@ -384,6 +385,7 @@ use crate::sso;
     ),
     components(
         schemas(
+            crate::settings::RulesRunResult,
             crate::inventory::ledger::InventoryTransaction,
             crate::tasks::PickTask,
             crate::packing::CartonType,
