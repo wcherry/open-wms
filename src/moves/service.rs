@@ -700,16 +700,27 @@ pub async fn confirm_task(conn: &mut SqliteConnection, id: i64, dto: &ConfirmMov
         .bind(id)
         .execute(&mut *conn)
         .await?;
+    // A slotting move goes on to its next leg, and its pick face follows (design.md §20.3)
+    if task.ref_type.as_deref() == Some(crate::slotting::service::TASK_REF)
+        && let Some(move_id) = task.ref_id
+    {
+        crate::slotting::service::advance(&mut *conn, move_id, user.user_id).await?;
+    }
     Ok((find_task(conn, id).await?, result))
 }
 
 /// Cancels a live move task.
 pub async fn cancel_task(conn: &mut SqliteConnection, id: i64, user_id: i64) -> FlowResult<MoveTask> {
-    live(&mut *conn, id, None).await?;
+    let task = live(&mut *conn, id, None).await?;
     query("UPDATE work_tasks SET status = 'CANCELLED', finished_at = CURRENT_TIMESTAMP, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(user_id)
         .bind(id)
         .execute(&mut *conn)
         .await?;
+    if task.ref_type.as_deref() == Some(crate::slotting::service::TASK_REF)
+        && let Some(move_id) = task.ref_id
+    {
+        crate::slotting::service::task_cancelled(&mut *conn, move_id, id).await?;
+    }
     find_task(conn, id).await
 }

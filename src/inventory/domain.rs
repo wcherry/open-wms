@@ -59,4 +59,8 @@ pub struct ItemSummary {
     #[sqlx(default)]
     #[serde(default)]
     pub held_qty: i64,
+    /// The item's ABC class in the warehouse (design.md §20.1); null for all warehouses or before a run
+    #[sqlx(default)]
+    #[serde(default)]
+    pub abc_class: Option<String>,
 }

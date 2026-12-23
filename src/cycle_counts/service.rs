@@ -378,9 +378,11 @@ pub async fn schedule_recount(id: i64, user: &AuthenticatedUser, pool: &SqlitePo
     Ok(new_id)
 }
 
-/// Schedules a count for today of every location holding stock that hasn't been counted in its
-/// warehouse's `cycle_count_interval_days` (0 turns this off) and has no pending count.
-/// Returns how many counts were scheduled.
+/// Schedules a count for today of every location holding stock that hasn't been counted within
+/// its interval and has no pending count. The interval is the shortest of the ABC classes of
+/// the SKUs stored there (`cycle_count_interval_days_a`, `_b`, `_c`, design.md §20.1; 0 leaves a
+/// class out); SKUs without a class, or class N, use `cycle_count_interval_days`, which at 0 turns
+/// counting off for the warehouse. Returns how many counts were scheduled.
 pub async fn schedule_due_counts(app_state: &AppState) -> Result<u64, sqlx::Error> {
     let warehouses: Vec<i64> = query_scalar("SELECT id FROM warehouses WHERE active").fetch_all(&app_state.pool).await?;
     let today = Utc::now().date_naive();
@@ -390,16 +392,38 @@ pub async fn schedule_due_counts(app_state: &AppState) -> Result<u64, sqlx::Erro
         if interval <= 0 {
             continue;
         }
-        let due: Vec<i64> = query_scalar("SELECT ss.id FROM storage_space ss
+        let by_class: std::collections::HashMap<&str, i64> = [("A", "_a"), ("B", "_b"), ("C", "_c")]
+            .into_iter()
+            .map(|(c, suffix)| (c, app_state.get_setting_as_i64_or_default(warehouse_id, &format!("cycle_count_interval_days{suffix}"), interval)))
+            .collect();
+        // Each location with stock: the classes there and the days since its last count
+        let candidates: Vec<(i64, Option<String>, Option<i64>)> = query_as(
+            "SELECT ss.id,
+                (SELECT GROUP_CONCAT(DISTINCT COALESCE(v.abc_class, 'N')) FROM lots l
+                 LEFT JOIN item_velocity v ON v.warehouse_id = ss.warehouse_id AND v.sku = l.sku
+                 WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active),
+                (SELECT CAST(julianday(date('now')) - julianday(date(MAX(cc.counted_at))) AS INTEGER) FROM cycle_counts cc
+                 WHERE cc.storage_id = ss.id AND cc.active AND cc.status = 'COUNTED')
+            FROM storage_space ss
             WHERE ss.warehouse_id = ? AND ss.active
               AND EXISTS (SELECT 1 FROM lots l WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active)
-              AND NOT EXISTS (SELECT 1 FROM cycle_counts cc WHERE cc.storage_id = ss.id AND cc.active
-                    AND (cc.status = 'PENDING' OR (cc.status = 'COUNTED' AND date(cc.counted_at) > date('now', '-' || ? || ' days'))))
-            ORDER BY ss.id")
-            .bind(warehouse_id)
-            .bind(interval)
-            .fetch_all(&app_state.pool)
-            .await?;
+              AND NOT EXISTS (SELECT 1 FROM cycle_counts cc WHERE cc.storage_id = ss.id AND cc.active AND cc.status = 'PENDING')
+            ORDER BY ss.id",
+        )
+        .bind(warehouse_id)
+        .fetch_all(&app_state.pool)
+        .await?;
+        let due: Vec<i64> = candidates
+            .into_iter()
+            .filter(|(_, classes, since)| {
+                let classes: Vec<String> = classes.as_deref().unwrap_or("").split(',').filter(|c| !c.is_empty()).map(String::from).collect();
+                match crate::velocity::service::interval_for(&classes, interval, &by_class) {
+                    Some(days) => since.is_none_or(|s| s >= days),
+                    None => false,
+                }
+            })
+            .map(|(id, _, _)| id)
+            .collect();
         let mut conn = app_state.pool.acquire().await?;
         for storage_id in due {
             insert_count(warehouse_id, storage_id, today, 0, &mut conn).await?;

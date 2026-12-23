@@ -250,6 +250,87 @@ erDiagram
         bigint updated_by
     }
 
+    job_runs {
+        varchar job PK "VELOCITY, SPACE"
+        date last_run_on
+        timestamp last_run_at
+        text note
+    }
+
+    item_velocity {
+        int id PK
+        bigint warehouse_id FK "unique with sku"
+        varchar sku
+        int window_days
+        bigint pick_lines
+        bigint units
+        real value
+        bigint orders
+        real avg_daily_units
+        int rank
+        real share_before
+        varchar abc_class "A, B, C, N"
+        varchar computed_class
+        bool class_locked
+        varchar basis
+        timestamp computed_at
+    }
+
+    item_velocity_history {
+        int id PK
+        bigint warehouse_id FK
+        varchar sku
+        varchar old_class
+        varchar new_class
+        varchar source "RUN, MANUAL"
+        timestamp changed_at
+        bigint changed_by
+    }
+
+    space_snapshots {
+        int id PK
+        date snapshot_on "unique with warehouse, region, type"
+        bigint warehouse_id FK
+        varchar storage_region
+        varchar space_type
+        bigint locations
+        bigint locations_empty
+        bigint positions_capacity
+        bigint positions_used
+        real cube_capacity
+        real cube_used
+        bigint cube_unknown_units
+        real weight_used
+    }
+
+    slotting_runs {
+        int id PK
+        bigint warehouse_id FK
+        varchar scope "PICK_FACES, ALL"
+        varchar status "DRAFT, APPLIED, DISCARDED"
+        varchar cost_mode "MAP, SEQUENCE"
+        bigint moves
+        real expected_saving
+        real cost_before
+        real cost_after
+        timestamp created_at
+        timestamp applied_at
+    }
+
+    slotting_moves {
+        int id PK
+        bigint run_id FK
+        varchar sku
+        bigint face_id FK
+        bigint from_storage_id FK
+        bigint to_storage_id FK
+        bigint swap_with_move_id FK
+        bigint via_storage_id FK "a swap's temporary location"
+        real travel_saving
+        varchar status "PROPOSED, ACCEPTED, REJECTED, TASKED, DONE, SKIPPED"
+        varchar phase
+    }
+
     yard_spots {
         int id PK
         bigint warehouse_id FK
@@ -301,6 +382,9 @@ erDiagram
         decimal shelf_height
         decimal shelf_depth
         decimal temperture
+        real level_height "shelf floor above the ground (slotting)"
+        real max_weight
+        bool slottable
     }
 
     shifts {
@@ -750,4 +834,13 @@ erDiagram
     yard_trailers ||--o{ yard_trailer_loads : "carries"
     loads ||--o{ yard_trailer_loads : "on"
     yard_trailers ||--o{ work_tasks : "YARD_MOVE"
+
+    %% Slotting and space (design.md §20)
+    warehouses ||--o{ item_velocity : "ranks"
+    warehouses ||--o{ space_snapshots : "measured"
+    warehouses ||--o{ slotting_runs : "slotted"
+    slotting_runs ||--o{ slotting_moves : "proposes"
+    storage_space ||--o{ slotting_moves : "from, to, via"
+    pick_faces ||--o{ slotting_moves : "follows"
+    slotting_moves ||--o{ work_tasks : "SLOTTING_MOVE"
 ```

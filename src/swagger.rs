@@ -14,6 +14,9 @@ use crate::appointments;
 use crate::receipts;
 use crate::yard;
 use crate::labels;
+use crate::slotting;
+use crate::space;
+use crate::velocity;
 use crate::docks;
 use crate::exceptions;
 use crate::inventory;
@@ -211,6 +214,21 @@ use crate::sso;
         labels::post_label,
         labels::get_label,
         labels::get_open_pallets,
+        velocity::post_run,
+        velocity::get_velocity,
+        velocity::put_class,
+        velocity::get_report,
+        velocity::get_face_suggestions,
+        space::get_utilization,
+        space::get_history,
+        space::post_snapshot,
+        slotting::get_coverage,
+        slotting::post_run,
+        slotting::get_runs,
+        slotting::get_run,
+        slotting::put_apply,
+        slotting::put_discard,
+        slotting::post_location_attributes,
         packing::get_carton_types,
         packing::post_carton_type,
         packing::put_carton_type,
@@ -464,6 +482,32 @@ use crate::sso;
             crate::labels::service::LabelDto,
             crate::labels::OpenLoad,
             crate::labels::OpenPallet,
+            crate::velocity::VelocityRunDto,
+            crate::velocity::service::VelocityRun,
+            crate::velocity::service::VelocityRow,
+            crate::velocity::service::VelocityPage,
+            crate::velocity::service::ClassDto,
+            crate::velocity::service::AbcSettings,
+            crate::velocity::service::ClassSummary,
+            crate::velocity::service::ParetoPoint,
+            crate::velocity::service::ClassChange,
+            crate::velocity::service::AbcReport,
+            crate::velocity::service::FaceSuggestion,
+            crate::space::SnapshotDto,
+            crate::space::SnapshotResult,
+            crate::space::service::LocationSpace,
+            crate::space::service::SpaceGroup,
+            crate::space::service::Utilization,
+            crate::space::service::SpaceDay,
+            crate::slotting::service::SlotSettings,
+            crate::slotting::service::LocationCost,
+            crate::slotting::service::Coverage,
+            crate::slotting::service::SlottingRunDto,
+            crate::slotting::service::SlottingMove,
+            crate::slotting::service::SlottingRun,
+            crate::slotting::service::ApplyDto,
+            crate::slotting::service::LocationAttributesDto,
+            crate::slotting::service::AttributesImportResult,
             crate::tasks::WorkerTasksDto,
             crate::tasks::BulkTasksDto,
             crate::tasks::ConfirmTaskBody,
@@ -655,3 +699,23 @@ use crate::sso;
     external_docs(url = "http://help.open-wms.com/apis", description = "More about our APIs")
 )]
 pub struct ApiDoc;
+
+#[cfg(test)]
+mod schema_name_tests {
+    /// utoipa keys schemas by type name, so two types with one name silently become one in the
+    /// generated clients (KI-114).
+    #[test]
+    fn schema_type_names_are_unique() {
+        let source = include_str!("swagger.rs");
+        let mut seen = std::collections::HashMap::new();
+        for path in source.split(|c: char| c.is_whitespace() || c == ',').map(str::trim).filter(|w| w.starts_with("crate::") && w.chars().any(char::is_uppercase)) {
+            let name = path.rsplit("::").next().unwrap_or("");
+            if name.chars().next().is_some_and(char::is_uppercase)
+                && let Some(other) = seen.insert(name.to_string(), path.to_string())
+            {
+                assert_eq!(other, path, "two schemas named {name}: {other} and {path}");
+            }
+        }
+        assert!(seen.len() > 100, "found {} schemas", seen.len());
+    }
+}

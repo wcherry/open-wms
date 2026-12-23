@@ -29,6 +29,7 @@ import LaborPage from './LaborPage';
 import MovesPage from './Moves';
 import TransfersPage from './Transfers';
 import ReplenishmentPage from './Replenishment';
+import SlottingPage from './Slotting';
 import ContainersPage from './Containers';
 import SerialsPage from './Serials';
 import KittingPage from './Kitting';
@@ -120,6 +121,7 @@ function Shell() {
           <Route path="/moves" element={page(<MovesPage setNotification={n} />)} />
           <Route path="/transfers" element={page(<TransfersPage setNotification={n} />)} />
           <Route path="/replenishment" element={page(<ReplenishmentPage setNotification={n} />)} />
+          <Route path="/slotting" element={page(<SlottingPage setNotification={n} />)} />
           <Route path="/containers" element={page(<ContainersPage setNotification={n} />)} />
           <Route path="/serials" element={page(<SerialsPage setNotification={n} />)} />
           <Route path="/kitting" element={page(<KittingPage setNotification={n} />)} />

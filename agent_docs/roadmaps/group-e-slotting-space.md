@@ -9,7 +9,7 @@ The **visual layout editor** that earlier work deferred to "the layout tool" (KI
 
 It sets the build order, what each step adds to the schema, API, web and mobile apps, how each is tested, and what "done" means. It follows the Group [A](group-a-outbound.md), [B](group-b-inventory-control.md), [C](group-c-returns.md) and [D](group-d-dock-yard-inbound.md) roadmaps.
 
-**Status and decisions (2026-12-14):** not started. Every decision in section 6 is made:
+**Status (2026-12-20):** built, E1 → E3 → E2 in one PR (design.md §20). Open points are KI-110 to KI-114. **Decisions (2026-12-14):** every decision in section 6 is made:
 - **D1:** ABC ranks by **pick lines** by default; units and value stay as settings.
 - **D2:** slotting re-slots **pick faces first**, with reserve regions as a second scope.
 - **D3:** hazmat items are kept away from food and temperature-controlled items and out of the golden zone.

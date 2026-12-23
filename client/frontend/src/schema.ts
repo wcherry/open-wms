@@ -131,6 +131,8 @@ export type Load = {
     itemBestByDate: Date,
     itemQty: number,
     numOfLots: number,
+    /** ABC class in the selected warehouse (design.md §20.1) */
+    abcClass?: string | null,
     bestByDate: Date,
     scanCode: string,
     palletId: number,
@@ -247,6 +249,11 @@ export type Storage = {
   shelfHeight?: number,
   shelfDepth?: number,
   temperture?: number,
+  /** Height of the shelf floor above the ground (slotting's golden zone, design.md §20.3) */
+  levelHeight?: number | null,
+  maxWeight?: number | null,
+  /** False keeps slotting from using the location */
+  slottable?: boolean | null,
   createdAt?: Date,
   updatedAt?: Date,
   createdBy?: number,

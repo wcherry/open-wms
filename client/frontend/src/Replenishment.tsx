@@ -3,14 +3,14 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Paper, Stack, Table, TableBody,
-  TableCell, TableHead, TableRow, TextField, Typography,
+  TableCell, TableHead, TableRow, TextField, Typography, Checkbox,
 } from '@mui/material';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, fetchAll } from './service';
 import { useAuth } from './auth';
 import Page from './components/Page';
 import PanelBar from './components/PanelBar';
-import type { PickFace, PickFaceDto, ReplenishmentRun } from './api-types';
+import type { FaceSuggestion, PickFace, PickFaceDto, ReplenishmentRun } from './api-types';
 import type { BaseProps, Storage, Warehouse } from './schema';
 
 /** The face's fill between 0 and max, with min marked. */
@@ -75,6 +75,67 @@ function FaceDialog({ open, warehouseId, face, onClose, onDone }: { open: boolea
   );
 }
 
+/** Min and max from demand (design.md §20.1): pick which to apply. */
+function SuggestionsDialog({ open, warehouseId, faces, onClose, onDone }: { open: boolean; warehouseId: number; faces: PickFace[]; onClose: () => void; onDone: (n: number) => void }) {
+  const [rows, setRows] = useState<FaceSuggestion[] | null>(null);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    setRows(null); setError('');
+    api<FaceSuggestion[]>('GET', `/api/velocity/face-suggestions?warehouseId=${warehouseId}`)
+      .then((s) => { setRows(s); setPicked(new Set(s.filter((x) => x.suggestedMin !== x.minQty || x.suggestedMax !== x.maxQty).map((x) => x.faceId))); })
+      .catch((e) => setError(errorMessage(e)));
+  }, [open, warehouseId]);
+  const apply = async () => {
+    setError('');
+    let n = 0;
+    try {
+      for (const s of (rows ?? []).filter((x) => picked.has(x.faceId))) {
+        const f = faces.find((x) => x.id === s.faceId);
+        await api('PUT', `/api/pick-faces/${s.faceId}`, { storageId: s.storageId, sku: s.sku, minQty: s.suggestedMin, maxQty: s.suggestedMax, replenishUom: f?.replenishUom ?? undefined } as PickFaceDto);
+        n += 1;
+      }
+      onDone(n); onClose();
+    } catch (e) { setError(`${n ? `Applied ${n}, then: ` : ''}${errorMessage(e)}`); }
+  };
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
+      <DialogTitle>Min and max from demand</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          From each SKU's average daily picks in the ABC window: min covers face_min_days, max face_max_days, no more than fits in the location.
+        </Typography>
+        {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
+        {rows && rows.length === 0 && <Typography>No suggestions: run the ABC analysis, and faces need picks in its window.</Typography>}
+        {rows && rows.length > 0 && (
+          <Table size="small">
+            <TableHead><TableRow><TableCell padding="checkbox" /><TableCell>Face</TableCell><TableCell>SKU</TableCell><TableCell align="right">Per day</TableCell>
+              <TableCell align="right">Min now → suggested</TableCell><TableCell align="right">Max now → suggested</TableCell></TableRow></TableHead>
+            <TableBody>
+              {rows.map((s) => (
+                <TableRow key={s.faceId}>
+                  <TableCell padding="checkbox"><Checkbox checked={picked.has(s.faceId)} slotProps={{ input: { 'aria-label': `Apply ${s.storageName}` } }}
+                    onChange={() => { const p = new Set(picked); if (p.has(s.faceId)) p.delete(s.faceId); else p.add(s.faceId); setPicked(p); }} /></TableCell>
+                  <TableCell>{s.storageName}</TableCell>
+                  <TableCell>{s.sku} <Chip size="small" label={s.abcClass} /></TableCell>
+                  <TableCell align="right">{s.avgDailyUnits}</TableCell>
+                  <TableCell align="right">{s.minQty} → {s.suggestedMin}</TableCell>
+                  <TableCell align="right">{s.maxQty} → {s.suggestedMax}{s.capped && <Typography variant="caption" sx={{ display: "block" }}>capped: {s.fitsUnits} fit</Typography>}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" disabled={picked.size === 0} onClick={apply}>Apply {picked.size}</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 /** Inventory → Replenishment. */
 export default function ReplenishmentPage({ setNotification }: BaseProps) {
   const { can } = useAuth();
@@ -82,6 +143,7 @@ export default function ReplenishmentPage({ setNotification }: BaseProps) {
   const [warehouseId, setWarehouseId] = useState(0);
   const [editing, setEditing] = useState<PickFace | null | undefined>(undefined);
   const [error, setError] = useState('');
+  const [suggesting, setSuggesting] = useState(false);
   const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => api<Warehouse[]>('GET', '/api/warehouses') });
   useEffect(() => { if (!warehouseId && warehouses.data?.length) setWarehouseId(warehouses.data[0].id); }, [warehouses.data, warehouseId]);
   const faces = useQuery({ queryKey: ['pick-faces', warehouseId], enabled: warehouseId > 0, queryFn: () => api<PickFace[]>('GET', `/api/pick-faces?warehouseId=${warehouseId}`) });
@@ -109,6 +171,7 @@ export default function ReplenishmentPage({ setNotification }: BaseProps) {
           {(warehouses.data ?? []).map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
         </TextField>
         {manage && <Button onClick={() => setEditing(null)}>New pick face</Button>}
+        {manage && <Button onClick={() => setSuggesting(true)}>Suggest min/max</Button>}
         {manage && <Button variant="contained" onClick={replenish}>Replenish now</Button>}
       </PanelBar>
       <Paper sx={{ p: 2 }}>
@@ -139,6 +202,8 @@ export default function ReplenishmentPage({ setNotification }: BaseProps) {
       </Paper>
       <FaceDialog open={editing !== undefined} warehouseId={warehouseId} face={editing ?? null} onClose={() => setEditing(undefined)}
         onDone={(f) => { setNotification(`Saved pick face ${f.storageName}`); refresh(); }} />
+      <SuggestionsDialog open={suggesting} warehouseId={warehouseId} faces={faces.data ?? []} onClose={() => setSuggesting(false)}
+        onDone={(n) => { setNotification(`Updated ${n} pick face${n === 1 ? '' : 's'}`); refresh(); }} />
     </Page>
   );
 }

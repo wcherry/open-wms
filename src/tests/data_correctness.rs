@@ -127,7 +127,7 @@ async fn syncing_items_creates_new_skus_and_updates_existing_ones_without_duplic
     let items: Vec<(i64, String, String)> =
         sqlx::query_as("SELECT id, sku, name FROM items ORDER BY id").fetch_all(&state.pool).await.unwrap();
     let name = |sku: &str| items.iter().filter(|(_, s, _)| s == sku).map(|(_, _, n)| n.as_str()).collect::<Vec<_>>();
-    assert_eq!(items.len(), 7, "5 seeded (9000 + 9002) + 2 new: {items:?}");
+    assert_eq!(items.len(), 13, "5 seeded (9000 + 9002) + 6 (9011) + 2 new: {items:?}");
     assert_eq!(name("1000-1000-01"), ["Strawberries 10lb (renamed)"]);
     assert_eq!(name("1000-1002-01"), ["Blueberries (renamed)"]);
     assert_eq!(name("NEW-1"), ["First"]);

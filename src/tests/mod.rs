@@ -39,5 +39,8 @@ mod appointments;
 mod receipts;
 mod yard;
 mod labels;
+mod slotting;
+mod space;
+mod velocity;
 mod labor;
 mod labor_plan;

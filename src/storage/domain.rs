@@ -24,6 +24,15 @@ pub struct Storage {
     pub map_y: Option<i64>,
     pub map_width: Option<i64>,
     pub map_height: Option<i64>,
+    /// Height of the shelf floor above the ground, in the shelf sizes' units (slotting's golden zone, design.md §20.3)
+    #[serde(default)]
+    pub level_height: Option<f64>,
+    /// The most weight the location takes; none means not checked
+    #[serde(default)]
+    pub max_weight: Option<f64>,
+    /// False keeps slotting from using the location (default true)
+    #[serde(default)]
+    pub slottable: Option<bool>,
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     pub updated_at: Option<chrono::DateTime<chrono::Utc>>,
     pub created_by: Option<i64>,
@@ -46,6 +55,9 @@ pub fn validate_storage(storage: &Storage) -> Result<(), String> {
     }
     if storage.capacity < 1 {
         return Err("Capacity must be at least 1 pallet".to_string());
+    }
+    if storage.level_height.is_some_and(|h| h < 0.0) || storage.max_weight.is_some_and(|w| w <= 0.0) {
+        return Err("Level height can't be negative, and max weight must be above 0".to_string());
     }
     validate_map_position(storage.map_x, storage.map_y, storage.map_width, storage.map_height)
 }
