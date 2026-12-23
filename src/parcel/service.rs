@@ -319,7 +319,7 @@ pub async fn quote(app: &AppState, carton_id: i64, user_id: i64) -> FlowResult<R
     let q = provider.rate(&from, &rate_to, size, &reference).await?;
     let (rates, recommended, note) = choose(&q.rates, c.service_level.as_deref(), c.requested_delivery_date, Utc::now());
 
-    let mut trans = app.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app.pool).await?;
     query("UPDATE parcel_shipments SET active = false, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE carton_id = ? AND status = 'RATED' AND active")
         .bind(user_id)
         .bind(carton_id)
@@ -390,7 +390,7 @@ pub async fn buy(app: &AppState, carton_id: i64, dto: &BuyLabelDto, user_id: i64
     let label = provider.buy_label(&shipment_id, &dto.rate_id).await?;
     let delivery = rates.iter().find(|r| r.id == dto.rate_id).and_then(|r| arrives(r, Utc::now()));
 
-    let mut trans = app.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app.pool).await?;
     query(
         "UPDATE parcel_shipments SET status = 'LABELED', rate_id = ?, carrier = ?, service = ?, rate = ?, currency = ?, delivery_date = ?,
             tracking_number = ?, label_content_type = ?, label_data = ?, load_id = (SELECT load_id FROM cartons WHERE id = carton_id),
@@ -432,7 +432,7 @@ pub async fn void(app: &AppState, carton_id: i64, user_id: i64) -> FlowResult<Pa
     }
     drop(conn);
     provider.void_label(&shipment_id).await?;
-    let mut trans = app.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app.pool).await?;
     query("UPDATE parcel_shipments SET status = 'VOIDED', voided_at = CURRENT_TIMESTAMP, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(user_id)
         .bind(id)
@@ -502,7 +502,7 @@ pub async fn manifest(app: &AppState, dto: &ManifestDto, user_id: i64) -> FlowRe
     drop(conn);
     let ids: Vec<String> = labeled.iter().map(|l| l.1.clone()).collect();
     let m = provider.end_of_day_manifest(&ids).await?;
-    let mut trans = app.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app.pool).await?;
     for (id, ..) in &labeled {
         query("UPDATE parcel_shipments SET status = 'MANIFESTED', manifest_id = ?, manifest_url = ?, manifested_at = CURRENT_TIMESTAMP, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
             .bind(&m.id)

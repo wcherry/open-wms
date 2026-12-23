@@ -177,7 +177,7 @@ pub async fn get_unbooked_loads(web::Query(q): web::Query<HashMap<String, String
 #[post("/dock-appointments")]
 pub async fn post_appointment(web::Json(dto): web::Json<AppointmentDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let id = service::book(&mut trans, &app, Booker::Staff(user.user_id), &dto).await?;
     let a = service::find(&mut trans, &app, id).await?;
     trans.commit().await.map_err(internal)?;
@@ -196,7 +196,7 @@ pub async fn post_appointment(web::Json(dto): web::Json<AppointmentDto>, user: A
 #[put("/dock-appointments/{id}")]
 pub async fn put_appointment(path: web::Path<i64>, web::Json(dto): web::Json<RescheduleDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let a = service::reschedule(&mut trans, &app, Booker::Staff(user.user_id), path.into_inner(), &dto).await?;
     trans.commit().await.map_err(internal)?;
     integrations::emit(&app, event::APPOINTMENT_CHANGED, service::event_data(&a));
@@ -213,7 +213,7 @@ pub async fn put_appointment(path: web::Path<i64>, web::Json(dto): web::Json<Res
 #[put("/dock-appointments/{id}/cancel")]
 pub async fn put_cancel(path: web::Path<i64>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let a = service::cancel(&mut trans, &app, Booker::Staff(user.user_id), path.into_inner()).await?;
     trans.commit().await.map_err(internal)?;
     integrations::emit(&app, event::APPOINTMENT_CANCELLED, service::event_data(&a));
@@ -241,7 +241,7 @@ pub async fn get_dock_settings(path: web::Path<i64>, _user: AuthenticatedUser, a
 #[put("/docks/{id}/settings")]
 pub async fn put_dock_settings(path: web::Path<i64>, web::Json(dto): web::Json<DockSettingsDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageSettings)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let warehouse_id = service::set_dock_settings(&mut trans, path.into_inner(), &dto, user.user_id).await?;
     let settings = service::dock_settings(&mut trans, &app, warehouse_id).await?;
     trans.commit().await.map_err(internal)?;

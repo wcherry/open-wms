@@ -19,7 +19,7 @@ pub async fn migrate_floor_maps(pool: &SqlitePool) -> Result<u64, DbError> {
     .await?;
     let mut done = 0;
     for (warehouse_id, width, height) in warehouses {
-        let mut tx = pool.begin().await?;
+        let mut tx = crate::db::begin_write(&pool).await?;
         let version_id = query(
             "INSERT INTO layout_versions (warehouse_id, version, status, units, floor_width, floor_depth, note, published_at)
              VALUES (?, 1, 'PUBLISHED', 'FT', ?, ?, 'Moved from the floor map', CURRENT_TIMESTAMP)",

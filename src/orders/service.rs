@@ -960,7 +960,7 @@ pub fn parcel_load_reference(day: chrono::NaiveDate) -> String {
 /// or PICKING) if there is one, else a new one due at the end of the day. Returns its id.
 async fn plan_parcel_load(app_state: &AppState, warehouse_id: i64, day: chrono::NaiveDate, order_ids: &[i64], user: &AuthenticatedUser) -> FlowResult<i64> {
     let reference = parcel_load_reference(day);
-    let mut trans = app_state.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await?;
     let open: Option<i64> = query_scalar(
         "SELECT id FROM loads WHERE active AND warehouse_id = ? AND load_type = 'SHIPPING' AND reference_number = ? AND status IN ('SCHEDULED', 'PICKING')
          ORDER BY id LIMIT 1",

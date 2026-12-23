@@ -207,12 +207,6 @@ pub async fn sync_floor_tasks(conn: &mut SqliteConnection, warehouse_id: Option<
     Ok(())
 }
 
-/// A transaction that takes the write lock at once (`BEGIN IMMEDIATE`). Two workers asking for
-/// work at the same moment would otherwise both read, then both try to write, and one fail;
-/// this way the second waits for the first.
-pub async fn begin_write(pool: &sqlx::SqlitePool) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, sqlx::Error> {
-    pool.begin_with("BEGIN IMMEDIATE").await
-}
 
 pub async fn record(conn: &mut SqliteConnection, task_id: i64, event: &str, user_id: i64, detail: Option<String>) -> Result<(), sqlx::Error> {
     query("INSERT INTO work_task_events (task_id, event, user_id, detail) VALUES (?, ?, ?, ?)")

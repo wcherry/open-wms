@@ -299,7 +299,7 @@ pub async fn after_placed(app: &AppState, id: i64) -> FlowResult<Hold> {
 
 /// Places a hold (MANAGE_QUALITY; the route checks).
 pub async fn place(app: &AppState, dto: &HoldDto, user_id: i64) -> FlowResult<Hold> {
-    let mut trans = app.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app.pool).await?;
     let id = place_in(&mut trans, dto, None, user_id).await?;
     trans.commit().await?;
     after_placed(app, id).await
@@ -354,7 +354,7 @@ pub async fn release_in(conn: &mut SqliteConnection, id: i64, note: Option<&str>
 
 /// Releases a hold (MANAGE_QUALITY; the route checks) and sends `inventory.hold_released`.
 pub async fn release(app: &AppState, id: i64, note: Option<&str>, user_id: i64) -> FlowResult<Hold> {
-    let mut trans = app.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app.pool).await?;
     release_in(&mut trans, id, note, user_id).await?;
     let hold = find_hold(&mut trans, id).await?;
     trans.commit().await?;
@@ -905,7 +905,7 @@ pub async fn inspect(app: &AppState, dto: &InspectionDto, user_id: i64) -> FlowR
         return Err(FlowError::Invalid(format!("rejectQty is 1 to {}", p.qty)));
     }
 
-    let mut trans = app.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app.pool).await?;
     let results: Vec<CheckResult> = dto.results.iter().map(|r| CheckResult { item: r.item.trim().to_string(), passed: r.passed, note: r.note.clone() }).collect();
     let id = query(
         "INSERT INTO qc_inspections (warehouse_id, lot_id, hold_id, qc_rule_id, sample_qty, results, result, note, inspected_by, created_by, updated_by)

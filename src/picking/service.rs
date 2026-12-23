@@ -178,7 +178,7 @@ struct AvailableLot {
 /// an order's line that is short is cut to what was allocated, so the rest can be planned onto
 /// another load (design.md §17.2).
 pub async fn allocate_picks(load_id: i64, backorder: bool, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Allocation> {
-    let mut trans = app_state.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await?;
     let allocation = allocate_in(&mut trans, load_id, backorder, &[], None, user).await?;
     let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
     trans.commit().await?;
@@ -354,7 +354,7 @@ async fn outbound_pallet(load: &Load, scan_code: &str, user: &AuthenticatedUser,
 /// Confirms a pending pick onto the outbound pallet with `pallet_scan_code` (created on the
 /// load if new). A whole lot moves to the pallet; part of a lot is split off into a new lot.
 pub async fn confirm_pick(load_id: i64, pick_id: i64, pallet_scan_code: &str, serials: &[String], user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Pick> {
-    let mut trans = app_state.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await?;
     let mut serials = serials.to_vec();
     let pick = confirm_in(&mut trans, load_id, pick_id, pallet_scan_code, &mut serials, user).await?;
     crate::serials::service::refuse_leftovers(&serials)?;
@@ -453,7 +453,7 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
 /// Cancels a pending pick, releasing its stock for other loads.
 pub async fn cancel_pick(load_id: i64, pick_id: i64, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<()> {
     let pool = &app_state.pool;
-    let mut trans = pool.begin().await?;
+    let mut trans = crate::db::begin_write(&pool).await?;
     let result = query("UPDATE picks SET status = 'CANCELLED', updated_by = ?, updated_at = CURRENT_TIMESTAMP
         WHERE id = ? AND load_id = ? AND status = 'PENDING' AND active")
         .bind(user.user_id)

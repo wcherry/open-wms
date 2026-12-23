@@ -290,7 +290,7 @@ pub async fn put_item_uoms(
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageOperations)?;
-    let mut trans = app_state.pool.begin().await.map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await.map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
     let units = uom::replace_units(&mut trans, path.trim(), body, auth.user_id).await.map_err(ServiceError::from)?;
     trans.commit().await.map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
     Ok(HttpResponse::Ok().json(units))

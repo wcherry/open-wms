@@ -164,13 +164,13 @@ These come from the open items left by Phases 2–3 rather than from other syste
 
 ## K. End-to-end testing
 
-Built on branch `feat/e2e-testing`, awaiting merge: `roadmaps/group-k-e2e-testing.md` (decisions made 2026-12-23; K1 + K2 in one PR, then one PR per step). Browser tests of the real Docker image against a fresh seeded database, through whole warehouse journeys, modelled on Neutrino's Playwright suite.
+Done (#57): `roadmaps/group-k-e2e-testing.md` (decisions made 2026-12-23; K1 + K2 in one PR, then one PR per step). Browser tests of the real Docker image against a fresh seeded database, through whole warehouse journeys, modelled on Neutrino's Playwright suite.
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
-| **E2E harness, smoke suite and CI** | 🚧 | P1 | K1, K2: Playwright in `e2e/`, one isolated stack per run with its logs, traces and database kept, a test password for the demo users, an on-demand rules run, and a required CI job. The API and component tests don't catch wiring between screens, the production bundle, cookies and CORS, or startup on an empty database. |
-| **Journey, module, role and tenant specs** | 🚧 | P2 | K3–K5: inbound, outbound, inventory, returns, slotting and labor journeys; per-page specs; roles, tenant isolation, error states and an accessibility smoke. Cross-module flows are only checked by hand today. |
-| **Handheld E2E** | 🚧 | P3 | K6: Flutter `integration_test` against the same stack, for the floor work done on the handheld. |
+| **E2E harness, smoke suite and CI** | ✅ | P1 | K1, K2: Playwright in `e2e/`, one isolated stack per run with its logs, traces and database kept, a test password for the demo users, an on-demand rules run, and a required CI job. The API and component tests don't catch wiring between screens, the production bundle, cookies and CORS, or startup on an empty database. |
+| **Journey, module, role and tenant specs** | ✅ | P2 | K3–K5: inbound, outbound, inventory, returns, slotting and labor journeys; per-page specs; roles, tenant isolation, error states and an accessibility smoke. Cross-module flows are only checked by hand today. |
+| **Handheld E2E** | ✅ | P3 | K6: Flutter `integration_test` against the same stack, for the floor work done on the handheld. |
 
 ## M. Storybook and common UI components
 

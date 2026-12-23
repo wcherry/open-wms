@@ -33,7 +33,7 @@ pub struct VelocityRunDto {
 #[post("/velocity/run")]
 async fn post_run(web::Json(body): web::Json<VelocityRunDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let result = service::run(&mut trans, &app, body.warehouse_id).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(result))
@@ -96,7 +96,7 @@ async fn get_velocity(web::Query(q): web::Query<HashMap<String, String>>, user: 
 async fn put_class(path: web::Path<(i64, String)>, web::Json(body): web::Json<ClassDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
     let (warehouse_id, sku) = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     service::set_class(&mut trans, warehouse_id, &sku, &body, user.user_id).await?;
     let row = service::find(&mut trans, warehouse_id, &sku).await?;
     trans.commit().await.map_err(internal)?;

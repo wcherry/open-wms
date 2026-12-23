@@ -142,7 +142,7 @@ pub async fn get_standards(web::Query(q): web::Query<HashMap<String, String>>, _
 #[put("/labor/standards")]
 pub async fn put_standard(web::Json(dto): web::Json<LaborStandardDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageWorkforce)?;
-    let mut trans = crate::tasks::floor::begin_write(&app.pool).await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let standards = service::set_standard(&mut trans, &dto, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     info!("User {} {} the {} standard for warehouse {}", user.user_id, if dto.clear { "cleared" } else { "set" }, dto.kind, dto.warehouse_id);
@@ -159,7 +159,7 @@ pub async fn put_standard(web::Json(dto): web::Json<LaborStandardDto>, user: Aut
 #[post("/labor/indirect")]
 pub async fn post_indirect(web::Json(dto): web::Json<IndirectDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
-    let mut trans = crate::tasks::floor::begin_write(&app.pool).await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let activity = service::start_activity(&mut trans, &user, &dto).await?;
     trans.commit().await.map_err(internal)?;
     info!("User {} started indirect work {} ({})", user.user_id, activity.id, activity.activity);
@@ -177,7 +177,7 @@ pub async fn put_end_indirect(path: web::Path<i64>, user: AuthenticatedUser, app
     if !manage {
         require_floor(&user, &app.pool).await?;
     }
-    let mut trans = crate::tasks::floor::begin_write(&app.pool).await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let activity = service::end_activity(&mut trans, path.into_inner(), user.user_id, manage).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(activity))

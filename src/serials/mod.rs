@@ -63,7 +63,7 @@ pub struct Registered {
 #[post("/serials")]
 pub async fn post_serials(web::Json(body): web::Json<RegisterSerialsDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let registered = register(&mut trans, &body, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     info!("User {} registered {registered} serials on lot {}", user.user_id, body.lot_id);

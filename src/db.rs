@@ -131,3 +131,11 @@ async fn seed_demo_data_once(pool: &SqlitePool) -> Result<bool, MigrateError> {
     info!("Loaded demo data");
     Ok(fresh)
 }
+
+/// Every write transaction starts here: it takes the write lock at once (`BEGIN IMMEDIATE`).
+/// A deferred transaction (`pool.begin()`) that reads and then writes fails at once with
+/// "database is locked" if another connection wrote in between, and the busy timeout can't
+/// help it; this way the second writer waits for the first (KI-115).
+pub async fn begin_write(pool: &sqlx::SqlitePool) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, sqlx::Error> {
+    pool.begin_with("BEGIN IMMEDIATE").await
+}

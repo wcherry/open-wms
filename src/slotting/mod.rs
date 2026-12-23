@@ -40,7 +40,7 @@ async fn get_coverage(web::Query(q): web::Query<HashMap<String, String>>, _user:
 #[post("/slotting/runs")]
 async fn post_run(web::Json(body): web::Json<SlottingRunDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let id = service::create_run(&mut trans, &app, &body, user.user_id).await?;
     let run = service::find_run(&mut trans, id).await?;
     trans.commit().await.map_err(internal)?;
@@ -76,7 +76,7 @@ async fn get_run(path: web::Path<i64>, _user: AuthenticatedUser, app: web::Data<
 async fn put_apply(path: web::Path<i64>, web::Json(body): web::Json<ApplyDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
     let id = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     service::apply(&mut trans, &app, id, &body, &user).await?;
     let run = service::find_run(&mut trans, id).await?;
     trans.commit().await.map_err(internal)?;
@@ -90,7 +90,7 @@ async fn put_apply(path: web::Path<i64>, web::Json(body): web::Json<ApplyDto>, u
 async fn put_discard(path: web::Path<i64>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
     let id = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     service::discard(&mut trans, id).await?;
     let run = service::find_run(&mut trans, id).await?;
     trans.commit().await.map_err(internal)?;
@@ -106,7 +106,7 @@ async fn put_discard(path: web::Path<i64>, user: AuthenticatedUser, app: web::Da
 #[post("/slotting/location-attributes")]
 async fn post_location_attributes(web::Json(body): web::Json<LocationAttributesDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let result = service::import_attributes(&mut trans, &body).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(result))

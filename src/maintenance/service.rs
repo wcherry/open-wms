@@ -148,7 +148,7 @@ pub async fn save_issue_photo(issue_id: i64, content_type: &str, data: &[u8], us
     if !exists {
         return Err(IssueError::NotFound);
     }
-    let mut trans = pool.begin().await.map_err(|err| IssueError::Db(err.into()))?;
+    let mut trans = crate::db::begin_write(&pool).await.map_err(|err| IssueError::Db(err.into()))?;
     query("UPDATE maintenance_photos SET active = false, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE issue_id = ? AND active")
         .bind(user.user_id)
         .bind(issue_id)

@@ -116,7 +116,7 @@ async fn put_trailer(path: web::Path<i64>, web::Json(body): web::Json<TrailerDto
 #[post("/yard/moves")]
 async fn post_move(web::Json(body): web::Json<YardMoveDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = crate::tasks::floor::begin_write(&app.pool).await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let id = service::create_move(&mut trans, &body, user.user_id).await?;
     let task = crate::tasks::floor::find_task(&mut trans, id).await?;
     trans.commit().await.map_err(internal)?;
@@ -142,7 +142,7 @@ pub struct ConfirmMoveDto {
 async fn put_confirm(path: web::Path<i64>, web::Json(body): web::Json<ConfirmMoveDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     rbac::require_floor(&user, &app.pool).await?;
     let id = path.into_inner();
-    let mut trans = crate::tasks::floor::begin_write(&app.pool).await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let moved = match service::confirm_move(&mut trans, id, &body.scan_code, &user).await {
         Ok(m) => m,
         Err(e) => {

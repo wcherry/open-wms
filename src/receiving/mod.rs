@@ -136,7 +136,7 @@ pub async fn put_cross_dock(
     crate::auth::rbac::require_floor(&user, &app_state.pool).await?;
     let pallet_id = path.into_inner();
     let dto = body.map(|b| b.into_inner()).unwrap_or_default();
-    let mut trans = app_state.pool.begin().await.map_err(|e| crate::common::ServiceError::InternalServerError(e.to_string()))?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await.map_err(|e| crate::common::ServiceError::InternalServerError(e.to_string()))?;
     let (result, changes) = cross_dock::cross_dock(&mut trans, &app_state, pallet_id, &dto, &user).await?;
     trans.commit().await.map_err(|e| crate::common::ServiceError::InternalServerError(e.to_string()))?;
     crate::orders::service::emit_changes(&app_state, &changes);

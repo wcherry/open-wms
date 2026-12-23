@@ -141,7 +141,7 @@ async fn work_units(load: &Load, conn: &mut SqliteConnection) -> Result<Vec<Opti
 /// Builds and saves the load schedule for one shift (see the module docs). Returns the work,
 /// in the order it was given out.
 pub async fn build_schedule_for_loads(warehouse_id: i64, shift_code: &str, user_id: i64, app_state: &AppState) -> FlowResult<Vec<ScheduledWork>> {
-    let mut trans = app_state.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await?;
     let shift = find_shift(warehouse_id, shift_code, &mut trans).await?;
     let workers: Vec<ShiftWorker> = query_as("SELECT id, worker_id FROM shift_workers WHERE shift_id = ? AND active ORDER BY worker_id")
         .bind(shift.id)
@@ -350,7 +350,7 @@ pub async fn assign_worker(
             return Err(FlowError::Invalid(format!("Shift number must be 1, 2 or 3, not {n}")));
         }
     }
-    let mut trans = app_state.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await?;
     let warehouse: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM warehouses WHERE id = ? AND active)")
         .bind(warehouse_id)
         .fetch_one(&mut *trans)

@@ -51,7 +51,7 @@ async fn post_label(
     crate::auth::rbac::require_floor(&user, &app.pool).await?;
     let (load_id, pallet_id) = path.into_inner();
     let dto = body.map(|b| b.into_inner()).unwrap_or_default();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let label = service::label_pallet(&mut trans, load_id, pallet_id, &dto, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     Ok(if wants_zpl(&q) { zpl_response(&label) } else { HttpResponse::Ok().json(label) })

@@ -39,7 +39,7 @@ pub async fn get_bom(path: web::Path<String>, _user: AuthenticatedUser, app: web
 pub async fn put_bom(path: web::Path<String>, web::Json(body): web::Json<BomDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
     let sku = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let bom = save_bom(&mut trans, &sku, &body, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     info!("User {} saved bill of materials {} for {sku}", user.user_id, bom.id);
@@ -73,7 +73,7 @@ pub async fn get_work_order(path: web::Path<i64>, _user: AuthenticatedUser, app:
 #[post("/kit-work-orders")]
 pub async fn post_work_order(web::Json(body): web::Json<KitWorkOrderDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let id = create(&mut trans, &body, user.user_id).await?;
     let wo = find(&mut trans, id).await?;
     trans.commit().await.map_err(internal)?;
@@ -96,7 +96,7 @@ pub async fn put_work_order_status(path: web::Path<i64>, web::Json(body): web::J
         require(&user, Permission::ManageOperations)?;
     }
     let id = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let wo = change_status(&mut trans, id, &body, &user).await?;
     trans.commit().await.map_err(internal)?;
     info!("User {} moved kit work order {id} to {}", user.user_id, wo.status);
