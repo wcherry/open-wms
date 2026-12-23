@@ -70,7 +70,7 @@ pub async fn get_pick_faces(web::Query(q): web::Query<HashMap<String, String>>, 
 #[post("/pick-faces")]
 pub async fn post_pick_face(web::Json(body): web::Json<PickFaceDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let id = create_face(&mut trans, &body, user.user_id).await?;
     let face = find_face(&mut trans, id).await?;
     trans.commit().await.map_err(internal)?;
@@ -84,7 +84,7 @@ pub async fn post_pick_face(web::Json(body): web::Json<PickFaceDto>, user: Authe
 pub async fn put_pick_face(path: web::Path<i64>, web::Json(body): web::Json<PickFaceDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
     let id = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     update_face(&mut trans, id, &body, user.user_id).await?;
     let face = find_face(&mut trans, id).await?;
     trans.commit().await.map_err(internal)?;
@@ -98,7 +98,7 @@ pub async fn put_pick_face(path: web::Path<i64>, web::Json(body): web::Json<Pick
 #[delete("/pick-faces/{id}")]
 pub async fn delete_pick_face(path: web::Path<i64>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     delete_face(&mut trans, path.into_inner(), user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::NoContent().finish())
@@ -119,7 +119,7 @@ pub struct RunDto {
 #[post("/replenishment/run")]
 pub async fn post_replenishment_run(web::Json(body): web::Json<RunDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let result = run(&mut trans, Some(body.warehouse_id), user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     raise_no_reserve(&app, &result.no_reserve).await.map_err(internal)?;
@@ -129,7 +129,7 @@ pub async fn post_replenishment_run(web::Json(body): web::Json<RunDto>, user: Au
 
 /// For the rules engine: every warehouse's faces. Returns the tasks created and new exceptions.
 pub async fn replenish_all(app: &AppState) -> Result<(usize, usize), DbError> {
-    let mut trans = app.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app.pool).await?;
     let result = run(&mut trans, None, 0).await.map_err(|e| format!("{e:?}"))?;
     trans.commit().await?;
     Ok((result.created.len(), raise_no_reserve(app, &result.no_reserve).await?))

@@ -292,7 +292,7 @@ pub async fn snapshot_all(app: &AppState) -> FlowResult<(i64, usize)> {
     let warehouses: Vec<i64> = query_scalar("SELECT id FROM warehouses WHERE active ORDER BY id").fetch_all(&app.pool).await?;
     let (mut rows, mut raised) = (0, 0);
     for w in warehouses {
-        let mut trans = app.pool.begin().await?;
+        let mut trans = crate::db::begin_write(&app.pool).await?;
         rows += snapshot(&mut trans, app, w).await?;
         trans.commit().await?;
         raised += region_alerts(app, w).await?;

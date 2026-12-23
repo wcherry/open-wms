@@ -133,7 +133,7 @@ pub async fn get_cartons(web::Query(q): web::Query<HashMap<String, String>>, _us
 pub async fn post_carton(web::Json(body): web::Json<OpenCartonDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
     let prefix = app.get_setting_as_string_or_default(0, "gs1_company_prefix", "0000000");
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let carton = open_carton(&mut trans, &body, prefix.trim(), &user).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(carton))
@@ -148,7 +148,7 @@ pub async fn post_carton(web::Json(body): web::Json<OpenCartonDto>, user: Authen
 #[put("/cartons/{id}/items")]
 pub async fn put_carton_item(path: web::Path<i64>, web::Json(body): web::Json<PackItemDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let carton = pack_item(&mut trans, path.into_inner(), &body, &user).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(carton))
@@ -161,7 +161,7 @@ pub async fn put_carton_item(path: web::Path<i64>, web::Json(body): web::Json<Pa
 pub async fn delete_carton_item(path: web::Path<(i64, i64)>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
     let (id, content) = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let carton = remove_content(&mut trans, id, Some(content), user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(carton))
@@ -172,7 +172,7 @@ pub async fn delete_carton_item(path: web::Path<(i64, i64)>, user: Authenticated
 #[delete("/cartons/{id}")]
 pub async fn delete_carton(path: web::Path<i64>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let carton = remove_content(&mut trans, path.into_inner(), None, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(carton))
@@ -189,7 +189,7 @@ pub async fn delete_carton(path: web::Path<i64>, user: AuthenticatedUser, app: w
 pub async fn put_close_carton(path: web::Path<i64>, web::Json(body): web::Json<CloseCartonDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
     let id = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let warehouse: i64 = sqlx::query_scalar("SELECT COALESCE((SELECT warehouse_id FROM cartons WHERE id = ?), 0)").bind(id).fetch_one(&mut *trans).await.map_err(internal)?;
     let tolerance = app.get_setting_as_i64_or_default(warehouse, "pack_weight_tolerance_pct", 10);
     let carton = close_carton(&mut trans, id, &body, tolerance, has(&user, Permission::ManageOperations), user.user_id).await?;

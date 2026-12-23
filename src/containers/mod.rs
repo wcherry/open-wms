@@ -36,7 +36,7 @@ pub async fn get_container(path: web::Path<String>, _user: AuthenticatedUser, ap
 #[post("/containers")]
 pub async fn post_containers(web::Json(body): web::Json<NewContainersDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let ids = create(&mut trans, &body, user.user_id).await?;
     if let Some(parent) = body.parent_lpn.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
         for id in &ids {
@@ -62,7 +62,7 @@ pub async fn post_containers(web::Json(body): web::Json<NewContainersDto>, user:
 pub async fn put_nest(path: web::Path<i64>, web::Json(body): web::Json<NestDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
     let id = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     nest(&mut trans, id, &body.parent_lpn, &user).await?;
     let parent = find_id(&mut trans, &body.parent_lpn).await?;
     let result = find(&mut trans, parent).await?;
@@ -79,7 +79,7 @@ pub async fn put_nest(path: web::Path<i64>, web::Json(body): web::Json<NestDto>,
 pub async fn put_unnest(path: web::Path<i64>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
     let id = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     unnest(&mut trans, id, user.user_id).await?;
     let result = find(&mut trans, id).await?;
     trans.commit().await.map_err(internal)?;

@@ -47,7 +47,7 @@ pub async fn get_transfer(path: web::Path<i64>, _user: AuthenticatedUser, app: w
 #[post("/transfers")]
 pub async fn post_transfer(web::Json(body): web::Json<TransferDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let id = create(&mut trans, &body, user.user_id).await?;
     let transfer = find_transfer(&mut trans, id).await?;
     trans.commit().await.map_err(internal)?;
@@ -66,7 +66,7 @@ pub async fn post_transfer(web::Json(body): web::Json<TransferDto>, user: Authen
 pub async fn put_transfer_status(path: web::Path<i64>, web::Json(body): web::Json<TransferStatusDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
     let id = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let change = change_status(&mut trans, id, &body.status, &user).await?;
     trans.commit().await.map_err(internal)?;
     info!("User {} moved transfer {} to {}", user.user_id, id, change.transfer.status);

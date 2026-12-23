@@ -236,7 +236,7 @@ async fn validate_new_load(create: &CreateLoadDto, conn: &mut SqliteConnection) 
 /// saved without one and a "no dock available" exception is raised after the commit.
 pub async fn save_load(user: &AuthenticatedUser, mut create: CreateLoadDto, app_state: &AppState) -> FlowResult<(i64, Option<i64>)> {
     create.load.load_type = create.load.load_type.trim().to_ascii_uppercase();
-    let mut trans = app_state.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await?;
     to_base_units(&mut create, &mut trans).await?;
     validate_new_load(&create, &mut trans).await?;
 
@@ -422,7 +422,7 @@ pub async fn compute_dock_for_load(
 pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Load> {
     let to: LoadStatus = to.parse().map_err(FlowError::Invalid)?;
     let mut receipt_email = None;
-    let mut trans = app_state.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await?;
     let load = find_load(load_id, &mut trans).await?;
     let from: LoadStatus = load.status.parse().unwrap_or(LoadStatus::Scheduled);
     if !from.can_move_to(to, &load.load_type) {
@@ -522,7 +522,7 @@ pub struct Receipt {
 /// `counts` are given (design.md §19.2). The load must be an open receiving load; the first
 /// pallet received marks the load arrived and `UNLOADING`.
 pub async fn receive_pallet_for_load(app: &AppState, load_id: i64, pallet_id: i64, counts: &[crate::receipts::service::LotCountDto], user_id: i64) -> FlowResult<Receipt> {
-    let mut trans = app.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app.pool).await?;
     let on_load: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM pallets WHERE id = ? AND load_id = ?)")
         .bind(pallet_id)
         .bind(load_id)

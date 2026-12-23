@@ -279,7 +279,7 @@ pub async fn run_all(app: &AppState) -> FlowResult<Vec<VelocityRun>> {
     let warehouses: Vec<i64> = query_scalar("SELECT id FROM warehouses WHERE active ORDER BY id").fetch_all(&app.pool).await?;
     let mut out = Vec::new();
     for w in warehouses {
-        let mut trans = app.pool.begin().await?;
+        let mut trans = crate::db::begin_write(&app.pool).await?;
         out.push(run(&mut trans, app, w).await?);
         trans.commit().await?;
     }

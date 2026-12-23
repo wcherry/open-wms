@@ -29,7 +29,7 @@ pub async fn _add_to_inventory(user: &AuthenticatedUser, lot: &LotDto, conn: &mu
 }
 
 pub async fn save_item(user: AuthenticatedUser, body: Item, app_state: &AppState) -> Result<i64, DbError> {
-    let mut conn: sqlx::Transaction<'_, sqlx::Sqlite> = app_state.pool.begin().await?;
+    let mut conn: sqlx::Transaction<'_, sqlx::Sqlite> = crate::db::begin_write(&app_state.pool).await?;
     let result = query(
         "INSERT INTO items 
         (prefered_warehouse_id,sku,name,default_uom,safety_stock_qty,saftey_stock_reorder_qty,prefered_vendor_id,default_uom_weight,default_uom_height,default_uom_width,default_uom_depth,temperture_max,temperture_min,unit_cost, created_by, updated_by) 
@@ -138,7 +138,7 @@ pub async fn sync_items(user: AuthenticatedUser, items : Vec<ItemDto>, app_state
         return Ok((0, 0));
     }
 
-    let mut conn: sqlx::Transaction<'_, sqlx::Sqlite> = app_state.pool.begin().await?;
+    let mut conn: sqlx::Transaction<'_, sqlx::Sqlite> = crate::db::begin_write(&app_state.pool).await?;
 
     let mut existing_items: Vec<Item> = Vec::new();
     // SQLite allows up to 32766 bound values; stay well under it.

@@ -222,7 +222,7 @@ pub async fn post_appointment(
         contact_email: dto.contact_email,
         note: dto.note,
     };
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let id = service::book(&mut trans, &app, b, &booking).await?;
     let a = service::find(&mut trans, &app, id).await?;
     trans.commit().await.map_err(internal)?;
@@ -245,7 +245,7 @@ pub async fn put_appointment(
 ) -> Result<HttpResponse, Error> {
     let b = scope(&user, &q, &app).await?;
     let change = service::RescheduleDto { starts_at: Some(dto.starts_at), dock_id: dto.dock_id, note: dto.note, ..Default::default() };
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let a = service::reschedule(&mut trans, &app, b, path.into_inner(), &change).await?;
     trans.commit().await.map_err(internal)?;
     integrations::emit(&app, event::APPOINTMENT_CHANGED, service::event_data(&a));
@@ -260,7 +260,7 @@ pub async fn put_appointment(
 #[put("/carrier/appointments/{id}/cancel")]
 pub async fn put_cancel(path: web::Path<i64>, web::Query(q): web::Query<HashMap<String, String>>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     let b = scope(&user, &q, &app).await?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let a = service::cancel(&mut trans, &app, b, path.into_inner()).await?;
     trans.commit().await.map_err(internal)?;
     integrations::emit(&app, event::APPOINTMENT_CANCELLED, service::event_data(&a));

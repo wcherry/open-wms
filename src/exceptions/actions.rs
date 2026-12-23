@@ -332,7 +332,7 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
     let done = match chosen.action_id {
         action::MANUAL => "Resolved manually".to_string(),
         action::DISPOSE_LOT => {
-            let mut trans = pool.begin().await?;
+            let mut trans = crate::db::begin_write(&pool).await?;
             let before = ledger::snapshot(&mut trans, &[ref_id]).await?;
             query("UPDATE lots SET status = ?, storage_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
                 .bind(lot_status::EXPIRED)
@@ -447,7 +447,7 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
                 .await?
                 .ok_or_else(|| FlowError::Invalid(format!("Pick {ref_id} isn't pending any more")))?;
             let (load_id, lot_id) = pick;
-            let mut trans = pool.begin().await?;
+            let mut trans = crate::db::begin_write(&pool).await?;
             query("UPDATE picks SET status = 'CANCELLED', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'PENDING'")
                 .bind(user.user_id)
                 .bind(ref_id)
@@ -476,7 +476,7 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
         }
         action::TASK_TO_QUEUE | action::REASSIGN_TASK => {
             let to = (chosen.action_id == action::REASSIGN_TASK).then_some(chosen.ref_id);
-            let mut trans = pool.begin().await?;
+            let mut trans = crate::db::begin_write(&pool).await?;
             let task = crate::tasks::floor::assign(&mut trans, ref_id, to, user.user_id).await?;
             trans.commit().await?;
             match task.assigned_to_name {
@@ -565,7 +565,7 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
         action::MOVE_TO_DOCK => {
             let dto = crate::yard::service::YardMoveDto { trailer_id: ref_id, to_spot_id: None, to_dock_id: Some(chosen.ref_id), priority: Some(1),
                 note: Some(format!("Detention (exception {})", ex.id.unwrap_or_default())) };
-            let mut trans = crate::tasks::floor::begin_write(pool).await?;
+            let mut trans = crate::db::begin_write(pool).await?;
             let task = crate::yard::service::create_move(&mut trans, &dto, user.user_id).await?;
             let title = crate::tasks::floor::find_task(&mut trans, task).await?.title;
             trans.commit().await?;
@@ -575,7 +575,7 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
             let (name, role): (String, String) = query_as("SELECT first_name || ' ' || last_name, role FROM users WHERE id = ?").bind(ref_id).fetch_one(pool).await?;
             let worker = AuthenticatedUser { user_id: ref_id, role, api_key_id: None };
             let skip = app_state.get_setting_as_i64_or_default(ex.warehouse_id, "task_skip_minutes", 10);
-            let mut trans = crate::tasks::floor::begin_write(pool).await?;
+            let mut trans = crate::db::begin_write(pool).await?;
             crate::tasks::floor::sync_floor_tasks(&mut trans, Some(ex.warehouse_id), user.user_id).await?;
             let id = crate::tasks::floor::next_task(&mut trans, &worker, ex.warehouse_id, None, None, skip)
                 .await?
@@ -586,7 +586,7 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
         }
         action::RECORD_INDIRECT => {
             let activity = crate::labor::service::ACTIVITIES.get(chosen.ref_id as usize).copied().unwrap_or("OTHER");
-            let mut trans = crate::tasks::floor::begin_write(pool).await?;
+            let mut trans = crate::db::begin_write(pool).await?;
             let idle = crate::labor::service::idle_workers(&mut trans).await?.into_iter().find(|w| w.user_id == ref_id);
             let idle = idle.ok_or_else(|| FlowError::Invalid(format!("User {ref_id} isn't idle any more")))?;
             let note = format!("Recorded from exception {}", ex.id.unwrap_or_default());
@@ -629,7 +629,7 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
                     format!("Scheduled a count of {} today", t.storage_name.unwrap_or_default())
                 }
                 action::REALLOCATE => {
-                    let mut trans = pool.begin().await?;
+                    let mut trans = crate::db::begin_write(&pool).await?;
                     let allocation = crate::picking::allocate_in(&mut trans, t.load_id, false, &[t.lot_id], None, user).await?;
                     let changes = crate::orders::service::refresh_load_orders(&mut trans, t.load_id, user.user_id).await?;
                     trans.commit().await?;
@@ -638,7 +638,7 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
                     format!("Allocated load {} again: {} new picks, {missing} still short", t.load_id, allocation.picks.len())
                 }
                 _ => {
-                    let mut trans = pool.begin().await?;
+                    let mut trans = crate::db::begin_write(&pool).await?;
                     let allocated: i64 = query_scalar("SELECT COALESCE(SUM(qty), 0) FROM picks WHERE load_line_id = ? AND status IN ('PENDING', 'PICKED') AND active")
                         .bind(t.load_line_id)
                         .fetch_one(&mut *trans)
@@ -692,7 +692,7 @@ pub async fn resolve_with_action(
         Some(n) => format!("{done}. {n}"),
         None => done.clone(),
     };
-    let mut trans = app_state.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await?;
     query("UPDATE exceptions SET status = 'RESOLVED', resolve_action_id = ?, resolve_ref_id = ?, resolve_note = ?,
             updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(chosen.action_id)

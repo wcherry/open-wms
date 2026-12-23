@@ -158,7 +158,7 @@ pub async fn post_user(path: web::Path<i64>, web::Json(dto): web::Json<InviteDto
     if first.is_empty() || last.is_empty() || first.len() > 128 || last.len() > 128 {
         return Err(FlowError::Invalid("A first and last name are needed".to_string()).into());
     }
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let company = require_carrier_company(&mut trans, company_id).await?;
     let taken: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE lower(email_address) = ? OR lower(username) = ?)")
         .bind(&email)
@@ -203,7 +203,7 @@ pub async fn post_user(path: web::Path<i64>, web::Json(dto): web::Json<InviteDto
 pub async fn post_reinvite(path: web::Path<(i64, i64)>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageUsers)?;
     let (company_id, user_id) = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let company = require_carrier_company(&mut trans, company_id).await?;
     let found: Option<(String, String)> = query_as("SELECT username, email_address FROM users WHERE id = ? AND company_id = ? AND role = 'carrier' AND active")
         .bind(user_id)
@@ -227,7 +227,7 @@ pub async fn post_reinvite(path: web::Path<(i64, i64)>, user: AuthenticatedUser,
 #[post("/invitations/accept")]
 pub async fn post_accept(web::Json(dto): web::Json<AcceptDto>, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     crate::auth::users::check_password(&dto.password)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let found: Option<(i64, i64, String)> = query_as(
         "SELECT i.id, u.id, u.username FROM user_invitations i JOIN users u ON u.id = i.user_id
          WHERE i.token_hash = ? AND i.used_at IS NULL AND datetime(i.expires_at) > datetime('now') AND u.active",

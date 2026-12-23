@@ -140,7 +140,7 @@ pub async fn get_tasks(web::Query(q): web::Query<HashMap<String, String>>, user:
         ref_type: q.get("refType").map(|r| r.trim().to_uppercase()).filter(|r| !r.is_empty()),
         ref_id: positive(&q, "refId")?,
     };
-    let mut trans = floor::begin_write(&app.pool).await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     floor::sync_floor_tasks(&mut trans, filter.warehouse_id, user.user_id).await.map_err(internal)?;
     trans.commit().await.map_err(internal)?;
     floor::suggest_putaways(&app, filter.warehouse_id, 20).await?;
@@ -225,7 +225,7 @@ pub async fn get_workers(web::Query(q): web::Query<HashMap<String, String>>, _us
 #[put("/tasks/workers/{id}")]
 pub async fn put_worker(path: web::Path<i64>, web::Json(body): web::Json<WorkerTasksDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     floor::set_worker(&mut trans, path.into_inner(), &body).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::NoContent().finish())
@@ -247,7 +247,7 @@ pub async fn get_task(path: web::Path<i64>, _user: AuthenticatedUser, app: web::
 #[put("/tasks/bulk")]
 pub async fn put_bulk(web::Json(body): web::Json<BulkTasksDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let tasks = floor::bulk(&mut trans, &body, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(tasks))
@@ -259,7 +259,7 @@ pub async fn put_bulk(web::Json(body): web::Json<BulkTasksDto>, user: Authentica
 #[put("/tasks/{id}/assign")]
 pub async fn put_assign(path: web::Path<i64>, web::Json(body): web::Json<AssignTaskDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let task = floor::assign(&mut trans, path.into_inner(), body.user_id, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(task))
@@ -271,7 +271,7 @@ pub async fn put_assign(path: web::Path<i64>, web::Json(body): web::Json<AssignT
 #[put("/tasks/{id}/priority")]
 pub async fn put_priority(path: web::Path<i64>, web::Json(body): web::Json<TaskPriorityDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let task = floor::set_priority(&mut trans, path.into_inner(), body.priority, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(task))
@@ -295,7 +295,7 @@ pub async fn put_release(path: web::Path<i64>, user: AuthenticatedUser, app: web
 
 async fn held(id: i64, held: bool, user: &AuthenticatedUser, app: &AppState) -> Result<HttpResponse, Error> {
     require(user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let task = floor::set_held(&mut trans, id, held, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(task))
@@ -310,7 +310,7 @@ async fn held(id: i64, held: bool, user: &AuthenticatedUser, app: &AppState) -> 
 #[put("/tasks/{id}/cancel")]
 pub async fn put_cancel(path: web::Path<i64>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let task = floor::cancel(&mut trans, path.into_inner(), user.user_id).await?;
     floor::sync_floor_tasks(&mut trans, Some(task.warehouse_id), user.user_id).await.map_err(internal)?;
     trans.commit().await.map_err(internal)?;
@@ -325,7 +325,7 @@ pub async fn put_cancel(path: web::Path<i64>, user: AuthenticatedUser, app: web:
 #[put("/tasks/{id}/start")]
 pub async fn put_start(path: web::Path<i64>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let task = floor::start(&mut trans, path.into_inner(), &user).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(task))
@@ -337,7 +337,7 @@ pub async fn put_start(path: web::Path<i64>, user: AuthenticatedUser, app: web::
 #[put("/tasks/{id}/pause")]
 pub async fn put_pause(path: web::Path<i64>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let task = floor::pause(&mut trans, path.into_inner(), &user).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(task))
@@ -352,7 +352,7 @@ pub async fn put_pause(path: web::Path<i64>, user: AuthenticatedUser, app: web::
 #[put("/tasks/{id}/skip")]
 pub async fn put_skip(path: web::Path<i64>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let task = floor::skip(&mut trans, path.into_inner(), &user).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(task))
@@ -375,7 +375,7 @@ pub async fn put_skip(path: web::Path<i64>, user: AuthenticatedUser, app: web::D
 pub async fn put_confirm(path: web::Path<i64>, web::Json(body): web::Json<ConfirmTaskBody>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
     let id = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let task = floor::find_task(&mut trans, id).await?;
     if task.held {
         return Err(FlowError::Conflict(format!("Task {id} is held by a supervisor")).into());
@@ -471,7 +471,7 @@ async fn refused(app: &AppState, id: i64, user: &AuthenticatedUser, e: FlowError
 pub async fn put_short(path: web::Path<i64>, web::Json(body): web::Json<ShortTaskDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
     let id = path.into_inner();
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let kind = floor::find_task(&mut trans, id).await?.kind;
     if kind != floor::kind::PICK {
         return Err(FlowError::Invalid(format!("Only a pick can be short; task {id} is a {kind}")).into());

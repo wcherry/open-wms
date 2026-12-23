@@ -315,3 +315,28 @@ async fn bad_badge_registrations_are_rejected() {
     let (status, _) = register_badge(&app, &user, 2, json!({ "badgePin": "1234", "deviceId": "phone-a" })).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+/// KI-115: write transactions take the lock up front. A deferred `pool.begin()` that reads and
+/// then writes fails with "database is locked" when another write lands in between.
+#[::core::prelude::v1::test]
+fn transactions_start_with_begin_write() {
+    fn walk(dir: &std::path::Path, found: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                if !path.ends_with("tests") { walk(&path, found); }
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                for (n, line) in text.lines().enumerate() {
+                    let code = line.split("//").next().unwrap_or("");
+                    if code.contains("pool.begin()") {
+                        found.push(format!("{}:{}", path.display(), n + 1));
+                    }
+                }
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut found);
+    assert!(found.is_empty(), "use crate::db::begin_write(&pool) instead of pool.begin(): {found:?}");
+}

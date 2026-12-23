@@ -146,7 +146,7 @@ pub async fn check_in(dto: &CheckInDto, user: &AuthenticatedUser, app: &AppState
     if state.as_ref().is_some_and(|s| s.len() > 2) {
         return Err(FlowError::Invalid("The license state is a 2-letter code".to_string()));
     }
-    let mut trans = pool.begin().await?;
+    let mut trans = crate::db::begin_write(&pool).await?;
     let warehouse: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM warehouses WHERE id = ? AND active)").bind(dto.warehouse_id).fetch_one(&mut *trans).await?;
     if !warehouse {
         return Err(FlowError::Invalid(format!("Unknown warehouse {}", dto.warehouse_id)));
@@ -371,7 +371,7 @@ async fn put_check_out(path: web::Path<i64>, body: Option<web::Json<CheckOutDto>
         Some(CHECKED_OUT) => return Err(ServiceError::Conflict(format!("Visit {id} is already checked out")).into()),
         _ => {}
     }
-    let mut trans = app.pool.begin().await.map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
     let departed = crate::yard::service::depart_for_visit(&mut trans, id, drop_trailer, user.user_id).await?;
     query("UPDATE container_details SET status = ?, checked_out_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, updated_by = ? WHERE id = ?")
         .bind(CHECKED_OUT)

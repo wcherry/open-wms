@@ -178,7 +178,7 @@ async fn require_no_draft(warehouse_id: i64, conn: &mut SqliteConnection) -> Flo
 /// empty floor when there is none.
 pub async fn create_draft(warehouse_id: i64, from: Option<i64>, app: &AppState, user_id: i64) -> FlowResult<LayoutDetail> {
     require_warehouse(warehouse_id, &app.pool).await?;
-    let mut tx = app.pool.begin().await?;
+    let mut tx = crate::db::begin_write(&app.pool).await?;
     require_no_draft(warehouse_id, &mut tx).await?;
     let source = match from {
         Some(id) => {
@@ -246,7 +246,7 @@ pub async fn save_draft(id: i64, dto: &DraftDto, pool: &SqlitePool, user_id: i64
         return Err(FlowError::Invalid("The floor needs a width and depth above 0".to_string()));
     }
     validate_objects(&dto.objects)?;
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(&pool).await?;
     let version = find_version(id, &mut tx).await?;
     if version.status != DRAFT {
         return Err(FlowError::Conflict(format!("Layout {id} is {}; only a draft can be changed", version.status.to_lowercase())));
@@ -272,7 +272,7 @@ pub async fn save_draft(id: i64, dto: &DraftDto, pool: &SqlitePool, user_id: i64
 }
 
 pub async fn discard_draft(id: i64, pool: &SqlitePool) -> FlowResult<()> {
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(&pool).await?;
     let version = find_version(id, &mut tx).await?;
     if version.status != DRAFT {
         return Err(FlowError::Conflict(format!("Layout {id} is {}; only a draft can be discarded", version.status.to_lowercase())));
@@ -490,7 +490,7 @@ pub async fn check_version(id: i64, app: &AppState) -> FlowResult<LayoutCheck> {
 /// hand-made locations, archives the old version. Refused with the problems (400) or the
 /// locations still in use (409); nothing changes then.
 pub async fn publish(id: i64, app: &AppState, user_id: i64) -> FlowResult<PublishResult> {
-    let mut tx = app.pool.begin().await?;
+    let mut tx = crate::db::begin_write(&app.pool).await?;
     let version = find_version(id, &mut tx).await?;
     if version.status != DRAFT {
         return Err(FlowError::Conflict(format!("Layout {id} is {}; only a draft can be published", version.status.to_lowercase())));
@@ -771,7 +771,7 @@ pub async fn import(warehouse_id: i64, data: LayoutExport, pool: &SqlitePool, us
         })
         .collect();
     validate_objects(&objects)?;
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(&pool).await?;
     require_no_draft(warehouse_id, &mut tx).await?;
     let id = insert_version(warehouse_id, DRAFT, &data.units, (data.floor_width, data.floor_depth, data.clear_height.max(0)), Some("Imported"), None, user_id, &mut tx).await?;
     insert_objects(id, &objects, &mut tx).await?;
@@ -856,7 +856,7 @@ pub async fn floor_size_inches(warehouse_id: i64, pool: &SqlitePool) -> FlowResu
 /// up off the floor.
 pub async fn set_floor_size(warehouse_id: i64, width_in: i64, depth_in: i64, app: &AppState, user_id: i64) -> FlowResult<()> {
     let (width, depth) = (inches_to_mm(width_in), inches_to_mm(depth_in));
-    let mut tx = app.pool.begin().await?;
+    let mut tx = crate::db::begin_write(&app.pool).await?;
     let published: Option<LayoutVersion> =
         query_as(sqlx::AssertSqlSafe(format!("SELECT {VERSION_COLUMNS} FROM layout_versions WHERE warehouse_id = ? AND status = 'PUBLISHED'")))
             .bind(warehouse_id)

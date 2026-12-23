@@ -4,7 +4,7 @@ This roadmap adds **end-to-end (E2E) tests**: a browser drives the real web app,
 
 It is modelled on the Playwright suite in the Neutrino repo (`neutrino/e2e/`). The parts worth copying and the parts that don't fit are listed in section 2. It sets the build order, what each step adds, how it runs locally and in CI, and what "done" means. It follows the Group [A](group-a-outbound.md) to [E](group-e-slotting-space.md) roadmaps.
 
-**Status (2026-12-23):** K1–K6 built on branch `feat/e2e-testing`, not yet merged. 110 Playwright tests (smoke, auth, 5 journeys, 4 module files, roles, tenants, axe) and 2 handheld tests pass locally against the image; the CI jobs `e2e` and `handheld` are written, and `handheld` hasn't run on Linux yet (KI-120). What differs from the plan is in section 7. **Decisions (2026-12-23):** every recommendation in section 6 is accepted:
+**Status (2026-12-23):** K1–K6 done. 110 Playwright tests (smoke, auth, 5 journeys, 4 module files, roles, tenants, axe) and 2 handheld tests pass locally against the image; both pass in CI (`handheld` on a Linux desktop build). Merged in #57. What differs from the plan is in section 7. **Decisions (2026-12-23):** every recommendation in section 6 is accepted:
 - **D1:** Playwright in `e2e/`, TypeScript, Chromium only.
 - **D2:** tests log in with a **`DEMO_PASSWORD`** setting, applied only when the demo seed loads.
 - **D3:** background work runs on demand through **`POST /api/rules/run`**, also a "Run now" button.

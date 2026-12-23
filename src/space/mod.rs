@@ -103,7 +103,7 @@ pub struct SnapshotResult {
 #[post("/space/snapshot")]
 async fn post_snapshot(web::Json(body): web::Json<SnapshotDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageSettings)?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let rows = service::snapshot(&mut trans, &app, body.warehouse_id).await?;
     trans.commit().await.map_err(internal)?;
     let alerts = service::region_alerts(&app, body.warehouse_id).await?;

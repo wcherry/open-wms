@@ -403,7 +403,7 @@ pub struct ExtraResult {
 /// Receives stock that wasn't on the ASN onto a new pallet of an open receiving load: RECEIVE
 /// rows with reason UNEXPECTED. Returns it and the QC holds placed (for `after_placed`).
 pub async fn receive_extra(app: &AppState, load_id: i64, dto: &ExtraDto, user_id: i64) -> FlowResult<(ExtraResult, Vec<i64>)> {
-    let mut trans = app.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app.pool).await?;
     let load = crate::loads::find_load(load_id, &mut trans).await?;
     if load.load_type != crate::loads::status::RECEIVING {
         return Err(FlowError::Invalid(format!("Load {load_id} isn't a receiving load")));
@@ -1236,7 +1236,7 @@ pub async fn set_status(app: &AppState, load_id: i64, to: &str, note: Option<&st
         return Err(FlowError::Invalid(format!("A receipt report's status is one of {}", status::ALL.join(", "))));
     }
     let note = text(note, 512, "note")?;
-    let mut trans = app.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app.pool).await?;
     let changed = query(
         "UPDATE receipt_reports SET status = ?, note = COALESCE(?, note),
             acknowledged_by = CASE WHEN ? = 'ACKNOWLEDGED' THEN ? ELSE NULL END,

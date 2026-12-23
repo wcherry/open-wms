@@ -276,7 +276,7 @@ pub async fn request(app: &AppState, dto: &AdjustmentDto, user_id: i64) -> FlowR
     if note.is_some_and(|n| n.chars().count() > 512) {
         return Err(FlowError::Invalid("The note is at most 512 characters".to_string()));
     }
-    let mut trans = app.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app.pool).await?;
     let reason = find_reason(&mut trans, dto.reason_code.trim()).await?;
     if !reason.active {
         return Err(FlowError::Invalid(format!("{} is retired", reason.code)));
@@ -361,7 +361,7 @@ async fn close_exception(conn: &mut SqliteConnection, id: i64, text: &str, user_
 /// requester can't (409). Closes its approval exception.
 pub async fn decide(app: &AppState, id: i64, approve: bool, dto: &DecisionDto, user_id: i64) -> FlowResult<Adjustment> {
     let note = dto.note.as_deref().map(str::trim).filter(|n| !n.is_empty()).map(|n| n.chars().take(512).collect::<String>());
-    let mut trans = app.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app.pool).await?;
     let a = find_adjustment(&mut trans, id).await?;
     if a.status != "PENDING_APPROVAL" {
         return Err(FlowError::Conflict(format!("Adjustment {id} is already {}", a.status.to_lowercase().replace('_', " "))));

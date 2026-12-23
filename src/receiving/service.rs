@@ -311,7 +311,7 @@ pub async fn suggest_putaway(pallet_id: i64, app_state: &AppState) -> FlowResult
 /// Stores the pallet's lots in the location with this scan code (the one suggested or any other
 /// that fits): they become `STORED` there.
 pub async fn put_away_pallet(pallet_id: i64, storage_scan_code: &str, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<PutawayResult> {
-    let mut trans = pool.begin().await?;
+    let mut trans = crate::db::begin_write(&pool).await?;
     let pallet = find_pallet(pallet_id, &mut trans).await?;
     // With the containers in it (design.md §16.7).
     let lots: Vec<Lot> = query_as("SELECT * FROM lots WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) ORDER BY id")
@@ -380,7 +380,7 @@ pub async fn move_lot(lot_id: i64, storage_id: i64, exception_id: i64, user: &Au
     let Some(location) = candidates.into_iter().find(|loc| loc.id == storage_id) else {
         return Err(FlowError::Invalid(format!("Lot {lot_id} can't be moved to storage location {storage_id}")));
     };
-    let mut trans = pool.begin().await?;
+    let mut trans = crate::db::begin_write(&pool).await?;
     let before = ledger::snapshot(&mut trans, &[lot_id]).await?;
     query("UPDATE lots SET storage_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(storage_id)

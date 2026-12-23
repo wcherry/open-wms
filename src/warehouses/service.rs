@@ -181,7 +181,7 @@ pub async fn update_pin(user: &AuthenticatedUser, worker_id: &i64, pin: &WorkerP
     }
     let requested_code = pin.badge_code.as_deref().map(str::trim).filter(|code| !code.is_empty());
 
-    let mut tx = pool.begin().await?;
+    let mut tx = crate::db::begin_write(&pool).await?;
     let user_id: Option<i64> = query_scalar("SELECT user_id FROM workers WHERE id = ? AND active")
         .bind(worker_id)
         .fetch_optional(&mut *tx)

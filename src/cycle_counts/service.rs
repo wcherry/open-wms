@@ -204,7 +204,7 @@ pub async fn schedule_counts(dto: &ScheduleCountsDto, user: &AuthenticatedUser, 
         return Err(FlowError::Invalid("Choose at least one storage location to count".to_string()));
     }
     let date = dto.scheduled_for.unwrap_or_else(|| Utc::now().date_naive());
-    let mut trans = pool.begin().await?;
+    let mut trans = crate::db::begin_write(&pool).await?;
     let mut result = ScheduledCounts { created: Vec::new(), skipped: Vec::new() };
     for &storage_id in &dto.storage_ids {
         let known: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM storage_space WHERE id = ? AND warehouse_id = ? AND active)")
@@ -228,7 +228,7 @@ pub async fn schedule_counts(dto: &ScheduleCountsDto, user: &AuthenticatedUser, 
 /// Records a count. Every lot stored in the location must be counted, and nothing else; any
 /// difference raises a cycle count variance exception.
 pub async fn submit_count(id: i64, dto: &SubmitCountDto, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<CycleCountDetail> {
-    let mut trans = app_state.pool.begin().await?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await?;
     let count = find_count(id, &mut trans).await?;
     if count.status != count_status::PENDING {
         return Err(FlowError::Conflict(format!("Cycle count {id} is {}; only pending counts can be submitted", count.status)));
@@ -315,7 +315,7 @@ pub async fn cancel_count(id: i64, user: &AuthenticatedUser, pool: &SqlitePool) 
 /// that changed since the count (moved, picked or already corrected) is left alone. Returns how
 /// many lots were corrected.
 pub async fn accept_count(id: i64, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<u64> {
-    let mut trans = pool.begin().await?;
+    let mut trans = crate::db::begin_write(&pool).await?;
     let count = find_count(id, &mut trans).await?;
     if count.status != count_status::COUNTED {
         return Err(FlowError::Invalid(format!("Cycle count {id} is {}; only counted counts can be accepted", count.status)));
@@ -368,7 +368,7 @@ pub async fn accept_count(id: i64, user: &AuthenticatedUser, pool: &SqlitePool) 
 
 /// Schedules a new count of the same location for today.
 pub async fn schedule_recount(id: i64, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<i64> {
-    let mut trans = pool.begin().await?;
+    let mut trans = crate::db::begin_write(&pool).await?;
     let count = find_count(id, &mut trans).await?;
     if has_pending_count(count.storage_id, &mut trans).await? {
         return Err(FlowError::Conflict(format!("{} already has a pending count", count.storage_name)));

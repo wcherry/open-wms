@@ -48,7 +48,7 @@ pub(crate) fn emitted(app: &AppState, result: &MoveResult, task_id: Option<i64>)
 pub async fn post_move(web::Json(body): web::Json<MoveDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require_floor(&user, &app.pool).await?;
     let source = body.source()?;
-    let mut trans = app.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let warehouse_id: Option<i64> = sqlx::query_scalar(match source {
         Source::Lot { .. } => "SELECT warehouse_id FROM lots WHERE id = ?",
         Source::Pallet(_) => "SELECT COALESCE(p.warehouse_id, (SELECT warehouse_id FROM lots WHERE pallet_id = p.id LIMIT 1)) FROM pallets p WHERE p.id = ?",
@@ -76,7 +76,7 @@ pub async fn post_move(web::Json(body): web::Json<MoveDto>, user: AuthenticatedU
 /// What a finished task sets off: a kit work order whose components are all in (design.md §16.9).
 pub(crate) async fn after_task_done(app: &AppState, task: &MoveTask, user_id: i64) -> Result<(), Error> {
     if let (Some(ledger::ref_type::KIT_WORK_ORDER), Some(wo)) = (task.ref_type.as_deref(), task.ref_id) {
-        let mut trans = app.pool.begin().await.map_err(internal)?;
+        let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
         crate::kitting::service::after_task(&mut trans, wo, user_id).await?;
         trans.commit().await.map_err(internal)?;
     }

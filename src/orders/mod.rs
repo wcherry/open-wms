@@ -113,7 +113,7 @@ fn emit_created(app_state: &AppState, id: i64, dto: &OrderDto) {
 #[post("/orders")]
 pub async fn post_order(web::Json(body): web::Json<OrderDto>, user: AuthenticatedUser, app_state: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let mut trans = app_state.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await.map_err(internal)?;
     let id = create_order(&mut trans, &body, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     emit_created(&app_state, id, &body);
@@ -148,7 +148,7 @@ pub async fn post_import_orders(
     if warehouse_id <= 0 {
         return Err(ServiceError::BadRequest("warehouseId is required".to_string()).into());
     }
-    let mut trans = app_state.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await.map_err(internal)?;
     let (result, _) = import_orders(&mut trans, warehouse_id, &body, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     for o in &result.created {
@@ -183,7 +183,7 @@ pub async fn put_order(
 ) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
     let id = path.into_inner();
-    let mut trans = app_state.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await.map_err(internal)?;
     update_order(&mut trans, id, &body, user.user_id).await?;
     let detail = find_detail(&mut trans, id).await?;
     trans.commit().await.map_err(internal)?;
@@ -216,7 +216,7 @@ pub async fn put_order_status(
 ) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
     let id = path.into_inner();
-    let mut trans = app_state.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await.map_err(internal)?;
     let change = act_on_order(&mut trans, id, &body, user.user_id).await?;
     let detail = find_detail(&mut trans, id).await?;
     trans.commit().await.map_err(internal)?;
@@ -270,7 +270,7 @@ pub async fn post_load_orders(
 ) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
     let load_id = path.into_inner();
-    let mut trans = app_state.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await.map_err(internal)?;
     let order_ids = plan_onto_load(&mut trans, load_id, &body, user.user_id).await?;
     let lines = crate::picking::find_lines(load_id, &mut trans).await.map_err(FlowError::from)?;
     trans.commit().await.map_err(internal)?;
@@ -297,7 +297,7 @@ pub async fn post_load_orders(
 pub async fn delete_load_order(path: web::Path<(i64, i64)>, user: AuthenticatedUser, app_state: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
     let (load_id, order_id) = path.into_inner();
-    let mut trans = app_state.pool.begin().await.map_err(internal)?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await.map_err(internal)?;
     unplan_from_load(&mut trans, load_id, order_id, user.user_id).await?;
     let changes = refresh_orders(&mut trans, &[order_id], user.user_id).await?;
     trans.commit().await.map_err(internal)?;

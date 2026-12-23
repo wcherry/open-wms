@@ -130,12 +130,12 @@ pub async fn next_task(
 ) -> Result<Option<WorkTask>, crate::common::FlowError> {
     use crate::tasks::floor;
     let skip_minutes = app_state.get_setting_as_i64_or_default(warehouse_id, "task_skip_minutes", 10);
-    let mut trans = floor::begin_write(&app_state.pool).await?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await?;
     crate::tasks::service::sync_pick_tasks(&mut trans, user.user_id).await?;
     floor::sync_floor_tasks(&mut trans, Some(warehouse_id), user.user_id).await?;
     trans.commit().await?;
     floor::suggest_putaways(app_state, Some(warehouse_id), 20).await?;
-    let mut trans = floor::begin_write(&app_state.pool).await?;
+    let mut trans = crate::db::begin_write(&app_state.pool).await?;
     for id in skip.iter().filter_map(|k| k.split_once(':')).filter_map(|(_, id)| id.parse::<i64>().ok()) {
         // A task that is someone else's, finished or in a cart's tote isn't skipped.
         let _ = floor::skip(&mut trans, id, user).await;
