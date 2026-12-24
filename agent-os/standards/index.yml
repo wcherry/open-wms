@@ -33,8 +33,6 @@ backend:
 frontend:
   accessibility:
     description: Needs description - run /index-standards
-  base-props:
-    description: Shared BaseProps interface for page components and modal prop conventions
   components:
     description: Needs description - run /index-standards
   css:
@@ -42,9 +40,11 @@ frontend:
   responsive:
     description: Needs description - run /index-standards
   service-layer:
-    description: All API calls via service.ts functions, never direct fetch
+    description: API calls through api() in service.ts, read with TanStack Query, errors shown from ApiError
   typescript-types:
     description: Domain types in schema.ts vs co-located component prop interfaces
+  ui-components:
+    description: Build pages from src/ui (DataTable, FormDialog, StatusChip, pickers), when a plain table is right, and adding a component; rules in agent_docs/ui-ux-standards.md
 
 global:
   coding-style:

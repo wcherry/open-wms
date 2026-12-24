@@ -78,7 +78,7 @@ test('mark a notification read', async ({ page }) => {
 
 test('report CSVs download with a header row', async ({ page }) => {
   await page.goto('/reports');
-  // Adjustments' CSV is a link to the API; the others fetch and save a file.
+  // Adjustments' CSV is DataTable's link to the API; the others fetch and save a file.
   for (const [tab, role, header] of [
     ['Inventory valuation', 'button', /sku/i],
     ['Adjustments', 'link', /reason/i],
@@ -89,7 +89,7 @@ test('report CSVs download with a header row', async ({ page }) => {
     // The panel re-renders as its data loads; click once it has.
     await page.waitForLoadState('networkidle');
     const download = page.waitForEvent('download');
-    await page.getByRole('main').getByRole(role, { name: 'CSV', exact: true }).click();
+    await page.getByRole('main').getByRole(role, { name: 'Download CSV', exact: true }).click();
     const file = await (await download).path();
     const text = await readFile(file, 'utf8');
     expect(text.split('\n')[0], `${tab} CSV header`).toMatch(header);

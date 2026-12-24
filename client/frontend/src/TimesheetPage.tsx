@@ -1,94 +1,58 @@
-import React, { useEffect, useState } from 'react';
-import { FormControl, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@mui/material';
-import InventoryDetailsModal from './InventoryDetailsModal';
-import { BaseProps, Inventory, Timesheet, Warehouse } from './schema';
-import { formatShortDate, startOfWeek } from './helper';
-import { fetchAll } from './service';
-import WarehouseDropdown from './components/WarehouseDropdown';
-import TimeFrameDropdown from './components/TimeFrameDropdown';
-import Title from './components/Title';
-import SearchBar from './components/SearchBar';
-import PanelBar from './components/PanelBar';
-import BasicTable from './components/BasicTable';
-import { start } from 'repl';
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
-import dayjs, { Dayjs } from 'dayjs';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Timesheet } from './schema';
+import { api } from './service';
 import Page from './components/Page';
+import { addDays, localToday } from './zonedTime';
+import { localeSettings } from './locale';
+import { DataTable, DateField, PageHeader, formatDay, formatNumber, type Column } from './ui';
 
-export default function InventoryPage(props : BaseProps) {
-  const [loading, setLoading] = useState<boolean>(true);
-  const [startWeek, setStartWeek] = useState(dayjs(startOfWeek(new Date())));
-  const [timesheets, setTimesheets] = useState<[]>([]);
-  const [showDetailsModal, setShowDetailsModal] = useState(false);
-  const [selectedInventory, setSelectedInventory] = useState<Inventory|null>(null);
-  
-  const getTimesheets = async () => {
-    const timesheets = await fetchAll('/api/workers/timeclocks', {startWeek: formatShortDate(startWeek.toDate())});
-    setTimesheets(timesheets.map((timesheet: Timesheet) => {  return  {
-        userId: `${timesheet.userId} (${timesheet.username})`,
-        fullName: timesheet.fullName,
-        normal: timesheet.normalTimeWorked/60,
-        overtime: timesheet.overtimeWorked/60,
-        monday: timesheet.days[0]?.totalTimeHours,
-        tuesday: timesheet.days[1]?.totalTimeHours,
-        wednesday: timesheet.days[2]?.totalTimeHours,
-        thursday: timesheet.days[3]?.totalTimeHours,
-        friday: timesheet.days[4]?.totalTimeHours,
-        saturday: timesheet.days[5]?.totalTimeHours,
-        sunday: timesheet.days[6]?.totalTimeHours,
-      }}
-    ));
+/** The Monday of a day's week (YYYY-MM-DD in, YYYY-MM-DD out). */
+function mondayOf(day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return addDays(day, weekday === 0 ? -6 : 1 - weekday);
+}
 
-  };
+const hours = (h: number | null | undefined) => (h ? formatNumber(h, { maximumFractionDigits: 2 }) : '');
 
-  useEffect(()=>{getTimesheets()},
-  [startWeek])
+/** Workforce → Timesheets: each worker's hours by day for one week, Monday to Sunday. */
+export default function TimesheetPage() {
+  const [week, setWeek] = useState(() => mondayOf(localToday(localeSettings().timeZone)));
+  const sheets = useQuery({
+    queryKey: ['timesheets', week],
+    queryFn: () => api<Timesheet[]>('GET', `/api/workers/timeclocks?startWeek=${week}`),
+  });
 
-  useEffect(() => {
-    console.log('Loading...');
-    const p = getTimesheets();
-    p.then(() => setLoading(false));
-  }, []);
-
-  const handleRefreshData = async () => {
-    console.log('Refreshing...');
-
-    setLoading(true);
-    const p = getTimesheets();
-    p.then(() => setLoading(false));
-  }
-
-  const handleDateChange = (date: any) => {
-    setStartWeek(() => dayjs(startOfWeek(date)));
-  }
-
-  const handleHelp = () => {
-    console.log("Help clicked")
-  }
-
-  const headers = [
-    { id: 'userId', label: 'User ID'},
-    { id: 'fullName', label: 'Full Name'},
-    { id: 'normal', label: 'Normal Hours'},
-    { id: 'overtime', label: 'Overtime Hours'},
-    { id: 'monday',label: 'Monday'},
-    { id: 'tuesday' ,label: 'Tuesday'},
-    { id: 'wednesday', label: 'Wednesday'},
-    { id: 'thursday', label: 'Thursday'},
-    { id: 'friday', label: 'Friday'},
-    { id: 'saturday', label: 'Saturday'},
-    { id: 'sunday', label: 'Sunday'},
+  const columns: Column<Timesheet>[] = [
+    { id: 'fullName', header: 'Worker', sortable: true, cell: (t) => t.fullName || t.username },
+    { id: 'username', header: 'Username', sortable: true },
+    { id: 'normalTimeWorked', header: 'Normal', unit: 'h', numeric: true, sortable: true, cell: (t) => hours(t.normalTimeWorked / 60) },
+    { id: 'overtimeWorked', header: 'Overtime', unit: 'h', numeric: true, sortable: true, cell: (t) => hours(t.overtimeWorked / 60) },
+    ...[0, 1, 2, 3, 4, 5, 6].map((i): Column<Timesheet> => ({
+      id: `day${i}`,
+      header: formatDay(addDays(week, i), { weekday: 'short', day: 'numeric' }),
+      numeric: true,
+      cell: (t) => hours((t.days[i] as { totalTimeHours?: number } | undefined)?.totalTimeHours),
+    })),
   ];
 
   return (
     <Page>
-      {/* <InventoryDetailsModal value={selectedInventory} show={showDetailsModal} onCancel={handleCloseDetailsModal} setNotification={props.setNotification}/> */}
-      <PanelBar title="Timesheet">
-        <DatePicker value={startWeek}
-          onChange={(newValue) => newValue && handleDateChange(newValue)}/>
-        {/* <SearchBar /> */}
-      </PanelBar>
-      <BasicTable key='userId' loading={loading} refreshData={handleRefreshData} headers={headers} data={timesheets} onRowClick={() => {}}/>
+      <PageHeader title="Timesheet" subtitle={`Week of ${formatDay(week)}`}>
+        <DateField label="Week of" value={week} onChange={(d) => d && setWeek(mondayOf(d))} />
+      </PageHeader>
+      <DataTable<Timesheet>
+        label="Hours worked"
+        columns={columns}
+        rows={sheets.data}
+        rowKey={(t) => t.userId}
+        loading={sheets.isPending}
+        error={sheets.error}
+        onRetry={() => sheets.refetch()}
+        empty="Nobody clocked in this week."
+        defaultSort={{ id: 'fullName', direction: 'asc' }}
+      />
     </Page>
   );
 }

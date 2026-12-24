@@ -189,6 +189,7 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 | PUT | `/containers/{id}/unnest` | `put_unnest` | FLOOR_WORK | ✅ | |
 | POST | `/replenishment/run` | `post_replenishment_run` | MANAGE_OPERATIONS | ✅ | `{warehouseId}`; `{created, noReserve}`; no reserve raises code 5 |
 | PUT | `/transfers/{id}/status` | `put_transfer_status` | MANAGE_OPERATIONS | ✅ | PICKING (shipping load, FEFO), IN_TRANSIT (TRANSFER_OUT, receiving load in the other warehouse) or CANCELLED |
+| GET | `/items?search&warehouseId&limit` | `get_items` | any | ✅ | Items whose SKU or name contains `search`, with what's on hand (in `warehouseId`, or everywhere), for the web item picker; up to `limit` (default 20) |
 | POST | `/items` | `post_item` | admin | ✅ | Takes `unitCost` (for the valuation report) |
 | PATCH | `/items` | `patch_items` | admin | ✅ | Bulk upsert by SKU in one transaction. A repeated SKU: the last entry wins. New items get a new id and a base unit. Takes `unitCost`, and `uoms` (merged: units not sent are kept; design.md §16.2). |
 
@@ -517,7 +518,7 @@ Carrier users may call only these, `/me`, `/me/password` and `/logout`; everythi
 | `/maintenance` | `MaintenancePage` | maintenance endpoints | ✅ Filters, Report issue (with photo), and a detail dialog to assign, resolve and view or replace the photo |
 | `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, by lot, costing method, CSV, print), Cost of goods shipped (dates, CSV, ledger CSV; §16.10), Timesheets (CSV download), Manifest / BOL (simple or VICS format; print; `?tab=manifest&loadId=N&format=vics`), Packing lists (every order on a load; `?tab=packing&loadId=N`), Vendor accuracy (by vendor and month, CSV; `?tab=vendors`, §19.2) |
 
-Shared components: `BasicTable`, `PanelBar`, `Page`, `Title`, `Spacer`, `SearchBar`, `WarehouseDropdown`, `TimeFrameDropdown`, `BarCode`, `QRCode`.
+Shared components (design.md §9, Group M): `src/ui/` — `DataTable`, `PageHeader`, `Section`, `StatusChip`, `KeyValueList`, `StatTile`, `Quantity`, `DateTime`, `Duration`, `Progress`, `ParetoChart`, `TrendChart`, `EmptyState`, `ErrorAlert`, `Loading`, `FormDialog`, `DetailDialog`, `ConfirmDialog` with `useConfirm()`, toasts with `useNotify()`, `SelectField`, `NumberField`, `DateField`, `DateTimeField`, `SearchField`, `ScanField`, `WarehouseSelect`, `ItemPicker`, `LocationPicker`, `CsvImportDialog`, `PaperSheet` — each with Storybook stories (`yarn storybook`). `src/components/` keeps `Page`, `BarCode` and `QRCode`.
 
 App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by permission), `auth.tsx` (session, `RequireAuth`, `RequirePermission`), `queryClient.ts` (React Query), `locale.ts` (dates in the warehouse `time_zone` and `country_code`), `api-types.ts` (generated from the OpenAPI document; `cargo run -- --generate-clients`). Unknown routes show "Page not found".
 

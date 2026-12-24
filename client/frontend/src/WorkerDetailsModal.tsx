@@ -1,215 +1,95 @@
-import React, { useState, useEffect } from 'react';
-import {Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@mui/material';
-import { AuthUser, BaseProps, WorkerSummary, Worker, Dictionary, Warehouse } from './schema';
-import { create, fetchAll } from './service';
+import React, { useEffect, useState } from 'react';
+import { Autocomplete, Button, Stack, TextField, Typography } from '@mui/material';
+import { useQuery } from '@tanstack/react-query';
+import { AuthUser, Dictionary, Worker, WorkerSummary } from './schema';
+import { api } from './service';
 import { formatPhoneNumberLive, getDict } from './helper';
+import { useAuth } from './auth';
+import { DetailDialog, FormDialog, KeyValueList, SelectField, WarehouseSelect, useNotify } from './ui';
 
-import Chip from '@mui/material/Chip';
-import Autocomplete from '@mui/material/Autocomplete';
-import UserRegisterModal from './UserDeviceRegisterModal';
+const SKILLS = ['Forklift', 'Pallet jack', 'Maintenance'];
+const SHIFTS = [{ n: 1, name: 'Daytime' }, { n: 2, name: 'Swing' }, { n: 3, name: 'Overnight' }];
 
-const skills = ["Forklift", "Pallet Jack", "Maintanice"]; 
-
-
-interface WorkerDetailsModalProps extends BaseProps {
-  value : WorkerSummary | null;
-  onClose?: Function;
+interface WorkerDetailsModalProps {
+  /** The worker to show, or null to add one. */
+  value: WorkerSummary | null;
   show: boolean;
+  /** `changed` when a worker was added. */
+  onClose: (changed: boolean) => void;
+  /** Register a handheld for the worker shown. */
+  onRegister?: (worker: WorkerSummary) => void;
 }
 
-export default function WorkerDetailsModal({
-  value,
-  onClose,
-  show,
-}: WorkerDetailsModalProps) {
-  const [visible, setVisible] = useState(show);
-  const [readyToSave, setReadyToSave] = useState(false);
-  const [showUserRegisterModal, setShowUserRegisterModal] = useState(false);
-  const [users, setUsers] = useState<AuthUser[]>([]);
-  const [settings, setSettings] = useState<Dictionary<Dictionary<string>> | null>(null);
-  const [selectedUser, setSelectedUser] = useState<AuthUser | null>(null);
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [selectedWarehouse, setSelectedWarehouse] = useState<number>(0);
-  const [selectedShift, setSelectedShift] = useState<number>(1);
-  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
-  const [worker, setWorker] = useState<{phoneNumber: string, firstName: string,lastName: string}>({phoneNumber: '', firstName: '', lastName: ''});
+/**
+ * A worker: adding one from a user account, or the facts of one. A worker's name and email are
+ * the user account's; the server has no update for a worker yet (known-issues.md), so an
+ * existing worker is shown, not edited.
+ */
+export default function WorkerDetailsModal({ value, show, onClose, onRegister }: WorkerDetailsModalProps) {
+  if (value) {
+    return (
+      <DetailDialog open={show} onClose={() => onClose(false)} maxWidth="sm" title={`Worker ${value.username}`}
+        actions={onRegister && <Button onClick={() => onRegister(value)}>Register a handheld</Button>}>
+        <KeyValueList columns={2} items={[
+          { label: 'Name', value: [value.firstName, value.lastName].filter(Boolean).join(' ') },
+          { label: 'Email', value: value.emailAddress },
+          { label: 'Phone', value: value.phoneNumber },
+          { label: 'Role', value: value.role },
+          { label: 'Warehouse', value: value.warehouse },
+          { label: 'Shift', value: value.shift },
+          { label: 'Skills', value: value.skills },
+          { label: 'Badge', value: value.badgeCode ? 'Registered' : 'None yet', copy: value.badgeCode ?? undefined },
+        ]} />
+      </DetailDialog>
+    );
+  }
+  return <AddWorkerDialog show={show} onClose={onClose} />;
+}
 
-  const getUsers = async () => {
-    const users = await fetchAll(`/api/users?filter=workers`);
-    setUsers(users);
+function AddWorkerDialog({ show, onClose }: { show: boolean; onClose: (changed: boolean) => void }) {
+  const notify = useNotify();
+  const { can } = useAuth();
+  const [userId, setUserId] = useState<number | null>(null);
+  const [phone, setPhone] = useState('');
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  const [shift, setShift] = useState<number | null>(1);
+  const [skills, setSkills] = useState<string[]>([]);
+  const users = useQuery({ queryKey: ['users', 'workers'], enabled: show, queryFn: () => api<AuthUser[]>('GET', '/api/users?filter=workers') });
+  const settings = useQuery({ queryKey: ['settings', 'warehouse'], enabled: show, queryFn: () => api<Dictionary<Dictionary<string>>>('GET', '/api/settings/warehouse') });
+  useEffect(() => { if (show) { setUserId(null); setPhone(''); setShift(1); setSkills([]); } }, [show]);
+  const user = users.data?.find((u) => u.id === userId);
+
+  const save = async () => {
+    const worker: Worker = {
+      firstName: user?.firstName ?? '', lastName: user?.lastName ?? '', emailAddress: user?.emailAddress ?? '',
+      phoneNumber: phone, skills: skills.join(','), defaultWarehouseId: warehouseId!, defaultShiftNumber: shift!, userId: userId!, defaultRole: 'worker',
+    } as Worker;
+    await api('POST', '/api/workers', worker);
+    notify(`Added ${user?.username ?? 'the worker'} as a worker`);
+    onClose(true);
+  };
+  const hours = (n: number) => {
+    const w = String(warehouseId ?? 0);
+    const from = getDict(settings.data ?? null, w, `shift_${n}_start_time`);
+    const to = getDict(settings.data ?? null, w, `shift_${n}_end_time`);
+    return from && to ? ` ${from}–${to}` : '';
   };
 
-  const getSettings = async () => {
-    const settings = await fetchAll(`/api/settings/warehouse`);
-    setSettings(settings);
-  };
-
-  const getWarehouses = async () => {
-    const warehouses = await fetchAll(`/api/warehouses`);
-    setWarehouses(warehouses);
-  };
-
-  const saveWorker = async () => {
-    const newWorker: Worker = {
-      firstName: worker.firstName,
-      lastName: worker.lastName,
-      phoneNumber: worker.phoneNumber,
-      skills: selectedSkills.join(","),
-      defaultWarehouseId: selectedWarehouse,
-      defaultShiftNumber: selectedShift,
-      userId: selectedUser?.id || 0,
-      emailAddress: selectedUser?.emailAddress || '',
-      defaultRole: 'worker'
-    }
-    await create(`/api/workers`, newWorker);
-  }
-
-  useEffect(() => {
-    getUsers();
-    getSettings();
-    getWarehouses();
-    setVisible(show);
-    if(value) {
-      setWorker({phoneNumber: value.phoneNumber || '', firstName: value.firstName || '', lastName: value.lastName || ''});
-    } else {
-      setWorker({phoneNumber: '', firstName: '', lastName: ''});
-    }
-  }, [show, value]);
-
-  const handleSave = async () => {
-    setVisible(false);
-    await saveWorker();
-    onClose == null || onClose();
-  };
-
-  const handleClose = () => {
-    setVisible(false);
-    onClose == null || onClose();
-  };
-
-  const handleUserChange = (event: any) => {
-    console.log("User changed to " + event.target.value);
-    let user = users.filter((it) => event.target.value === it.username)[0];
-    setSelectedUser(() => user);
-    setWorker({...worker, firstName: user.firstName, lastName: user.lastName});
-  }
-
-  const handleRegisterUser = () => {
-    console.log("Register user clicked");
-    setShowUserRegisterModal(true);
-  }
-
-  const handlePhoneNumber = (event: any) => {
-    let updatedWorker = {...worker}
-    let phoneNumber = event.target.value;
-    updatedWorker.phoneNumber = formatPhoneNumberLive(phoneNumber);
-    setWorker(updatedWorker);    
-  }
-
-  const handleWarehouseChange = (event: any) => {
-    let warehouse = event.target.value;
-    console.log("Warehouse changed to " + warehouse);
-    setSelectedWarehouse(() => parseInt(warehouse));
-    //setSelectedWarehouse(parseInt(warehouse));
-  }
-
-  const handleShiftChange = (event: any) => {
-    setSelectedShift(() => event.target.value);
-  }
-
-  const onTagsChange = (event: any, values: string[]) => {
-    console.log("SKILLS:", values.join(","));
-    setSelectedSkills(values);
-  }
-  
   return (
-    <Dialog open={visible} maxWidth="sm" fullWidth>
-      {/* <UserRegisterModal scanCode={''} workerId={0} show={showUserRegisterModal} onCancel={() => setShowUserRegisterModal(false)} /> */}
-      <DialogTitle>{value ? `Update ${value.username}` : "Create New Worker"}</DialogTitle>
-      <DialogContent dividers>
-        <div>
-          <FormControl style={{width: "200px"}}>
-            <InputLabel id="user-select-label">User</InputLabel>
-            <Select
-              labelId="user-select-label"
-              id="user-select"
-              value={selectedUser?.username || ''}
-              label="All"
-              onChange={handleUserChange}
-              data-test-id="user-select"
-            >
-              {users.map(it => <MenuItem key={it.username} value={it.username}>{it.username}</MenuItem>)}
-            </Select>
-          </FormControl>           
-          <Button variant="contained" color="primary" onClick={handleRegisterUser} style={{verticalAlign: "bottom", marginLeft: "32px"}}>New User</Button>
-          </div>
-          <small><i>{selectedUser?.emailAddress || ''}</i></small>
-          <FormControl fullWidth margin='normal'>
-            <InputLabel id="user-first-name-label">First Name</InputLabel>
-            <Input placeholder='Enter first name' value={worker.firstName} onChange={(event) => setWorker({...worker, firstName: event.target.value})}></Input>
-          </FormControl> 
-          <FormControl fullWidth margin='normal'>
-            <InputLabel id="user-first-name-label">Last Name</InputLabel>
-            <Input placeholder='Enter last name'  value={worker.lastName} onChange={(event) => setWorker({...worker, firstName: event.target.value})}></Input>
-          </FormControl> 
-          <FormControl fullWidth margin='normal'>
-            <InputLabel id="user-first-name-label">Phone Number</InputLabel>
-            <Input value={worker.phoneNumber} placeholder='Enter phone number' type='tel' onChange={handlePhoneNumber} />
-          </FormControl>
-          <FormControl style={{width: "240px"}}>
-          <InputLabel id="demo-simple-select-label">Warehouse</InputLabel>
-          <Select
-            labelId="demo-simple-select-label"
-            id="demo-simple-select"
-            value={selectedWarehouse}
-            label="None"
-            onChange={handleWarehouseChange}
-          >
-            <MenuItem key={0} value={0}>None</MenuItem>
-            {warehouses.map(it => <MenuItem key={it.id} value={it.id}>{it.name}</MenuItem>)}
-          </Select>
-        </FormControl>
-          <FormControl style={{width: "240px", marginLeft: "68px"}}>
-            <InputLabel id="user-select-label">Shift</InputLabel>
-            <Select
-              labelId="shift-select-label"
-              id="shift-select"
-              value={selectedShift}
-              // label="All"
-              onChange={handleShiftChange}
-              data-test-id="shift-select"
-            >
-              <MenuItem key={1} value={1}>{`Daytime   ${getDict(settings, selectedWarehouse.toString(), "shift_1_start_time")} - ${getDict(settings, selectedWarehouse.toString(), "shift_1_end_time")}`}</MenuItem>
-              <MenuItem key={2} value={2}>{`Swing     ${getDict(settings, selectedWarehouse.toString(), "shift_2_start_time")} - ${getDict(settings, selectedWarehouse.toString(), "shift_2_end_time")}`}</MenuItem>
-              <MenuItem key={3} value={3}>{`Overnight ${getDict(settings, selectedWarehouse.toString(), "shift_3_start_time")} - ${getDict(settings, selectedWarehouse.toString(), "shift_3_end_time")}`}</MenuItem>
-            </Select>
-          </FormControl>           
-          {/* <FormControl fullWidth margin='normal'>
-            <InputLabel id="user-first-name-label">Skills</InputLabel>
-            <Input placeholder='Enter skills with comma between'  value={worker.lastName} onChange={(event) => setWorker({...worker, firstName: event.target.value})}></Input>
-          </FormControl>  */}
-          <Autocomplete
-            multiple
-            id="tags-standard"
-            options={skills}
-            //getOptionLabel={(option) => option.title}
-            defaultValue={[]}
-            onChange={onTagsChange}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                variant="standard"
-                label="Skills..."
-                placeholder="Add Skills..."
-                onChange={(event) => console.log(`SKILLS2: ${event.target.value}`)}
-              />
-            )}
-          />      
-      </DialogContent>
-      <DialogActions>
-        <Button variant="contained" color="primary" onClick={handleClose}>Close</Button>
-        <Button variant="contained" onClick={handleSave} disabled={readyToSave}>Save</Button>
-      </DialogActions>
-    </Dialog>
-  )
+    <FormDialog open={show} onClose={() => onClose(false)} title="Add a worker" submitLabel="Add worker" onSubmit={save} closeOnSuccess={false}
+      submitDisabled={!userId || !warehouseId || !shift || !can('MANAGE_WORKFORCE')}>
+      <SelectField label="User" value={userId} onChange={setUserId} required size="medium" fullWidth
+        helperText={user ? `${[user.firstName, user.lastName].filter(Boolean).join(' ')} · ${user.emailAddress}` : 'Make the user account on the Users page first.'}
+        options={(users.data ?? []).map((u) => ({ value: u.id!, label: u.username }))} />
+      <TextField label="Phone number" type="tel" value={phone} onChange={(e) => setPhone(formatPhoneNumberLive(e.target.value))} />
+      <Stack direction="row" spacing={2}>
+        <WarehouseSelect value={warehouseId} onChange={setWarehouseId} pickFirst required size="medium" fullWidth />
+        <SelectField label="Shift" value={shift} onChange={setShift} required size="medium" fullWidth
+          options={SHIFTS.map((s) => ({ value: s.n, label: `${s.name}${hours(s.n)}` }))} />
+      </Stack>
+      <Autocomplete multiple options={SKILLS} value={skills} onChange={(_, v) => setSkills(v)} freeSolo
+        renderInput={(params) => <TextField {...params} label="Skills" placeholder="Add a skill" />} />
+      <Typography variant="caption" color="text.secondary">Register the worker's handheld from the list once they are added.</Typography>
+    </FormDialog>
+  );
 }

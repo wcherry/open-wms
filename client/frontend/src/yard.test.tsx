@@ -1,12 +1,17 @@
+import { floorReady } from './theme/themes/floorReady';
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ConfirmProvider, NotificationProvider } from './ui';
 import { vi } from 'vitest';
 import YardPage, { DwellReport, MoveDialog, hoursMinutes } from './YardPage';
 import FloorMap from './FloorMap';
 import GatePage from './GatePage';
 import type { Yard } from './api-types';
+import { LocalizationProvider } from '@mui/x-date-pickers';
+import { MemoryRouter } from 'react-router';
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 
 type Call = { url: string; method: string; body?: any };
 
@@ -51,7 +56,9 @@ function mockApi() {
 }
 
 const show = (element: React.ReactNode) => render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{element}</QueryClientProvider>,
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><NotificationProvider><ConfirmProvider>
+    <LocalizationProvider dateAdapter={AdapterDayjs}><MemoryRouter>{element}</MemoryRouter></LocalizationProvider>
+  </ConfirmProvider></NotificationProvider></QueryClientProvider>,
 );
 
 afterEach(() => vi.restoreAllMocks());
@@ -63,8 +70,7 @@ test('hours and minutes', () => {
 
 test('the yard lists trailers with where they are, their clocks and their moves', async () => {
   const calls = mockApi();
-  const note = vi.fn();
-  show(<YardPage setNotification={note} />);
+  show(<YardPage />);
   const rowOf = async (n: string) => (await screen.findAllByText(n)).map((e) => e.closest('tr')).find(Boolean)!;
   const row = await rowOf('T11');
   expect(within(row).getByText('Spot S1')).toBeInTheDocument();
@@ -76,7 +82,7 @@ test('the yard lists trailers with where they are, their clocks and their moves'
   expect(within(docked).getByText(/To Spot P1/)).toBeInTheDocument();
   await userEvent.click(within(docked).getByRole('button', { name: 'Cancel' }));
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url === '/api/tasks/44/cancel')).toBe(true));
-  expect(note).toHaveBeenCalledWith('Cancelled the yard move');
+  expect(await screen.findByText('Cancelled the yard move')).toBeInTheDocument();
 });
 
 test('a move offers only free docks and spots and sends the choice', async () => {
@@ -97,7 +103,7 @@ test('the dwell report shows detention by carrier and month, with a CSV link', a
   show(<DwellReport warehouseId={1} />);
   const row = (await screen.findByText('Demo Freight')).closest('tr')!;
   expect(within(row).getByText('3.2')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'CSV' }).getAttribute('href')).toMatch(/^\/api\/reports\/yard-dwell\?warehouseId=1&from=.*&format=csv$/);
+  expect(screen.getByRole('link', { name: 'Download CSV' }).getAttribute('href')).toMatch(/^\/api\/reports\/yard-dwell\?warehouseId=1&from=.*&format=csv$/);
 });
 
 test('the map draws yard spots and trailers, outlined red past their free time', () => {
@@ -105,12 +111,12 @@ test('the map draws yard spots and trailers, outlined red past their free time',
   expect(container.querySelector('svg')!.getAttribute('viewBox')).toContain('1400');
   expect(screen.getByText('S1')).toBeInTheDocument();
   const mark = screen.getByText('T11').closest('g')!;
-  expect(mark.querySelector('rect')!.getAttribute('stroke')).toBe('#c62828');
+  expect(mark.querySelector('rect')!.getAttribute('stroke')).toBe(floorReady.palettes.light.status.danger.fill);
 });
 
 test('the gate hooks a trailer from the yard and drops one at check-out', async () => {
   const calls = mockApi();
-  show(<GatePage setNotification={() => {}} />);
+  show(<GatePage />);
   await userEvent.click(await screen.findByLabelText('Take a trailer from the yard'));
   await userEvent.click(await screen.findByRole('option', { name: /T11 · Spot S1/ }));
   await userEvent.type(screen.getByTestId('plate'), 'B 1');

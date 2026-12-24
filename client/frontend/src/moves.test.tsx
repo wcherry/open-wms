@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 import { AuthProvider } from './auth';
 import { MoveLotDialog } from './Moves';
 import TransfersPage from './Transfers';
+import { ConfirmProvider, NotificationProvider } from './ui';
 
 type Call = { url: string; method: string; body?: any };
 
@@ -47,12 +48,11 @@ test('a picking transfer can be shipped', async () => {
     if (c.url.endsWith('/status')) return { transfer: { ...transfer, status: 'IN_TRANSIT', receivingLoadId: 41 }, shortages: [] };
     return [];
   });
-  const notify = vi.fn();
   const session = { user: { id: 1, username: 'sup', role: 'supervisor' } as any, permissions: ['MANAGE_OPERATIONS' as const], tenant: 'default' };
-  render(<QueryClientProvider client={client()}><MemoryRouter><AuthProvider initial={session}><TransfersPage setNotification={notify} /></AuthProvider></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={client()}><MemoryRouter><AuthProvider initial={session}><NotificationProvider><ConfirmProvider><TransfersPage /></ConfirmProvider></NotificationProvider></AuthProvider></MemoryRouter></QueryClientProvider>);
   expect(await screen.findByText('Fresno → Bakersfield')).toBeInTheDocument();
   expect(screen.getByText('S-1: 70 / 70')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Ship' }));
-  await waitFor(() => expect(notify).toHaveBeenCalledWith('Transfer 7 is in transit'));
+  expect(await screen.findByText('Transfer 7 is in transit')).toBeInTheDocument();
   expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ url: '/api/transfers/7/status', body: { status: 'IN_TRANSIT' } });
 });

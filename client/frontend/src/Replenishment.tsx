@@ -1,17 +1,16 @@
 /** Pick faces and replenishment (design.md §16.6): faces with their fill levels, the editor,
  * and Replenish now. REPLENISH tasks show on the Moves page. */
 import React, { useEffect, useState } from 'react';
-import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Paper, Stack, Table, TableBody,
-  TableCell, TableHead, TableRow, TextField, Typography, Checkbox,
-} from '@mui/material';
+import { Box, Button, Chip, LinearProgress, Stack, TextField, Typography } from '@mui/material';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, errorMessage, fetchAll } from './service';
+import { api, errorMessage } from './service';
 import { useAuth } from './auth';
 import Page from './components/Page';
-import PanelBar from './components/PanelBar';
 import type { FaceSuggestion, PickFace, PickFaceDto, ReplenishmentRun } from './api-types';
-import type { BaseProps, Storage, Warehouse } from './schema';
+import {
+  DataTable, DetailDialog, ErrorAlert, FormDialog, ItemPicker, LocationPicker, NumberField, PageHeader, Section, StatusChip, WarehouseSelect,
+  useConfirm, useNotify, type Column, type RowKey,
+} from './ui';
 
 /** The face's fill between 0 and max, with min marked. */
 export function FillBar({ face }: { face: PickFace }) {
@@ -25,73 +24,58 @@ export function FillBar({ face }: { face: PickFace }) {
   );
 }
 
+type FaceForm = { storageId: number | null; sku: string | null; min: number | null; max: number | null; uom: string; replenishUom: string };
+const blankFace: FaceForm = { storageId: null, sku: null, min: null, max: null, uom: '', replenishUom: '' };
+
 function FaceDialog({ open, warehouseId, face, onClose, onDone }: { open: boolean; warehouseId: number; face: PickFace | null; onClose: () => void; onDone: (f: PickFace) => void }) {
-  const [form, setForm] = useState({ storageId: 0, sku: '', min: '', max: '', uom: '', replenishUom: '' });
-  const [locations, setLocations] = useState<Storage[]>([]);
-  const [error, setError] = useState('');
+  const [form, setForm] = useState<FaceForm>(blankFace);
   useEffect(() => {
     if (!open) return;
-    setError('');
-    setForm(face ? { storageId: face.storageId, sku: face.sku, min: String(face.minQty), max: String(face.maxQty), uom: '', replenishUom: face.replenishUom ?? '' }
-      : { storageId: 0, sku: '', min: '', max: '', uom: '', replenishUom: '' });
-    if (warehouseId) fetchAll(`/api/warehouses/${warehouseId}/storage`).then((l: Storage[]) => setLocations(l.filter((s) => !['QUARANTINE', 'CROSS_DOCK'].includes(s.spaceType ?? ''))));
-  }, [open, face, warehouseId]);
-  const ready = form.storageId > 0 && form.sku.trim() && Number(form.max) > 0 && Number(form.min) <= Number(form.max);
+    setForm(face ? { storageId: face.storageId, sku: face.sku, min: face.minQty, max: face.maxQty, uom: '', replenishUom: face.replenishUom ?? '' } : blankFace);
+  }, [open, face]);
+  const ready = !!form.storageId && !!form.sku?.trim() && !!form.max && (form.min ?? 0) <= form.max;
   const save = async () => {
-    setError('');
     const body: PickFaceDto = {
-      storageId: form.storageId, sku: form.sku.trim(), minQty: Number(form.min || 0), maxQty: Number(form.max),
+      storageId: form.storageId!, sku: form.sku!.trim(), minQty: form.min ?? 0, maxQty: form.max!,
       uom: form.uom.trim() || undefined, replenishUom: form.replenishUom.trim() || undefined,
     };
-    try {
-      onDone(face ? await api<PickFace>('PUT', `/api/pick-faces/${face.id}`, body) : await api<PickFace>('POST', '/api/pick-faces', body));
-      onClose();
-    } catch (e) { setError(errorMessage(e)); }
+    onDone(face ? await api<PickFace>('PUT', `/api/pick-faces/${face.id}`, body) : await api<PickFace>('POST', '/api/pick-faces', body));
   };
-  const num = (k: 'min' | 'max') => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value.replace(/\D/g, '') });
+  const tooLow = form.min !== null && form.max !== null && form.min > form.max ? 'Min is more than max' : undefined;
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>{face ? `Pick face ${face.storageName}` : 'New pick face'}</DialogTitle>
-      <DialogContent>
-        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-        <Stack spacing={2} sx={{ mt: 1 }}>
-          <TextField select label="Location" value={form.storageId || ''} onChange={(e) => setForm({ ...form, storageId: Number(e.target.value) })}>
-            {locations.map((l) => <MenuItem key={l.id} value={l.id}>{l.name} ({l.scanCode})</MenuItem>)}
-          </TextField>
-          <TextField label="SKU" value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} />
-          <Stack direction="row" spacing={2}>
-            <TextField label="Min" value={form.min} onChange={num('min')} />
-            <TextField label="Max" value={form.max} onChange={num('max')} />
-            <TextField label="In unit" placeholder="base" value={form.uom} onChange={(e) => setForm({ ...form, uom: e.target.value })} />
-          </Stack>
-          <TextField label="Refill in whole (unit, e.g. CASE)" value={form.replenishUom} onChange={(e) => setForm({ ...form, replenishUom: e.target.value })} />
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" disabled={!ready} onClick={save}>Save</Button>
-      </DialogActions>
-    </Dialog>
+    <FormDialog open={open} onClose={onClose} maxWidth="xs" title={face ? `Pick face ${face.storageName}` : 'New pick face'} submitLabel="Save pick face"
+      onSubmit={save} submitDisabled={!ready}>
+      <LocationPicker warehouseId={warehouseId} value={form.storageId} onChange={(storageId) => setForm({ ...form, storageId })} required size="medium"
+        filter={(l) => !['QUARANTINE', 'CROSS_DOCK'].includes(l.spaceType ?? '')} />
+      <ItemPicker label="SKU" value={form.sku} onChange={(sku) => setForm({ ...form, sku })} warehouseId={warehouseId} required size="medium" />
+      <Stack direction="row" spacing={2}>
+        <NumberField label="Min" value={form.min} onChange={(min) => setForm({ ...form, min })} integer min={0} error={tooLow} size="medium" />
+        <NumberField label="Max" value={form.max} onChange={(max) => setForm({ ...form, max })} integer min={1} required size="medium" />
+        <TextField label="In unit" placeholder="base" value={form.uom} onChange={(e) => setForm({ ...form, uom: e.target.value })} />
+      </Stack>
+      <TextField label="Refill in whole (unit, e.g. CASE)" value={form.replenishUom} onChange={(e) => setForm({ ...form, replenishUom: e.target.value })} />
+    </FormDialog>
   );
 }
 
 /** Min and max from demand (design.md §20.1): pick which to apply. */
 function SuggestionsDialog({ open, warehouseId, faces, onClose, onDone }: { open: boolean; warehouseId: number; faces: PickFace[]; onClose: () => void; onDone: (n: number) => void }) {
-  const [rows, setRows] = useState<FaceSuggestion[] | null>(null);
-  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [picked, setPicked] = useState<Set<RowKey>>(new Set());
   const [error, setError] = useState('');
+  const rows = useQuery({
+    queryKey: ['face-suggestions', warehouseId],
+    enabled: open && warehouseId > 0,
+    queryFn: () => api<FaceSuggestion[]>('GET', `/api/velocity/face-suggestions?warehouseId=${warehouseId}`),
+  });
   useEffect(() => {
-    if (!open) return;
-    setRows(null); setError('');
-    api<FaceSuggestion[]>('GET', `/api/velocity/face-suggestions?warehouseId=${warehouseId}`)
-      .then((s) => { setRows(s); setPicked(new Set(s.filter((x) => x.suggestedMin !== x.minQty || x.suggestedMax !== x.maxQty).map((x) => x.faceId))); })
-      .catch((e) => setError(errorMessage(e)));
-  }, [open, warehouseId]);
+    if (open && rows.data) setPicked(new Set(rows.data.filter((x) => x.suggestedMin !== x.minQty || x.suggestedMax !== x.maxQty).map((x) => x.faceId)));
+  }, [open, rows.data]);
+  useEffect(() => { if (open) setError(''); }, [open]);
   const apply = async () => {
     setError('');
     let n = 0;
     try {
-      for (const s of (rows ?? []).filter((x) => picked.has(x.faceId))) {
+      for (const s of (rows.data ?? []).filter((x) => picked.has(x.faceId))) {
         const f = faces.find((x) => x.id === s.faceId);
         await api('PUT', `/api/pick-faces/${s.faceId}`, { storageId: s.storageId, sku: s.sku, minQty: s.suggestedMin, maxQty: s.suggestedMax, replenishUom: f?.replenishUom ?? undefined } as PickFaceDto);
         n += 1;
@@ -100,110 +84,96 @@ function SuggestionsDialog({ open, warehouseId, faces, onClose, onDone }: { open
     } catch (e) { setError(`${n ? `Applied ${n}, then: ` : ''}${errorMessage(e)}`); }
   };
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>Min and max from demand</DialogTitle>
-      <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-          From each SKU's average daily picks in the ABC window: min covers face_min_days, max face_max_days, no more than fits in the location.
-        </Typography>
-        {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
-        {rows && rows.length === 0 && <Typography>No suggestions: run the ABC analysis, and faces need picks in its window.</Typography>}
-        {rows && rows.length > 0 && (
-          <Table size="small">
-            <TableHead><TableRow><TableCell padding="checkbox" /><TableCell>Face</TableCell><TableCell>SKU</TableCell><TableCell align="right">Per day</TableCell>
-              <TableCell align="right">Min now → suggested</TableCell><TableCell align="right">Max now → suggested</TableCell></TableRow></TableHead>
-            <TableBody>
-              {rows.map((s) => (
-                <TableRow key={s.faceId}>
-                  <TableCell padding="checkbox"><Checkbox checked={picked.has(s.faceId)} slotProps={{ input: { 'aria-label': `Apply ${s.storageName}` } }}
-                    onChange={() => { const p = new Set(picked); if (p.has(s.faceId)) p.delete(s.faceId); else p.add(s.faceId); setPicked(p); }} /></TableCell>
-                  <TableCell>{s.storageName}</TableCell>
-                  <TableCell>{s.sku} <Chip size="small" label={s.abcClass} /></TableCell>
-                  <TableCell align="right">{s.avgDailyUnits}</TableCell>
-                  <TableCell align="right">{s.minQty} → {s.suggestedMin}</TableCell>
-                  <TableCell align="right">{s.maxQty} → {s.suggestedMax}{s.capped && <Typography variant="caption" sx={{ display: "block" }}>capped: {s.fitsUnits} fit</Typography>}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" disabled={picked.size === 0} onClick={apply}>Apply {picked.size}</Button>
-      </DialogActions>
-    </Dialog>
+    <DetailDialog open={open} onClose={onClose} maxWidth="md" title="Min and max from demand" closeLabel="Cancel"
+      actions={<Button variant="outlined" disabled={picked.size === 0} onClick={apply}>Apply {picked.size}</Button>}>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        From each SKU's average daily picks in the ABC window: min covers face_min_days, max face_max_days, no more than fits in the location.
+      </Typography>
+      <ErrorAlert error={error || null} sx={{ mb: 1 }} />
+      <DataTable label="Suggested min and max" rows={rows.data} rowKey={(s) => s.faceId} loading={rows.isPending} error={rows.error} rowLabel={(s) => s.storageName}
+        empty="No suggestions: run the ABC analysis, and faces need picks in its window."
+        selection={{ selected: picked, onChange: setPicked }}
+        columns={[
+          { id: 'storageName', header: 'Face' },
+          { id: 'sku', header: 'SKU', cell: (s) => <>{s.sku} <Chip size="small" variant="outlined" label={s.abcClass} /></> },
+          { id: 'avgDailyUnits', header: 'Per day', numeric: true },
+          { id: 'min', header: 'Min now → suggested', numeric: true, cell: (s) => `${s.minQty} → ${s.suggestedMin}` },
+          { id: 'max', header: 'Max now → suggested', numeric: true, cell: (s) => (
+            <>{s.maxQty} → {s.suggestedMax}{s.capped && <Typography variant="caption" sx={{ display: 'block' }}>capped: {s.fitsUnits} fit</Typography>}</>
+          ) },
+        ]} />
+    </DetailDialog>
   );
 }
 
+const faceColumns: Column<PickFace>[] = [
+  { id: 'storageName', header: 'Face', sortable: true, cell: (f) => <>{f.storageName} <Typography component="span" variant="caption" color="text.secondary">{f.storageScanCode}</Typography></> },
+  { id: 'sku', header: 'SKU', sortable: true, cell: (f) => `${f.sku}${f.itemName ? ` · ${f.itemName}` : ''}` },
+  { id: 'fill', header: 'Fill (available / max)', sortValue: (f) => f.available / f.maxQty, sortable: true, cell: (f) => (
+    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><FillBar face={f} /><span>{f.available} / {f.maxQty}</span></Stack>
+  ) },
+  { id: 'minQty', header: 'Min', numeric: true },
+  { id: 'replenishUom', header: 'Refill unit', cell: (f) => f.replenishUom ?? 'base' },
+  { id: 'task', header: 'Replenishment', cell: (f) => (f.taskId ? (
+    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+      <span>Task {f.taskId}: {f.taskQty}</span>{f.taskStatus && <StatusChip status={f.taskStatus} kind="task" />}
+    </Stack>
+  ) : f.available < f.minQty ? <StatusChip status="BELOW_MIN" tone="danger" label="below min" /> : '') },
+];
+
 /** Inventory → Replenishment. */
-export default function ReplenishmentPage({ setNotification }: BaseProps) {
+export default function ReplenishmentPage() {
+  const notify = useNotify();
+  const confirm = useConfirm();
   const { can } = useAuth();
   const queryClient = useQueryClient();
-  const [warehouseId, setWarehouseId] = useState(0);
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
   const [editing, setEditing] = useState<PickFace | null | undefined>(undefined);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
   const [suggesting, setSuggesting] = useState(false);
-  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => api<Warehouse[]>('GET', '/api/warehouses') });
-  useEffect(() => { if (!warehouseId && warehouses.data?.length) setWarehouseId(warehouses.data[0].id); }, [warehouses.data, warehouseId]);
-  const faces = useQuery({ queryKey: ['pick-faces', warehouseId], enabled: warehouseId > 0, queryFn: () => api<PickFace[]>('GET', `/api/pick-faces?warehouseId=${warehouseId}`) });
+  const faces = useQuery({ queryKey: ['pick-faces', warehouseId], enabled: !!warehouseId, queryFn: () => api<PickFace[]>('GET', `/api/pick-faces?warehouseId=${warehouseId}`) });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['pick-faces'] });
   const manage = can('MANAGE_OPERATIONS');
 
   const replenish = async () => {
-    setError('');
+    setError(null);
     try {
       const r = await api<ReplenishmentRun>('POST', '/api/replenishment/run', { warehouseId });
       const none = r.noReserve.map((f) => f.storageName).join(', ');
-      setNotification(`Created ${r.created.length} replenishment task${r.created.length === 1 ? '' : 's'}${none ? `; no reserve for ${none}` : ''}`);
+      notify(`Created ${r.created.length} replenishment task${r.created.length === 1 ? '' : 's'}${none ? `; no reserve for ${none}` : ''}`);
       refresh();
-    } catch (e) { setError(errorMessage(e)); }
+    } catch (e) { setError(e); }
   };
   const retire = async (f: PickFace) => {
-    setError('');
-    try { await api('DELETE', `/api/pick-faces/${f.id}`); setNotification(`${f.storageName} is no longer a pick face`); refresh(); } catch (e) { setError(errorMessage(e)); }
+    if (!(await confirm({ title: `Retire pick face ${f.storageName}?`, confirmLabel: 'Retire pick face', body: 'The location stays; it is no longer refilled from reserve.' }))) return;
+    setError(null);
+    try { await api('DELETE', `/api/pick-faces/${f.id}`); notify(`${f.storageName} is no longer a pick face`); refresh(); } catch (e) { setError(e); }
   };
 
   return (
     <Page>
-      <PanelBar title="Replenishment">
-        <TextField select size="small" label="Warehouse" value={warehouseId || ''} onChange={(e) => setWarehouseId(Number(e.target.value))} sx={{ minWidth: 180 }}>
-          {(warehouses.data ?? []).map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-        </TextField>
-        {manage && <Button onClick={() => setEditing(null)}>New pick face</Button>}
-        {manage && <Button onClick={() => setSuggesting(true)}>Suggest min/max</Button>}
-        {manage && <Button variant="contained" onClick={replenish}>Replenish now</Button>}
-      </PanelBar>
-      <Paper sx={{ p: 2 }}>
-        <Typography color="text.secondary" sx={{ mb: 2 }}>
-          Faces below min get a replenishment task from reserve (first to expire first); the tasks are on the Moves page and the handheld's Move tasks.
-        </Typography>
-        {error && <Alert severity="error" onClose={() => setError('')} sx={{ mb: 2 }}>{error}</Alert>}
-        <Table size="small">
-          <TableHead>
-            <TableRow><TableCell>Face</TableCell><TableCell>SKU</TableCell><TableCell>Fill (available / max)</TableCell><TableCell>Min</TableCell>
-              <TableCell>Refill unit</TableCell><TableCell>Replenishment</TableCell><TableCell /></TableRow>
-          </TableHead>
-          <TableBody>
-            {(faces.data ?? []).length === 0 && <TableRow><TableCell colSpan={7}>No pick faces.</TableCell></TableRow>}
-            {(faces.data ?? []).map((f) => (
-              <TableRow key={f.id}>
-                <TableCell>{f.storageName} <Typography component="span" variant="caption" color="text.secondary">{f.storageScanCode}</Typography></TableCell>
-                <TableCell>{f.sku}{f.itemName ? ` · ${f.itemName}` : ''}</TableCell>
-                <TableCell><Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><FillBar face={f} /><span>{f.available} / {f.maxQty}</span></Stack></TableCell>
-                <TableCell>{f.minQty}</TableCell>
-                <TableCell>{f.replenishUom ?? 'base'}</TableCell>
-                <TableCell>{f.taskId ? <Chip size="small" color="info" label={`task ${f.taskId}: ${f.taskQty} ${f.taskStatus?.toLowerCase()}`} /> : f.available < f.minQty ? <Chip size="small" color="error" label="below min" /> : ''}</TableCell>
-                <TableCell>{manage && <><Button size="small" onClick={() => setEditing(f)}>Edit</Button><Button size="small" color="inherit" onClick={() => retire(f)}>Retire</Button></>}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Paper>
-      <FaceDialog open={editing !== undefined} warehouseId={warehouseId} face={editing ?? null} onClose={() => setEditing(undefined)}
-        onDone={(f) => { setNotification(`Saved pick face ${f.storageName}`); refresh(); }} />
-      <SuggestionsDialog open={suggesting} warehouseId={warehouseId} faces={faces.data ?? []} onClose={() => setSuggesting(false)}
-        onDone={(n) => { setNotification(`Updated ${n} pick face${n === 1 ? '' : 's'}`); refresh(); }} />
+      <PageHeader title="Replenishment"
+        subtitle="Faces below min get a replenishment task from reserve (first to expire first); the tasks are on the Moves page and the handheld's Move tasks."
+        actions={manage && (
+          <>
+            <Button onClick={() => setEditing(null)}>New pick face</Button>
+            <Button onClick={() => setSuggesting(true)}>Suggest min/max</Button>
+            <Button variant="contained" disabled={!warehouseId} onClick={replenish}>Replenish now</Button>
+          </>
+        )}>
+        <WarehouseSelect value={warehouseId} onChange={setWarehouseId} pickFirst />
+      </PageHeader>
+      <ErrorAlert error={error} onClose={() => setError(null)} sx={{ mb: 2 }} />
+      <Section>
+        <DataTable label="Pick faces" columns={faceColumns} rows={faces.data} rowKey={(f) => f.id} loading={!!warehouseId && faces.isPending}
+          error={faces.error} onRetry={() => faces.refetch()} rowTone={(f) => (f.available < f.minQty && !f.taskId ? 'danger' : undefined)}
+          empty={{ title: 'No pick faces.', children: manage ? 'Make a location a pick face to keep it filled from reserve.' : undefined }}
+          actions={manage ? (f) => <><Button size="small" onClick={() => setEditing(f)}>Edit</Button><Button size="small" color="inherit" onClick={() => retire(f)}>Retire</Button></> : undefined} />
+      </Section>
+      <FaceDialog open={editing !== undefined} warehouseId={warehouseId ?? 0} face={editing ?? null} onClose={() => setEditing(undefined)}
+        onDone={(f) => { notify(`Saved pick face ${f.storageName}`); refresh(); }} />
+      <SuggestionsDialog open={suggesting} warehouseId={warehouseId ?? 0} faces={faces.data ?? []} onClose={() => setSuggesting(false)}
+        onDone={(n) => { notify(`Updated ${n} pick face${n === 1 ? '' : 's'}`); refresh(); }} />
     </Page>
   );
 }

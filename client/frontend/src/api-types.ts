@@ -1556,6 +1556,16 @@ export interface ItemFreight {
   sku?: string;
 }
 
+// An item's units of measure, largest first (design.md §16.2).
+// An item found by search: for pickers (the web app's item picker, design.md §9).
+export interface ItemMatch {
+  defaultUom?: string | null;
+  name: string;
+  // Units in stock (not shipped, expired or removed), in all warehouses or the one asked for
+  onHand: number;
+  sku: string;
+}
+
 // One of an item's units.
 export interface ItemUom {
   depth?: number | null;

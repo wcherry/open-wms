@@ -1,14 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Table, TableBody, TableCell,
-  TableHead, TableRow, TextField, Typography, Select, MenuItem,
-} from '@mui/material';
+import { Alert, Box, Button, MenuItem, Select, Stack, TextField, Typography } from '@mui/material';
 import { Allocation, HistoryEntry, Load, LoadLine, Pallet, Pick, StorageLocation } from './schema';
 import { api, errorMessage } from './service';
 import { ExtraPanel, ReceiptReportView, ReceivePanel } from './ReceiptParts';
 import { LabelDialog } from './LabelParts';
-import { formatShortDate, formatShortDateTime } from './helper';
 import BarCode from './components/BarCode';
+import {
+  DataTable, DateTime, DetailDialog, ErrorAlert, KeyValueList, Section, StatusChip, formatDay, humanize, humanizeTitle, useConfirm, useNotify, type Column,
+} from './ui';
 
 interface LoadDetailsModalProps {
   value: Load | undefined;
@@ -16,15 +15,9 @@ interface LoadDetailsModalProps {
   onClose: () => void;
   /** Called after anything on the load changed, so the list can refresh. */
   onChanged?: () => void;
-  setNotification: (message: string) => void;
 }
 
-const statusLabel = (status: string) => status.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
-export function StatusChip({ status }: { status: string }) {
-  const color = status === 'COMPLETED' ? 'success' : status === 'CANCELLED' ? 'default' : status === 'SCHEDULED' ? 'info' : 'warning';
-  return <Chip size="small" color={color} label={statusLabel(status)} />;
-}
 
 /** What the floor does next with an inbound pallet. */
 function palletStep(pallet: Pallet): 'RECEIVE' | 'PUTAWAY' | 'STORED' | 'EMPTY' {
@@ -39,7 +32,9 @@ function palletStep(pallet: Pallet): 'RECEIVE' | 'PUTAWAY' | 'STORED' | 'EMPTY' 
  * A load's details and the work on it: moving it through its lifecycle, receiving and putting
  * away pallets (receiving loads), and allocating and confirming FEFO picks (shipping loads).
  */
-export default function LoadDetailsModal({ value, show, onClose, onChanged, setNotification }: LoadDetailsModalProps) {
+export default function LoadDetailsModal({ value, show, onClose, onChanged }: LoadDetailsModalProps) {
+  const notify = useNotify();
+  const confirm = useConfirm();
   const [load, setLoad] = useState<Load | undefined>(value);
   const [pallets, setPallets] = useState<Pallet[]>([]);
   const [lines, setLines] = useState<LoadLine[]>([]);
@@ -104,7 +99,7 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
     setError('');
     try {
       const message = await action();
-      if (message) setNotification(message);
+      if (message) notify(message);
       await refresh();
       onChanged?.();
     } catch (e) {
@@ -114,11 +109,16 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
     }
   };
 
-  const moveTo = (status: string) =>
-    run(async () => {
+  const moveTo = async (status: string) => {
+    if (status === 'CANCELLED' && !(await confirm({
+      title: `Cancel load ${load!.id}?`, confirmLabel: 'Cancel load', cancelLabel: 'Keep load',
+      body: "Its open picks and tasks are cancelled and its dock is freed. This can't be undone.",
+    }))) return;
+    return run(async () => {
       await api('PUT', `/api/loads/${load!.id}/status`, { status });
-      return `Load ${load!.id} is now ${statusLabel(status).toLowerCase()}`;
+      return `Load ${load!.id} is now ${humanize(status)}`;
     });
+  };
 
   /** After a receipt or an extra: show what happened and refresh. */
   const received = (message: string) =>
@@ -167,41 +167,60 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
       return `Picked ${pick.qty} × ${pick.sku}`;
     });
 
-  const cancelPick = (pick: Pick) =>
-    run(async () => {
+  const cancelPick = async (pick: Pick) => {
+    if (!(await confirm({ title: `Cancel the pick of ${pick.qty} × ${pick.sku}?`, confirmLabel: 'Cancel pick', cancelLabel: 'Keep pick',
+      body: 'The stock is no longer held for this load. Allocate again to pick it.' }))) return;
+    return run(async () => {
       await api('DELETE', `/api/loads/${load!.id}/picks/${pick.id}`);
       return `Cancelled the pick of ${pick.qty} × ${pick.sku}`;
     });
+  };
 
   if (!load) return null;
   const open = load.status !== 'COMPLETED' && load.status !== 'CANCELLED';
+  const pickColumns: Column<Pick>[] = [
+    { id: 'sku', header: 'SKU' },
+    { id: 'qty', header: 'Qty', numeric: true },
+    { id: 'bestBy', header: 'Best by', cell: (p) => formatDay(p.itemBestByDate as unknown as string) },
+    { id: 'from', header: 'From', cell: (p) => `${p.storageName ?? 'dock'}${p.fromPalletScanCode ? ` (${p.fromPalletScanCode})` : ''}` },
+    { id: 'status', header: 'Status', cell: (p) => <StatusChip status={p.status} /> },
+    { id: 'task', header: 'Task', cell: (p) => (p.taskStatus ? `${humanizeTitle(p.taskStatus)}${p.assignedToName ? ` (${p.assignedToName})` : ''}` : '—') },
+    { id: 'onto', header: 'Onto pallet', cell: (p) => (p.status === 'PENDING' && open ? (
+      <Stack spacing={0.5}>
+        <TextField size="small" placeholder="Scan pallet" value={pickPallet[p.id] ?? ''} slotProps={{ htmlInput: { 'aria-label': `Pallet for the pick of ${p.sku}` } }}
+          onChange={(e) => setPickPallet({ ...pickPallet, [p.id]: e.target.value })} />
+        <TextField size="small" placeholder="Serials, if tracked" value={pickSerials[p.id] ?? ''} slotProps={{ htmlInput: { 'aria-label': `Serials for the pick of ${p.sku}` } }}
+          onChange={(e) => setPickSerials({ ...pickSerials, [p.id]: e.target.value })} />
+      </Stack>
+    ) : p.palletScanCode) },
+  ];
 
   return (
-    <Dialog open={show} maxWidth="lg" fullWidth onClose={onClose}>
-      <DialogTitle>
-        <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-          <span>Load {String(load.id).padStart(6, '0')} · {load.type === 'SHIPPING' ? 'Shipping' : 'Receiving'}</span>
-          <StatusChip status={load.status} />
-        </Stack>
-      </DialogTitle>
-      <DialogContent dividers>
-        <Stack direction="row" spacing={4} sx={{ mb: 2 }}>
-          <Typography>Reference: <b>{load.referenceNumber || '–'}</b></Typography>
-          <Typography>Dock: <b>{load.dockName ?? 'none'}</b></Typography>
-          <Typography>Expected: <b>{formatShortDateTime(load.expectedDelivery)}</b></Typography>
-          {load.actualDelivery && <Typography>Arrived: <b>{formatShortDateTime(load.actualDelivery)}</b></Typography>}
-          {load.completedAt && <Typography>Completed: <b>{formatShortDateTime(load.completedAt)}</b></Typography>}
-          {load.type === 'RECEIVING' && (open ? (
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-              <Typography>Vendor:</Typography>
+    <DetailDialog open={show} onClose={onClose}
+      title={`Load ${String(load.id).padStart(6, '0')} · ${load.type === 'SHIPPING' ? 'Shipping' : 'Receiving'}`}
+      status={<StatusChip status={load.status} kind="load" />}
+      actions={(
+        <>
+          <Button onClick={() => window.open(`/reports?tab=manifest&loadId=${load.id}${load.type === 'SHIPPING' ? '&format=vics' : ''}`, '_blank')}>{load.type === 'SHIPPING' ? 'Print BOL' : 'Manifest'}</Button>
+          {load.type === 'SHIPPING' && <Button onClick={() => window.open(`/reports?tab=packing&loadId=${load.id}`, '_blank')}>Packing lists</Button>}
+        </>
+      )}>
+        <Box sx={{ mb: 2 }}>
+          <KeyValueList columns={3} items={[
+            { label: 'Reference', value: load.referenceNumber },
+            { label: 'Dock', value: load.dockName ?? 'none' },
+            { label: 'Expected', value: <DateTime value={load.expectedDelivery as unknown as string} /> },
+            { label: 'Arrived', value: load.actualDelivery ? <DateTime value={load.actualDelivery as unknown as string} /> : null },
+            { label: 'Completed', value: load.completedAt ? <DateTime value={load.completedAt as unknown as string} /> : null },
+            ...(load.type === 'RECEIVING' ? [{ label: 'Vendor', value: open ? (
               <Select size="small" variant="standard" value={load.vendorCompanyId ?? ''} displayEmpty disabled={busy}
                 onChange={(e) => { const v = e.target.value as number | ''; setVendor(v === '' ? null : Number(v)); }} inputProps={{ 'aria-label': 'Vendor' }}>
                 <MenuItem value="">None</MenuItem>
                 {vendors.map((v) => <MenuItem key={v.id} value={v.id}>{v.name}</MenuItem>)}
               </Select>
-            </Stack>
-          ) : <Typography>Vendor: <b>{load.vendorName ?? 'none'}</b></Typography>)}
-        </Stack>
+            ) : (load.vendorName ?? 'none') }] : []),
+          ]} />
+        </Box>
 
         {load.nextStatuses?.length > 0 && (
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
@@ -209,13 +228,13 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
             {load.nextStatuses.map((status) => (
               <Button key={status} size="small" disabled={busy} variant={status === 'CANCELLED' ? 'outlined' : 'contained'}
                 color={status === 'CANCELLED' ? 'error' : 'primary'} onClick={() => moveTo(status)}>
-                {statusLabel(status)}
+                {humanizeTitle(status)}
               </Button>
             ))}
           </Stack>
         )}
 
-        {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
+        <ErrorAlert error={error || null} onClose={() => setError('')} sx={{ mb: 2 }} />
 
         {receiving && (
           <ReceivePanel key={receiving.id} load={load} pallet={receiving} onDone={received} onCancel={() => setReceiving(null)} />
@@ -247,136 +266,77 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged, setN
 
         {load.type === 'SHIPPING' && (
           <>
-            <Stack direction="row" sx={{ alignItems: 'center', mb: 1 }}>
-              <Typography variant="h6" sx={{ flexGrow: 1 }}>Lines</Typography>
-              {open && <Button variant="contained" disabled={busy} onClick={allocate}>Allocate stock (FEFO)</Button>}
-            </Stack>
-            <Table size="small" sx={{ mb: 2 }}>
-              <TableHead><TableRow><TableCell>Order</TableCell><TableCell>SKU</TableCell><TableCell>Item</TableCell><TableCell>Qty</TableCell><TableCell>Allocated</TableCell><TableCell>Picked</TableCell></TableRow></TableHead>
-              <TableBody>
-                {lines.map((line) => (
-                  <TableRow key={line.id}>
-                    <TableCell>{line.orderNumber ?? '–'}</TableCell><TableCell>{line.sku}</TableCell><TableCell>{line.name}</TableCell><TableCell>{line.qty}</TableCell>
-                    <TableCell>{line.allocated}</TableCell><TableCell>{line.picked}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <Section plain title="Lines" actions={open && <Button variant="contained" disabled={busy} onClick={allocate}>Allocate stock (FEFO)</Button>}>
+              <DataTable label="Load lines" rowKey={(l) => l.id} rows={lines} empty="No lines: add orders to the load."
+                columns={[
+                  { id: 'orderNumber', header: 'Order', cell: (l) => l.orderNumber ?? '—' },
+                  { id: 'sku', header: 'SKU' },
+                  { id: 'name', header: 'Item' },
+                  { id: 'qty', header: 'Qty', numeric: true },
+                  { id: 'allocated', header: 'Allocated', numeric: true },
+                  { id: 'picked', header: 'Picked', numeric: true },
+                ]} />
+            </Section>
             {shortages.length > 0 && (
               <Alert severity="warning" sx={{ mb: 2 }}>
                 Not enough stock: {shortages.map((s) => `${s.qty} × ${s.sku}`).join(', ')}
               </Alert>
             )}
-            <Typography variant="h6">Pick list</Typography>
-            <Table size="small" sx={{ mb: 2 }}>
-              <TableHead>
-                <TableRow>
-                  <TableCell>SKU</TableCell><TableCell>Qty</TableCell><TableCell>Best by</TableCell><TableCell>From</TableCell>
-                  <TableCell>Status</TableCell><TableCell>Task</TableCell><TableCell>Onto pallet</TableCell><TableCell />
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {picks.length === 0 && <TableRow><TableCell colSpan={8}>No picks yet: allocate stock to build the pick list.</TableCell></TableRow>}
-                {picks.map((pick) => (
-                  <TableRow key={pick.id} sx={{ opacity: pick.status === 'CANCELLED' ? 0.5 : 1 }}>
-                    <TableCell>{pick.sku}</TableCell>
-                    <TableCell>{pick.qty}</TableCell>
-                    <TableCell>{formatShortDate(pick.itemBestByDate as Date)}</TableCell>
-                    <TableCell>{pick.storageName ?? 'dock'} {pick.fromPalletScanCode ? `(${pick.fromPalletScanCode})` : ''}</TableCell>
-                    <TableCell>{statusLabel(pick.status)}</TableCell>
-                    <TableCell>{pick.taskStatus ? `${statusLabel(pick.taskStatus)}${pick.assignedToName ? ` (${pick.assignedToName})` : ''}` : '–'}</TableCell>
-                    <TableCell>
-                      {pick.status === 'PENDING' && open ? (
-                        <>
-                          <TextField size="small" placeholder="Scan pallet" value={pickPallet[pick.id] ?? ''}
-                            onChange={(e) => setPickPallet({ ...pickPallet, [pick.id]: e.target.value })} />
-                          <TextField size="small" placeholder="Serials, if tracked" value={pickSerials[pick.id] ?? ''}
-                            onChange={(e) => setPickSerials({ ...pickSerials, [pick.id]: e.target.value })} />
-                        </>
-                      ) : pick.palletScanCode}
-                    </TableCell>
-                    <TableCell>
-                      {pick.status === 'PENDING' && open && (
-                        <Stack direction="row" spacing={1}>
-                          <Button size="small" variant="contained" disabled={busy || !pickPallet[pick.id]} onClick={() => confirmPick(pick)}>Picked</Button>
-                          <Button size="small" color="error" disabled={busy} onClick={() => cancelPick(pick)}>Cancel</Button>
-                        </Stack>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <Box sx={{ my: 2 }}>
+            <Section plain title="Pick list">
+              <DataTable label="Pick list" rowKey={(p) => p.id} rows={picks} empty="No picks yet: allocate stock to build the pick list."
+                columns={pickColumns}
+                actions={open ? (pick) => pick.status === 'PENDING' && (
+                  <Stack direction="row" spacing={1}>
+                    <Button size="small" variant="contained" disabled={busy || !pickPallet[pick.id]} onClick={() => confirmPick(pick)}>Picked</Button>
+                    <Button size="small" color="error" disabled={busy} onClick={() => cancelPick(pick)}>Cancel</Button>
+                  </Stack>
+                ) : undefined} />
+            </Section>
+            </Box>
           </>
         )}
 
-        <Stack direction="row" sx={{ alignItems: 'center' }}>
-          <Typography variant="h6" sx={{ flexGrow: 1 }}>Pallets</Typography>
-          {load.type !== 'SHIPPING' && open && !extra && <Button size="small" disabled={busy} onClick={() => setExtra(true)}>Unexpected item</Button>}
-        </Stack>
-        <Table size="small">
-          <TableHead>
-            <TableRow><TableCell>Pallet</TableCell><TableCell>Lots</TableCell><TableCell>Status</TableCell><TableCell>Bar code</TableCell><TableCell /></TableRow>
-          </TableHead>
-          <TableBody>
-            {pallets.length === 0 && <TableRow><TableCell colSpan={5}>No pallets yet.</TableCell></TableRow>}
-            {pallets.map((pallet) => {
+        <Section plain title="Pallets" actions={load.type !== 'SHIPPING' && open && !extra && <Button size="small" disabled={busy} onClick={() => setExtra(true)}>Unexpected item</Button>}>
+          <DataTable label="Pallets" rowKey={(p) => p.id} rows={pallets} empty="No pallets yet."
+            columns={[
+              { id: 'scanCode', header: 'Pallet' },
+              { id: 'lots', header: 'Lots', cell: (p) => (p.lots ?? []).map((l) => `${l.itemQty} × ${l.sku}`).join(', ') },
+              { id: 'status', header: 'Status', cell: (p) => [...new Set((p.lots ?? []).map((l) => humanize(l.status)))].join(', ') },
+              { id: 'barcode', header: 'Bar code', cell: (p) => <BarCode uuid={p.scanCode} /> },
+            ]}
+            actions={load.type !== 'SHIPPING' ? (pallet) => {
               const step = palletStep(pallet);
               return (
-                <TableRow key={pallet.id}>
-                  <TableCell>{pallet.scanCode}</TableCell>
-                  <TableCell>{(pallet.lots ?? []).map((l) => `${l.itemQty} × ${l.sku}`).join(', ')}</TableCell>
-                  <TableCell>{[...new Set((pallet.lots ?? []).map((l) => statusLabel(l.status)))].join(', ')}</TableCell>
-                  <TableCell><BarCode uuid={pallet.scanCode} /></TableCell>
-                  <TableCell>
-                    {load.type !== 'SHIPPING' && (step === 'RECEIVE' || step === 'PUTAWAY') && (
-                      <Button size="small" disabled={busy} onClick={() => setLabelling(pallet)}>Label</Button>
-                    )}
-                    {load.type !== 'SHIPPING' && open && step === 'RECEIVE' && (
-                      <Button size="small" variant="contained" disabled={busy} onClick={() => { setPutaway(null); setReceiving(pallet); }}>Receive</Button>
-                    )}
-                    {load.type !== 'SHIPPING' && step === 'PUTAWAY' && (
-                      <Button size="small" variant="contained" disabled={busy} onClick={() => startPutaway(pallet)}>Put away</Button>
-                    )}
-                  </TableCell>
-                </TableRow>
+                <>
+                  {(step === 'RECEIVE' || step === 'PUTAWAY') && <Button size="small" disabled={busy} onClick={() => setLabelling(pallet)}>Label</Button>}
+                  {open && step === 'RECEIVE' && <Button size="small" variant="contained" disabled={busy} onClick={() => { setPutaway(null); setReceiving(pallet); }}>Receive</Button>}
+                  {step === 'PUTAWAY' && <Button size="small" variant="contained" disabled={busy} onClick={() => startPutaway(pallet)}>Put away</Button>}
+                </>
               );
-            })}
-          </TableBody>
-        </Table>
+            } : undefined} />
+        </Section>
 
         {labelling && <LabelDialog loadId={load.id} pallet={labelling} onClose={() => setLabelling(null)} onLabelled={() => refresh()} />}
 
-        <Stack direction="row" sx={{ alignItems: 'center', mt: 2 }}>
-          <Typography variant="h6" sx={{ flexGrow: 1 }}>History</Typography>
-          {history == null && (
-            <Button size="small" onClick={() => api<HistoryEntry[]>('GET', `/api/history/loads/${load.id}`).then(setHistory).catch((e) => setError(errorMessage(e)))}>
-              Show changes
-            </Button>
+        <Box sx={{ mt: 2 }}>
+        <Section plain title="History" actions={history == null && (
+          <Button size="small" onClick={() => api<HistoryEntry[]>('GET', `/api/history/loads/${load.id}`).then(setHistory).catch((e) => setError(errorMessage(e)))}>
+            Show changes
+          </Button>
+        )}>
+          {history != null && (
+            <DataTable label="Load history" rowKey={(h) => h.versionId} rows={history} empty="No changes recorded."
+              columns={[
+                { id: 'versionAt', header: 'When', cell: (h) => <DateTime value={h.versionAt} /> },
+                { id: 'who', header: 'Who', cell: (h) => h.changedByName ?? (h.changedBy ? `User ${h.changedBy}` : 'System') },
+                { id: 'operation', header: 'Change', cell: (h) => humanize(h.operation) },
+                { id: 'status', header: 'Status', cell: (h) => (h.status ? <StatusChip status={h.status} kind="load" /> : '') },
+                { id: 'detail', header: 'Details', cell: (h) => h.detail ?? '' },
+              ]} />
           )}
-        </Stack>
-        {history != null && (
-          <Table size="small">
-            <TableHead><TableRow><TableCell>When</TableCell><TableCell>Who</TableCell><TableCell>Change</TableCell><TableCell>Status</TableCell><TableCell>Details</TableCell></TableRow></TableHead>
-            <TableBody>
-              {history.map((h) => (
-                <TableRow key={h.versionId}>
-                  <TableCell>{h.versionAt ? formatShortDateTime(new Date(h.versionAt)) : ''}</TableCell>
-                  <TableCell>{h.changedByName ?? (h.changedBy ? `User ${h.changedBy}` : 'System')}</TableCell>
-                  <TableCell>{h.operation.toLowerCase()}</TableCell>
-                  <TableCell>{h.status ? statusLabel(h.status) : ''}</TableCell>
-                  <TableCell>{h.detail}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={() => window.open(`/reports?tab=manifest&loadId=${load.id}${load.type === 'SHIPPING' ? '&format=vics' : ''}`, '_blank')}>{load.type === 'SHIPPING' ? 'Print BOL' : 'Manifest'}</Button>
-        {load.type === 'SHIPPING' && <Button onClick={() => window.open(`/reports?tab=packing&loadId=${load.id}`, '_blank')}>Packing lists</Button>}
-        <Button variant="contained" onClick={onClose}>Close</Button>
-      </DialogActions>
-    </Dialog>
+        </Section>
+        </Box>
+    </DetailDialog>
   );
 }

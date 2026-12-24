@@ -1,3 +1,4 @@
+import { floorReady } from '../theme/themes/floorReady';
 import { levelHeights, maxLevels, slotBoxes, solidBoxes } from './geometry3d';
 import { PlanObject, previewNames, slotCount } from './shapes';
 
@@ -49,7 +50,7 @@ describe('3D slots', () => {
     expect(slotBoxes(lane).map((b) => b.name)).toEqual(['XD-1']);
     const wall: PlanObject = { ...rack(), objectKey: 'w', kind: 'WALL', height: 0, props: {} };
     expect(slotBoxes(wall)).toEqual([]);
-    expect(solidBoxes([wall], 8000)[0].h).toBe(8000);
+    expect(solidBoxes([wall], 8000, floorReady.palettes.light.map.kinds)[0].h).toBe(8000);
     expect(maxLevels([rack(), block])).toBe(5);
   });
 });

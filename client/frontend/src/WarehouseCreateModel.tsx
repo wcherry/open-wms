@@ -1,51 +1,26 @@
 import React, { useEffect, useState } from 'react';
-import {Button, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@mui/material';
-import { create } from './service';
+import { TextField } from '@mui/material';
+import { api } from './service';
+import { FormDialog } from './ui';
 
-
-interface WarehouseCreateModalProps{
-  onClose?: Function;
-  show: boolean;
+interface WarehouseCreateModalProps {
+  open: boolean;
+  onClose: () => void;
+  /** Called with the new warehouse's id. */
+  onCreated: (id: number) => void;
 }
 
-export default function WarehouseCreateModal({
-  onClose,
-  show,
-}: WarehouseCreateModalProps) {
-  const [visible, setVisible] = useState(show);
-  const [warehouseName, setWarehouseName] = useState<String>("");
-
-  useEffect(() => {
-    setVisible(show);
-  }, [show]);
-
-  const saveWarehouse = async () => {
-    return await create(`/api/warehouses`, {name: warehouseName});
-  }
-
-  const handleSave = async () => {
-    setVisible(false);
-    let {id} = await saveWarehouse();
-    onClose == null || onClose(id);
-  };
-
-  const handleClose = () => {
-    setVisible(false);
-  };
+/** Name a new warehouse; its page opens next, to add its locations and docks. */
+export default function WarehouseCreateModal({ open, onClose, onCreated }: WarehouseCreateModalProps) {
+  const [name, setName] = useState('');
+  useEffect(() => { if (open) setName(''); }, [open]);
+  const tooShort = name.trim().length < 3;
 
   return (
-    <Dialog open={visible} maxWidth="sm" fullWidth>
-      <DialogTitle>{"Create New Warehouse"}</DialogTitle>
-      <DialogContent dividers>
-        <FormControl fullWidth margin='normal'>
-          <InputLabel id="name-label">Name</InputLabel>
-          <Input placeholder='Enter warehouse name' value={warehouseName} onChange={(event) => setWarehouseName(event.target.value)}></Input>
-        </FormControl> 
-      </DialogContent>
-      <DialogActions>
-        <Button variant="contained" color="primary" onClick={handleClose}>Close</Button>
-        <Button variant="contained" onClick={handleSave} disabled={warehouseName.length < 3}>Save</Button>
-      </DialogActions>
-    </Dialog>
-  )
+    <FormDialog open={open} onClose={onClose} title="New warehouse" submitLabel="Create warehouse" submitDisabled={tooShort}
+      onSubmit={async () => { const { id } = await api<{ id: number }>('POST', '/api/warehouses', { name: name.trim() }); onCreated(id); }}>
+      <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} required fullWidth
+        helperText="At least 3 characters: the name people see in every list." />
+    </FormDialog>
+  );
 }

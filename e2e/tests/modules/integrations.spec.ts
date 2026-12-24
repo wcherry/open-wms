@@ -41,6 +41,7 @@ test('a webhook receives signed test and real events', async ({ page, api }) => 
     expect(c.headers['x-openwms-signature']).toBe(expected);
   }
   await row.getByRole('button', { name: 'Remove' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove webhook' }).click();
   await expect(row).toBeHidden();
 });
 
@@ -56,6 +57,7 @@ test('an API key works until it is revoked', async ({ page }) => {
   try {
     expect(await client.status('GET', '/api/warehouses')).toBe(200);
     await page.getByRole('row', { name: new RegExp(name) }).getByRole('button', { name: 'Revoke' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Revoke key' }).click();
     await expect(page.getByRole('row', { name: new RegExp(name) })).toBeHidden();
     expect(await client.status('GET', '/api/warehouses')).toBe(401);
   } finally {

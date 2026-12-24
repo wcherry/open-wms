@@ -123,12 +123,21 @@ Dock time uses `pallet_load_time_min`/`max_load_load_time_min` for shipping load
 
 ## 9. Frontend design
 
-- **Layout:** fixed left `NavBar` (280px, light-yellow background) with collapsible sections (`CollapsableListItem`). The content is a `Page` wrapper. A floating "?" help FAB is a stub.
-- **Data pattern:** each page owns its state with `useState`/`useEffect`, calls `fetchAll`/`fetchOne` and renders a `BasicTable` (header config holds `id`, `label`, `minWidth` and an optional `format`). Detail and create flows use modals (`*DetailsModal`, `WarehouseCreateModel`).
-- **Filters:** `WarehouseDropdown`, `TimeFrameDropdown` and `SearchBar` components.
-- **Live refresh:** Shipping & Receiving polls every 30 seconds.
-- **Utilities:** `helper.ts` (date/phone formatting, week math, settings lookup, shift lookup), plus `BarCode` and `QRCode` components for printable labels and badges.
-- **No global state library and no API types generated from OpenAPI.** `schema.ts` is maintained by hand.
+The web client is `client/frontend`: React 19, MUI 9, TanStack Query 5, React Router and Vite. The rules every screen follows are in [ui-ux-standards.md](ui-ux-standards.md); this section is how the code is put together.
+
+- **Shell:** `App.tsx` nests `QueryClientProvider` → `AppThemeProvider` → `LocalizationProvider` (the date pickers) → router → `AuthProvider` (the session, its permissions and tenant, from `/api/me`) → `NotificationProvider` → `ConfirmProvider` → the routes, each in `RequireAuth`/`RequirePermission`. `NavBar` is a top bar of sections with the current section's pages as tabs (a drawer on narrow screens). A carrier user gets `CarrierPortal` instead, with no staff navigation.
+- **Look:** `src/theme/` builds one MUI theme from the user's theme, colour mode and density (the Appearance menu, kept per browser). Colours come from its tokens (`useAppTheme()`), including the status tones and the chart and map colours; no colour literal appears outside `theme/`.
+- **Shared components:** `src/ui/`, exported from `src/ui/index.ts` and shown in Storybook (`yarn storybook`). A page composes them and builds no table, dialog, chip, select or date field of its own:
+  - Page structure: `Page` (`components/`), `PageHeader` (title, subtitle, filters, actions), `Section`.
+  - Data: `DataTable` (sorting, paging, selection with bulk actions, row actions, loading, error and empty states, CSV link), `KeyValueList`, `StatTile`, `StatusChip` (one tone per status, from `ui/status.ts`), `Quantity`, `DateTime`, `Duration`, `Progress`, `ParetoChart`, `TrendChart`.
+  - Feedback: `EmptyState`, `ErrorAlert` (the server's message, with Retry), `Loading`; `useNotify()` for toasts and `useConfirm()` for "are you sure" questions.
+  - Dialogs: `FormDialog` for a form (first field focused, Enter submits, a thrown error shown in the dialog) and `DetailDialog` for showing one thing with its actions; `CsvImportDialog`.
+  - Inputs: `SelectField`, `NumberField` (null when empty), `DateField` and `DateTimeField` (days and moments in the warehouse's zone), `SearchField`, `ScanField`, `WarehouseSelect`, `ItemPicker`, `LocationPicker`.
+  - Printables sit on a `PaperSheet`, which stays light in dark mode; `index.css` prints only the `.print-area`.
+- **Data:** pages read with `useQuery` and write with `api()` (`service.ts`) or `useMutation`, then invalidate the queries they changed. `api()` throws an `ApiError` with the server's message, which `ErrorAlert` and `notify.error` show. Types come from `api-types.ts`, generated from the OpenAPI document; `schema.ts` holds the older hand-written ones.
+- **Dates and numbers:** `locale.ts` formats in the warehouse's time zone and locale; `zonedTime.ts` does calendar-day maths (`localToday`, `addDays`, `zonedToUtc`). Nothing calls `toLocaleString` or slices `toISOString()` for a day.
+- **Guard rails:** `ui/hygiene.test.ts` fails the build on a colour literal outside the theme, a `toLocale*String` call outside `locale.ts`, an MUI `Dialog*` or `Table*` import outside `ui/` (editable grids and printables are listed by name), or a `ui/` component without a story. Every story renders in light and dark mode with an axe check (`ui/stories.test.tsx`).
+- **Tests:** Vitest with Testing Library (`npx vitest run`), querying by role and label; Playwright end-to-end tests in `e2e/` against the Docker image.
 
 ## 10. Mobile design
 

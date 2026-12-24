@@ -3,10 +3,10 @@
  * naming rules as the server (src/layout/generate.rs), so the editor can preview names.
  */
 import type { LayoutObject } from '../api-types';
+import type { PlanKind } from '../theme';
 
-export type Kind =
-  | 'ZONE' | 'RACK_RUN' | 'SHELF_UNIT' | 'FLOOR_BLOCK' | 'AISLE' | 'DOCK_DOOR'
-  | 'STAGING_LANE' | 'QUARANTINE_AREA' | 'WALL' | 'COLUMN' | 'SPACE';
+/** The kinds of object on a plan; the theme gives each its colours (PlanKind). */
+export type Kind = PlanKind;
 
 /** The settings each kind keeps in `props`. */
 export type Props = {
@@ -20,21 +20,21 @@ export type PlanObject = Omit<LayoutObject, 'props' | 'rotation' | 'height' | 'n
   kind: Kind; name: string; rotation: number; height: number; props: Props;
 };
 
-/** The plan's legend: fixed per kind, like the floor map's region colours, so a plan reads the same in every theme. */
-type KindInfo = { label: string; fill: string; stroke: string; solid: boolean; generates: boolean; naming: boolean };
+/** What each kind of object is. Its colours are the theme's (`tokens.map.kinds`), the same in both modes, so a plan reads alike everywhere. */
+type KindInfo = { label: string; solid: boolean; generates: boolean; naming: boolean };
 
 export const KINDS: Record<Kind, KindInfo> = {
-  ZONE: { label: 'Zone', fill: '#90caf9', stroke: '#1e88e5', solid: false, generates: false, naming: false },
-  RACK_RUN: { label: 'Rack run', fill: '#ffcc80', stroke: '#e65100', solid: true, generates: true, naming: true },
-  SHELF_UNIT: { label: 'Shelf unit', fill: '#c5e1a5', stroke: '#558b2f', solid: true, generates: true, naming: true },
-  FLOOR_BLOCK: { label: 'Floor block', fill: '#d7ccc8', stroke: '#6d4c41', solid: true, generates: true, naming: true },
-  AISLE: { label: 'Aisle', fill: '#eeeeee', stroke: '#9e9e9e', solid: false, generates: false, naming: false },
-  DOCK_DOOR: { label: 'Dock door', fill: '#546e7a', stroke: '#263238', solid: false, generates: false, naming: false },
-  STAGING_LANE: { label: 'Staging lane', fill: '#b2ebf2', stroke: '#00838f', solid: true, generates: true, naming: false },
-  QUARANTINE_AREA: { label: 'Quarantine area', fill: '#ef9a9a', stroke: '#c62828', solid: true, generates: true, naming: false },
-  WALL: { label: 'Wall', fill: '#616161', stroke: '#212121', solid: true, generates: false, naming: false },
-  COLUMN: { label: 'Column', fill: '#9e9e9e', stroke: '#424242', solid: true, generates: false, naming: false },
-  SPACE: { label: 'Location', fill: '#e1bee7', stroke: '#6a1b9a', solid: true, generates: false, naming: false },
+  ZONE: { label: 'Zone', solid: false, generates: false, naming: false },
+  RACK_RUN: { label: 'Rack run', solid: true, generates: true, naming: true },
+  SHELF_UNIT: { label: 'Shelf unit', solid: true, generates: true, naming: true },
+  FLOOR_BLOCK: { label: 'Floor block', solid: true, generates: true, naming: true },
+  AISLE: { label: 'Aisle', solid: false, generates: false, naming: false },
+  DOCK_DOOR: { label: 'Dock door', solid: false, generates: false, naming: false },
+  STAGING_LANE: { label: 'Staging lane', solid: true, generates: true, naming: false },
+  QUARANTINE_AREA: { label: 'Quarantine area', solid: true, generates: true, naming: false },
+  WALL: { label: 'Wall', solid: true, generates: false, naming: false },
+  COLUMN: { label: 'Column', solid: true, generates: false, naming: false },
+  SPACE: { label: 'Location', solid: true, generates: false, naming: false },
 };
 
 export type ShapeTemplate = { id: string; label: string; kind: Kind; width: number; depth: number; height: number; props: Props; saved?: number };

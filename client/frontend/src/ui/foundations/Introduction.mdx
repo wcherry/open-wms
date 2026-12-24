@@ -1,0 +1,21 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Introduction" />
+
+# OpenWMS components
+
+The shared pieces of the web client (`client/frontend/src/ui/`), and the foundations they are built on. A page imports from `./ui` and writes no table, dialog, chip or empty-list markup of its own.
+
+- **Toolbar:** switch the **theme**, the **colour mode** and the **density**. Every story must work in all of them.
+- **Accessibility:** the a11y panel runs axe on each story; the same check runs in CI (`yarn vitest run` renders every story in light and dark mode).
+- **The rules** are in `agent_docs/ui-ux-standards.md`; the plan is `agent_docs/roadmaps/group-m-ui-components.md`.
+
+| Group | What |
+|---|---|
+| Foundations | Colour tokens, status tones, type and controls, spacing and density, icons, writing |
+| Feedback | Empty states, errors, loading, notifications |
+| Containers | Page, page header, sections, dialogs |
+| Display | Tables, status chips, facts, numbers, dates, charts |
+| Inputs | Selects, numbers, dates, scans, search, pickers, CSV import |
+
+To add a component: put it in `src/ui/` with a doc comment saying what it is for and when not to use it, a `.stories.tsx` beside it with a story for every state, and tests for its behaviour. Export it from `src/ui/index.ts`.

@@ -99,8 +99,8 @@ export function OverlaySummary({ overlay }: { overlay?: Overlay }) {
   return (
     <Stack spacing={0.5} aria-label="Overlay summary">
       <Typography variant="body2" sx={{ fontWeight: 600 }}>{info?.label}</Typography>
-      {info?.legend.ALERT && <Typography variant="body2">{alerts.toLocaleString()} {alerts === 1 ? 'location' : 'locations'}: {info.legend.ALERT.toLowerCase()}</Typography>}
-      {info?.legend.WARN && <Typography variant="body2">{warns.toLocaleString()} {warns === 1 ? 'location' : 'locations'}: {info.legend.WARN.toLowerCase()}</Typography>}
+      {info?.legend.ALERT && <Typography variant="body2">{formatNumber(alerts)} {alerts === 1 ? 'location' : 'locations'}: {info.legend.ALERT.toLowerCase()}</Typography>}
+      {info?.legend.WARN && <Typography variant="body2">{formatNumber(warns)} {warns === 1 ? 'location' : 'locations'}: {info.legend.WARN.toLowerCase()}</Typography>}
       {info?.heat && <Typography variant="body2">Total: {fmt(total)} {overlay.unit === 'currency' ? '' : overlay.unit}</Typography>}
       <Typography variant="body2" color="text.secondary">Click an object to see its locations.</Typography>
     </Stack>
@@ -127,7 +127,7 @@ export function OverlayLocations({ overlay, objectKey, limit = 50 }: { overlay: 
           </ListItem>
         ))}
       </List>
-      {rows.length > limit && <Typography variant="caption" color="text.secondary">and {(rows.length - limit).toLocaleString()} more</Typography>}
+      {rows.length > limit && <Typography variant="caption" color="text.secondary">and {formatNumber(rows.length - limit)} more</Typography>}
     </Box>
   );
 }

@@ -1,9 +1,9 @@
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
-import { AuthProvider } from './auth';
+import { Providers } from './ui/testing';
+import type { Permission } from './api-types';
 import Waves from './Waves';
 
 const wave = {
@@ -35,15 +35,8 @@ function mockApi() {
   return calls;
 }
 
-function show(permissions: string[], setNotification = vi.fn()) {
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuthProvider initial={{ user, permissions, tenant: 'default' } as any}>
-        <Waves warehouseId={1} setNotification={setNotification} />
-      </AuthProvider>
-    </QueryClientProvider>,
-  );
-  return setNotification;
+function show(permissions: string[]) {
+  render(<Providers permissions={permissions as Permission[]}><Waves warehouseId={1} /></Providers>);
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -51,7 +44,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('waves', () => {
   it('previews and plans a wave, then releases it', async () => {
     const calls = mockApi();
-    const notify = show(['MANAGE_OPERATIONS']);
+    show(['MANAGE_OPERATIONS']);
     expect(await screen.findByText('Noon')).toBeInTheDocument();
     expect(screen.getByText('1/4 · 1 short')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Plan wave' })).toBeDisabled();
@@ -64,8 +57,22 @@ describe('waves', () => {
     expect(calls.find((c) => c.url === '/api/waves')!.body.rules).toMatchObject({ warehouseId: 1 });
 
     await userEvent.click(screen.getByRole('button', { name: 'Release' }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('Released Morning: 3 picks'));
+    expect(await screen.findByText('Released Morning: 3 picks')).toBeInTheDocument();
     expect(calls.some((c) => c.method === 'PUT' && c.url === '/api/waves/4/release')).toBe(true);
+  });
+
+  it('asks before cancelling a wave, and cancels only when confirmed', async () => {
+    const calls = mockApi();
+    show(['MANAGE_OPERATIONS']);
+    await screen.findByText('Noon');
+    const row = screen.getByText('Noon').closest('tr')!;
+    await userEvent.click(within(row as HTMLElement).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('dialog', { name: 'Cancel wave Noon?' })).toHaveTextContent("Its 2 open picks are cancelled");
+    await userEvent.click(screen.getByRole('button', { name: 'Keep wave' }));
+    expect(calls.some((c) => c.url.endsWith('/cancel'))).toBe(false);
+    await userEvent.click(within(row as HTMLElement).getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel wave' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url === '/api/waves/5/cancel')).toBe(true));
   });
 
   it('shows templates, and workers can only watch', async () => {

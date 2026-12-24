@@ -125,12 +125,13 @@ function AccountMenu({ color }: { color: string }) {
   if (!session) return null;
   const { firstName, lastName, role } = session.user;
   const initials = `${firstName?.[0] ?? ''}${lastName?.[0] ?? ''}`.toUpperCase() || '?';
+  const { nav } = useAppTheme().tokens;
   return (
     <>
       <Tooltip title="Account">
         {/* The initials are part of the name: what's read out matches what's shown. */}
         <IconButton aria-label={`Account menu, ${initials}`} onClick={(e) => setAnchor(e.currentTarget)} sx={{ color, p: 0.5 }}>
-          <Avatar sx={{ width: 36, height: 36, fontSize: 14, fontWeight: 700, bgcolor: '#334155', color: '#FFFFFF' }}>{initials}</Avatar>
+          <Avatar sx={{ width: 36, height: 36, fontSize: 14, fontWeight: 700, bgcolor: nav.avatarBackground, color: nav.avatarText }}>{initials}</Avatar>
         </IconButton>
       </Tooltip>
       <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}
@@ -180,7 +181,7 @@ function NavBar() {
     display: 'flex', alignItems: 'center', minHeight: density.navItemHeight, px: 2, borderRadius: `${theme.shape.borderRadius}px`,
     color: isActive ? nav.activeText : nav.text, bgcolor: isActive ? nav.activeBackground : 'transparent',
     textDecoration: 'none', fontWeight: 600, fontSize: '0.95rem', whiteSpace: 'nowrap',
-    '&:hover': { bgcolor: isActive ? nav.activeBackground : nav.hover, color: isActive ? nav.activeText : '#FFFFFF' },
+    '&:hover': { bgcolor: isActive ? nav.activeBackground : nav.hover, color: isActive ? nav.activeText : nav.hoverText },
     '&:focus-visible': { outline: `2px solid ${nav.activeBackground}`, outlineOffset: 2 },
   });
   const iconLink = { color: nav.text, width: 44, height: 44, '&:hover': { bgcolor: nav.hover } };
@@ -195,7 +196,7 @@ function NavBar() {
           <Box sx={{ width: 36, height: 36, borderRadius: '8px', bgcolor: tokens.accent, color: tokens.accentContrast, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Inventory2 sx={{ fontSize: 20 }} />
           </Box>
-          <Typography component="span" sx={{ fontFamily: fonts.heading, fontWeight: 700, fontSize: 20, color: '#FFFFFF' }}>OpenWMS</Typography>
+          <Typography component="span" sx={{ fontFamily: fonts.heading, fontWeight: 700, fontSize: 20, color: nav.brand }}>OpenWMS</Typography>
         </Box>
 
         {!narrow && (

@@ -1,23 +1,15 @@
 /** Group E reports (design.md §20): ABC analysis (§20.1) and space utilization (§20.2), with two
  * small SVG charts. Colors are the validated categorical slots 1 and 2, in each mode's own step. */
 import React, { useEffect, useState } from 'react';
-import {
-  Alert, Box, Button, Chip, FormControl, InputLabel, MenuItem, Paper, Select, Stack, Table, TableBody, TableCell, TableHead, TableRow,
-  TextField, ToggleButton, ToggleButtonGroup, Typography,
-} from '@mui/material';
-import { useTheme } from '@mui/material/styles';
+import { Alert, Box, Button, Chip, MenuItem, Paper, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { ParetoChart, TrendChart } from './ui/charts';
 import DownloadIcon from '@mui/icons-material/Download';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from './service';
 import { useAuth } from './auth';
 import type { AbcReport, SpaceDay, Utilization, VelocityPage, VelocityRow, VelocityRun } from './api-types';
 import type { Warehouse } from './schema';
-
-/** Series colors: categorical slot 1 (blue) and 2 (orange), light and dark steps. */
-export function useSeries() {
-  const dark = useTheme().palette.mode === 'dark';
-  return dark ? ['#338ced', '#e76624'] : ['#257de0', '#f47230'];
-}
+import { DataTable, ErrorAlert, SearchField, SelectField, StatusChip, formatDateTime, formatMoney, humanize, type Column } from './ui';
 
 async function download(url: string, fileName: string) {
   const response = await window.fetch(url);
@@ -30,113 +22,7 @@ async function download(url: string, fileName: string) {
 }
 
 function WarehousePicker({ warehouses, value, onChange }: { warehouses: Warehouse[]; value: number; onChange: (id: number) => void }) {
-  return (
-    <FormControl size="small" sx={{ minWidth: 180 }}>
-      <InputLabel id="space-warehouse">Warehouse</InputLabel>
-      <Select labelId="space-warehouse" label="Warehouse" value={value || ''} onChange={(e) => onChange(Number(e.target.value))}>
-        {warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-      </Select>
-    </FormControl>
-  );
-}
-
-const W = 560, H = 220, PAD = { l: 40, r: 16, t: 12, b: 28 };
-const px = (i: number, n: number) => PAD.l + (n <= 1 ? 0 : (i / (n - 1)) * (W - PAD.l - PAD.r));
-const py = (pct: number) => PAD.t + (1 - pct / 100) * (H - PAD.t - PAD.b);
-
-function Axes({ n, label }: { n: number; label: (i: number) => string }) {
-  const theme = useTheme();
-  const ink = theme.palette.text.secondary;
-  const ticks = n <= 1 ? [0] : [0, Math.floor((n - 1) / 2), n - 1];
-  return (
-    <g fontSize={11} fill={ink}>
-      {[0, 50, 100].map((p) => (
-        <g key={p}>
-          <line x1={PAD.l} x2={W - PAD.r} y1={py(p)} y2={py(p)} stroke={theme.palette.divider} />
-          <text x={PAD.l - 6} y={py(p) + 4} textAnchor="end">{p}%</text>
-        </g>
-      ))}
-      {ticks.map((i) => <text key={i} x={px(i, n)} y={H - 8} textAnchor="middle">{label(i)}</text>)}
-    </g>
-  );
-}
-
-/** Cumulative share of the basis by SKU rank, over shaded A/B/C bands. */
-export function ParetoChart({ report }: { report: AbcReport }) {
-  const [blue] = useSeries();
-  const theme = useTheme();
-  const [hover, setHover] = useState<number | null>(null);
-  const pts = report.pareto;
-  if (pts.length === 0) return <Typography color="text.secondary">Nothing picked in the window yet.</Typography>;
-  const { aPct, bPct } = report.settings;
-  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${px(i, pts.length)},${py(p.cumulativePct)}`).join(' ');
-  const h = hover == null ? null : pts[hover];
-  return (
-    <Box sx={{ position: 'relative', maxWidth: W }}>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`Pareto curve of ${pts.length} SKUs`}
-        onMouseLeave={() => setHover(null)}
-        onMouseMove={(e) => {
-          const box = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
-          const x = ((e.clientX - box.left) / box.width) * W;
-          setHover(Math.max(0, Math.min(pts.length - 1, Math.round(((x - PAD.l) / (W - PAD.l - PAD.r)) * (pts.length - 1)))));
-        }}>
-        {/* Class bands by cumulative share: A below aPct, B to bPct */}
-        <rect x={PAD.l} width={W - PAD.l - PAD.r} y={py(aPct)} height={py(0) - py(aPct)} fill={theme.palette.action.hover} />
-        <g fontSize={11} fill={theme.palette.text.secondary}>
-          <text x={W - PAD.r - 4} y={py(aPct / 2) + 4} textAnchor="end">A · to {aPct}%</text>
-          <text x={W - PAD.r - 4} y={py((aPct + bPct) / 2) + 4} textAnchor="end">B · to {bPct}%</text>
-          <text x={W - PAD.r - 4} y={py((bPct + 100) / 2) + 6} textAnchor="end">C</text>
-        </g>
-        <Axes n={pts.length} label={(i) => `#${pts[i].rank}`} />
-        <path d={path} fill="none" stroke={blue} strokeWidth={2} strokeLinejoin="round" />
-        {h && hover != null && (
-          <g>
-            <line x1={px(hover, pts.length)} x2={px(hover, pts.length)} y1={PAD.t} y2={py(0)} stroke={theme.palette.text.secondary} strokeDasharray="3 3" />
-            <circle cx={px(hover, pts.length)} cy={py(h.cumulativePct)} r={4} fill={blue} stroke={theme.palette.background.paper} strokeWidth={2} />
-          </g>
-        )}
-      </svg>
-      <Typography variant="caption" color="text.secondary" sx={{ minHeight: 20, display: 'block' }}>
-        {h ? `${h.sku} (rank ${h.rank}, class ${h.abcClass}): SKUs up to here take ${h.cumulativePct}%` : `Cumulative share of ${report.settings.basis.toLowerCase().replace('_', ' ')} by SKU rank`}
-      </Typography>
-    </Box>
-  );
-}
-
-/** Daily % of positions and % of cube used. */
-export function TrendChart({ days }: { days: SpaceDay[] }) {
-  const [blue, orange] = useSeries();
-  const theme = useTheme();
-  const [hover, setHover] = useState<number | null>(null);
-  if (days.length === 0) return <Typography color="text.secondary">No snapshots yet: one is taken each day.</Typography>;
-  const line = (get: (d: SpaceDay) => number | null | undefined) =>
-    days.map((d, i) => ({ i, v: get(d) })).filter((p) => p.v != null).map((p, k) => `${k ? 'L' : 'M'}${px(p.i, days.length)},${py(Math.min(100, p.v as number))}`).join(' ');
-  const h = hover == null ? null : days[hover];
-  return (
-    <Box sx={{ maxWidth: W }}>
-      <Stack direction="row" spacing={2} sx={{ mb: 0.5 }}>
-        {[['Positions', blue], ['Cube', orange]].map(([label, c]) => (
-          <Stack key={label} direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-            <Box sx={{ width: 14, height: 2, bgcolor: c }} /><Typography variant="caption">{label} used</Typography>
-          </Stack>
-        ))}
-      </Stack>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Space used over time" onMouseLeave={() => setHover(null)}
-        onMouseMove={(e) => {
-          const box = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
-          const x = ((e.clientX - box.left) / box.width) * W;
-          setHover(Math.max(0, Math.min(days.length - 1, Math.round(((x - PAD.l) / (W - PAD.l - PAD.r)) * (days.length - 1)))));
-        }}>
-        <Axes n={days.length} label={(i) => days[i].snapshotOn.slice(5)} />
-        <path d={line((d) => d.positionsPct)} fill="none" stroke={blue} strokeWidth={2} strokeLinejoin="round" />
-        <path d={line((d) => d.cubePct)} fill="none" stroke={orange} strokeWidth={2} strokeLinejoin="round" />
-        {h && hover != null && <line x1={px(hover, days.length)} x2={px(hover, days.length)} y1={PAD.t} y2={py(0)} stroke={theme.palette.text.secondary} strokeDasharray="3 3" />}
-      </svg>
-      <Typography variant="caption" color="text.secondary" sx={{ minHeight: 20, display: 'block' }}>
-        {h ? `${h.snapshotOn}: positions ${h.positionsPct ?? '–'}%, cube ${h.cubePct ?? '–'}%` : 'Daily snapshots'}
-      </Typography>
-    </Box>
-  );
+  return <SelectField label="Warehouse" value={value || null} onChange={(v) => v && onChange(v)} options={warehouses.map((w) => ({ value: w.id, label: w.name }))} minWidth={180} />;
 }
 
 function ClassChip({ row, canLock, onChanged }: { row: VelocityRow; canLock: boolean; onChanged: (msg: string) => void }) {
@@ -148,7 +34,7 @@ function ClassChip({ row, canLock, onChanged }: { row: VelocityRow; canLock: boo
       onChanged(abcClass ? `${row.sku} is locked as ${abcClass}` : `${row.sku} goes by its computed class again`);
     } catch (e) { setError(errorMessage(e)); }
   };
-  if (!canLock) return <Chip size="small" label={row.abcClass + (row.classLocked ? ' (locked)' : '')} />;
+  if (!canLock) return <Chip size="small" variant="outlined" label={row.abcClass + (row.classLocked ? ' (locked)' : '')} />;
   return (
     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
       <TextField select size="small" value={row.classLocked ? row.abcClass : ''} sx={{ minWidth: 110 }}
@@ -187,70 +73,61 @@ export function AbcReportView({ warehouses }: { warehouses: Warehouse[] }) {
     } catch (e) { setError(errorMessage(e)); }
   };
   const r = report.data;
+  const velocityColumns: Column<VelocityRow>[] = [
+    { id: 'rank', header: 'Rank', numeric: true, cell: (v) => v.rank || '—' },
+    { id: 'sku', header: 'SKU', cell: (v) => `${v.sku}${v.itemName ? ` · ${v.itemName}` : ''}` },
+    { id: 'abcClass', header: 'Class', cell: (v) => <ClassChip row={v} canLock={manage} onChanged={(m) => { setMessage(m); refresh(); }} /> },
+    { id: 'pickLines', header: 'Pick lines', numeric: true },
+    { id: 'units', header: 'Units', numeric: true },
+    { id: 'orders', header: 'Orders', numeric: true },
+    { id: 'avgDailyUnits', header: 'Per day', numeric: true },
+    { id: 'value', header: 'Value', numeric: true, hide: !money, cell: (v) => (v.value == null ? '—' : formatMoney(v.value)) },
+  ];
   return (
     <Stack spacing={2}>
       <Stack direction="row" spacing={2} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <WarehousePicker warehouses={warehouses} value={warehouseId} onChange={setWarehouseId} />
         {manage && <Button variant="contained" onClick={run}>Run now</Button>}
-        <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/velocity?${q}&format=csv`, `abc-${warehouseId}.csv`).catch((e) => setError(errorMessage(e)))}>CSV</Button>
+        <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/velocity?${q}&format=csv`, `abc-${warehouseId}.csv`).catch((e) => setError(errorMessage(e)))}>Download CSV</Button>
         {r && <Typography variant="body2" color="text.secondary">
-          By {r.settings.basis.toLowerCase().replace('_', ' ')} over {r.settings.windowDays} days · A to {r.settings.aPct}%, B to {r.settings.bPct}%
-          {r.computedAt ? ` · computed ${new Date(r.computedAt).toLocaleString()}` : ' · not computed yet'}
+          By {humanize(r.settings.basis)} over {r.settings.windowDays} days · A to {r.settings.aPct}%, B to {r.settings.bPct}%
+          {r.computedAt ? ` · computed ${formatDateTime(r.computedAt)}` : ' · not computed yet'}
         </Typography>}
       </Stack>
       {message && <Alert severity="success" onClose={() => setMessage('')}>{message}</Alert>}
-      {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
+      <ErrorAlert error={error || null} onClose={() => setError('')} />
       {r && (
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={3}>
-          <Box sx={{ flex: 1 }}><ParetoChart report={r} /></Box>
-          <Table size="small" sx={{ flex: 1, alignSelf: 'flex-start' }}>
-            <TableHead><TableRow><TableCell>Class</TableCell><TableCell align="right">SKUs</TableCell><TableCell align="right">Pick lines</TableCell>
-              <TableCell align="right">Units</TableCell>{money && <TableCell align="right">Value</TableCell>}</TableRow></TableHead>
-            <TableBody>
-              {r.classes.map((c) => (
-                <TableRow key={c.abcClass}>
-                  <TableCell>{c.abcClass}</TableCell><TableCell align="right">{c.skus}</TableCell>
-                  <TableCell align="right">{c.pickLines} ({c.shareOfLines}%)</TableCell><TableCell align="right">{c.units} ({c.shareOfUnits}%)</TableCell>
-                  {money && <TableCell align="right">{c.value?.toLocaleString(undefined, { style: 'currency', currency: 'USD' }) ?? '–'}</TableCell>}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <Box sx={{ flex: 1 }}><ParetoChart basis={humanize(r.settings.basis)}
+            points={r.pareto.map((p) => ({ rank: p.rank, label: p.sku, cumulativePct: p.cumulativePct, group: p.abcClass }))}
+            bands={[{ label: 'A', upToPct: r.settings.aPct }, { label: 'B', upToPct: r.settings.bPct }]} /></Box>
+          <Box sx={{ flex: 1, alignSelf: 'flex-start' }}>
+            <DataTable label="ABC classes" rows={r.classes} rowKey={(c) => c.abcClass} empty="No classes yet: run the analysis."
+              columns={[
+                { id: 'abcClass', header: 'Class' },
+                { id: 'skus', header: 'SKUs', numeric: true },
+                { id: 'pickLines', header: 'Pick lines', numeric: true, cell: (c) => `${c.pickLines} (${c.shareOfLines}%)` },
+                { id: 'units', header: 'Units', numeric: true, cell: (c) => `${c.units} (${c.shareOfUnits}%)` },
+                { id: 'value', header: 'Value', numeric: true, hide: !money, cell: (c) => formatMoney(c.value) },
+              ]} />
+          </Box>
         </Stack>
       )}
       {r && r.changes.length > 0 && (
-        <Typography variant="body2">Class changes: {r.changes.slice(0, 20).map((c) => `${c.sku} ${c.oldClass ?? '–'}→${c.newClass}`).join(', ')}{r.changes.length > 20 ? ` and ${r.changes.length - 20} more` : ''}</Typography>
+        <Typography variant="body2">Class changes: {r.changes.slice(0, 20).map((c) => `${c.sku} ${c.oldClass ?? '—'}→${c.newClass}`).join(', ')}{r.changes.length > 20 ? ` and ${r.changes.length - 20} more` : ''}</Typography>
       )}
       <Stack direction="row" spacing={2}>
-        <TextField select size="small" label="Class" value={cls} onChange={(e) => setCls(e.target.value)} sx={{ minWidth: 100 }}>
-          <MenuItem value="">All</MenuItem>{['A', 'B', 'C', 'N'].map((c) => <MenuItem key={c} value={c}>{c}</MenuItem>)}
-        </TextField>
-        <TextField size="small" label="SKU" value={sku} onChange={(e) => setSku(e.target.value)} />
+        <SelectField label="Class" value={cls || null} onChange={(v) => setCls(v ?? '')} options={['A', 'B', 'C', 'N']} none="All classes" minWidth={120} />
+        <SearchField label="SKU" value={sku} onChange={setSku} />
       </Stack>
-      <Table size="small">
-        <TableHead><TableRow><TableCell>Rank</TableCell><TableCell>SKU</TableCell><TableCell>Class</TableCell><TableCell align="right">Pick lines</TableCell>
-          <TableCell align="right">Units</TableCell><TableCell align="right">Orders</TableCell><TableCell align="right">Per day</TableCell>
-          {money && <TableCell align="right">Value</TableCell>}</TableRow></TableHead>
-        <TableBody>
-          {(rows.data?.rows ?? []).length === 0 && <TableRow><TableCell colSpan={8}>No SKUs ranked{r?.computedAt ? '' : ': run the analysis'}.</TableCell></TableRow>}
-          {(rows.data?.rows ?? []).map((v) => (
-            <TableRow key={v.sku}>
-              <TableCell>{v.rank || '–'}</TableCell>
-              <TableCell>{v.sku}{v.itemName ? ` · ${v.itemName}` : ''}</TableCell>
-              <TableCell><ClassChip row={v} canLock={manage} onChanged={(m) => { setMessage(m); refresh(); }} /></TableCell>
-              <TableCell align="right">{v.pickLines}</TableCell><TableCell align="right">{v.units}</TableCell>
-              <TableCell align="right">{v.orders}</TableCell><TableCell align="right">{v.avgDailyUnits}</TableCell>
-              {money && <TableCell align="right">{v.value ?? '–'}</TableCell>}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <DataTable label="SKUs by velocity" columns={velocityColumns} rows={rows.data?.rows} rowKey={(v) => v.sku} loading={rows.isPending && warehouseId > 0}
+        error={rows.error} onRetry={() => rows.refetch()} empty={`No SKUs ranked${r?.computedAt ? '' : ': run the analysis'}.`} />
       {rows.data && rows.data.total > rows.data.rows.length && <Typography variant="caption" color="text.secondary">First {rows.data.rows.length} of {rows.data.total}; the CSV has them all.</Typography>}
     </Stack>
   );
 }
 
-const pctText = (v?: number | null) => v == null ? '–' : `${v}%`;
+const pctText = (v?: number | null) => v == null ? '—' : `${v}%`;
 
 /** Reports → Space utilization. */
 export function SpaceReportView({ warehouses }: { warehouses: Warehouse[] }) {
@@ -283,11 +160,11 @@ export function SpaceReportView({ warehouses }: { warehouses: Warehouse[] }) {
         <ToggleButtonGroup size="small" exclusive value={groupBy} onChange={(_, v) => v && setGroupBy(v)}>
           <ToggleButton value="region">Region</ToggleButton><ToggleButton value="type">Type</ToggleButton><ToggleButton value="location">Location</ToggleButton>
         </ToggleButtonGroup>
-        <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/space/utilization?warehouseId=${warehouseId}&groupBy=${groupBy}&format=csv`, `space-${warehouseId}.csv`).catch((e) => setError(errorMessage(e)))}>CSV</Button>
+        <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/space/utilization?warehouseId=${warehouseId}&groupBy=${groupBy}&format=csv`, `space-${warehouseId}.csv`).catch((e) => setError(errorMessage(e)))}>Download CSV</Button>
         {can('MANAGE_SETTINGS') && <Button onClick={snapshot}>Take snapshot now</Button>}
       </Stack>
       {message && <Alert severity="success" onClose={() => setMessage('')}>{message}</Alert>}
-      {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
+      <ErrorAlert error={error || null} onClose={() => setError('')} />
       {u && (
         <Paper variant="outlined" sx={{ p: 2 }}>
           <Typography>
@@ -300,26 +177,24 @@ export function SpaceReportView({ warehouses }: { warehouses: Warehouse[] }) {
           )}
         </Paper>
       )}
-      <Table size="small">
-        <TableHead><TableRow><TableCell>{groupBy === 'type' ? 'Type' : groupBy === 'location' ? 'Location' : 'Region'}</TableCell>
-          <TableCell align="right">Locations (empty)</TableCell><TableCell align="right">Positions</TableCell><TableCell align="right">Cube</TableCell>
-          <TableCell align="right">Weight</TableCell><TableCell align="right">Size unknown</TableCell></TableRow></TableHead>
-        <TableBody>
-          {(u?.groups ?? []).map((g) => (
-            <TableRow key={g.key ?? ''} hover={groupBy === 'region'} sx={{ cursor: groupBy === 'region' ? 'pointer' : undefined }}
-              selected={groupBy === 'region' && region === (g.key ?? '')} onClick={() => groupBy === 'region' && setRegion(region === (g.key ?? '') ? '' : g.key ?? '')}>
-              <TableCell>{g.key || '(none)'}</TableCell>
-              <TableCell align="right">{g.locations} ({g.locationsEmpty})</TableCell>
-              <TableCell align="right">{g.positionsUsed} / {g.positionsCapacity} · {pctText(g.positionsPct)} {full(g.positionsPct) && <Chip size="small" color="warning" label="nearly full" />}</TableCell>
-              <TableCell align="right">{pctText(g.cubePct)} {full(g.cubePct) && <Chip size="small" color="warning" label="nearly full" />}</TableCell>
-              <TableCell align="right">{g.weightUsed}{g.weightUnknownUnits ? ` (+${g.weightUnknownUnits} units unknown)` : ''}</TableCell>
-              <TableCell align="right">{g.locationsUnknownSize} loc · {g.cubeUnknownUnits} units</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <DataTable label="Space by group" rows={u?.groups} rowKey={(g) => g.key ?? ''} loading={util.isPending && warehouseId > 0} error={util.error}
+        onRetry={() => util.refetch()} empty="No locations."
+        onRowClick={groupBy === 'region' ? (g) => setRegion(region === (g.key ?? '') ? '' : g.key ?? '') : undefined}
+        rowLabel={(g) => `region ${g.key || '(none)'}`} isCurrent={(g) => groupBy === 'region' && region !== '' && region === (g.key ?? '')}
+        columns={[
+          { id: 'key', header: groupBy === 'type' ? 'Type' : groupBy === 'location' ? 'Location' : 'Region', cell: (g) => g.key || '(none)' },
+          { id: 'locations', header: 'Locations (empty)', numeric: true, cell: (g) => `${g.locations} (${g.locationsEmpty})` },
+          { id: 'positions', header: 'Positions', numeric: true, cell: (g) => (
+            <>{g.positionsUsed} / {g.positionsCapacity} · {pctText(g.positionsPct)} {full(g.positionsPct) && <StatusChip status="NEARLY_FULL" tone="warning" label="nearly full" />}</>
+          ) },
+          { id: 'cube', header: 'Cube', numeric: true, cell: (g) => <>{pctText(g.cubePct)} {full(g.cubePct) && <StatusChip status="NEARLY_FULL" tone="warning" label="nearly full" />}</> },
+          { id: 'weight', header: 'Weight', numeric: true, cell: (g) => `${g.weightUsed}${g.weightUnknownUnits ? ` (+${g.weightUnknownUnits} units unknown)` : ''}` },
+          { id: 'unknown', header: 'Size unknown', numeric: true, cell: (g) => `${g.locationsUnknownSize} loc · ${g.cubeUnknownUnits} units` },
+        ]} />
       <Typography variant="subtitle2">Space used over 90 days{region ? ` · ${region}` : ' · whole warehouse'}{groupBy === 'region' ? ' (click a region to see its own)' : ''}</Typography>
-      <TrendChart days={history.data ?? []} />
+      <TrendChart title="Space used over time" empty="No snapshots yet: one is taken each day."
+        dates={(history.data ?? []).map((d) => d.snapshotOn)}
+        series={[{ label: 'Positions used', values: (history.data ?? []).map((d) => d.positionsPct) }, { label: 'Cube used', values: (history.data ?? []).map((d) => d.cubePct) }]} />
     </Stack>
   );
 }

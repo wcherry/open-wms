@@ -4,6 +4,7 @@ target/
 # Yarn's local install state and cache (the image installs its own)
 client/frontend/.yarn/
 client/frontend/build/
+client/frontend/storybook-static/
 client/frontend/version.txt
 client/mobile/
 client.tar

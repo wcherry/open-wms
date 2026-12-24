@@ -6,7 +6,7 @@ import { api, errorMessage } from './service';
 import { formatShortDate, formatShortDateTime } from './helper';
 import BarCode from './components/BarCode';
 import type { BillOfLading, BolStop, ManifestAddress, PackingList } from './api-types';
-import PaperBox from './components/PaperBox';
+import { formatNumber, PaperSheet } from './ui';
 
 const lines = (a?: ManifestAddress | null) =>
   !a ? ['–'] : [a.name, a.street1, a.street2, [a.city, a.state, a.postalCode].filter(Boolean).join(', '), a.country, a.contactPhone && `Tel ${a.contactPhone}`]
@@ -21,7 +21,7 @@ function Party({ title, address }: { title: string; address?: ManifestAddress | 
   );
 }
 
-const weight = (w?: number | null) => (w == null ? '' : w.toLocaleString());
+const weight = (w?: number | null) => (w == null ? '' : formatNumber(w));
 
 function Signatures() {
   return (
@@ -92,7 +92,7 @@ function StopBill({ bol, stop }: { bol: BillOfLading; stop: BolStop }) {
 /** The master bill of lading and an underlying bill per stop. */
 export function BolView({ bol }: { bol: BillOfLading }) {
   return (
-    <PaperBox className="print-area" sx={{ p: 2 }}>
+    <PaperSheet className="print-area" sx={{ p: 2 }}>
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <Box>
           <Typography variant="h5" sx={{ fontWeight: 800 }}>Master Bill of Lading</Typography>
@@ -130,7 +130,7 @@ export function BolView({ bol }: { bol: BillOfLading }) {
       </Table>
       <Signatures />
       {bol.stops.map((s) => <StopBill key={s.stop} bol={bol} stop={s} />)}
-    </PaperBox>
+    </PaperSheet>
   );
 }
 

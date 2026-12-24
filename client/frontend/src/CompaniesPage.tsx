@@ -1,75 +1,71 @@
-import React, { useEffect, useState } from 'react';
-import BasicTable from './components/BasicTable';
-import { fetchAll } from './service';
-import { BaseProps, Company } from './schema';
-import PanelBar from './components/PanelBar';
-import FormControl from '@mui/material/FormControl';
-import InputLabel from '@mui/material/InputLabel';
-import Select from '@mui/material/Select';
-import MenuItem from '@mui/material/MenuItem';
-import SearchBar from './components/SearchBar';
-import { CheckBoxOutlineBlank } from '@mui/icons-material';
-import { CheckBoxOutlined } from '@mui/icons-material';
+import React, { useState } from 'react';
+import Check from '@mui/icons-material/Check';
+import { useQuery } from '@tanstack/react-query';
+import { api } from './service';
+import { Company } from './schema';
 import Page from './components/Page';
 import CarrierUsersDialog from './CarrierUsersDialog';
 import VendorReportEmailDialog from './VendorReportEmailDialog';
-import Typography from '@mui/material/Typography';
+import { DataTable, PageHeader, SearchField, SelectField, type Column } from './ui';
 
-export default function  CompaniesPage(props: BaseProps) {
-    const [companies, setCompanies] = useState([]);
-    const [selectedType, setSelectedType] = useState<string>('ALL');
-    const [carrier, setCarrier] = useState<{ id: number; name: string; detentionFreeHours?: number | null } | null>(null);
-    type VendorRow = { id: number; name: string; contactEmail?: string | null; receivingReportEmail?: string | null; detentionFreeHours?: number | null };
-    const [vendor, setVendor] = useState<VendorRow | null>(null);
+type Row = Company & { isCarrier?: boolean; isVendor?: boolean; isCustomer?: boolean };
 
-    const formatBoolean = (it: boolean) => {
-        return it?<CheckBoxOutlined /> : <CheckBoxOutlineBlank />;
-    }
+const TYPES = [
+  { value: 'VENDOR', label: 'Vendors' },
+  { value: 'CUSTOMER', label: 'Customers' },
+  { value: 'CARRIER', label: 'Carriers' },
+];
 
-    const headers = [ {id: 'id', label: 'ID'}, {id: 'isCarrier', label: 'Carrier', format: (it: boolean) => formatBoolean(it)}, {id: 'isVendor', label: 'Vendor', format: (it: boolean) => formatBoolean(it)}, {id: 'isCustomer', label: 'Customer', format: (it: boolean) => formatBoolean(it)}, {id: 'name', label: 'Name'}, {id: 'city', label: 'City'}, {id: 'state', label: 'State'}, ]
+/** A yes shown as a tick, read as "yes" by a screen reader; a no is left blank. */
+const yes = (v?: boolean) => (v ? <Check fontSize="small" titleAccess="yes" /> : null);
 
-    useEffect(() => {
-        fetchCompanies();
-    }, [selectedType]);
+const columns: Column<Row>[] = [
+  { id: 'name', header: 'Name', sortable: true },
+  { id: 'isCarrier', header: 'Carrier', align: 'center', cell: (c) => yes(c.isCarrier) },
+  { id: 'isVendor', header: 'Vendor', align: 'center', cell: (c) => yes(c.isVendor) },
+  { id: 'isCustomer', header: 'Customer', align: 'center', cell: (c) => yes(c.isCustomer) },
+  { id: 'city', header: 'City', sortable: true, sortValue: (c) => c.address?.city ?? null, cell: (c) => c.address?.city ?? '' },
+  { id: 'state', header: 'State', sortable: true, sortValue: (c) => c.address?.state ?? null, cell: (c) => c.address?.state ?? '' },
+];
 
-    const fetchCompanies = async () => {
-        const companies = await fetchAll(`/api/companies?type=${selectedType}`);
-        setCompanies(companies);
-    };
+/** Admin → Companies: vendors, customers and carriers. A carrier opens its portal users; a vendor, where its receipt reports go. */
+export default function CompaniesPage() {
+  const [type, setType] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [carrier, setCarrier] = useState<Row | null>(null);
+  const [vendor, setVendor] = useState<Row | null>(null);
+  const companies = useQuery({ queryKey: ['companies', type ?? 'ALL'], queryFn: () => api<Row[]>('GET', `/api/companies?type=${type ?? 'ALL'}`) });
 
-    const handleTypeChange = (event: any) => {
-        setSelectedType(() => event.target.value);
-    } 
+  const q = search.trim().toLowerCase();
+  const rows = q ? companies.data?.filter((c) => c.name.toLowerCase().includes(q) || c.address?.city?.toLowerCase().includes(q)) : companies.data;
 
-    return (
-        <Page>
-        {/* <ExceptionsDetailsModal value={selectedException} show={showDetailsModal} onSubmit={handleExceptionResolved} onCancel={handleCloseDetailsModal} setNotification={props.setNotification}/> */}
-        <PanelBar title="Companies">
-          <FormControl style={{width: "10%", marginLeft: "24px"}}>
-            <InputLabel id="demo-simple-select-label">Status</InputLabel>
-            <Select
-              labelId="demo-simple-select-label"
-              id="demo-simple-select"
-              value={selectedType}
-              label="Both"
-              onChange={(event: any) => handleTypeChange(event)}>
-              <MenuItem key={'ALL'} value={'ALL'}>All</MenuItem>
-              <MenuItem key={'VENDOR'} value={'VENDOR'}>Vendors</MenuItem>
-              <MenuItem key={'CUSTOMER'} value={'CUSTOMER'}>Customers</MenuItem>
-              <MenuItem key={'CARRIER'} value={'CARRIER'}>Carriers</MenuItem>
-            </Select>
-          </FormControl>
-          <SearchBar />
-          </PanelBar>
-            <Typography variant="body2" color="text.secondary" sx={{ mx: 3, mb: 1 }}>Click a carrier to manage its dock-booking portal users, or a vendor to say where its receipt reports go.</Typography>
-            <BasicTable headers={headers} data={companies.map((it: Company) => {return {...it, ...it.address}})}
-              onRowClick={(row: VendorRow & { isCarrier?: boolean; isVendor?: boolean }) => { if (row.isCarrier) setCarrier(row); else if (row.isVendor) setVendor(row); }} />
-            {carrier && <CarrierUsersDialog companyId={carrier.id} companyName={carrier.name} freeHours={carrier.detentionFreeHours ?? 2}
-              onClose={() => { setCarrier(null); fetchCompanies(); }} />}
-            {vendor && (
-              <VendorReportEmailDialog companyId={vendor.id} companyName={vendor.name} contactEmail={vendor.contactEmail} current={vendor.receivingReportEmail}
-                onClose={(saved) => { setVendor(null); if (saved) fetchCompanies(); }} />
-            )}
-        </Page>
-    );
-};
+  return (
+    <Page>
+      <PageHeader title="Companies" subtitle="Open a carrier to manage its dock-booking portal users, or a vendor to say where its receipt reports go.">
+        <SelectField label="Type" value={type} onChange={setType} none="All companies" options={TYPES} />
+        <SearchField value={search} onChange={setSearch} placeholder="Name or city" />
+      </PageHeader>
+      <DataTable<Row>
+        label="Companies"
+        columns={columns}
+        rows={rows}
+        rowKey={(c) => c.id ?? c.name}
+        loading={companies.isPending}
+        error={companies.error}
+        onRetry={() => companies.refetch()}
+        empty={q ? `No company matches "${search.trim()}".` : 'No companies of this type yet.'}
+        onRowClick={(c) => { if (c.isCarrier) setCarrier(c); else if (c.isVendor) setVendor(c); }}
+        defaultSort={{ id: 'name', direction: 'asc' }}
+        maxHeight="70vh"
+      />
+      {carrier && (
+        <CarrierUsersDialog companyId={carrier.id!} companyName={carrier.name} freeHours={carrier.detentionFreeHours ?? 2}
+          onClose={() => { setCarrier(null); void companies.refetch(); }} />
+      )}
+      {vendor && (
+        <VendorReportEmailDialog companyId={vendor.id!} companyName={vendor.name} contactEmail={vendor.contactEmail} current={vendor.receivingReportEmail}
+          onClose={(saved) => { setVendor(null); if (saved) void companies.refetch(); }} />
+      )}
+    </Page>
+  );
+}

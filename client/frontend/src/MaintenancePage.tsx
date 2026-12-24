@@ -1,126 +1,91 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, InputLabel, MenuItem,
-  Paper, Select, Stack, TextField, Typography,
-} from '@mui/material';
+import { Box, Button, Stack, TextField, Typography } from '@mui/material';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
-import { BaseProps, MaintenanceIssue, Warehouse, WorkerSummary } from './schema';
-import { api, errorMessage, fetchAll } from './service';
-import { formatShortDateTime } from './helper';
-import BasicTable from './components/BasicTable';
-import Title from './components/Title';
+import { useQuery } from '@tanstack/react-query';
+import { MaintenanceIssue, Warehouse, WorkerSummary } from './schema';
+import { api, errorMessage } from './service';
 import Page from './components/Page';
+import {
+  DataTable, DateTime, DetailDialog, ErrorAlert, FormDialog, KeyValueList, PageHeader, SelectField, StatusChip, WarehouseSelect,
+  humanizeTitle, useNotify, type Column,
+} from './ui';
 
-const ISSUE_TYPES = ['EQUIPMENT', 'FACILITY', 'DOCK', 'SAFETY', 'OTHER'];
-const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
-const STATUSES = ['ALL', 'OPEN', 'ASSIGNED', 'RESOLVED'];
+const ISSUE_TYPES = ['EQUIPMENT', 'FACILITY', 'DOCK', 'SAFETY', 'OTHER'] as const;
+const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
+const PHOTO_TYPES = 'image/jpeg,image/png,image/webp';
 
-function StatusChip({ status }: { status: string }) {
-  const color = status === 'RESOLVED' ? 'success' : status === 'ASSIGNED' ? 'info' : 'warning';
-  return <Chip size="small" color={color} label={status} />;
-}
-
-type NewIssue = { warehouseId: number, issueType: string, priority: string, description: string, photo?: File };
+type NewIssue = { warehouseId: number | null; issueType: string; priority: string; description: string; photo?: File };
 
 /** Reports a new issue, with an optional photo. */
-function ReportIssueDialog({ show, warehouses, onClose, setNotification }: {
-  show: boolean, warehouses: Warehouse[], onClose: (created: boolean) => void, setNotification: (m: string) => void,
-}) {
-  const blank = (): NewIssue => ({ warehouseId: warehouses[0]?.id ?? 0, issueType: 'EQUIPMENT', priority: 'MEDIUM', description: '' });
-  const [issue, setIssue] = useState<NewIssue>(blank());
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (show) {
-      setIssue(blank());
-      setError('');
-    }
-  }, [show, warehouses]);
+function ReportIssueDialog({ open, warehouses, onClose }: { open: boolean; warehouses: Warehouse[]; onClose: (created: boolean) => void }) {
+  const notify = useNotify();
+  const blank = (): NewIssue => ({ warehouseId: warehouses[0]?.id ?? null, issueType: 'EQUIPMENT', priority: 'MEDIUM', description: '' });
+  const [issue, setIssue] = useState<NewIssue>(blank);
+  useEffect(() => { if (open) setIssue(blank()); }, [open, warehouses]);
 
   const save = async () => {
-    try {
-      const created = await api<{ id: number }>('POST', '/api/maintenance', {
-        warehouseId: issue.warehouseId, issueType: issue.issueType, priority: issue.priority, description: issue.description,
-      });
-      if (issue.photo) await api('PUT', `/api/maintenance/${created.id}/photo`, issue.photo);
-      setNotification(`Reported issue ${created.id}`);
-      onClose(true);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
+    const created = await api<{ id: number }>('POST', '/api/maintenance', {
+      warehouseId: issue.warehouseId, issueType: issue.issueType, priority: issue.priority, description: issue.description.trim(),
+    });
+    if (issue.photo) await api('PUT', `/api/maintenance/${created.id}/photo`, issue.photo);
+    notify(`Reported issue ${created.id}`);
+    onClose(true);
   };
 
   return (
-    <Dialog open={show} maxWidth="sm" fullWidth onClose={() => onClose(false)}>
-      <DialogTitle>Report a maintenance issue</DialogTitle>
-      <DialogContent dividers>
-        <Stack spacing={2} sx={{ mt: 1 }}>
-          <FormControl>
-            <InputLabel id="issue-warehouse">Warehouse</InputLabel>
-            <Select labelId="issue-warehouse" label="Warehouse" value={issue.warehouseId || ''} onChange={(e) => setIssue({ ...issue, warehouseId: Number(e.target.value) })}>
-              {warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <Stack direction="row" spacing={2}>
-            <FormControl fullWidth>
-              <InputLabel id="issue-type">Type</InputLabel>
-              <Select labelId="issue-type" label="Type" value={issue.issueType} onChange={(e) => setIssue({ ...issue, issueType: e.target.value })}>
-                {ISSUE_TYPES.map((t) => <MenuItem key={t} value={t}>{t}</MenuItem>)}
-              </Select>
-            </FormControl>
-            <FormControl fullWidth>
-              <InputLabel id="issue-priority">Priority</InputLabel>
-              <Select labelId="issue-priority" label="Priority" value={issue.priority} onChange={(e) => setIssue({ ...issue, priority: e.target.value })}>
-                {PRIORITIES.map((p) => <MenuItem key={p} value={p}>{p}</MenuItem>)}
-              </Select>
-            </FormControl>
-          </Stack>
-          <TextField label="What's wrong?" multiline minRows={3} value={issue.description} onChange={(e) => setIssue({ ...issue, description: e.target.value })} />
-          <Button component="label" variant="outlined" startIcon={<PhotoCameraIcon />}>
-            {issue.photo ? issue.photo.name : 'Attach a photo'}
-            <input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setIssue({ ...issue, photo: e.target.files?.[0] })} />
-          </Button>
-          {error && <Alert severity="error">{error}</Alert>}
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={() => onClose(false)}>Cancel</Button>
-        <Button variant="contained" disabled={!issue.description.trim() || !issue.warehouseId} onClick={save}>Report</Button>
-      </DialogActions>
-    </Dialog>
+    <FormDialog open={open} onClose={() => onClose(false)} title="Report a maintenance issue" submitLabel="Report issue" onSubmit={save}
+      submitDisabled={!issue.description.trim() || !issue.warehouseId}>
+      <TextField label="What's wrong?" multiline minRows={3} required value={issue.description} onChange={(e) => setIssue({ ...issue, description: e.target.value })} />
+      <WarehouseSelect value={issue.warehouseId} onChange={(id) => setIssue({ ...issue, warehouseId: id })} required fullWidth size="medium" />
+      <Stack direction="row" spacing={2}>
+        <SelectField label="Type" value={issue.issueType} onChange={(v) => v && setIssue({ ...issue, issueType: v })} options={ISSUE_TYPES} fullWidth size="medium" />
+        <SelectField label="Priority" value={issue.priority} onChange={(v) => v && setIssue({ ...issue, priority: v })} options={PRIORITIES} fullWidth size="medium" />
+      </Stack>
+      <Box>
+        <Button component="label" variant="outlined" startIcon={<PhotoCameraIcon />}>
+          {issue.photo ? issue.photo.name : 'Attach a photo'}
+          <input hidden type="file" accept={PHOTO_TYPES} onChange={(e) => setIssue({ ...issue, photo: e.target.files?.[0] })} />
+        </Button>
+      </Box>
+    </FormDialog>
   );
 }
 
-/** An issue's details, photo, and assigning and resolving it. */
-function IssueDialog({ issue, workers, warehouseName, onClose, setNotification }: {
-  issue: MaintenanceIssue | null, workers: WorkerSummary[], warehouseName: (id: number) => string,
-  onClose: (changed: boolean) => void, setNotification: (m: string) => void,
+/** An issue's details and photo, and assigning and resolving it. */
+function IssueDialog({ issue, workers, warehouseName, onClose }: {
+  issue: MaintenanceIssue | null; workers: WorkerSummary[]; warehouseName: (id: number) => string; onClose: (changed: boolean) => void;
 }) {
-  const [assignee, setAssignee] = useState<number | ''>('');
-  const [resolver, setResolver] = useState<number | ''>('');
+  const notify = useNotify();
+  const [assignee, setAssignee] = useState<number | null>(null);
+  const [resolver, setResolver] = useState<number | null>(null);
   const [note, setNote] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [photoVersion, setPhotoVersion] = useState(0);
 
   useEffect(() => {
-    setAssignee(issue?.assignedTo ?? '');
-    setResolver(issue?.assignedTo ?? '');
+    setAssignee(issue?.assignedTo ?? null);
+    setResolver(issue?.assignedTo ?? null);
     setNote('');
-    setError('');
+    setError(null);
   }, [issue]);
 
   if (!issue) return null;
   const workerName = (id?: number) => {
     const w = workers.find((it) => it.id === id);
-    return w ? `${w.firstName} ${w.lastName}` : id ? `Worker ${id}` : '–';
+    return w ? `${w.firstName} ${w.lastName}` : id ? `Worker ${id}` : null;
   };
+  const workerOptions = workers.map((w) => ({ value: w.id as number, label: `${w.firstName} ${w.lastName}` }));
   const act = async (action: () => Promise<unknown>, message: string) => {
+    setBusy(true);
     try {
       await action();
-      setNotification(message);
+      notify(message);
       onClose(true);
     } catch (e) {
       setError(errorMessage(e));
+    } finally {
+      setBusy(false);
     }
   };
   const uploadPhoto = async (file?: File) => {
@@ -129,134 +94,112 @@ function IssueDialog({ issue, workers, warehouseName, onClose, setNotification }
       await api('PUT', `/api/maintenance/${issue.id}/photo`, file);
       issue.hasPhoto = true;
       setPhotoVersion((v) => v + 1);
-      setNotification('Photo saved');
+      notify('Photo saved');
     } catch (e) {
       setError(errorMessage(e));
     }
   };
   const open = issue.status !== 'RESOLVED';
-  const workerSelect = (label: string, value: number | '', set: (v: number) => void) => (
-    <FormControl sx={{ minWidth: 220 }}>
-      <InputLabel id={`${label}-label`}>{label}</InputLabel>
-      <Select labelId={`${label}-label`} label={label} value={value} onChange={(e) => set(Number(e.target.value))}>
-        {workers.map((w) => <MenuItem key={w.id} value={w.id}>{w.firstName} {w.lastName}</MenuItem>)}
-      </Select>
-    </FormControl>
-  );
 
   return (
-    <Dialog open maxWidth="md" fullWidth onClose={() => onClose(false)}>
-      <DialogTitle>
-        <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-          <span>Issue {issue.id} · {issue.issueType}</span><StatusChip status={issue.status} /><Chip size="small" label={issue.priority} />
+    <DetailDialog open maxWidth="md" onClose={() => onClose(false)} title={`Issue ${issue.id}: ${humanizeTitle(issue.issueType)}`}
+      status={<StatusChip status={issue.status} kind="maintenance" />}>
+        <Stack spacing={2}>
+          <Typography>{issue.description}</Typography>
+          <KeyValueList columns={3} items={[
+            { label: 'Warehouse', value: warehouseName(issue.warehouseId) },
+            { label: 'Priority', value: humanizeTitle(issue.priority) },
+            { label: 'Reported', value: <DateTime value={issue.createdAt as unknown as string} /> },
+            { label: 'Assigned to', value: workerName(issue.assignedTo) },
+            { label: 'Resolved', value: issue.resolvedAt ? <DateTime value={issue.resolvedAt as unknown as string} /> : null },
+            { label: 'Resolved by', value: workerName(issue.resolvedBy) },
+          ]} />
+          {issue.resolvedNotes && <Typography>Resolution: {issue.resolvedNotes}</Typography>}
+          <Box>
+            {issue.hasPhoto
+              ? <img alt={`Photo of issue ${issue.id}`} src={`/api/maintenance/${issue.id}/photo?v=${photoVersion}`} style={{ maxWidth: '100%', maxHeight: 360, display: 'block' }} />
+              : <Typography variant="body2" color="text.secondary">No photo.</Typography>}
+            <Button component="label" size="small" startIcon={<PhotoCameraIcon />} sx={{ mt: 1 }}>
+              {issue.hasPhoto ? 'Replace photo' : 'Add photo'}
+              <input hidden type="file" accept={PHOTO_TYPES} onChange={(e) => uploadPhoto(e.target.files?.[0])} />
+            </Button>
+          </Box>
+          {open && (
+            <>
+              <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+                <SelectField label="Assign to" value={assignee} onChange={setAssignee} options={workerOptions} minWidth={220} />
+                <Button variant="outlined" disabled={assignee === null || busy}
+                  onClick={() => act(() => api('PUT', `/api/maintenance/${issue.id}/assign`, { assignee }), `Assigned issue ${issue.id}`)}>Assign</Button>
+              </Stack>
+              <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+                <SelectField label="Resolved by" value={resolver} onChange={setResolver} options={workerOptions} minWidth={220} />
+                <TextField size="small" label="What was done" value={note} onChange={(e) => setNote(e.target.value)} sx={{ flexGrow: 1 }} />
+                <Button variant="contained" disabled={resolver === null || !note.trim() || busy}
+                  onClick={() => act(() => api('PUT', `/api/maintenance/${issue.id}/resolve`, { resolver, note: note.trim() }), `Resolved issue ${issue.id}`)}>Resolve</Button>
+              </Stack>
+            </>
+          )}
+          <ErrorAlert error={error} onClose={() => setError(null)} />
         </Stack>
-      </DialogTitle>
-      <DialogContent dividers>
-        <Typography sx={{ mb: 1 }}>{issue.description}</Typography>
-        <Typography variant="body2" color="text.secondary">
-          {warehouseName(issue.warehouseId)} · reported {formatShortDateTime(issue.createdAt as Date)}
-          {issue.assignedTo ? ` · assigned to ${workerName(issue.assignedTo)}` : ''}
-          {issue.resolvedAt ? ` · resolved ${formatShortDateTime(issue.resolvedAt)} by ${workerName(issue.resolvedBy)}` : ''}
-        </Typography>
-        {issue.resolvedNotes && <Typography sx={{ mt: 1 }}>Resolution: {issue.resolvedNotes}</Typography>}
-        <Box sx={{ my: 2 }}>
-          {issue.hasPhoto
-            ? <img alt={`Issue ${issue.id}`} src={`/api/maintenance/${issue.id}/photo?v=${photoVersion}`} style={{ maxWidth: '100%', maxHeight: 360 }} />
-            : <Typography variant="body2" color="text.secondary">No photo.</Typography>}
-          <Button component="label" size="small" startIcon={<PhotoCameraIcon />} sx={{ ml: 1 }}>
-            {issue.hasPhoto ? 'Replace photo' : 'Add photo'}
-            <input hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => uploadPhoto(e.target.files?.[0])} />
-          </Button>
-        </Box>
-        {open && (
-          <Stack spacing={2}>
-            <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-              {workerSelect('Assign to', assignee, setAssignee)}
-              <Button variant="contained" disabled={assignee === ''}
-                onClick={() => act(() => api('PUT', `/api/maintenance/${issue.id}/assign`, { assignee }), `Assigned issue ${issue.id}`)}>Assign</Button>
-            </Stack>
-            <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-              {workerSelect('Resolved by', resolver, setResolver)}
-              <TextField label="What was done" value={note} onChange={(e) => setNote(e.target.value)} sx={{ flexGrow: 1 }} />
-              <Button variant="contained" color="success" disabled={resolver === '' || !note.trim()}
-                onClick={() => act(() => api('PUT', `/api/maintenance/${issue.id}/resolve`, { resolver, note }), `Resolved issue ${issue.id}`)}>Resolve</Button>
-            </Stack>
-          </Stack>
-        )}
-        {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
-      </DialogContent>
-      <DialogActions><Button onClick={() => onClose(false)}>Close</Button></DialogActions>
-    </Dialog>
+    </DetailDialog>
   );
 }
 
-export default function MaintenancePage({ setNotification }: BaseProps) {
-  const [issues, setIssues] = useState<MaintenanceIssue[]>([]);
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [workers, setWorkers] = useState<WorkerSummary[]>([]);
-  const [warehouseId, setWarehouseId] = useState(0);
-  const [status, setStatus] = useState('OPEN');
-  const [loading, setLoading] = useState(true);
-  const [showReport, setShowReport] = useState(false);
+/** Operations → Maintenance: equipment and facility issues, from reported to resolved. */
+export default function MaintenancePage() {
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  const [status, setStatus] = useState<string | null>('OPEN');
+  const [reporting, setReporting] = useState(false);
   const [selected, setSelected] = useState<MaintenanceIssue | null>(null);
 
-  const refresh = async () => {
-    setLoading(true);
-    setIssues(await fetchAll('/api/maintenance', { warehouseId, status }));
-    setLoading(false);
-  };
+  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => api<Warehouse[]>('GET', '/api/warehouses') });
+  const workers = useQuery({ queryKey: ['workers', 0], queryFn: () => api<WorkerSummary[]>('GET', '/api/warehouses/0/workers') });
+  const issues = useQuery({
+    queryKey: ['maintenance', warehouseId ?? 0, status ?? 'ALL'],
+    queryFn: () => api<MaintenanceIssue[]>('GET', `/api/maintenance?warehouseId=${warehouseId ?? 0}&status=${status ?? 'ALL'}`),
+  });
 
-  useEffect(() => {
-    fetchAll('/api/warehouses').then(setWarehouses);
-    fetchAll('/api/warehouses/0/workers').then(setWorkers);
-  }, []);
-  useEffect(() => { refresh(); }, [warehouseId, status]);
-
-  const warehouseName = (id: number) => warehouses.find((w) => w.id === id)?.name ?? `Warehouse ${id}`;
+  const warehouseName = (id: number) => warehouses.data?.find((w) => w.id === id)?.name ?? `Warehouse ${id}`;
   const workerName = (id?: number) => {
-    const w = workers.find((it) => it.id === id);
+    const w = workers.data?.find((it) => it.id === id);
     return w ? `${w.firstName} ${w.lastName}` : '';
   };
-
-  const headers = [
-    { id: 'id', label: '#' },
-    { id: 'createdAt', label: 'Reported', format: (v: Date) => formatShortDateTime(v) },
-    { id: 'warehouseId', label: 'Warehouse', format: warehouseName },
-    { id: 'issueType', label: 'Type' },
-    { id: 'priority', label: 'Priority' },
-    { id: 'description', label: 'Description' },
-    { id: 'status', label: 'Status', format: (v: string) => <StatusChip status={v} /> },
-    { id: 'assignedTo', label: 'Assigned to', format: workerName },
-    { id: 'hasPhoto', label: 'Photo', format: (v: boolean) => (v ? <PhotoCameraIcon fontSize="small" /> : '') },
+  const columns: Column<MaintenanceIssue>[] = [
+    { id: 'id', header: 'Issue', numeric: true, sortable: true },
+    { id: 'createdAt', header: 'Reported', sortable: true, sortValue: (i) => String(i.createdAt ?? ''), cell: (i) => <DateTime value={i.createdAt as unknown as string} /> },
+    { id: 'warehouseId', header: 'Warehouse', cell: (i) => warehouseName(i.warehouseId) },
+    { id: 'issueType', header: 'Type', sortable: true, cell: (i) => humanizeTitle(i.issueType) },
+    { id: 'priority', header: 'Priority', sortable: true, sortValue: (i) => PRIORITIES.indexOf(i.priority as typeof PRIORITIES[number]), cell: (i) => humanizeTitle(i.priority) },
+    { id: 'description', header: 'Description' },
+    { id: 'status', header: 'Status', cell: (i) => <StatusChip status={i.status} kind="maintenance" /> },
+    { id: 'assignedTo', header: 'Assigned to', cell: (i) => workerName(i.assignedTo) },
+    { id: 'hasPhoto', header: 'Photo', align: 'center', cell: (i) => (i.hasPhoto ? <PhotoCameraIcon fontSize="small" titleAccess="Has a photo" /> : null) },
   ];
 
+  const refresh = () => { void issues.refetch(); };
   return (
     <Page>
-      <ReportIssueDialog show={showReport} warehouses={warehouses} setNotification={setNotification}
-        onClose={(created) => { setShowReport(false); if (created) refresh(); }} />
-      <IssueDialog issue={selected} workers={workers} warehouseName={warehouseName} setNotification={setNotification}
-        onClose={(changed) => { setSelected(null); if (changed) refresh(); }} />
-      <Paper sx={{ mt: 2 }}>
-        <Title>Maintenance Issues</Title>
-        <Stack direction="row" spacing={2} sx={{ p: 2, alignItems: 'center' }}>
-          <FormControl sx={{ minWidth: 180 }}>
-            <InputLabel id="m-warehouse">Warehouse</InputLabel>
-            <Select labelId="m-warehouse" label="Warehouse" value={warehouseId} onChange={(e) => setWarehouseId(Number(e.target.value))}>
-              <MenuItem value={0}>All</MenuItem>
-              {warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <FormControl sx={{ minWidth: 160 }}>
-            <InputLabel id="m-status">Status</InputLabel>
-            <Select labelId="m-status" label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-              {STATUSES.map((s) => <MenuItem key={s} value={s}>{s === 'ALL' ? 'All' : s}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <span style={{ flexGrow: 1 }} />
-          <Button variant="contained" onClick={() => setShowReport(true)}>Report issue</Button>
-        </Stack>
-        <BasicTable headers={headers} data={issues} loading={loading} refreshData={refresh} onRowClick={setSelected} />
-      </Paper>
+      <ReportIssueDialog open={reporting} warehouses={warehouses.data ?? []} onClose={(created) => { setReporting(false); if (created) refresh(); }} />
+      <IssueDialog issue={selected} workers={workers.data ?? []} warehouseName={warehouseName} onClose={(changed) => { setSelected(null); if (changed) refresh(); }} />
+      <PageHeader title="Maintenance issues" actions={<Button variant="contained" onClick={() => setReporting(true)}>Report issue</Button>}>
+        <WarehouseSelect value={warehouseId} onChange={setWarehouseId} all="All warehouses" />
+        <SelectField label="Status" value={status} onChange={setStatus} none="Any status" options={['OPEN', 'ASSIGNED', 'RESOLVED']} />
+      </PageHeader>
+      <DataTable<MaintenanceIssue>
+        label="Maintenance issues"
+        columns={columns}
+        rows={issues.data}
+        rowKey={(i) => i.id}
+        loading={issues.isPending}
+        error={issues.error}
+        onRetry={refresh}
+        empty={status === 'OPEN' ? 'No open issues.' : 'No issues match these filters.'}
+        onRowClick={setSelected}
+        rowLabel={(i) => `issue ${i.id}`}
+        rowTone={(i) => (i.priority === 'CRITICAL' && i.status !== 'RESOLVED' ? 'danger' : undefined)}
+        defaultSort={{ id: 'createdAt', direction: 'desc' }}
+        maxHeight="70vh"
+      />
     </Page>
   );
 }

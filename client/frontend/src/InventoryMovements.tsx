@@ -3,10 +3,11 @@
  * every recent movement with the balance after it.
  */
 import React from 'react';
-import { Alert, Chip, CircularProgress, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import { Chip, Stack } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
-import { api, errorMessage } from './service';
-import { formatDateTime, formatNumber } from './locale';
+import { api } from './service';
+import { formatNumber } from './locale';
+import { DataTable, DateTime, ErrorAlert, Loading } from './ui';
 import type { InventoryTransaction, SkuLedger } from './api-types';
 
 const TYPE_LABELS: Record<string, string> = {
@@ -32,53 +33,34 @@ export default function InventoryMovements({ sku, warehouseId = 0 }: { sku: stri
     queryFn: () => api<SkuLedger>('GET', `/api/inventory/${encodeURIComponent(sku)}/ledger?warehouseId=${warehouseId}&limit=100`),
   });
 
-  if (ledger.isLoading) return <CircularProgress size={24} />;
-  if (ledger.error) return <Alert severity="error">{errorMessage(ledger.error)}</Alert>;
+  if (ledger.isLoading) return <Loading label="Loading the movements" />;
+  if (ledger.error) return <ErrorAlert error={ledger.error} onRetry={() => ledger.refetch()} />;
   const data = ledger.data!;
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+      <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'center', rowGap: 1 }}>
         {data.balances.map((b) => (
           <Chip
             key={b.warehouseId}
+            variant="outlined"
             color={b.ledger === b.onHand ? 'default' : 'error'}
             label={`Warehouse ${b.warehouseId}: ${formatNumber(b.ledger)} on hand${b.ledger === b.onHand ? '' : ` (lots say ${formatNumber(b.onHand)})`}`}
           />
         ))}
       </Stack>
-      {data.transactions.length === 0 ? (
-        <Typography color="text.secondary">No movements yet.</Typography>
-      ) : (
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>When</TableCell>
-              <TableCell>What</TableCell>
-              <TableCell>Lot</TableCell>
-              <TableCell>Where</TableCell>
-              <TableCell align="right">Change</TableCell>
-              <TableCell align="right">Balance</TableCell>
-              <TableCell>By</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {data.transactions.map((t) => (
-              <TableRow key={t.id}>
-                <TableCell>{formatDateTime(t.createdAt)}</TableCell>
-                <TableCell title={t.note ?? t.reasonCode ?? ''}>
-                  {TYPE_LABELS[t.txnType] ?? t.txnType}{t.reasonCode === 'OPENING_BALANCE' ? ' (opening)' : ''}
-                </TableCell>
-                <TableCell>{t.lotId}</TableCell>
-                <TableCell>{describeMovement(t)}</TableCell>
-                <TableCell align="right">{t.qtyDelta === 0 ? formatNumber(t.qty) : signed(t.qtyDelta)}</TableCell>
-                <TableCell align="right">{t.balanceAfter == null ? '' : formatNumber(t.balanceAfter)}</TableCell>
-                <TableCell>{t.createdByName ?? (t.createdBy === 0 ? 'System' : `User ${t.createdBy}`)}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
+      <DataTable label={`Movements of ${sku}`} rows={data.transactions} rowKey={(t) => t.id} empty="No movements yet." pageSize={25}
+        columns={[
+          { id: 'createdAt', header: 'When', cell: (t) => <DateTime value={t.createdAt} /> },
+          { id: 'txnType', header: 'What', cell: (t) => (
+            <span title={t.note ?? t.reasonCode ?? ''}>{TYPE_LABELS[t.txnType] ?? t.txnType}{t.reasonCode === 'OPENING_BALANCE' ? ' (opening)' : ''}</span>
+          ) },
+          { id: 'lotId', header: 'Lot' },
+          { id: 'where', header: 'Where', cell: describeMovement },
+          { id: 'change', header: 'Change', numeric: true, cell: (t) => (t.qtyDelta === 0 ? formatNumber(t.qty) : signed(t.qtyDelta)) },
+          { id: 'balanceAfter', header: 'Balance', numeric: true, cell: (t) => (t.balanceAfter == null ? '' : formatNumber(t.balanceAfter)) },
+          { id: 'by', header: 'By', cell: (t) => t.createdByName ?? (t.createdBy === 0 ? 'System' : `User ${t.createdBy}`) },
+        ]} />
     </Stack>
   );
 }

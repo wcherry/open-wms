@@ -1,56 +1,57 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Alert, Box, Button, Chip, FormControl, InputLabel, MenuItem, Paper, Select, Stack, Table, TableBody, TableCell,
-  TableHead, TableRow, Typography,
-} from '@mui/material';
-import { DatePicker } from '@mui/x-date-pickers';
-import dayjs, { Dayjs } from 'dayjs';
-import { BaseProps, ShiftLoadSchedule, Warehouse } from './schema';
-import { api, errorMessage, fetchAll } from './service';
+import React, { useState } from 'react';
+import { Button, Chip, Stack, Tooltip } from '@mui/material';
+import { useQuery } from '@tanstack/react-query';
+import { api } from './service';
 import { formatShortTime } from './helper';
-import { StatusChip } from './LoadDetailsModal';
-import Title from './components/Title';
+import { localeSettings } from './locale';
+import { addDays, localToday } from './zonedTime';
 import Page from './components/Page';
+import type { ShiftLoadSchedule } from './schema';
+import { DataTable, DateField, EmptyState, ErrorAlert, Loading, PageHeader, Section, StatusChip, WarehouseSelect, useNotify, type Column } from './ui';
 
-/**
- * The loads in each shift of a day and the workers scheduled to them. "Build schedule" shares a
- * shift's pallets among its workers (design.md §13.5) and replaces the shift's earlier schedule.
- */
-export default function LoadSchedulePage({ setNotification }: BaseProps) {
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [warehouseId, setWarehouseId] = useState(0);
-  const [date, setDate] = useState<Dayjs | null>(dayjs());
-  const [shifts, setShifts] = useState<ShiftLoadSchedule[]>([]);
-  const [error, setError] = useState('');
+type ScheduledLoad = ShiftLoadSchedule['loads'][number];
+
+const columns: Column<ScheduledLoad>[] = [
+  { id: 'loadId', header: 'Load', cell: (l) => `${String(l.loadId).padStart(6, '0')}${l.referenceNumber ? ` (${l.referenceNumber})` : ''}` },
+  { id: 'loadType', header: 'Direction', cell: (l) => (l.loadType === 'SHIPPING' ? 'Shipping' : 'Receiving') },
+  { id: 'status', header: 'Status', cell: (l) => <StatusChip status={l.status} kind="load" /> },
+  { id: 'dockName', header: 'Dock', cell: (l) => l.dockName ?? '—' },
+  { id: 'expectedDelivery', header: 'Expected', cell: (l) => formatShortTime(l.expectedDelivery) },
+  { id: 'numberOfPallets', header: 'Pallets', numeric: true },
+  { id: 'work', header: 'Work', cell: (l) => (l.startTime ? `${formatShortTime(l.startTime)}–${formatShortTime(l.endTime as Date)}` : 'Not scheduled') },
+  { id: 'workers', header: 'Workers', cell: (l) => (
+    <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
+      {l.workers.map((w) => (
+        <Tooltip key={w.workerId} title={`${formatShortTime(w.startTime)}–${formatShortTime(w.endTime)}`}>
+          <Chip size="small" variant="outlined" label={`${w.name} · ${w.units}`} />
+        </Tooltip>
+      ))}
+    </Stack>
+  ) },
+];
+
+/** Workforce → Load schedule: each shift's loads and who works them, built from the shift's crew. */
+export default function LoadSchedulePage() {
+  const notify = useNotify();
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  const [date, setDate] = useState(() => localToday(localeSettings().timeZone));
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    fetchAll('/api/warehouses').then((list: Warehouse[]) => {
-      setWarehouses(list);
-      if (list.length > 0) setWarehouseId(list[0].id);
-    });
-  }, []);
-
-  const refresh = async () => {
-    if (!warehouseId || !date) return;
-    try {
-      setShifts(await api<ShiftLoadSchedule[]>('GET', `/api/schedules/loads?warehouseId=${warehouseId}&date=${date.format('YYYY-MM-DD')}`));
-      setError('');
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
-
-  useEffect(() => { refresh(); }, [warehouseId, date]);
+  const shifts = useQuery({
+    queryKey: ['load-schedule', warehouseId, date],
+    enabled: !!warehouseId,
+    queryFn: () => api<ShiftLoadSchedule[]>('GET', `/api/schedules/loads?warehouseId=${warehouseId}&date=${date}`),
+  });
 
   const build = async (shift: ShiftLoadSchedule) => {
     setBusy(true);
+    setError(null);
     try {
       const result = await api<{ message: string }>('POST', '/api/schedules/loads', { warehouseId, shiftId: shift.shiftCode });
-      setNotification(result.message);
-      await refresh();
+      notify(result.message);
+      await shifts.refetch();
     } catch (e) {
-      setError(errorMessage(e));
+      setError(e);
     } finally {
       setBusy(false);
     }
@@ -58,66 +59,26 @@ export default function LoadSchedulePage({ setNotification }: BaseProps) {
 
   return (
     <Page>
-      <Paper sx={{ mt: 2 }}>
-        <Title>Load Schedule</Title>
-        <Stack direction="row" spacing={2} sx={{ p: 2, alignItems: 'center' }}>
-          <FormControl sx={{ minWidth: 180 }}>
-            <InputLabel id="ls-warehouse">Warehouse</InputLabel>
-            <Select labelId="ls-warehouse" label="Warehouse" value={warehouseId || ''} onChange={(e) => setWarehouseId(Number(e.target.value))}>
-              {warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-            </Select>
-          </FormControl>
-          <Button onClick={() => setDate((d) => d?.subtract(1, 'day') ?? null)}>Previous day</Button>
-          <DatePicker label="Date" value={date} onChange={setDate} />
-          <Button onClick={() => setDate((d) => d?.add(1, 'day') ?? null)}>Next day</Button>
+      <PageHeader title="Load schedule">
+        <WarehouseSelect value={warehouseId} onChange={setWarehouseId} pickFirst />
+        <Button onClick={() => setDate(addDays(date, -1))}>Previous day</Button>
+        <DateField label="Date" value={date} onChange={(d) => d && setDate(d)} />
+        <Button onClick={() => setDate(addDays(date, 1))}>Next day</Button>
+      </PageHeader>
+      <ErrorAlert error={error ?? shifts.error} onClose={error ? () => setError(null) : undefined} onRetry={shifts.error ? () => shifts.refetch() : undefined} sx={{ mb: 2 }} />
+      {shifts.isPending && warehouseId ? <Loading label="Loading the shifts" /> : shifts.data?.length === 0 ? (
+        <EmptyState title="No shifts on this day." />
+      ) : (
+        <Stack spacing={2}>
+          {(shifts.data ?? []).map((shift) => (
+            <Section key={shift.shiftId} title={`Shift ${shift.shiftCode.split('-').pop()}`}
+              subtitle={`${formatShortTime(shift.startTime)}–${formatShortTime(shift.endTime)} · ${shift.workers} workers · ${shift.loads.length} loads`}
+              actions={<Button variant="contained" disabled={busy || shift.loads.length === 0 || shift.workers === 0} onClick={() => build(shift)}>Build schedule</Button>}>
+              <DataTable label={`Loads in shift ${shift.shiftCode}`} columns={columns} rows={shift.loads} rowKey={(l) => l.loadId} empty="No loads in this shift." />
+            </Section>
+          ))}
         </Stack>
-        {error && <Alert severity="error" sx={{ mx: 2, mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
-        {shifts.length === 0 && <Typography sx={{ p: 2 }}>No shifts on this day.</Typography>}
-        {shifts.map((shift) => (
-          <Box key={shift.shiftId} sx={{ p: 2, borderTop: 1, borderColor: 'divider' }}>
-            <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 1 }}>
-              <Typography variant="h6">Shift {shift.shiftCode.split('-').pop()}</Typography>
-              <Typography color="text.secondary">
-                {formatShortTime(shift.startTime)}–{formatShortTime(shift.endTime)} · {shift.workers} workers · {shift.loads.length} loads
-              </Typography>
-              <span style={{ flexGrow: 1 }} />
-              <Button variant="contained" disabled={busy || shift.loads.length === 0 || shift.workers === 0} onClick={() => build(shift)}>
-                Build schedule
-              </Button>
-            </Stack>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Load</TableCell><TableCell>Type</TableCell><TableCell>Status</TableCell><TableCell>Dock</TableCell>
-                  <TableCell>Expected</TableCell><TableCell>Pallets</TableCell><TableCell>Work</TableCell><TableCell>Workers</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {shift.loads.length === 0 && <TableRow><TableCell colSpan={8}>No loads in this shift.</TableCell></TableRow>}
-                {shift.loads.map((load) => (
-                  <TableRow key={load.loadId}>
-                    <TableCell>{String(load.loadId).padStart(6, '0')} {load.referenceNumber ? `(${load.referenceNumber})` : ''}</TableCell>
-                    <TableCell>{load.loadType === 'SHIPPING' ? 'Shipping' : 'Receiving'}</TableCell>
-                    <TableCell><StatusChip status={load.status} /></TableCell>
-                    <TableCell>{load.dockName ?? '–'}</TableCell>
-                    <TableCell>{formatShortTime(load.expectedDelivery)}</TableCell>
-                    <TableCell>{load.numberOfPallets}</TableCell>
-                    <TableCell>{load.startTime ? `${formatShortTime(load.startTime)}–${formatShortTime(load.endTime as Date)}` : 'Not scheduled'}</TableCell>
-                    <TableCell>
-                      <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }}>
-                        {load.workers.map((w) => (
-                          <Chip key={w.workerId} size="small" label={`${w.name} · ${w.units}`}
-                            title={`${formatShortTime(w.startTime)}–${formatShortTime(w.endTime)}`} />
-                        ))}
-                      </Stack>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Box>
-        ))}
-      </Paper>
+      )}
     </Page>
   );
 }

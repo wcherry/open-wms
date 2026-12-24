@@ -1,52 +1,42 @@
-import React, { useEffect, useState } from 'react';
-import { Button} from '@mui/material';
-import { BaseProps, WarehouseSummary } from './schema';
-import { useNavigate } from "react-router";
-import { fetchAll } from './service';
-import Title from './components/Title';
-import BasicTable from './components/BasicTable';
+import React, { useState } from 'react';
+import { Button } from '@mui/material';
+import { useNavigate } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { WarehouseSummary } from './schema';
+import { api } from './service';
 import WarehouseCreateModal from './WarehouseCreateModel';
-import PanelBar from './components/PanelBar';
 import Page from './components/Page';
+import { DataTable, PageHeader, type Column } from './ui';
 
-export default function WarehousesPage(props : BaseProps) {
+const columns: Column<WarehouseSummary>[] = [
+  { id: 'name', header: 'Name', sortable: true },
+  { id: 'address', header: 'Address', sortable: true },
+  { id: 'id', header: 'ID', numeric: true, sortable: true },
+];
+
+/** Admin → Warehouses: every site, each opening its own page. */
+export default function WarehousesPage() {
   const nav = useNavigate();
-  const [loading, setLoading] = useState<boolean>(true);
-  const [warehouses, setWarehouses] = useState<WarehouseSummary[]>([]);
-  const [showDetailsModal, setShowDetailsModal] = useState(false);
-  
-  const getWarehouses = async () => {
-    const warehouses = await fetchAll('/api/warehouses/summary');
-    setWarehouses(warehouses);
-  };
-
-  useEffect(() => {
-    console.log('Loading...');
-    let p1 = getWarehouses();
-    Promise.all([p1]).then(() => setLoading(false));
-  }, []);
-
-  const handleCloseDetailsModal = (id: number) => {
-    nav(`/warehouse/${id}`);
-  }
-
-  const headers = [
-    {id: 'id', label: 'Id'},
-    {id: 'name', label: 'Name'},
-    {id: 'address', label: 'Address'},
-  ];
-
-  const handleWarehouseDetails = (warehouse : any) => {
-    nav(`/warehouse/${warehouse.id}`);
-  }
+  const [creating, setCreating] = useState(false);
+  const warehouses = useQuery({ queryKey: ['warehouses', 'summary'], queryFn: () => api<WarehouseSummary[]>('GET', '/api/warehouses/summary') });
 
   return (
     <Page>
-      <WarehouseCreateModal show={showDetailsModal} onClose={handleCloseDetailsModal} />
-      <PanelBar title="Warehouses" style={{flexDirection: "row"}}>
-        <Button variant="contained" color="primary" onClick={() => setShowDetailsModal(true)} style={{marginRight: "24px"}}>Create New</Button>
-      </PanelBar>
-      <BasicTable headers={headers} data={warehouses} onRowClick={handleWarehouseDetails} style={{height: "85vh"}}/>
+      <WarehouseCreateModal open={creating} onClose={() => setCreating(false)} onCreated={(id) => nav(`/warehouse/${id}`)} />
+      <PageHeader title="Warehouses" actions={<Button variant="contained" onClick={() => setCreating(true)}>New warehouse</Button>} />
+      <DataTable<WarehouseSummary>
+        label="Warehouses"
+        columns={columns}
+        rows={warehouses.data}
+        rowKey={(w) => w.id}
+        loading={warehouses.isPending}
+        error={warehouses.error}
+        onRetry={() => warehouses.refetch()}
+        empty={{ title: 'No warehouses yet.', children: 'Create the first one to add its locations and docks.' }}
+        onRowClick={(w) => nav(`/warehouse/${w.id}`)}
+        rowLabel={(w) => `warehouse ${w.name}`}
+        defaultSort={{ id: 'name', direction: 'asc' }}
+      />
     </Page>
   );
 }

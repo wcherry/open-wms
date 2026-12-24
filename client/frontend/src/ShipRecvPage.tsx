@@ -1,78 +1,61 @@
-import React, { useEffect, useState } from 'react';
-import { Button, FormControlLabel, Paper, Stack, Switch, TableContainer } from '@mui/material';
-import { BaseProps, Load } from './schema';
-import { formatShortDate, formatShortTime } from './helper';
-import { fetchOne } from './service';
-import Title from './components/Title';
-import LoadDetailsModal, { StatusChip } from './LoadDetailsModal';
+import React, { useState } from 'react';
+import { Button, FormControlLabel, Grid, Switch } from '@mui/material';
+import { useQuery } from '@tanstack/react-query';
+import { Load } from './schema';
+import { api } from './service';
+import LoadDetailsModal from './LoadDetailsModal';
 import CreateLoadModal from './CreateLoadModal';
-import BasicTable from './components/BasicTable';
-import Spacer from './components/Spacer';
 import Page from './components/Page';
+import { DataTable, DateTime, PageHeader, Section, StatusChip, formatTime, type Column } from './ui';
 
 const FINISHED = ['COMPLETED', 'CANCELLED'];
 
-export default function ShipRecvPage({ setNotification }: BaseProps) {
-  const [loads, setLoads] = useState<Load[]>([]);
-  const [refreshWhen, setRefreshWhen] = useState<Date>(new Date());
-  const [showDetails, setShowDetails] = useState(false);
-  const [showCreate, setShowCreate] = useState(false);
+const columns: Column<Load>[] = [
+  { id: 'id', header: 'Load', sortable: true, cell: (l) => String(l.id).padStart(6, '0') },
+  { id: 'expectedDelivery', header: 'Expected', sortable: true, sortValue: (l) => String(l.expectedDelivery ?? ''), cell: (l) => <DateTime value={l.expectedDelivery as unknown as string} /> },
+  { id: 'status', header: 'Status', sortable: true, cell: (l) => <StatusChip status={l.status} kind="load" /> },
+  { id: 'dockName', header: 'Dock', sortable: true },
+  { id: 'numberOfPallets', header: 'Pallets', numeric: true, sortable: true },
+  { id: 'referenceNumber', header: 'Notes', cell: (l) => (l.referenceNumber ? `Ref #${l.referenceNumber}` : '') },
+];
+
+/** Inbound and outbound loads side by side, refreshed every 30 seconds. */
+export default function ShipRecvPage() {
+  const [creating, setCreating] = useState(false);
   const [showFinished, setShowFinished] = useState(false);
-  const [selectedLoad, setSelectedLoad] = useState<Load | undefined>(undefined);
+  const [selected, setSelected] = useState<Load | undefined>(undefined);
+  const loads = useQuery({ queryKey: ['loads'], queryFn: () => api<Load[]>('GET', '/api/loads'), refetchInterval: 30_000 });
 
-  const refreshData = async () => {
-    setLoads(await fetchOne('/api/loads', undefined, []));
-    setRefreshWhen(new Date());
-  };
-
-  useEffect(() => {
-    refreshData();
-    const id = setInterval(refreshData, 30 * 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  const handleOpen = (load: Load) => {
-    setSelectedLoad(load);
-    setShowDetails(true);
-  };
-
-  const visible = loads.filter((it) => showFinished || !FINISHED.includes(it.status));
-  const incomingLoads = visible.filter((it) => it.type === 'RECEIVING');
-  const outgoingLoads = visible.filter((it) => it.type === 'SHIPPING');
-
-  const headers = [
-    { id: "id", label: "Load#", minWidth: "10%", format: (v: number) => v.toString().padStart(6, '0') },
-    { id: "expectedDelivery", key: "expectedDeliveryDate", label: "Date", minWidth: "16%", format: (v: Date) => formatShortDate(v) },
-    { id: "expectedDelivery", key: "expectedDeliveryTime", label: "Time", minWidth: "8%", format: (v: Date) => formatShortTime(v) },
-    { id: "status", label: "Status", minWidth: "14%", format: (v: string) => <StatusChip status={v} /> },
-    { id: "dockName", label: "Dock", minWidth: "8%" },
-    { id: "numberOfPallets", label: "Pallets", minWidth: "8%" },
-    { id: "referenceNumber", label: "Notes", minWidth: "36%", format: (v: string) => v ? `Ref #${v}` : '' },
-  ];
+  const visible = loads.data?.filter((l) => showFinished || !FINISHED.includes(l.status));
+  const table = (type: string, label: string, empty: string) => (
+    <DataTable<Load>
+      label={label}
+      columns={columns}
+      rows={visible?.filter((l) => l.type === type)}
+      rowKey={(l) => l.id}
+      loading={loads.isPending}
+      error={loads.error}
+      onRetry={() => loads.refetch()}
+      empty={empty}
+      onRowClick={setSelected}
+      rowLabel={(l) => `load ${l.id}`}
+      defaultSort={{ id: 'expectedDelivery', direction: 'asc' }}
+      maxHeight="65vh"
+    />
+  );
 
   return (
     <Page>
-      <LoadDetailsModal value={selectedLoad} show={showDetails} onClose={() => setShowDetails(false)}
-        onChanged={refreshData} setNotification={setNotification} />
-      <CreateLoadModal show={showCreate} setNotification={setNotification}
-        onClose={(created) => { setShowCreate(false); if (created) refreshData(); }} />
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mt: 2, mb: 1, p: 1, bgcolor: 'background.paper', borderRadius: 1 }}>
-        <Button variant="contained" onClick={() => setShowCreate(true)}>New load</Button>
+      <LoadDetailsModal value={selected} show={selected !== undefined} onClose={() => setSelected(undefined)} onChanged={() => loads.refetch()} />
+      <CreateLoadModal show={creating} onClose={(created) => { setCreating(false); if (created) void loads.refetch(); }} />
+      <PageHeader title="Loads" subtitle={loads.dataUpdatedAt ? `Updated ${formatTime(new Date(loads.dataUpdatedAt))}; refreshes every 30 seconds` : undefined}
+        actions={<Button variant="contained" onClick={() => setCreating(true)}>New load</Button>}>
         <FormControlLabel control={<Switch checked={showFinished} onChange={(e) => setShowFinished(e.target.checked)} />} label="Show completed and cancelled" />
-        <span style={{ flexGrow: 1 }} />
-        <span>Last updated: {refreshWhen.toLocaleTimeString()}</span>
-      </Stack>
-      <Stack direction="row">
-        <TableContainer component={Paper}>
-          <Title>Receiving</Title>
-          <BasicTable headers={headers} data={incomingLoads} onRowClick={handleOpen} refreshData={refreshData} />
-        </TableContainer>
-        <Spacer width="24px" />
-        <TableContainer component={Paper}>
-          <Title>Shipping</Title>
-          <BasicTable headers={headers} data={outgoingLoads} onRowClick={handleOpen} refreshData={refreshData} />
-        </TableContainer>
-      </Stack>
+      </PageHeader>
+      <Grid container spacing={3}>
+        <Grid size={{ xs: 12, lg: 6 }}><Section title="Receiving">{table('RECEIVING', 'Receiving loads', 'No loads are due in.')}</Section></Grid>
+        <Grid size={{ xs: 12, lg: 6 }}><Section title="Shipping">{table('SHIPPING', 'Shipping loads', 'No loads are going out.')}</Section></Grid>
+      </Grid>
     </Page>
   );
 }

@@ -4,22 +4,6 @@ import type { Order, OrderDto } from './api-types';
 export const ORDER_STATUSES = ['NEW', 'ALLOCATED', 'PICKING', 'PICKED', 'PACKED', 'PARTIALLY_SHIPPED', 'SHIPPED', 'ON_HOLD', 'CANCELLED'] as const;
 export const SHIP_METHODS = ['LTL', 'FTL', 'PARCEL', 'PICKUP'] as const;
 
-export type ChipColor = 'default' | 'info' | 'primary' | 'secondary' | 'success' | 'warning' | 'error';
-
-export function statusColor(status: string): ChipColor {
-  switch (status) {
-    case 'ALLOCATED': return 'info';
-    case 'PICKING':
-    case 'PICKED':
-    case 'PACKED': return 'primary';
-    case 'PARTIALLY_SHIPPED': return 'secondary';
-    case 'SHIPPED': return 'success';
-    case 'ON_HOLD': return 'warning';
-    case 'CANCELLED': return 'default';
-    default: return 'default';
-  }
-}
-
 /** "planned 10 · allocated 10 · picked 4 · shipped 0 of 20" */
 export function progress(o: Pick<Order, 'qtyOrdered' | 'qtyPlanned' | 'qtyAllocated' | 'qtyPicked' | 'qtyShipped'>): string {
   return `planned ${o.qtyPlanned} · allocated ${o.qtyAllocated} · picked ${o.qtyPicked} · shipped ${o.qtyShipped} of ${o.qtyOrdered}`;

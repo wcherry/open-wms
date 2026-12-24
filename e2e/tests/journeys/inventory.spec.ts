@@ -29,7 +29,7 @@ test('count → variance → adjustment; hold → release; replenish a pick face
     await page.getByText(location.name).first().click();
     const dialog = page.getByRole('dialog', { name: new RegExp(`Count ${location.name}`) });
     // Blind: the expected quantity isn't shown until the count is in.
-    await expect(dialog.getByRole('row', { name: new RegExp(pallet.scanCode) })).toContainText('–');
+    await expect(dialog.getByRole('row', { name: new RegExp(pallet.scanCode) })).toContainText('—');
     await dialog.getByLabel(/^Counted for lot/).fill('27');
     await dialog.getByRole('button', { name: 'Submit count' }).click();
     await expect(dialog).toBeHidden();

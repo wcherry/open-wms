@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { AuthProvider, RequireAuth, RequirePermission, isLoginPath, useAuth } from './auth';
 import type { Permission } from './api-types';
@@ -12,7 +12,6 @@ import InventoryPage from './InventoryPage';
 import { AuthUser } from './schema';
 import ShipRecvPage from './ShipRecvPage';
 import LoginPage from './LoginPage';
-import Notification from './Notification';
 import LandingPage from './LandingPage';
 import ReportsPage from './ReportsPage';
 import NotificationsPage from './NotificationsPage';
@@ -36,6 +35,7 @@ import KittingPage from './Kitting';
 import NavBar from './NavBar';
 import { Box, LinearProgress, Typography } from '@mui/material';
 import { AppThemeProvider } from './theme';
+import { ConfirmProvider, NotificationProvider } from './ui';
 import WorkersPage from './WorkersPage';
 import SchedulePage from './SchedulePage';
 import { LocalizationProvider } from '@mui/x-date-pickers';
@@ -57,33 +57,24 @@ function Shell() {
   const { session, setSession } = useAuth();
   const { pathname } = useLocation();
   const onLoginPage = isLoginPath(pathname);
-  const [notification, setNotification] = useState('');
-  const [popNotification, setPopNotification] = useState(0);
 
   // Dates show in the warehouse's time zone once the settings are read (KI-43).
   // A carrier user sees only the carrier portal (design.md §19.1), which reads no settings.
   const carrier = session?.user.role === 'carrier';
   const locale = useQuery({ queryKey: ['locale'], queryFn: loadLocale, enabled: session !== null && !onLoginPage && !carrier, staleTime: Infinity });
 
-  const applyNotification = (s : string) =>{
-    setNotification(s);
-    setPopNotification((n) => n + 1);
-  }
 
   const setAuthUser = (authUser : AuthUser|null) => {
     if (authUser === null) setSession(null);
   }
-
-  const n = applyNotification;
   const page = (element: React.ReactNode) => <RequireAuth>{element}</RequireAuth>;
   const only = (anyOf: Permission[], element: React.ReactNode) => <RequirePermission anyOf={anyOf}>{element}</RequirePermission>;
 
   if (carrier && !onLoginPage) {
     return (
       <Box sx={{ minHeight: '100vh' }}>
-        <Notification message={notification} showNotification={popNotification} />
         <Routes>
-          <Route path="/account" element={page(<><CarrierPortalBack /><AccountSettingsPage setNotification={n} /></>)} />
+          <Route path="/account" element={page(<><CarrierPortalBack /><AccountSettingsPage /></>)} />
           <Route path="*" element={page(<CarrierPortal />)} />
         </Routes>
       </Box>
@@ -93,52 +84,51 @@ function Shell() {
   return (
       <Box key={locale.dataUpdatedAt} sx={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
         {session && !onLoginPage ? <NavBar /> : null}
-        <Notification message={notification} showNotification={popNotification} />
         <Box component="main" sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         {/* Pages mount once the locale is in: the key above remounts everything when it arrives,
             which would drop a dialog opened or text typed in the meantime. */}
         {locale.isLoading ? <LinearProgress aria-label="Loading" /> : <Routes>
           <Route path="/" element={page(<LandingPage user={session?.user as unknown as AuthUser ?? null} />)} />
           <Route path="/invite/:token" element={<InvitePage />} />
-          <Route path="/login" element={<LoginPage setUser={setAuthUser} setNotification={n} />} />
-          <Route path="/logout" element={<LoginPage setUser={setAuthUser} logout={true} setNotification={n}/>} />
-          <Route path="/reports" element={page(<ReportsPage setNotification={n} />)} />
-          <Route path="/notifications" element={page(<NotificationsPage setNotification={n} />)} />
-          <Route path="/cycle-counts" element={page(<CycleCountsPage setNotification={n} />)} />
-          <Route path="/maintenance" element={page(<MaintenancePage setNotification={n} />)} />
-          <Route path="/account" element={page(<AccountSettingsPage setNotification={n} />)} />
-          <Route path="/settings" element={only(['MANAGE_SETTINGS'], <SettingsPage setNotification={n} />)} />
-          <Route path="/warehouses" element={page(<WarehousesPage setNotification={n} />)} />
-          <Route path="/warehouse/:warehouseId/layout" element={page(<LayoutPage setNotification={n} />)} />
-          <Route path="/warehouse/:warehouseId/storage" element={page(<WarehouseStoragePage setNotification={n} />)} />
-          <Route path="/warehouse/:warehouseId" element={page(<WarehousePage setNotification={n} />)} />
-          <Route path="/exceptions" element={page(<ExceptionsPage setNotification={n} />)} />
-          <Route path="/orders" element={page(<OrdersPage setNotification={n} />)} />
-          <Route path="/packing" element={only(['FLOOR_WORK'], <PackingPage setNotification={n} />)} />
-          <Route path="/inventory" element={page(<InventoryPage setNotification={n} />)} />
-          <Route path="/adjustments" element={page(<AdjustmentsPage setNotification={n} />)} />
-          <Route path="/quality" element={page(<QualityPage setNotification={n} />)} />
-          <Route path="/tasks" element={page(<TasksPage setNotification={n} />)} />
-          <Route path="/labor" element={page(<LaborPage setNotification={n} />)} />
-          <Route path="/moves" element={page(<MovesPage setNotification={n} />)} />
-          <Route path="/transfers" element={page(<TransfersPage setNotification={n} />)} />
-          <Route path="/replenishment" element={page(<ReplenishmentPage setNotification={n} />)} />
-          <Route path="/slotting" element={page(<SlottingPage setNotification={n} />)} />
-          <Route path="/containers" element={page(<ContainersPage setNotification={n} />)} />
-          <Route path="/serials" element={page(<SerialsPage setNotification={n} />)} />
-          <Route path="/kitting" element={page(<KittingPage setNotification={n} />)} />
-          <Route path="/schedule" element={page(<SchedulePage setNotification={n} />)} />
-          <Route path="/schedule/loads" element={page(<LoadSchedulePage setNotification={n} />)} />
-          <Route path="/ship-receive" element={page(<ShipRecvPage setNotification={n} />)} />
-          <Route path="/docks/schedule" element={page(<DockSchedulePage setNotification={n} />)} />
-          <Route path="/yard" element={page(<YardPage setNotification={n} />)} />
+          <Route path="/login" element={<LoginPage setUser={setAuthUser} />} />
+          <Route path="/logout" element={<LoginPage setUser={setAuthUser} logout={true} />} />
+          <Route path="/reports" element={page(<ReportsPage />)} />
+          <Route path="/notifications" element={page(<NotificationsPage />)} />
+          <Route path="/cycle-counts" element={page(<CycleCountsPage />)} />
+          <Route path="/maintenance" element={page(<MaintenancePage />)} />
+          <Route path="/account" element={page(<AccountSettingsPage />)} />
+          <Route path="/settings" element={only(['MANAGE_SETTINGS'], <SettingsPage />)} />
+          <Route path="/warehouses" element={page(<WarehousesPage />)} />
+          <Route path="/warehouse/:warehouseId/layout" element={page(<LayoutPage />)} />
+          <Route path="/warehouse/:warehouseId/storage" element={page(<WarehouseStoragePage />)} />
+          <Route path="/warehouse/:warehouseId" element={page(<WarehousePage />)} />
+          <Route path="/exceptions" element={page(<ExceptionsPage />)} />
+          <Route path="/orders" element={page(<OrdersPage />)} />
+          <Route path="/packing" element={only(['FLOOR_WORK'], <PackingPage />)} />
+          <Route path="/inventory" element={page(<InventoryPage />)} />
+          <Route path="/adjustments" element={page(<AdjustmentsPage />)} />
+          <Route path="/quality" element={page(<QualityPage />)} />
+          <Route path="/tasks" element={page(<TasksPage />)} />
+          <Route path="/labor" element={page(<LaborPage />)} />
+          <Route path="/moves" element={page(<MovesPage />)} />
+          <Route path="/transfers" element={page(<TransfersPage />)} />
+          <Route path="/replenishment" element={page(<ReplenishmentPage />)} />
+          <Route path="/slotting" element={page(<SlottingPage />)} />
+          <Route path="/containers" element={page(<ContainersPage />)} />
+          <Route path="/serials" element={page(<SerialsPage />)} />
+          <Route path="/kitting" element={page(<KittingPage />)} />
+          <Route path="/schedule" element={page(<SchedulePage />)} />
+          <Route path="/schedule/loads" element={page(<LoadSchedulePage />)} />
+          <Route path="/ship-receive" element={page(<ShipRecvPage />)} />
+          <Route path="/docks/schedule" element={page(<DockSchedulePage />)} />
+          <Route path="/yard" element={page(<YardPage />)} />
           <Route path="/carrier" element={only(['BOOK_APPOINTMENTS'], <CarrierPortal />)} />
-          <Route path="/gate" element={only(['FLOOR_WORK'], <GatePage setNotification={n} />)} />
-          <Route path="/workers" element={only(['MANAGE_WORKFORCE'], <WorkersPage setNotification={n} />)} />
-          <Route path="/users" element={only(['MANAGE_USERS'], <UsersPage setNotification={n} />)} />
-          <Route path="/integrations" element={only(['MANAGE_INTEGRATIONS'], <IntegrationsPage setNotification={n} />)} />
-          <Route path="/companies" element={page(<CompaniesPage setNotification={n}/>)} />
-          <Route path="/timesheets" element={only(['MANAGE_WORKFORCE'], <TimesheetPage setNotification={n}/>)} />
+          <Route path="/gate" element={only(['FLOOR_WORK'], <GatePage />)} />
+          <Route path="/workers" element={only(['MANAGE_WORKFORCE'], <WorkersPage />)} />
+          <Route path="/users" element={only(['MANAGE_USERS'], <UsersPage />)} />
+          <Route path="/integrations" element={only(['MANAGE_INTEGRATIONS'], <IntegrationsPage />)} />
+          <Route path="/companies" element={page(<CompaniesPage />)} />
+          <Route path="/timesheets" element={only(['MANAGE_WORKFORCE'], <TimesheetPage />)} />
           <Route path="*" element={page(<Typography sx={{ p: 4 }} variant="h5">Page not found</Typography>)} />
         </Routes>}
         </Box>
@@ -159,7 +149,11 @@ function App() {
     <LocalizationProvider dateAdapter={AdapterDayjs}>
     <Router>
       <AuthProvider>
-        <Shell />
+        <NotificationProvider>
+          <ConfirmProvider>
+            <Shell />
+          </ConfirmProvider>
+        </NotificationProvider>
       </AuthProvider>
     </Router>
     </LocalizationProvider>

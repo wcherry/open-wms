@@ -12,6 +12,7 @@ import LayoutPage from './LayoutPage';
 import { footprint, PlanObject, previewNames, renderTemplate, rotate, slotCount } from './shapes';
 import { fromDisplay, snap, toDisplay } from './units';
 import type { View3DProps } from './View3D';
+import { ConfirmProvider, NotificationProvider } from '../ui';
 
 // jsdom has no WebGL: a stand-in shows what the 3D view was given and can pick a slot.
 vi.mock('./View3D', () => ({
@@ -135,9 +136,9 @@ function wrap(permissions: Session['permissions']) {
     <QueryClientProvider client={client}>
       <AppThemeProvider>
         <MemoryRouter initialEntries={['/warehouse/3/layout']}>
-          <AuthProvider initial={session}>
-            <Routes><Route path="/warehouse/:warehouseId/layout" element={<LayoutPage setNotification={() => undefined} />} /></Routes>
-          </AuthProvider>
+          <AuthProvider initial={session}><NotificationProvider><ConfirmProvider>
+            <Routes><Route path="/warehouse/:warehouseId/layout" element={<LayoutPage />} /></Routes>
+          </ConfirmProvider></NotificationProvider></AuthProvider>
         </MemoryRouter>
       </AppThemeProvider>
     </QueryClientProvider>,

@@ -1,11 +1,12 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
 import { AuthProvider } from './auth';
 import QualityPage, { InspectDialog } from './Quality';
+import { ConfirmProvider, NotificationProvider } from './ui';
 
 const hold = {
   id: 4, scopeType: 'LOT', scopeId: 3, scopeLabel: 'Lot L-3', warehouseId: 1, reason: 'DAMAGE', note: 'forklift', status: 'ACTIVE',
@@ -38,13 +39,14 @@ afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
 test('a quality manager releases a hold', async () => {
   const calls = mockApi();
   const session = { user: { id: 1, username: 'sup', role: 'supervisor' } as any, permissions: ['MANAGE_QUALITY' as const], tenant: 'default' };
-  const notify = vi.fn();
-  render(<QueryClientProvider client={client()}><MemoryRouter><AuthProvider initial={session}><QualityPage setNotification={notify} /></AuthProvider></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={client()}><MemoryRouter><AuthProvider initial={session}><NotificationProvider><ConfirmProvider><QualityPage /></ConfirmProvider></NotificationProvider></AuthProvider></MemoryRouter></QueryClientProvider>);
   expect(await screen.findByText('Lot L-3')).toBeInTheDocument();
   expect(screen.getByText('60 in 1 lots')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Release' }));
+  // It asks first: the stock can be shipped again.
+  await userEvent.click(within(await screen.findByRole('dialog', { name: /Release the hold on Lot L-3/ })).getByRole('button', { name: 'Release' }));
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url === '/api/inventory/holds/4/release')).toBe(true));
-  expect(notify).toHaveBeenCalledWith('Released the hold on Lot L-3');
+  expect(await screen.findByText('Released the hold on Lot L-3')).toBeInTheDocument();
 });
 
 test('an inspection answers every checklist item and can reject part of the lot', async () => {

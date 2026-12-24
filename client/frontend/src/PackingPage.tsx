@@ -1,20 +1,16 @@
 /** The packing station (design.md §17.4): scan an order or tote, open a carton, scan every
  * unit in, weigh and close, print the label. Built for a scanner and keyboard. */
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid, IconButton, MenuItem, Paper, Stack, Tab, Table, TableBody,
-  TableCell, TableHead, TableRow, Tabs, TextField, Typography,
-} from '@mui/material';
+import { Alert, Box, Button, Chip, Grid, IconButton, MenuItem, Paper, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BaseProps } from './schema';
 import { api, errorMessage } from './service';
 import { useAuth } from './auth';
 import BarCode from './components/BarCode';
 import Page from './components/Page';
 import { ParcelCloseOut, ParcelLabel } from './ParcelShipping';
-import PanelBar from './components/PanelBar';
 import type { Carton, CartonLabel, CartonType, PackableOrder, PackingView } from './api-types';
+import { DataTable, ErrorAlert, FormDialog, PageHeader, Section, StatusChip, useConfirm, useNotify, type Column } from './ui';
 
 /** A short tone: high for a good scan, low for a bad one. Silent where audio isn't available. */
 export function beep(good: boolean) {
@@ -51,7 +47,8 @@ export function Label({ label }: { label: CartonLabel }) {
   );
 }
 
-function Station({ setNotification }: BaseProps) {
+function Station() {
+  const notify = useNotify();
   const { can } = useAuth();
   const [scan, setScan] = useState('');
   const [choices, setChoices] = useState<PackableOrder[]>([]);
@@ -99,7 +96,7 @@ function Station({ setNotification }: BaseProps) {
       const c = await api<Carton>('POST', '/api/cartons', { orderId, cartonTypeId: cartonType === '' ? null : cartonType });
       setCartonId(c.id);
       setLabel(null);
-      setNotification(`Carton ${c.scanCode} open`);
+      notify(`Carton ${c.scanCode} open`);
       refresh();
     } catch (e) { fail(e); }
   };
@@ -134,7 +131,7 @@ function Station({ setNotification }: BaseProps) {
       setLabel(await api<CartonLabel>('GET', `/api/cartons/${closed.id}/label`));
       setWeight('');
       setNote('');
-      setNotification(`Carton ${closed.scanCode} closed`);
+      notify(`Carton ${closed.scanCode} closed`);
       refresh();
     } catch (e) { fail(e); }
   };
@@ -160,19 +157,17 @@ function Station({ setNotification }: BaseProps) {
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, md: 6 }}>
             <Paper sx={{ p: 2 }}>
-              <Typography variant="h5">Order {v.orderNumber} <Chip size="small" label={v.status.replace('_', ' ').toLowerCase()} /></Typography>
+              <Typography variant="h5">Order {v.orderNumber} <StatusChip status={v.status} kind="order" /></Typography>
               {v.shipToName && <Typography color="text.secondary">Ship to {v.shipToName}</Typography>}
-              <Table size="small">
-                <TableHead><TableRow><TableCell>SKU</TableCell><TableCell>Item</TableCell><TableCell>Ordered</TableCell><TableCell>Picked</TableCell><TableCell>Packed</TableCell><TableCell>To pack</TableCell></TableRow></TableHead>
-                <TableBody>
-                  {v.lines.map((l) => (
-                    <TableRow key={l.orderLineId} selected={l.qtyToPack > 0}>
-                      <TableCell>{l.sku}</TableCell><TableCell>{l.name}</TableCell><TableCell>{l.qtyOrdered}</TableCell>
-                      <TableCell>{l.qtyPicked}</TableCell><TableCell>{l.qtyPacked}</TableCell><TableCell><b>{l.qtyToPack}</b></TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable label="Lines to pack" rowKey={(l) => l.orderLineId} rows={v.lines} empty="No lines."
+                columns={[
+                  { id: 'sku', header: 'SKU' },
+                  { id: 'name', header: 'Item' },
+                  { id: 'qtyOrdered', header: 'Ordered', numeric: true },
+                  { id: 'qtyPicked', header: 'Picked', numeric: true },
+                  { id: 'qtyPacked', header: 'Packed', numeric: true },
+                  { id: 'qtyToPack', header: 'To pack', numeric: true, cell: (l) => <b>{l.qtyToPack}</b> },
+                ]} />
               {v.suggested.length > 0 && (
                 <Typography sx={{ mt: 1 }}>Suggested: {v.suggested.map((s) => `${s.cartonTypeName ?? 'no box fits'} (${s.items.map((i) => `${i.qty} × ${i.sku}`).join(', ')})`).join('; ')}</Typography>
               )}
@@ -184,17 +179,17 @@ function Station({ setNotification }: BaseProps) {
                 </TextField>
                 <Button variant="contained" disabled={!v.lines.some((l) => l.qtyToPack > 0)} onClick={open}>Open carton</Button>
               </Stack>
-              <Table size="small" sx={{ mt: 2 }}>
-                <TableHead><TableRow><TableCell>Carton</TableCell><TableCell>Status</TableCell><TableCell>Contents</TableCell><TableCell>Weight</TableCell></TableRow></TableHead>
-                <TableBody>
-                  {v.cartons.map((c) => (
-                    <TableRow key={c.id} hover selected={c.id === cartonId} sx={{ cursor: 'pointer' }} onClick={() => { setCartonId(c.id); setLabel(null); }}>
-                      <TableCell>{c.scanCode}</TableCell><TableCell>{c.status.toLowerCase()}</TableCell>
-                      <TableCell>{c.contents.map((i) => `${i.qty} × ${i.sku}`).join(', ') || '–'}</TableCell><TableCell>{c.weight ?? '–'}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <Box sx={{ mt: 2 }}>
+                <DataTable label="Cartons" rowKey={(c) => c.id} rows={v.cartons} empty="No cartons yet: open one to start."
+                  onRowClick={(c) => { setCartonId(c.id); setLabel(null); }} rowLabel={(c) => `carton ${c.scanCode}`}
+                  isCurrent={(c) => c.id === cartonId}
+                  columns={[
+                    { id: 'scanCode', header: 'Carton' },
+                    { id: 'status', header: 'Status', cell: (c) => <StatusChip status={c.status} /> },
+                    { id: 'contents', header: 'Contents', cell: (c) => c.contents.map((i) => `${i.qty} × ${i.sku}`).join(', ') || '—' },
+                    { id: 'weight', header: 'Weight', numeric: true, cell: (c) => c.weight ?? '—' },
+                  ]} />
+              </Box>
             </Paper>
           </Grid>
           <Grid size={{ xs: 12, md: 6 }}>
@@ -206,17 +201,13 @@ function Station({ setNotification }: BaseProps) {
                     onChange={(e) => setItem(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && item.trim()) pack(); }} />
                   <TextField label="Qty" value={qty} sx={{ width: 90, ...big }} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} />
                 </Stack>
-                <Table size="small">
-                  <TableBody>
-                    {carton.contents.length === 0 && <TableRow><TableCell>Empty: scan items in.</TableCell></TableRow>}
-                    {carton.contents.map((c) => (
-                      <TableRow key={c.id}>
-                        <TableCell>{c.sku}</TableCell><TableCell>{c.lotScanCode ? `lot ${c.lotScanCode}` : ''}</TableCell><TableCell>{c.qty}</TableCell>
-                        <TableCell><IconButton size="small" aria-label={`Take out ${c.sku}`} onClick={() => remove(`/api/cartons/${carton.id}/items/${c.id}`)}><DeleteIcon fontSize="small" /></IconButton></TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <DataTable label={`Contents of carton ${carton.scanCode}`} rowKey={(c) => c.id} rows={carton.contents} empty="Empty: scan items in."
+                  actions={(c) => <IconButton size="small" aria-label={`Take out ${c.sku}`} onClick={() => remove(`/api/cartons/${carton.id}/items/${c.id}`)}><DeleteIcon fontSize="small" /></IconButton>}
+                  columns={[
+                    { id: 'sku', header: 'SKU' },
+                    { id: 'lot', header: 'Lot', cell: (c) => (c.lotScanCode ? `lot ${c.lotScanCode}` : '') },
+                    { id: 'qty', header: 'Qty', numeric: true },
+                  ]} />
                 <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
                   <TextField size="small" label="Weight" value={weight} onChange={(e) => setWeight(e.target.value)} sx={{ width: 110 }} />
                   {!carton.cartonTypeId && (['length', 'width', 'height'] as const).map((d) => (
@@ -241,7 +232,7 @@ function Station({ setNotification }: BaseProps) {
             {carton && (carton.status === 'CLOSED' || carton.trackingNumber) && (
               <Paper sx={{ p: 2, mt: 2 }}>
                 <Typography variant="h5">Carton {carton.scanCode}</Typography>
-                <ParcelLabel cartonId={carton.id} onNotify={setNotification} />
+                <ParcelLabel cartonId={carton.id} onNotify={notify} />
               </Paper>
             )}
           </Grid>
@@ -254,86 +245,81 @@ function Station({ setNotification }: BaseProps) {
 type TypeForm = { name: string; length: string; width: string; height: string; maxWeight: string; tareWeight: string };
 const blankType: TypeForm = { name: '', length: '', width: '', height: '', maxWeight: '', tareWeight: '0' };
 
-function CartonTypes({ setNotification }: BaseProps) {
+function CartonTypes() {
+  const notify = useNotify();
+  const confirm = useConfirm();
   const { can } = useAuth();
   const queryClient = useQueryClient();
   const types = useQuery({ queryKey: ['carton-types', 0], queryFn: () => api<CartonType[]>('GET', '/api/carton-types') });
   const [editing, setEditing] = useState<{ id: number | null; form: TypeForm } | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['carton-types'] });
   const save = async () => {
     const f = editing!.form;
-    const body = { name: f.name, length: Number(f.length), width: Number(f.width), height: Number(f.height), maxWeight: Number(f.maxWeight), tareWeight: Number(f.tareWeight) };
-    try {
-      await api(editing!.id ? 'PUT' : 'POST', editing!.id ? `/api/carton-types/${editing!.id}` : '/api/carton-types', body);
-      setNotification(`Carton type ${f.name} saved`);
-      setEditing(null);
-      queryClient.invalidateQueries({ queryKey: ['carton-types'] });
-    } catch (e) { setError(errorMessage(e)); }
+    const body = { name: f.name.trim(), length: Number(f.length), width: Number(f.width), height: Number(f.height), maxWeight: Number(f.maxWeight), tareWeight: Number(f.tareWeight) };
+    await api(editing!.id ? 'PUT' : 'POST', editing!.id ? `/api/carton-types/${editing!.id}` : '/api/carton-types', body);
+    notify(`Carton type ${body.name} saved`);
+    refresh();
   };
   const retire = async (t: CartonType) => {
+    const yes = await confirm({ title: `Retire carton type ${t.name}?`, confirmLabel: 'Retire carton type', body: 'Cartons already packed in it keep it; it is no longer offered at the station.' });
+    if (!yes) return;
     try {
       await api('DELETE', `/api/carton-types/${t.id}`);
-      queryClient.invalidateQueries({ queryKey: ['carton-types'] });
-    } catch (e) { setError(errorMessage(e)); }
+      notify(`Retired carton type ${t.name}`);
+      refresh();
+    } catch (e) { setError(e); }
   };
   const manage = can('MANAGE_OPERATIONS');
+  const columns: Column<CartonType>[] = [
+    { id: 'name', header: 'Name', sortable: true },
+    { id: 'size', header: 'Inside (L × W × H)', cell: (t) => `${t.length} × ${t.width} × ${t.height}` },
+    { id: 'maxWeight', header: 'Max weight', numeric: true, sortable: true },
+    { id: 'tareWeight', header: 'Box weight', numeric: true },
+  ];
+  const form = editing?.form;
+  const invalid = !form || !form.name.trim() || (['length', 'width', 'height', 'maxWeight'] as const).some((k) => !(Number(form[k]) > 0));
   return (
-    <Paper sx={{ p: 2 }}>
-      {manage && <Button variant="contained" sx={{ mb: 2 }} onClick={() => { setError(''); setEditing({ id: null, form: blankType }); }}>New carton type</Button>}
-      <Table size="small">
-        <TableHead><TableRow><TableCell>Name</TableCell><TableCell>Inside (L × W × H)</TableCell><TableCell>Max weight</TableCell><TableCell>Box weight</TableCell><TableCell /></TableRow></TableHead>
-        <TableBody>
-          {types.data?.length === 0 && <TableRow><TableCell colSpan={5}>No carton types yet.</TableCell></TableRow>}
-          {(types.data ?? []).map((t) => (
-            <TableRow key={t.id}>
-              <TableCell>{t.name}</TableCell><TableCell>{t.length} × {t.width} × {t.height}</TableCell><TableCell>{t.maxWeight}</TableCell><TableCell>{t.tareWeight}</TableCell>
-              <TableCell>
-                {manage && (
-                  <>
-                    <Button size="small" onClick={() => setEditing({ id: t.id, form: { name: t.name, length: String(t.length), width: String(t.width), height: String(t.height), maxWeight: String(t.maxWeight), tareWeight: String(t.tareWeight) } })}>Edit</Button>
-                    <Button size="small" color="error" onClick={() => retire(t)}>Retire</Button>
-                  </>
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {editing && (
-        <Dialog open onClose={() => setEditing(null)}>
-          <DialogTitle>{editing.id ? 'Edit carton type' : 'New carton type'}</DialogTitle>
-          <DialogContent>
-            {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
-            <Grid container spacing={1} sx={{ mt: 1 }}>
-              {([['name', 'Name'], ['length', 'Length'], ['width', 'Width'], ['height', 'Height'], ['maxWeight', 'Max weight'], ['tareWeight', 'Box weight']] as const).map(([k, l]) => (
-                <Grid key={k} size={k === 'name' ? 12 : 4}>
-                  <TextField fullWidth size="small" label={l} value={editing.form[k]} onChange={(e) => setEditing({ ...editing, form: { ...editing.form, [k]: e.target.value } })} />
-                </Grid>
-              ))}
-            </Grid>
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setEditing(null)}>Cancel</Button>
-            <Button variant="contained" disabled={!editing.form.name.trim()} onClick={save}>Save</Button>
-          </DialogActions>
-        </Dialog>
-      )}
-    </Paper>
+    <Section title="Carton types" actions={manage && <Button variant="contained" onClick={() => setEditing({ id: null, form: blankType })}>New carton type</Button>}>
+      <ErrorAlert error={error} onClose={() => setError(null)} sx={{ mb: 1 }} />
+      <DataTable label="Carton types" columns={columns} rows={types.data} rowKey={(t) => t.id} loading={types.isPending} error={types.error} onRetry={() => types.refetch()}
+        empty={{ title: 'No carton types yet.', children: 'Add the boxes the station packs into, so it can suggest one and check the weight.' }}
+        actions={manage ? (t) => (
+          <>
+            <Button size="small" onClick={() => setEditing({ id: t.id, form: { name: t.name, length: String(t.length), width: String(t.width), height: String(t.height), maxWeight: String(t.maxWeight), tareWeight: String(t.tareWeight) } })}>Edit</Button>
+            <Button size="small" color="error" onClick={() => retire(t)}>Retire</Button>
+          </>
+        ) : undefined} />
+      <FormDialog open={!!editing} onClose={() => setEditing(null)} title={editing?.id ? 'Edit carton type' : 'New carton type'} submitLabel="Save carton type"
+        onSubmit={save} submitDisabled={invalid}>
+        {editing && (
+          <Grid container spacing={1}>
+            {([['name', 'Name'], ['length', 'Length'], ['width', 'Width'], ['height', 'Height'], ['maxWeight', 'Max weight'], ['tareWeight', 'Box weight']] as const).map(([k, l]) => (
+              <Grid key={k} size={k === 'name' ? 12 : 4}>
+                <TextField fullWidth size="small" label={l} value={editing.form[k]} required={k !== 'tareWeight'}
+                  slotProps={{ htmlInput: k === 'name' ? undefined : { inputMode: 'decimal' } }}
+                  onChange={(e) => setEditing({ ...editing, form: { ...editing.form, [k]: e.target.value } })} />
+              </Grid>
+            ))}
+          </Grid>
+        )}
+      </FormDialog>
+    </Section>
   );
 }
 
-export default function PackingPage(props: BaseProps) {
+export default function PackingPage() {
   const [tab, setTab] = useState(0);
   return (
     <Page>
-      <PanelBar title="Packing"><span /></PanelBar>
+      <PageHeader title="Packing" />
       <Tabs value={tab} onChange={(_, t) => setTab(t)} sx={{ mb: 1 }}>
         <Tab label="Station" />
         <Tab label="Carton types" />
         <Tab label="Parcels" />
       </Tabs>
-      {tab === 0 && <Station {...props} />}
-      {tab === 1 && <CartonTypes {...props} />}
+      {tab === 0 && <Station />}
+      {tab === 1 && <CartonTypes />}
       {tab === 2 && <ParcelCloseOut />}
     </Page>
   );

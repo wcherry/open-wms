@@ -8,6 +8,7 @@ import { AuthProvider, Session, ALL_PERMISSIONS } from './auth';
 import UsersPage from './UsersPage';
 import { SECTIONS } from './NavBar';
 import type { UserAccount } from './api-types';
+import { ConfirmProvider, NotificationProvider } from './ui';
 
 function respond(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -48,13 +49,11 @@ function mockApi() {
 
 function wrap() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const setNotification = vi.fn();
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter><AuthProvider initial={admin}><UsersPage setNotification={setNotification} /></AuthProvider></MemoryRouter>
+      <MemoryRouter><AuthProvider initial={admin}><NotificationProvider><ConfirmProvider><UsersPage /></ConfirmProvider></NotificationProvider></AuthProvider></MemoryRouter>
     </QueryClientProvider>,
   );
-  return setNotification;
 }
 
 beforeEach(mockApi);
@@ -99,7 +98,7 @@ describe('users page', () => {
   });
 
   it('adds a user', async () => {
-    const setNotification = wrap();
+    wrap();
     await userEvent.click(await screen.findByRole('button', { name: 'Add user' }));
     const dialog = screen.getByRole('dialog');
     const submit = within(dialog).getByRole('button', { name: 'Add user' });
@@ -111,7 +110,7 @@ describe('users page', () => {
     expect(submit).toBeDisabled();
     await userEvent.type(within(dialog).getByLabelText(/Password/), '-enough');
     await userEvent.click(submit);
-    await waitFor(() => expect(setNotification).toHaveBeenCalledWith('Done'));
+    expect(await screen.findByText('Done')).toBeInTheDocument();
     expect(calls[0]).toEqual({
       method: 'POST', url: '/api/users',
       body: { username: 'plee', firstName: 'Pat', lastName: 'Lee', emailAddress: 'pat@example.com', role: 'user', password: 'short-enough' },

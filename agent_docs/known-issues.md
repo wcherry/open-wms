@@ -183,3 +183,16 @@ fields, unlinked location labels, low-contrast toggles and hints, a nameless pro
 | 119 | P3 | Items can only be created through the API (`POST /api/items`, CSV import or an integration): the web app has no page to add one. |
 | 120 | ✅ | Fixed: the handheld CI job (Linux desktop under xvfb) passed on its first run on `main` (2026-12-23). |
 | 121 | P3 | Every new location gets a cycle count due the next day, so the e2e stack accumulates count tasks as specs make locations. Harmless for the tests (they set their worker's zone), but it shows on the Tasks page of a long-lived dev stack. |
+
+## Found while building Group M (UI components)
+
+Fixed in the same change: the worker dialog's Last name field wrote the first name, and saving an
+existing worker made a new one; the Schedule page's Skill filter did nothing; several pages took
+"today" as the UTC day; and a `FormDialog` moved focus back to its first field if the user clicked
+into another before the opening transition ended. The last pages on the old `fetchAll`/`create`
+helpers, which swallow errors, moved to `api()`.
+
+| # | Sev | Problem |
+|---|---|---|
+| 122 | P3 | The M7 guard rails are tests (`ui/hygiene.test.ts`), not ESLint: there is no `jsx-a11y` lint. The stories' axe check and the E2E axe smoke cover accessibility meanwhile. Adding ESLint (flat config, `jsx-a11y` recommended, the same import rules) is open. |
+| 123 | P3 | A worker can't be edited: the server has no update route for workers (`POST /api/workers` always inserts), so the web dialog shows an existing worker read-only. Their name and email are the user account's (Admin → Users). |

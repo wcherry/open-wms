@@ -1,13 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Alert, Button, Chip, Dialog, DialogTitle, DialogContent, DialogActions, List, ListItemButton, ListItemText, Stack,
-  TextField, Typography,
-} from '@mui/material';
-import { BaseProps, Exception, ExceptionCodeInfo, ResolveAction } from './schema';
-import { api, errorMessage } from './service';
-import { formatShortDateTime } from './helper';
+import { Alert, Button, List, ListItem, ListItemButton, ListItemText, TextField, Typography } from '@mui/material';
+import { Exception, ExceptionCodeInfo, ResolveAction } from './schema';
+import { api } from './service';
+import { DateTime, DetailDialog, ErrorAlert, StatusChip, humanize } from './ui';
 
-interface ExceptionsDetailsModalProps extends BaseProps {
+interface ExceptionsDetailsModalProps {
   value: Exception | null;
   /** Called after the exception is resolved, with what the server says was done. */
   onSubmit: (done: string) => void;
@@ -25,16 +22,16 @@ export default function ExceptionsDetailsModal({ value, onSubmit, onCancel, show
   const [actions, setActions] = useState<ResolveAction[]>([]);
   const [selected, setSelected] = useState(-1);
   const [note, setNote] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setSelected(-1);
     setNote('');
-    setError('');
+    setError(null);
     setActions([]);
     if (show && value) {
-      api<ResolveAction[]>('GET', `/api/exceptions/${value.id}/actions`).then(setActions).catch((e) => setError(errorMessage(e)));
+      api<ResolveAction[]>('GET', `/api/exceptions/${value.id}/actions`).then(setActions).catch(setError);
     }
   }, [show, value]);
 
@@ -52,50 +49,44 @@ export default function ExceptionsDetailsModal({ value, onSubmit, onCancel, show
       });
       onSubmit(done.message);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(e);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Dialog open={show} maxWidth="sm" fullWidth onClose={() => onCancel?.()}>
-      <DialogTitle>
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <span>Exception {value.id}</span>
-          <Chip size="small" color={value.level === 0 ? 'error' : 'warning'} label={value.level === 0 ? 'Error' : 'Warning'} />
-          <Chip size="small" variant="outlined" label={value.status} />
-        </Stack>
-      </DialogTitle>
-      <DialogContent dividers>
-        <Typography sx={{ mb: 1 }}>{value.message}</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          {code ? `${code.name} — ${code.description}` : `Code ${value.code}`}
-          {value.refId ? ` · ${code?.refKind?.toLowerCase().replace('_', ' ') ?? 'ref'} ${value.refId}` : ''}
-          {value.timestamp ? ` · raised ${formatShortDateTime(value.timestamp)}` : ''}
-        </Typography>
-        {open ? (
-          <>
-            <Typography variant="subtitle2">Resolve by</Typography>
-            <List dense>
-              {actions.map((it, index) => (
-                <ListItemButton key={`${it.actionId}-${it.refId}`} selected={selected === index} onClick={() => setSelected(index)}
-                  sx={{ border: 1, borderColor: selected === index ? 'primary.main' : 'divider', borderRadius: 1, mb: 1 }}>
+    <DetailDialog open={show} maxWidth="sm" onClose={() => onCancel?.()} title={`Exception ${value.id}`}
+      status={<>
+        <StatusChip status={value.level === 0 ? 'error' : 'warning'} tone={value.level === 0 ? 'danger' : 'warning'} label={value.level === 0 ? 'Error' : 'Warning'} />
+        <StatusChip status={value.status} kind="exception" />
+      </>}
+      actions={open && <Button variant="outlined" onClick={resolve} disabled={selected < 0 || busy}>Resolve</Button>}>
+      <Typography sx={{ mb: 1 }}>{value.message}</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        {code ? `${code.name} — ${code.description}` : `Code ${value.code}`}
+        {value.refId ? ` · ${code?.refKind ? humanize(code.refKind) : 'ref'} ${value.refId}` : ''}
+        {value.timestamp && <> · raised <DateTime value={value.timestamp as unknown as string} /></>}
+      </Typography>
+      {open ? (
+        <>
+          <Typography variant="subtitle2" component="h3" id={`resolve-${value.id}`}>Resolve by</Typography>
+          <List dense aria-labelledby={`resolve-${value.id}`}>
+            {actions.map((it, index) => (
+              <ListItem key={`${it.actionId}-${it.refId}`} disablePadding sx={{ mb: 1 }}>
+                <ListItemButton selected={selected === index} onClick={() => setSelected(index)} aria-pressed={selected === index}
+                  sx={{ border: 1, borderColor: selected === index ? 'primary.main' : 'divider', borderRadius: 1 }}>
                   <ListItemText primary={it.text} />
                 </ListItemButton>
-              ))}
-            </List>
-            <TextField fullWidth size="small" label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
-          </>
-        ) : (
-          <Alert severity="info">This exception is {value.status.toLowerCase()}.</Alert>
-        )}
-        {error && <Alert severity="error" sx={{ mt: 2 }} onClose={() => setError('')}>{error}</Alert>}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={() => onCancel?.()}>Close</Button>
-        {open && <Button variant="contained" onClick={resolve} disabled={selected < 0 || busy}>Resolve</Button>}
-      </DialogActions>
-    </Dialog>
+              </ListItem>
+            ))}
+          </List>
+          <TextField fullWidth size="small" label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+        </>
+      ) : (
+        <Alert severity="info">This exception is {humanize(value.status)}.</Alert>
+      )}
+      <ErrorAlert error={error} onClose={() => setError(null)} sx={{ mt: 2 }} />
+    </DetailDialog>
   );
 }

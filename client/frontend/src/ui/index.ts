@@ -1,0 +1,52 @@
+/**
+ * The web client's shared components (Group M; rules in agent_docs/ui-ux-standards.md).
+ * Pages import from here: `import { FormDialog, StatusChip, useNotify } from './ui'`.
+ */
+export { EmptyState } from './EmptyState';
+export type { EmptyStateProps } from './EmptyState';
+export { ErrorAlert } from './ErrorAlert';
+export type { ErrorAlertProps } from './ErrorAlert';
+export { Loading } from './Loading';
+export type { LoadingProps } from './Loading';
+export { ConfirmDialog, ConfirmProvider, useConfirm } from './confirm';
+export type { ConfirmOptions } from './confirm';
+export { FormDialog } from './FormDialog';
+export type { FormDialogProps } from './FormDialog';
+export { DetailDialog } from './DetailDialog';
+export type { DetailDialogProps } from './DetailDialog';
+export { NotificationProvider, useNotify } from './notify';
+export type { Notice, Notify } from './notify';
+export { StatusChip } from './StatusChip';
+export type { StatusChipProps } from './StatusChip';
+export { toneOf } from './status';
+export type { StatusKind } from './status';
+export * from './format';
+export { DataTable } from './DataTable';
+export type { Column, DataTableProps, RowKey } from './DataTable';
+export { PageHeader } from './PageHeader';
+export type { PageHeaderProps } from './PageHeader';
+export { Section } from './Section';
+export type { SectionProps } from './Section';
+export { KeyValueList } from './KeyValueList';
+export type { KeyValue } from './KeyValueList';
+export { StatTile } from './StatTile';
+export type { StatTileProps } from './StatTile';
+export { Quantity, DateTime, Duration } from './Values';
+export { Progress } from './Progress';
+export type { ProgressProps } from './Progress';
+export * from './charts';
+export { SelectField } from './SelectField';
+export type { SelectFieldProps, SelectOption } from './SelectField';
+export { NumberField } from './NumberField';
+export type { NumberFieldProps } from './NumberField';
+export { SearchField } from './SearchField';
+export type { SearchFieldProps } from './SearchField';
+export { ScanField } from './ScanField';
+export type { ScanFieldProps } from './ScanField';
+export { DateField, DateTimeField } from './DateField';
+export type { DateFieldProps, DateTimeFieldProps } from './DateField';
+export { ItemPicker, LocationPicker, WarehouseSelect } from './pickers';
+export type { ItemPickerProps, LocationPickerProps, WarehouseSelectProps } from './pickers';
+export { CsvImportDialog } from './CsvImportDialog';
+export type { CsvImportDialogProps } from './CsvImportDialog';
+export { PaperSheet } from './PaperSheet';

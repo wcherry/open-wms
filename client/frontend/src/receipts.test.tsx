@@ -6,6 +6,7 @@ import { ExtraPanel, ReceiptReportView, ReceivePanel, VendorAccuracyReport, coun
 import VendorReportEmailDialog from './VendorReportEmailDialog';
 import LoadDetailsModal from './LoadDetailsModal';
 import { Load, Pallet } from './schema';
+import { ConfirmProvider, NotificationProvider } from './ui';
 
 vi.mock('./components/BarCode', () => ({ default: () => null }));
 
@@ -141,7 +142,7 @@ test('the receipt report shows the differences and can be acknowledged and sent'
   await userEvent.click(screen.getByRole('button', { name: 'Send to vendor' }));
   expect(await screen.findByText(/Emailed to claims@berry.example/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Acknowledge' }));
-  expect(await screen.findByText('Acknowledged')).toBeInTheDocument();
+  expect(await screen.findByText('acknowledged')).toBeInTheDocument();
   expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ url: '/api/loads/7/receipt-report', body: { status: 'ACKNOWLEDGED' } });
   expect(screen.queryByRole('button', { name: 'Acknowledge' })).not.toBeInTheDocument();
 });
@@ -154,7 +155,7 @@ test('a load not yet completed has no report to show', async () => {
 
 test('the load dialog receives through the panel and records unexpected items', async () => {
   const calls = mockApi();
-  render(<LoadDetailsModal value={load} show onClose={() => {}} setNotification={() => {}} />);
+  render(<NotificationProvider><ConfirmProvider><LoadDetailsModal value={load} show onClose={() => {}} /></ConfirmProvider></NotificationProvider>);
   const row = (await screen.findByText('P-70')).closest('tr')!;
   await userEvent.click(within(row).getByRole('button', { name: 'Receive' }));
   expect(screen.getByText('Receive pallet P-70')).toBeInTheDocument();

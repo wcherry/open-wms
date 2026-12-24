@@ -1,85 +1,70 @@
-import React, {useState, useEffect} from 'react';
-import { BaseProps, Storage } from './schema';
-import { useParams, useSearchParams } from "react-router";
+import React, { useEffect, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router';
 import { Button } from '@mui/material';
-import UserRegisterModal from './UserDeviceRegisterModal';
-import Title from './components/Title';
-import { fetchAll } from './service';
-import BasicTable from './components/BasicTable';
+import { useQuery } from '@tanstack/react-query';
+import { Storage } from './schema';
+import { api } from './service';
 import Page from './components/Page';
-import PanelBar from './components/PanelBar';
 import StorageDetailsModal from './StorageDetailsModal';
+import { DataTable, PageHeader, SearchField, humanizeTitle, type Column } from './ui';
 
+const columns: Column<Storage>[] = [
+  { id: 'name', header: 'Name', sortable: true },
+  { id: 'storageRegion', header: 'Region', sortable: true },
+  { id: 'spaceType', header: 'Type', sortable: true, cell: (s) => humanizeTitle(s.spaceType) },
+  { id: 'scanCode', header: 'Scan code', cell: (s) => <span style={{ fontFamily: 'monospace' }}>{s.scanCode}</span> },
+  { id: 'shelfWidth', header: 'Width', unit: 'in', numeric: true, sortable: true },
+  { id: 'shelfHeight', header: 'Height', unit: 'in', numeric: true, sortable: true },
+  { id: 'shelfDepth', header: 'Depth', unit: 'in', numeric: true, sortable: true },
+  { id: 'temperture', header: 'Temperature', unit: '°F', numeric: true, sortable: true },
+];
 
-export default function WarehouseStoragePage(props : BaseProps) {
+/** A warehouse's locations. `?storage=<id>` opens that location (the layout's 3D view links here). */
+export default function WarehouseStoragePage() {
   const { warehouseId } = useParams();
-  // ?storage=<id> opens that location (the layout's 3D view links here).
   const [searchParams, setSearchParams] = useSearchParams();
   const openId = Number(searchParams.get('storage')) || null;
+  const [open, setOpen] = useState<{ storage: Storage | null } | null>(null);
+  const [search, setSearch] = useState('');
 
-
-  const [loading, setLoading] = useState<boolean>(true);
-  const [showDetailsModal, setShowDetailsModal] = useState(false);
-  const [storages, setStorages] = useState<Storage[]>([]);
-  const [selected, setSelected] = useState<Storage | null>(null);
-  
-  const getWarehouseStorage = async () => {
-    const s : Storage[] = await fetchAll(`/api/warehouses/${warehouseId}/storage`);
-    setStorages(s);
-    return s;
-  };
-
+  const storage = useQuery({
+    queryKey: ['storage', Number(warehouseId)],
+    queryFn: () => api<Storage[]>('GET', `/api/warehouses/${warehouseId}/storage`),
+  });
   useEffect(() => {
-    console.log('Loading...');
-    getWarehouseStorage().then((s) => {
-      setLoading(false);
-      const linked = openId ? s.find((x) => x.id === openId) : undefined;
-      if (linked) {
-        setSelected(linked);
-        setShowDetailsModal(true);
-      }
-    });
-    console.log('Loading done', warehouseId);
-  }, [warehouseId]);
+    const linked = openId ? storage.data?.find((s) => s.id === openId) : undefined;
+    if (linked) setOpen({ storage: linked });
+    // Only when the list first arrives, or the link changes.
+  }, [openId, storage.data === undefined]);
 
-  const headers = [
-    {id: 'id', label: 'Id'},
-    {id: 'name', label: 'Name'},
-    {id: 'spaceType', label: 'Type'},
-    {id: 'shelfWidth', label: 'Width'},
-    {id: 'shelfHeight', label: 'Height'},
-    {id: 'shelfDepth', label: 'Depth'},
-    {id: 'temperture', label: 'Temperature'},
-  // scanCode?: string,
-  // warehouseId?: number,
-  ];
-
-  const handleStorageDetails = (storage : Storage) => {
-    setSelected(storage);
-    setShowDetailsModal(true);
-  }
-
-  const handleCreateNew = () => {
-    setSelected(null);
-    setShowDetailsModal(true);
-  }
-  
-  const handleCloseDetailsModal = () => {
-    setShowDetailsModal(false);
+  const close = () => {
+    setOpen(null);
     if (openId) setSearchParams({}, { replace: true });
-    getWarehouseStorage();
-  }
-  
+    void storage.refetch();
+  };
+  const q = search.trim().toLowerCase();
+  const rows = q ? storage.data?.filter((s) => s.name?.toLowerCase().includes(q) || s.scanCode?.toLowerCase().includes(q) || s.storageRegion?.toLowerCase().includes(q)) : storage.data;
+
   return (
     <Page>
-    <StorageDetailsModal value={selected} warehouseId={Number(warehouseId)} show={showDetailsModal} onClose={handleCloseDetailsModal} setNotification={props.setNotification}/>
-    <PanelBar title="Warehouse Storage" style={{flexDirection: "row"}}>
-      <Button variant="contained" color="primary" onClick={handleCreateNew} style={{marginRight: "24px"}}>Create New</Button>
-    </PanelBar>
-    <BasicTable headers={headers} data={storages} onRowClick={handleStorageDetails} style={{height: "85vh"}}/>
+      <StorageDetailsModal value={open?.storage ?? null} warehouseId={Number(warehouseId)} show={open !== null} onClose={close} />
+      <PageHeader title="Warehouse storage" actions={<Button variant="contained" onClick={() => setOpen({ storage: null })}>New location</Button>}>
+        <SearchField value={search} onChange={setSearch} placeholder="Name, scan code or region" />
+      </PageHeader>
+      <DataTable<Storage>
+        label="Locations"
+        columns={columns}
+        rows={rows}
+        rowKey={(s) => s.id ?? s.name ?? ''}
+        loading={storage.isPending}
+        error={storage.error}
+        onRetry={() => storage.refetch()}
+        empty={q ? `No location matches "${search.trim()}".` : { title: 'No locations yet.', children: 'Add them one at a time, or draw them on the layout.' }}
+        onRowClick={(s) => setOpen({ storage: s })}
+        rowLabel={(s) => `location ${s.name}`}
+        defaultSort={{ id: 'name', direction: 'asc' }}
+        maxHeight="75vh"
+      />
     </Page>
   );
 }
-
-
-

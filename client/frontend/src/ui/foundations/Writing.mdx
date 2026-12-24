@@ -1,0 +1,27 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Foundations/Writing" />
+
+# Writing
+
+From `agent_docs/ui-ux-standards.md` §2. The components make the default right; these are the rules behind them.
+
+- **Sentence case** everywhere: titles, buttons, menu items, column headers ("Ship by", not "Ship By").
+- **The warehouse's words.** "Put away", "pick face", "short pick", "check in". No internal names (`storage_space`, `SLOTTING_MOVE`) on screen.
+- **Enums are humanized** with `humanize` from `ui/format.ts` (`IN_PROGRESS` → "in progress"), never with `.toLowerCase()` by hand.
+- **Buttons say what they do,** with a verb: "Release wave", "Delete location", "Save". Not "OK", "Yes" or "Submit".
+- **Empty states** say what's missing, why, and what to do next, in one or two sentences.
+- **Errors** say what happened and what to do, in the user's terms, from the server's message. Add Retry when retrying could help.
+- **Numbers carry their unit:** "12 ea", "350 lb". In a table the unit goes in the column header once ("Weight (lb)").
+- **Unknown is not zero:** a missing value is "—" (`formatQty`, `formatWeight`).
+- **Confirmations name the thing:** "Delete location A-01-03?", then what can't be undone.
+- **Success messages are short and specific:** "Wave W-12 released: 34 tasks".
+- **No exclamation marks, no "please", no blame:** "Enter a whole number", not "Invalid input".
+
+| Instead of | Write |
+|---|---|
+| No data found. Click to refresh. | No orders match these filters. Clear the search to see all open orders. |
+| Something went wrong | Location A-01-03 has stock: move it first. |
+| Are you sure? OK / Cancel | Delete location A-01-03? It can't be undone. Cancel / Delete location |
+| IN_PROGRESS | in progress |
+| Qty: 12 | 12 ea |

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
 import { AuthProvider } from './auth';
 import SerialsPage from './Serials';
+import { ConfirmProvider, NotificationProvider } from './ui';
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -17,7 +18,7 @@ test('a shipped serial shows the order, customer and history', async () => {
     return Promise.resolve(new Response(JSON.stringify(answer), { status: 200, headers: { 'Content-Type': 'application/json' } }));
   });
   const session = { user: { id: 1, username: 'sup', role: 'supervisor' } as any, permissions: [], tenant: 'default' };
-  render(<QueryClientProvider client={new QueryClient()}><AuthProvider initial={session}><SerialsPage setNotification={() => {}} /></AuthProvider></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><AuthProvider initial={session}><NotificationProvider><ConfirmProvider><SerialsPage /></ConfirmProvider></NotificationProvider></AuthProvider></QueryClientProvider>);
   await userEvent.type(screen.getByLabelText('SKU'), 'S-1');
   await userEvent.type(screen.getByLabelText('Serial (empty: all)'), 'B-002{Enter}');
   expect(await screen.findByText(/Order SER-1 for Fresh Mart/)).toBeInTheDocument();

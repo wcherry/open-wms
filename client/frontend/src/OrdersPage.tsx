@@ -1,92 +1,79 @@
 /** Customer orders, load planning and pick tasks (design.md §17.1–§17.3). */
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Alert, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid, IconButton, MenuItem, Paper, Stack, Tab, Table, TableBody,
-  TableCell, TableHead, TableRow, Tabs, TextField, Typography,
-} from '@mui/material';
+import { Button, Grid, IconButton, Stack, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material';
+import { addDays, localToday } from './zonedTime';
+import { localeSettings } from './locale';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BaseProps, Warehouse } from './schema';
-import { api, errorMessage, fetchAll } from './service';
+import { Warehouse } from './schema';
+import { api } from './service';
 import { useAuth } from './auth';
-import { formatShortDate } from './helper';
-import PanelBar from './components/PanelBar';
 import Page from './components/Page';
 import OrderDetailsModal from './OrderDetailsModal';
 import PickTasks from './PickTasks';
 import Waves from './Waves';
-import { emptyLine, ORDER_STATUSES, OrderForm, SHIP_METHODS, statusColor, toOrderDto } from './orders';
+import { emptyLine, ORDER_STATUSES, OrderForm, SHIP_METHODS, toOrderDto } from './orders';
 import type { ImportResult, Order, PlannedLoad } from './api-types';
+import {
+  DataTable, DateField, ErrorAlert, FormDialog, PageHeader, SearchField, Section, SelectField, StatusChip, WarehouseSelect,
+  formatDay, humanizeTitle, useNotify, type Column,
+} from './ui';
 
 type CompanyOption = { id: number; name: string };
 
-const today = () => new Date().toISOString().slice(0, 10);
-const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+/** Tomorrow, as a calendar day where the user is (not in UTC). */
+const tomorrow = () => addDays(localToday(localeSettings().timeZone), 1);
 
-function NewOrderDialog({ show, warehouses, onClose, setNotification }: {
-  show: boolean; warehouses: Warehouse[]; onClose: (changed: boolean) => void; setNotification: (m: string) => void;
+function NewOrderDialog({ show, warehouses, onClose }: {
+  show: boolean; warehouses: Warehouse[]; onClose: (changed: boolean) => void
 }) {
+  const notify = useNotify();
   const blank = (): OrderForm => ({
     warehouseId: warehouses[0]?.id ?? 0, orderNumber: '', customerCompanyId: '', customerPo: '', shipToName: '', shipToAddress1: '',
     shipToCity: '', shipToState: '', shipToPostalCode: '', deliveryInstructions: '', requestedShipDate: tomorrow(), priority: 3, shipMethod: '', lines: [emptyLine()],
   });
   const [form, setForm] = useState<OrderForm>(blank);
   const [customers, setCustomers] = useState<CompanyOption[]>([]);
-  const [error, setError] = useState('');
   useEffect(() => {
     if (show) {
       setForm(blank());
-      setError('');
-      fetchAll('/api/companies?type=CUSTOMER').then(setCustomers);
+      api('GET', '/api/companies?type=CUSTOMER').then(setCustomers).catch(() => setCustomers([]));
     }
   }, [show]);
-  if (!show) return null;
   const set = (patch: Partial<OrderForm>) => setForm({ ...form, ...patch });
   const setLine = (i: number, patch: Partial<OrderForm['lines'][number]>) => set({ lines: form.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   const text = (field: keyof OrderForm, label: string, xs = 6) => (
     <Grid size={xs}><TextField fullWidth size="small" label={label} value={(form[field] as string | undefined) ?? ''} onChange={(e) => set({ [field]: e.target.value } as Partial<OrderForm>)} /></Grid>
   );
   const save = async () => {
-    try {
-      await api('POST', '/api/orders', toOrderDto(form));
-      setNotification(`Order ${form.orderNumber.trim()} created`);
-      onClose(true);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
+    await api('POST', '/api/orders', toOrderDto(form));
+    notify(`Order ${form.orderNumber.trim()} created`);
+    onClose(true);
   };
 
   return (
-    <Dialog open maxWidth="md" fullWidth onClose={() => onClose(false)}>
-      <DialogTitle>New order</DialogTitle>
-      <DialogContent dividers>
+    <FormDialog open={show} onClose={() => onClose(false)} title="New order" submitLabel="Create order" onSubmit={save} maxWidth="md"
+      submitDisabled={!form.orderNumber.trim() || !form.warehouseId}>
         <Grid container spacing={2}>
           <Grid size={4}>
-            <TextField select fullWidth size="small" label="Warehouse" value={form.warehouseId} onChange={(e) => set({ warehouseId: Number(e.target.value) })}>
-              {warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-            </TextField>
+            <SelectField<number> fullWidth required label="Warehouse" value={form.warehouseId || null} onChange={(v) => set({ warehouseId: v ?? 0 })}
+              options={warehouses.map((w) => ({ value: w.id, label: w.name }))} />
           </Grid>
           {text('orderNumber', 'Order number', 4)}
           {text('customerPo', 'Customer PO', 4)}
           <Grid size={4}>
-            <TextField select fullWidth size="small" label="Customer" value={form.customerCompanyId} onChange={(e) => set({ customerCompanyId: e.target.value === '' ? '' : Number(e.target.value) })}>
-              <MenuItem value="">None</MenuItem>
-              {customers.map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
-            </TextField>
+            <SelectField<number> fullWidth label="Customer" value={form.customerCompanyId === '' ? null : form.customerCompanyId} onChange={(v) => set({ customerCompanyId: v ?? '' })}
+              none="None" options={customers.map((c) => ({ value: c.id, label: c.name }))} />
           </Grid>
           <Grid size={3}>
-            <TextField fullWidth size="small" type="date" label="Ship by" value={form.requestedShipDate} onChange={(e) => set({ requestedShipDate: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} />
+            <DateField fullWidth label="Ship by" value={form.requestedShipDate || null} onChange={(v) => set({ requestedShipDate: v ?? '' })} />
           </Grid>
           <Grid size={2}>
-            <TextField select fullWidth size="small" label="Priority" value={form.priority} onChange={(e) => set({ priority: Number(e.target.value) })}>
-              {[1, 2, 3, 4, 5].map((p) => <MenuItem key={p} value={p}>{p}</MenuItem>)}
-            </TextField>
+            <SelectField<number> fullWidth label="Priority" value={form.priority} onChange={(v) => set({ priority: v ?? 3 })} options={[1, 2, 3, 4, 5]} minWidth={0} />
           </Grid>
           <Grid size={3}>
-            <TextField select fullWidth size="small" label="Ship method" value={form.shipMethod} onChange={(e) => set({ shipMethod: e.target.value })}>
-              <MenuItem value="">–</MenuItem>
-              {SHIP_METHODS.map((m) => <MenuItem key={m} value={m}>{m}</MenuItem>)}
-            </TextField>
+            <SelectField<string> fullWidth label="Ship method" value={form.shipMethod || null} onChange={(v) => set({ shipMethod: v ?? '' })}
+              none="Any" options={SHIP_METHODS.map((m) => ({ value: m, label: m }))} minWidth={0} />
           </Grid>
           {text('shipToName', 'Ship to name')}
           {text('shipToAddress1', 'Address')}
@@ -95,7 +82,8 @@ function NewOrderDialog({ show, warehouses, onClose, setNotification }: {
           {text('shipToPostalCode', 'Postal code', 4)}
           {text('deliveryInstructions', 'Delivery instructions (printed on the BOL)', 12)}
         </Grid>
-        <Table size="small" sx={{ mt: 2 }}>
+        {/* The order's lines: an editable grid of fields, not a data table. */}
+        <Table size="small" aria-label="Order lines">
           <TableHead><TableRow><TableCell>SKU or GTIN</TableCell><TableCell>Qty</TableCell><TableCell>Unit</TableCell><TableCell>Min days left</TableCell><TableCell /></TableRow></TableHead>
           <TableBody>
             {form.lines.map((l, i) => (
@@ -109,83 +97,62 @@ function NewOrderDialog({ show, warehouses, onClose, setNotification }: {
             ))}
           </TableBody>
         </Table>
-        <Button sx={{ mt: 1 }} onClick={() => set({ lines: [...form.lines, emptyLine()] })}>Add line</Button>
-        {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={() => onClose(false)}>Cancel</Button>
-        <Button variant="contained" onClick={save}>Create order</Button>
-      </DialogActions>
-    </Dialog>
+        <Button sx={{ alignSelf: 'flex-start' }} onClick={() => set({ lines: [...form.lines, emptyLine()] })}>Add line</Button>
+    </FormDialog>
   );
 }
 
 /** Groups the day's open orders into loads, previews them and creates the loads. */
-function Planning({ warehouses, setNotification }: { warehouses: Warehouse[]; setNotification: (m: string) => void }) {
+function Planning({ warehouses }: { warehouses: Warehouse[] }) {
+  const notify = useNotify();
   const { can } = useAuth();
   const queryClient = useQueryClient();
   const [warehouseId, setWarehouseId] = useState(0);
   const [date, setDate] = useState(tomorrow());
   const [groupBy, setGroupBy] = useState('carrier');
   const [groups, setGroups] = useState<PlannedLoad[] | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
   useEffect(() => { if (!warehouseId && warehouses[0]) setWarehouseId(warehouses[0].id); }, [warehouses]);
   useEffect(() => setGroups(null), [warehouseId, date, groupBy]);
 
   const plan = async (preview: boolean) => {
     try {
-      setError('');
+      setError(null);
       const result = await api<PlannedLoad[]>('POST', '/api/orders/plan', { warehouseId, date, groupBy, preview });
       setGroups(result);
       if (!preview) {
-        setNotification(`Created ${result.length} loads`);
+        notify(`Created ${result.length} loads`);
         queryClient.invalidateQueries({ queryKey: ['orders'] });
       }
     } catch (e) {
-      setError(errorMessage(e));
+      setError(e);
     }
   };
+  const groupColumns: Column<PlannedLoad>[] = [
+    { id: 'group', header: 'Group' },
+    { id: 'orderNumbers', header: 'Orders', cell: (g) => g.orderNumbers.join(', ') },
+    { id: 'qty', header: 'Quantity', numeric: true },
+    { id: 'loadId', header: 'Load', cell: (g) => (g.loadId ? `Load ${g.loadId}` : '—') },
+  ];
 
   return (
-    <Paper sx={{ p: 2 }}>
-      <Stack direction="row" spacing={2} sx={{ mb: 2 }}>
-        <TextField select size="small" label="Warehouse" sx={{ minWidth: 180 }} value={warehouseId || ''} onChange={(e) => setWarehouseId(Number(e.target.value))}>
-          {warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-        </TextField>
-        <TextField size="small" type="date" label="Ship by" value={date} onChange={(e) => setDate(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-        <TextField select size="small" label="One load per" sx={{ minWidth: 160 }} value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>
-          <MenuItem value="carrier">Carrier</MenuItem>
-          <MenuItem value="customer">Customer</MenuItem>
-          <MenuItem value="ship_method">Ship method</MenuItem>
-        </TextField>
+    <Section title="Load planning" subtitle="Open orders due to ship by the day, with something not yet on a load. Orders on hold are left out.">
+      <Stack direction="row" spacing={2} sx={{ mb: 2, flexWrap: 'wrap', rowGap: 1.5, alignItems: 'center' }}>
+        <SelectField<number> label="Warehouse" value={warehouseId || null} onChange={(v) => setWarehouseId(v ?? 0)} options={warehouses.map((w) => ({ value: w.id, label: w.name }))} />
+        <DateField label="Ship by" value={date} onChange={(v) => v && setDate(v)} />
+        <SelectField<string> label="One load per" value={groupBy} onChange={(v) => v && setGroupBy(v)}
+          options={[{ value: 'carrier', label: 'Carrier' }, { value: 'customer', label: 'Customer' }, { value: 'ship_method', label: 'Ship method' }]} />
         <Button onClick={() => plan(true)} disabled={!warehouseId}>Preview</Button>
         {can('MANAGE_OPERATIONS') && <Button variant="contained" onClick={() => plan(false)} disabled={!groups?.length || groups.some((g) => g.loadId)}>Create loads</Button>}
       </Stack>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-        Open orders due to ship by the day, with something not yet on a load. Orders on hold are left out.
-      </Typography>
-      {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
-      {groups && (
-        <Table size="small">
-          <TableHead><TableRow><TableCell>Group</TableCell><TableCell>Orders</TableCell><TableCell>Quantity</TableCell><TableCell>Load</TableCell></TableRow></TableHead>
-          <TableBody>
-            {groups.length === 0 && <TableRow><TableCell colSpan={4}>Nothing to plan.</TableCell></TableRow>}
-            {groups.map((g) => (
-              <TableRow key={g.group}>
-                <TableCell>{g.group}</TableCell>
-                <TableCell>{g.orderNumbers.join(', ')}</TableCell>
-                <TableCell>{g.qty}</TableCell>
-                <TableCell>{g.loadId ? `Load ${g.loadId}` : '–'}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </Paper>
+      <ErrorAlert error={error} onClose={() => setError(null)} sx={{ mb: 1 }} />
+      {groups && <DataTable label="Planned loads" columns={groupColumns} rows={groups} rowKey={(g) => g.group} empty="Nothing to plan for that day." />}
+    </Section>
   );
 }
 
-export default function OrdersPage(props: BaseProps) {
+export default function OrdersPage() {
+  const notify = useNotify();
   const { can } = useAuth();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState(0);
@@ -195,9 +162,9 @@ export default function OrdersPage(props: BaseProps) {
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
   const file = useRef<HTMLInputElement>(null);
-  useEffect(() => { fetchAll('/api/warehouses').then(setWarehouses); }, []);
+  useEffect(() => { api('GET', '/api/warehouses').then(setWarehouses).catch(() => setWarehouses([])); }, []);
 
   const statuses = status === 'OPEN' ? 'NEW,ALLOCATED,PICKING,PICKED,PACKED,PARTIALLY_SHIPPED,ON_HOLD' : status === 'ALL' ? '' : status;
   const params = new URLSearchParams({ warehouseId: String(warehouseId), pageSize: '200' });
@@ -210,79 +177,69 @@ export default function OrdersPage(props: BaseProps) {
     const target = warehouseId || warehouses[0]?.id;
     try {
       const result = await api<ImportResult>('POST', `/api/orders/import?warehouseId=${target}`, new Blob([await f.text()], { type: 'text/csv' }));
-      props.setNotification(`Imported ${result.created.length} orders${result.skipped.length ? `; ${result.skipped.length} already there` : ''}`);
+      notify(`Imported ${result.created.length} orders${result.skipped.length ? `; ${result.skipped.length} already there` : ''}`);
       refresh();
     } catch (e) {
-      setError(errorMessage(e));
+      setError(e);
     }
   };
+  const columns: Column<Order>[] = [
+    { id: 'orderNumber', header: 'Order', sortable: true, cell: (o) => <>{o.orderNumber}{o.customerPo && <Typography component="span" variant="caption" color="text.secondary"> PO {o.customerPo}</Typography>}</> },
+    { id: 'customerName', header: 'Customer', sortable: true, cell: (o) => o.customerName ?? '—' },
+    { id: 'requestedShipDate', header: 'Ship by', sortable: true, cell: (o) => formatDay(o.requestedShipDate) },
+    { id: 'priority', header: 'Priority', numeric: true, sortable: true },
+    { id: 'status', header: 'Status', cell: (o) => <StatusChip status={o.status} kind="order" /> },
+    { id: 'planned', header: 'Planned', numeric: true, cell: (o) => `${o.qtyPlanned} / ${o.qtyOrdered}` },
+    { id: 'qtyPicked', header: 'Picked', numeric: true },
+    { id: 'qtyShipped', header: 'Shipped', numeric: true },
+  ];
+  const manage = can('MANAGE_OPERATIONS');
 
   return (
     <Page>
-      <PanelBar title="Orders">
-        <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
-          <TextField select size="small" label="Warehouse" sx={{ minWidth: 180 }} value={warehouseId} onChange={(e) => setWarehouseId(Number(e.target.value))}>
-            <MenuItem value={0}>All</MenuItem>
-            {warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-          </TextField>
-          {tab === 0 && (
-            <>
-              <TextField select size="small" label="Status" sx={{ minWidth: 160 }} value={status} onChange={(e) => setStatus(e.target.value)}>
-                <MenuItem value="OPEN">Open</MenuItem>
-                {ORDER_STATUSES.map((s) => <MenuItem key={s} value={s}>{s.replace('_', ' ').toLowerCase()}</MenuItem>)}
-                <MenuItem value="ALL">All</MenuItem>
-              </TextField>
-              <TextField size="small" label="Search" placeholder="Order, PO or ship-to" value={search} onChange={(e) => setSearch(e.target.value)} />
-            </>
-          )}
-          {can('MANAGE_OPERATIONS') && (
-            <>
-              <Button variant="contained" onClick={() => setCreating(true)}>New order</Button>
-              <Button onClick={() => file.current?.click()} disabled={!warehouses.length}>Import CSV</Button>
-              <input ref={file} type="file" accept=".csv,text/csv" hidden aria-label="Order CSV file"
-                onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importCsv(f); }} />
-            </>
-          )}
-        </Stack>
-      </PanelBar>
-      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 1 }}>
+      <PageHeader title="Orders" actions={manage && (
+        <>
+          <Button onClick={() => file.current?.click()} disabled={!warehouses.length}>Import CSV</Button>
+          <input ref={file} type="file" accept=".csv,text/csv" hidden aria-label="Order CSV file"
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importCsv(f); }} />
+          <Button variant="contained" onClick={() => setCreating(true)}>New order</Button>
+        </>
+      )}>
+        <WarehouseSelect value={warehouseId || null} onChange={(v) => setWarehouseId(v ?? 0)} all="All warehouses" />
+        {tab === 0 && (
+          <>
+            <SelectField<string> label="Status" value={status} onChange={(v) => setStatus(v ?? 'ALL')} none="All"
+              options={[{ value: 'OPEN', label: 'Open' }, ...ORDER_STATUSES.map((s) => ({ value: s, label: humanizeTitle(s) }))]} />
+            <SearchField value={search} onChange={setSearch} placeholder="Order, PO or ship-to" />
+          </>
+        )}
+      </PageHeader>
+      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
         <Tab label="Orders" />
         <Tab label="Load planning" />
         <Tab label="Pick tasks" />
         <Tab label="Waves" />
       </Tabs>
-      {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
-      {tab === 3 ? <Waves warehouseId={warehouseId || warehouses[0]?.id || 0} setNotification={props.setNotification} /> : tab === 2 ? <PickTasks warehouseId={warehouseId} setNotification={props.setNotification} /> : tab === 1 ? <Planning warehouses={warehouses} setNotification={props.setNotification} /> : (
-        <Paper sx={{ p: 2 }}>
-          {orders.error && <Alert severity="error">{errorMessage(orders.error)}</Alert>}
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Order</TableCell><TableCell>Customer</TableCell><TableCell>Ship by</TableCell><TableCell>Priority</TableCell>
-                <TableCell>Status</TableCell><TableCell>Planned</TableCell><TableCell>Picked</TableCell><TableCell>Shipped</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {orders.data?.length === 0 && <TableRow><TableCell colSpan={8}>No orders.</TableCell></TableRow>}
-              {(orders.data ?? []).map((o) => (
-                <TableRow key={o.id} hover sx={{ cursor: 'pointer' }} onClick={() => setOpen(o.id)}>
-                  <TableCell>{o.orderNumber}{o.customerPo && <Typography component="span" variant="caption" color="text.secondary"> PO {o.customerPo}</Typography>}</TableCell>
-                  <TableCell>{o.customerName ?? '–'}</TableCell>
-                  <TableCell>{o.requestedShipDate ? formatShortDate(o.requestedShipDate) : '–'}</TableCell>
-                  <TableCell>{o.priority}</TableCell>
-                  <TableCell><Chip size="small" color={statusColor(o.status)} label={o.status.replace('_', ' ').toLowerCase()} /></TableCell>
-                  <TableCell>{o.qtyPlanned} / {o.qtyOrdered}</TableCell>
-                  <TableCell>{o.qtyPicked}</TableCell>
-                  <TableCell>{o.qtyShipped}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Paper>
+      <ErrorAlert error={error} onClose={() => setError(null)} sx={{ mb: 2 }} />
+      {tab === 3 ? <Waves warehouseId={warehouseId || warehouses[0]?.id || 0} /> : tab === 2 ? <PickTasks warehouseId={warehouseId} /> : tab === 1 ? <Planning warehouses={warehouses} /> : (
+        <DataTable<Order>
+          label="Orders"
+          columns={columns}
+          rows={orders.data}
+          rowKey={(o) => o.id}
+          loading={orders.isPending}
+          error={orders.error}
+          onRetry={() => orders.refetch()}
+          empty={search.trim() ? `No order matches "${search.trim()}".` : status === 'OPEN' ? 'No open orders.' : 'No orders match these filters.'}
+          onRowClick={(o) => setOpen(o.id)}
+          rowLabel={(o) => `order ${o.orderNumber}`}
+          rowTone={(o) => (o.status === 'ON_HOLD' ? 'danger' : undefined)}
+          maxHeight="65vh"
+        />
       )}
-      <NewOrderDialog show={creating} warehouses={warehouses} setNotification={props.setNotification}
+      <NewOrderDialog show={creating} warehouses={warehouses}
         onClose={(changed) => { setCreating(false); if (changed) refresh(); }} />
-      <OrderDetailsModal orderId={open} setNotification={props.setNotification} onClose={(changed) => { setOpen(null); if (changed) refresh(); }} />
+      <OrderDetailsModal orderId={open} onClose={(changed) => { setOpen(null); if (changed) refresh(); }} />
     </Page>
   );
 }

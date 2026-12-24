@@ -247,6 +247,56 @@ pub async fn get_sku_ledger(
 }
 
 /// An item's units of measure, largest first (design.md §16.2).
+/// An item found by search: for pickers (the web app's item picker, design.md §9).
+#[derive(Debug, Clone, serde::Serialize, sqlx::FromRow, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemMatch {
+    pub sku: String,
+    pub name: String,
+    pub default_uom: Option<String>,
+    /// Units in stock (not shipped, expired or removed), in all warehouses or the one asked for
+    pub on_hand: i64,
+}
+
+/// Items whose SKU or name contains `search` (any case), SKU matches first, at most `limit`
+/// (20 by default, 100 at most). With `warehouseId`, on hand counts that warehouse only.
+#[utoipa::path(
+    get,
+    tag = "Inventory",
+    path = "/api/items",
+    params(
+        ("search" = Option<String>, Query, description = "Part of a SKU or name; empty lists the first items by SKU"),
+        ("warehouseId" = Option<i64>, Query),
+        ("limit" = Option<i64>, Query),
+    ),
+    responses((status = 200, body = Vec<ItemMatch>, description = "The matching items")),
+)]
+#[get("/items")]
+pub async fn get_items(
+    web::Query(query): web::Query<HashMap<String, String>>,
+    _jwt: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    let search = query.get("search").map(|s| s.trim().to_lowercase()).unwrap_or_default();
+    let warehouse_id = query_i64(&query, "warehouseId", 0)?;
+    let limit = query_i64(&query, "limit", 20)?.clamp(1, 100);
+    let like = format!("%{}%", search.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+    let items: Vec<ItemMatch> = sqlx::query_as(
+        "SELECT i.sku, i.name, i.default_uom,
+                CAST(COALESCE((SELECT SUM(l.item_qty) FROM lots l WHERE l.sku = i.sku AND (l.warehouse_id = ? OR ? = 0)
+                    AND l.status NOT IN ('SHIPPED', 'EXPIRED', 'REMOVED')), 0) AS INT) AS on_hand
+         FROM items i
+         WHERE lower(i.sku) LIKE ? ESCAPE '\\' OR lower(i.name) LIKE ? ESCAPE '\\'
+         ORDER BY CASE WHEN lower(i.sku) LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, i.sku
+         LIMIT ?",
+    )
+    .bind(warehouse_id).bind(warehouse_id).bind(&like).bind(&like).bind(&like).bind(limit)
+    .fetch_all(&app_state.pool)
+    .await
+    .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    Ok(HttpResponse::Ok().json(items))
+}
+
 #[utoipa::path(
     tag = "Inventory",
     path = "/api/items/{sku}/uoms",
@@ -318,6 +368,7 @@ pub async fn get_gtin(path: web::Path<String>, _jwt: AuthenticatedUser, app_stat
 
 pub fn configure(conf: &mut web::ServiceConfig) {
     conf.service(get_inventory_transactions)
+        .service(get_items)
         .service(get_item_uoms)
         .service(put_item_uoms)
         .service(get_gtin)

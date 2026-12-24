@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 import { AuthProvider } from './auth';
 import PackingPage, { Label } from './PackingPage';
 import IntegrationsPage from './IntegrationsPage';
+import { ConfirmProvider, NotificationProvider } from './ui';
 
 vi.mock('./components/BarCode', () => ({ default: ({ uuid }: { uuid: string }) => <span>barcode {uuid}</span> }));
 
@@ -46,7 +47,7 @@ function mockApi(state: { cartons: any[] }) {
 function show(ui: React.ReactElement, permissions = ['FLOOR_WORK']) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuthProvider initial={{ user, permissions, tenant: 'default' } as any}>{ui}</AuthProvider>
+      <AuthProvider initial={{ user, permissions, tenant: 'default' } as any}><NotificationProvider><ConfirmProvider>{ui}</ConfirmProvider></NotificationProvider></AuthProvider>
     </QueryClientProvider>,
   );
 }
@@ -56,8 +57,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('packing station', () => {
   it('finds an order, packs a carton with scans and prints its label', async () => {
     const calls = mockApi({ cartons: [] });
-    const notify = vi.fn();
-    show(<PackingPage setNotification={notify} />);
+    show(<PackingPage />);
     await userEvent.type(screen.getByLabelText('Scan an order, pallet or tote'), 'OUT-1{Enter}');
     expect(await screen.findByText(/Suggested: Medium/)).toBeInTheDocument();
 
@@ -77,7 +77,7 @@ describe('packing station', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Close carton' }));
     expect(await screen.findByTestId('carton-label')).toHaveTextContent('Carton 1 of 1');
     expect(calls.find((c) => c.url === '/api/cartons/9/close')?.body).toMatchObject({ weight: 10.5 });
-    expect(notify).toHaveBeenCalledWith('Carton 000000000000000094 closed');
+    expect(await screen.findByText('Carton 000000000000000094 closed')).toBeInTheDocument();
   });
 
   it('labels show the SSCC with its application identifier', () => {
@@ -97,11 +97,10 @@ describe('failed deliveries', () => {
         : url.includes('/retry') ? { id: 4, status: 'SENT' } : [];
       return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     });
-    const notify = vi.fn();
-    show(<IntegrationsPage setNotification={notify} />, ['MANAGE_INTEGRATIONS']);
+    show(<IntegrationsPage />, ['MANAGE_INTEGRATIONS']);
     expect(await screen.findByText('The webhook answered 500')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Send again' }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('Delivery 4 sent'));
+    expect(await screen.findByText('Delivery 4 sent')).toBeInTheDocument();
     expect(calls.some((c) => c.url === '/api/integrations/outbox/4/retry' && c.method === 'PUT')).toBe(true);
   });
 });

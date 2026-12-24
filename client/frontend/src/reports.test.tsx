@@ -1,3 +1,5 @@
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
@@ -5,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
 import { AuthProvider } from './auth';
 import ReportsPage from './ReportsPage';
+import { ConfirmProvider, NotificationProvider } from './ui';
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -15,7 +18,7 @@ function show(permissions: string[], path = '/reports') {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[path]}>
-        <AuthProvider initial={session}><ReportsPage setNotification={() => {}} /></AuthProvider>
+        <AuthProvider initial={session}><NotificationProvider><ConfirmProvider><LocalizationProvider dateAdapter={AdapterDayjs}><ReportsPage /></LocalizationProvider></ConfirmProvider></NotificationProvider></AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );

@@ -1,87 +1,57 @@
-import React, { useEffect, useState } from 'react';
-import { FormControl, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@mui/material';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import InventoryDetailsModal from './InventoryDetailsModal';
-import { BaseProps, Inventory, Warehouse } from './schema';
-import { formatShortDate } from './helper';
-import { fetchAll } from './service';
-import WarehouseDropdown from './components/WarehouseDropdown';
-import TimeFrameDropdown from './components/TimeFrameDropdown';
-import Title from './components/Title';
-import SearchBar from './components/SearchBar';
-import PanelBar from './components/PanelBar';
-import BasicTable from './components/BasicTable';
+import { Inventory } from './schema';
+import { api } from './service';
 import Page from './components/Page';
+import { DataTable, PageHeader, SearchField, WarehouseSelect, formatDate, type Column } from './ui';
 
-export default function InventoryPage(props : BaseProps) {
-  const [loading, setLoading] = useState<boolean>(true);
-  const [selectedWarehouse, setSelectedWarehouse] = useState<number>(0);
-  const [selectedTimeframe, setSelectedTimeframe] = useState<number>(0);
-  const [inventory, setInventory] = useState<Inventory[]>([]);
-  const [showDetailsModal, setShowDetailsModal] = useState(false);
-  const [selectedInventory, setSelectedInventory] = useState<Inventory|null>(null);
-  
-  const getInventory = async () => {
-    const inventory = await fetchAll('/api/inventory', {warehouseId: selectedWarehouse, timeframeId: selectedTimeframe});
-    setInventory(inventory);
-  };
+type Row = Inventory & { qtyDisplay?: string | null; heldQty?: number };
 
-  useEffect(()=>{getInventory()},
-  [selectedWarehouse, selectedTimeframe])
+const columns: Column<Row>[] = [
+  { id: 'sku', header: 'SKU', sortable: true },
+  { id: 'name', header: 'Name', sortable: true },
+  { id: 'itemQty', header: 'Quantity', numeric: true, sortable: true, cell: (r) => r.qtyDisplay ?? r.itemQty },
+  { id: 'numOfLots', header: 'Lots', numeric: true, sortable: true },
+  { id: 'heldQty', header: 'On hold', numeric: true, sortable: true, cell: (r) => (r.heldQty ? r.heldQty : '') },
+  { id: 'abcClass', header: 'Class', sortable: true, cell: (r) => r.abcClass ?? '' },
+  { id: 'bestByDate', header: 'Best by', sortable: true, sortValue: (r) => (r.bestByDate ? String(r.bestByDate) : null), cell: (r) => formatDate(r.bestByDate) },
+];
 
-  useEffect(() => {
-    console.log('Loading...');
-    const p = getInventory();
-    p.then(() => setLoading(false));
-  }, []);
+/** Inventory → Stock: what is on hand, by item, in one warehouse or all of them. */
+export default function InventoryPage() {
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<Inventory | null>(null);
 
-  const handleRefreshData = async () => {
-    console.log('Refreshing...');
-
-    setLoading(true);
-    const p = getInventory();
-    p.then(() => setLoading(false));
-  }
-
-  const handleCloseDetailsModal = () => {
-    setShowDetailsModal(false);
-  };
-
-  const handleWarehouseChange = (warehouse: Warehouse) => {
-    setSelectedWarehouse(() => warehouse.id);
-  }
-
-  const handleTimeframeChange = (event: any) => {
-    setSelectedTimeframe(event.target.value);
-  }
-
-  const handleInventoryDetails = (i : Inventory) => {
-    setSelectedInventory(i);
-    setShowDetailsModal(true);
-  }
-
-  const handleHelp = () => {
-    console.log("Help clicked")
-  }
-
-  const headers = [
-    { id: 'sku', label: 'SKU'},
-    { id: 'name',label: 'Name'},
-    { id: 'qtyDisplay', label: 'Quantity' },
-    { id: 'numOfLots', label: 'Number of Lots'},
-    { id: 'heldQty', label: 'On hold', format: (v: any) => (v ? String(v) : '') },
-    { id: 'abcClass', label: 'Class', format: (v: any) => v ?? '' },
-    { label: 'Best By', id: 'bestByDate', format: (v: any) => (v ? formatShortDate(v) : '—') },
-  ];
+  const inventory = useQuery({
+    queryKey: ['inventory', warehouseId ?? 0],
+    queryFn: () => api<Row[]>('GET', `/api/inventory?warehouseId=${warehouseId ?? 0}`),
+  });
+  const q = search.trim().toLowerCase();
+  const rows = q ? inventory.data?.filter((r) => r.sku.toLowerCase().includes(q) || r.name?.toLowerCase().includes(q)) : inventory.data;
 
   return (
     <Page>
-      <InventoryDetailsModal value={selectedInventory} show={showDetailsModal} onCancel={handleCloseDetailsModal} setNotification={props.setNotification}/>
-      <PanelBar title="Inventory">
-        <WarehouseDropdown onWarehouseChange={handleWarehouseChange}/>
-        <TimeFrameDropdown onTimeFrameChange={handleTimeframeChange}/>
-        <SearchBar />
-      </PanelBar>
-      <BasicTable loading={loading} refreshData={handleRefreshData} headers={headers} data={inventory} onRowClick={handleInventoryDetails}/>
+      <InventoryDetailsModal value={selected} show={selected !== null} onCancel={() => setSelected(null)} />
+      <PageHeader title="Inventory">
+        <WarehouseSelect value={warehouseId} onChange={setWarehouseId} all="All warehouses" />
+        <SearchField value={search} onChange={setSearch} placeholder="SKU or name" />
+      </PageHeader>
+      <DataTable<Row>
+        label="Stock on hand"
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.sku}
+        loading={inventory.isPending}
+        error={inventory.error}
+        onRetry={() => inventory.refetch()}
+        empty={q ? `Nothing on hand matches "${search.trim()}".` : 'Nothing on hand in this warehouse yet.'}
+        onRowClick={setSelected}
+        rowLabel={(r) => `${r.sku} ${r.name}`}
+        defaultSort={{ id: 'sku', direction: 'asc' }}
+        maxHeight="70vh"
+      />
     </Page>
   );
 }

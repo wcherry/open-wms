@@ -1,129 +1,76 @@
-import React, { useEffect, useState } from 'react';
-import {FormControl, InputLabel, MenuItem, Select, TextField} from '@mui/material';
+import React, { useState } from 'react';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import ExceptionsDetailsModal from './ExceptionDetailsModal';
-import { BaseProps, Exception, ExceptionCodeInfo, Warehouse } from './schema';
-import { fetchAll } from './service';
-import BasicTable from './components/BasicTable';
-import WarehouseDropdown from './components/WarehouseDropdown';
-import TimeFrameDropdown from './components/TimeFrameDropdown';
-import Title from './components/Title';
-import SearchBar from './components/SearchBar';
-import PanelBar from './components/PanelBar';
-import { formatShortDateTime } from './helper';
+import { Exception, ExceptionCodeInfo } from './schema';
+import { api } from './service';
 import Page from './components/Page';
+import { DataTable, DateTime, PageHeader, SearchField, SelectField, StatusChip, WarehouseSelect, useNotify, type Column } from './ui';
 
+const PAGE = 25;
+const TIMEFRAMES = [
+  { value: 0, label: 'Any time' },
+  { value: 1, label: 'Last day' },
+  { value: 2, label: 'Current shift' },
+  { value: 3, label: 'Prior shift' },
+];
 
-export default function ExceptionsPage(props : BaseProps) {
-  const [loading, setLoading] = useState<boolean>(true);
-  const [selectedWarehouse, setSelectedWarehouse] = useState<number>(0);
-  const [selectedTimeframe, setSelectedTimeframe] = useState<number>(0);
-  const [selectedType, setSelectedType] = useState<string>('ALL');
-  const [exceptions, setExceptions] = useState<Exception[]>([]);
-  const [showDetailsModal, setShowDetailsModal] = useState(false);
-  const [selectedException, setSelectedException] = useState<Exception|null>(null);
-  const [pageNumber, setPageNumber] = useState(0);
-  const [codes, setCodes] = useState<ExceptionCodeInfo[]>([]);
+/** Exceptions the rules raised, newest first, each opening to its fixes. */
+export default function ExceptionsPage() {
+  const notify = useNotify();
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [timeframe, setTimeframe] = useState<number | null>(0);
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<Exception | null>(null);
 
-  useEffect(() => {
-    fetchAll('/api/exceptions/codes').then(setCodes);
-  }, []);
+  const codes = useQuery({ queryKey: ['exception-codes'], queryFn: () => api<ExceptionCodeInfo[]>('GET', '/api/exceptions/codes') });
+  const list = useInfiniteQuery({
+    queryKey: ['exceptions', warehouseId ?? 0, status ?? 'ALL', timeframe ?? 0],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => api<Exception[]>('GET', `/api/exceptions?${new URLSearchParams({
+      warehouseId: String(warehouseId ?? 0), status: status ?? 'ALL', timeframeId: String(timeframe ?? 0), pageNumber: String(pageParam), pageSize: String(PAGE),
+    })}`),
+    getNextPageParam: (last, all) => (last.length === PAGE ? all.length : undefined),
+  });
+  const codeName = (code: number) => codes.data?.find((c) => c.code === code)?.name ?? (code ? `Code ${code}` : 'Other');
 
-  const pageSize = 25;
-
-  const getExceptions = async (pageNumber: number, pageSize: number) => {
-    setLoading(true);
-    console.log('Getting exceptions...', selectedWarehouse, selectedTimeframe);
-    const moreExceptions = await fetchAll(`/api/exceptions?warehouseId=${selectedWarehouse}&timeframeId=${selectedTimeframe}&status=${selectedType}&pageNumber=${pageNumber}&pageSize=${pageSize}`);
-    setExceptions([...exceptions, ...moreExceptions]);
-    setLoading(false);
-  };
-
-  useEffect(()=>{
-    handleRefreshData();
-  }, [selectedWarehouse, selectedTimeframe, selectedType]);
-
-  const handleExceptionResolved = async (done: string) => {
-    setShowDetailsModal(false);
-    props.setNotification(done);
-    await handleRefreshData();
-  };
-
-  const handleEditException = (ex: any) => {
-    console.log('Edit exception', ex);
-    setSelectedException(ex);
-    setShowDetailsModal(true);
-  };
-
-  const handleCloseDetailsModal = () => {
-    setShowDetailsModal(false);
-  };
-
-  const handleWarehouseChange = (warehouse: Warehouse) => {
-    clearList();
-    setSelectedWarehouse(() => warehouse.id);
-  }
-
-  const handleTimeframeChange = (event: any) => {
-    clearList();
-    console.log('Timeframe change', event.target.value);
-    setSelectedTimeframe(() => event.target.value);
-  }
-
-  const handleTypeChange = (event: any) => {
-    clearList();
-    setSelectedType(() => event.target.value);
-  }
-
-  const clearList = () => {
-    setExceptions([]);
-    setPageNumber(0);
-  }
-
-  const handleRefreshData = async () => {
-    setLoading(true);
-    clearList();
-    await getExceptions(0, pageSize);
-    setLoading(false);
-  }
-
-  const fetchMore = async () => {
-    setLoading(true);
-    setPageNumber(pageNumber + 1);
-    await getExceptions(pageNumber + 1, pageSize);
-    setLoading(false);
-  }
-
-  const headers = [
-    { id: 'id', label: 'Id', minWidth: 100 },
-    { id: 'level', label: 'Level', minWidth: 80, format: (v: any) => v === 0 ? 'Error' : 'Warning' },
-    { id: 'code', label: 'Type', minWidth: 120, format: (v: any) => codes.find((c) => c.code === v)?.name ?? (v ? `Code ${v}` : 'Other') },
-    { id: 'status', label: 'Status', minWidth: 100 },
-    { id: 'message', label: 'Message', minWidth: 100 },
-    { id: 'timestamp', label: 'Timestamp', minWidth: 100, format: (v: any) => formatShortDateTime(v) },
-  ]
+  const columns: Column<Exception>[] = [
+    { id: 'timestamp', header: 'Raised', cell: (e) => <DateTime value={e.timestamp as unknown as string} /> },
+    { id: 'level', header: 'Level', cell: (e) => (e.level === 0 ? 'Error' : 'Warning') },
+    { id: 'code', header: 'Type', cell: (e) => codeName(e.code) },
+    { id: 'status', header: 'Status', cell: (e) => <StatusChip status={e.status} kind="exception" /> },
+    { id: 'message', header: 'Message' },
+    { id: 'id', header: 'ID', numeric: true },
+  ];
+  const q = search.trim().toLowerCase();
+  const all = list.data?.pages.flat();
+  const rows = q ? all?.filter((e) => e.message?.toLowerCase().includes(q) || codeName(e.code).toLowerCase().includes(q)) : all;
 
   return (
     <Page>
-      <ExceptionsDetailsModal value={selectedException} show={showDetailsModal} onSubmit={handleExceptionResolved} onCancel={handleCloseDetailsModal} setNotification={props.setNotification} codes={codes}/>
-      <PanelBar title="Exceptions">
-        <WarehouseDropdown onWarehouseChange={handleWarehouseChange}/>
-        <FormControl style={{width: "10%", marginLeft: "24px"}}>
-          <InputLabel id="demo-simple-select-label">Status</InputLabel>
-          <Select
-            labelId="demo-simple-select-label"
-            id="demo-simple-select"
-            value={selectedType}
-            label="Both"
-            onChange={(event: any) => handleTypeChange(event)}>
-            <MenuItem key={'ALL'} value={'ALL'}>Both</MenuItem>
-            <MenuItem key={'NEW'} value={'NEW'}>New</MenuItem>
-            <MenuItem key={'RESOLVED'} value={'RESOLVED'}>Resolved</MenuItem>
-          </Select>
-        </FormControl>
-        <TimeFrameDropdown onTimeFrameChange={handleTimeframeChange}/>
-        <SearchBar />
-        </PanelBar>
-        <BasicTable headers={headers} data={exceptions} onRowClick={handleEditException} loading={loading} refreshData={handleRefreshData} fetchMore={fetchMore} />
+      <ExceptionsDetailsModal value={selected} show={selected !== null} codes={codes.data ?? []} onCancel={() => setSelected(null)}
+        onSubmit={(done: string) => { setSelected(null); notify(done); void list.refetch(); }} />
+      <PageHeader title="Exceptions">
+        <WarehouseSelect value={warehouseId} onChange={setWarehouseId} all="All warehouses" />
+        <SelectField label="Status" value={status} onChange={setStatus} none="New and resolved" options={['NEW', 'RESOLVED']} />
+        <SelectField label="Raised" value={timeframe} onChange={(v) => setTimeframe(v ?? 0)} options={TIMEFRAMES} />
+        <SearchField value={search} onChange={setSearch} placeholder="Message or type" />
+      </PageHeader>
+      <DataTable<Exception>
+        label="Exceptions"
+        columns={columns}
+        rows={rows}
+        rowKey={(e) => e.id}
+        loading={list.isPending}
+        error={list.error}
+        onRetry={() => list.refetch()}
+        empty={q ? `No exception on this page matches "${search.trim()}".` : 'No exceptions: the rules found nothing to look at.'}
+        onRowClick={setSelected}
+        rowLabel={(e) => `exception ${e.id}: ${e.message}`}
+        rowTone={(e) => (e.status === 'NEW' && e.level === 0 ? 'danger' : undefined)}
+        loadMore={{ hasMore: !!list.hasNextPage, loading: list.isFetchingNextPage, onLoadMore: () => list.fetchNextPage() }}
+        maxHeight="70vh"
+      />
     </Page>
   );
 }

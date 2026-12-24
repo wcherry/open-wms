@@ -1,135 +1,60 @@
-import React, { useEffect, useState } from 'react';
-import { Button, IconButton, MenuItem, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField} from '@mui/material';
-import InventoryDetailsModal from './InventoryDetailsModal';
-import { BaseProps, WorkerSummary, Warehouse } from './schema';
-import { formatShortDate } from './helper';
-import { fetchAll } from './service';
+import React, { useState } from 'react';
+import { Button, IconButton, Tooltip } from '@mui/material';
+import PhoneIcon from '@mui/icons-material/MobileScreenShareRounded';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { WorkerSummary } from './schema';
+import { api } from './service';
+import { useAuth } from './auth';
 import WorkerDetailsModal from './WorkerDetailsModal';
-import { useNavigate } from 'react-router';
-
-import CalendarMonth from '@mui/icons-material/CalendarMonth';
-import Phone from '@mui/icons-material/MobileScreenShareRounded';
-import { visuallyHidden } from '@mui/utils';
 import UserRegisterModal from './UserDeviceRegisterModal';
-import { WifiPassword } from '@mui/icons-material';
 import Page from './components/Page';
-import PanelBar from './components/PanelBar';
+import { DataTable, PageHeader, SearchField, Section, WarehouseSelect, type Column } from './ui';
 
-export default function WorkersPage(props : BaseProps) {
-  const [loading, setLoading] = useState<boolean>(true);
-  const [selectedWarehouse, setSelectedWarehouse] = useState<number>(0);
-  const [workers, setWorkers] = useState<WorkerSummary[]>([]);
-  const [selectedWorker, setSelectedWorker] = useState<WorkerSummary | null>(null);
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [showDetailsModal, setShowDetailsModal] = useState(false);
-  const [visible, setVisible] = useState(false);
-  const [workerId, setWorkerId] = useState<number | null>(null);
+/** Workforce → Workers: who works where and on which shift, and their handheld badges. */
+export default function WorkersPage() {
+  const { can } = useAuth();
+  const queryClient = useQueryClient();
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  const [search, setSearch] = useState('');
+  const [open, setOpen] = useState<WorkerSummary | null | undefined>(undefined);
+  const [registering, setRegistering] = useState<WorkerSummary | null>(null);
+  const workers = useQuery({
+    queryKey: ['workers', warehouseId ?? 0],
+    queryFn: () => api<WorkerSummary[]>('GET', `/api/warehouses/${warehouseId ?? 0}/workers`),
+  });
+  const q = search.trim().toLowerCase();
+  const rows = workers.data?.filter((w) => !q || `${w.username} ${w.firstName ?? ''} ${w.lastName ?? ''} ${w.skills ?? ''}`.toLowerCase().includes(q));
+  const manage = can('MANAGE_WORKFORCE');
 
-  const nav = useNavigate();
-  
-  const getWorkers = async () => {
-    const workers = await fetchAll(`/api/warehouses/${selectedWarehouse}/workers`);
-    setWorkers(workers);
-  };
-
-  const getWarehouses = async () => {
-    const warehouses = await fetchAll('/api/warehouses');
-    setWarehouses(warehouses);
-  };
-
-  useEffect(()=>{getWorkers()},
-  [selectedWarehouse])
-
-  useEffect(() => {
-    console.log('Loading...');
-    let p1 = getWarehouses();
-    let p2 = getWorkers();
-    Promise.all([p1, p2]).then(() => setLoading(false));
-  }, []);
-
-  const handleRefreshData = async () => {
-    console.log('Refreshing...');
-
-    setLoading(true);
-    let p1 = getWarehouses();
-    let p2 = getWorkers();
-    Promise.all([p1, p2]).then(() => setLoading(false));
-  }
-
-  const handleCloseDetailsModal = () => {
-    setShowDetailsModal(false);
-    handleRefreshData()
-  };
-
-  const handleWarehouseChange = (event: any) => {
-    setSelectedWarehouse(() => event.target.value);
-  }
-
-  const handleAddWorker = () => {
-    setShowDetailsModal(true);
-  }
-
-  const handleWorkerDetails = (i : WorkerSummary) => {
-    setSelectedWorker(i);
-    setShowDetailsModal(true);
-  }
-
-  const handleHelp = () => {
-    console.log("Help clicked")
-  }
-
-  const handleDeviceRegister = (event: any, workerId : number | undefined) => {
-    const worker = workers.find(it => it.id === workerId);
-    console.log("Device Register", workerId, worker);
-    setSelectedWorker(worker || null);
-    setVisible(true);
-    event.stopPropagation();
-  }
+  const columns: Column<WorkerSummary>[] = [
+    { id: 'username', header: 'Username', sortable: true },
+    { id: 'name', header: 'Name', sortable: true, sortValue: (w) => `${w.lastName ?? ''} ${w.firstName ?? ''}`, cell: (w) => [w.lastName, w.firstName].filter(Boolean).join(', ') },
+    { id: 'warehouse', header: 'Warehouse', sortable: true },
+    { id: 'shift', header: 'Shift' },
+    { id: 'role', header: 'Role', cell: (w) => w.role ?? '' },
+    { id: 'skills', header: 'Skills', cell: (w) => w.skills ?? '' },
+  ];
 
   return (
     <Page>
-      <WorkerDetailsModal value={selectedWorker} show={showDetailsModal} onClose={handleCloseDetailsModal} setNotification={props.setNotification}/>
-      {selectedWorker ? <UserRegisterModal value={selectedWorker} show={visible} onCancel={() => setVisible(false)} /> : ''}
-      <PanelBar title="Workers">
-        <TextField select size="small" label="Warehouse" value={selectedWarehouse} onChange={handleWarehouseChange} sx={{ minWidth: 180 }}>
-          <MenuItem key={0} value={0}>All</MenuItem>
-          {warehouses.map(it => <MenuItem key={it.id} value={it.id}>{it.name}</MenuItem>)}
-        </TextField>
-        <Button variant="contained" color="primary" onClick={handleAddWorker}>Add Worker</Button>
-      </PanelBar>
-      <TableContainer component={Paper} style={{height: "82%"}}>
-        <Table style={{ minWidth: "80%" }}>
-          <TableHead>
-            <TableRow>
-              <TableCell>Username</TableCell>
-              <TableCell>Name</TableCell>
-              <TableCell>Warehouse</TableCell>
-              <TableCell>Shift</TableCell>
-              <TableCell>Role</TableCell>
-              <TableCell>Skills</TableCell>
-              <TableCell></TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-          {workers.length === 0 && loading === false ?
-          (<TableRow key={-1} onClick={handleRefreshData} style={{ cursor: 'pointer' }}>
-                <TableCell colSpan={5} component="th" scope="row" align='center'>No Data Found, Click to Refresh</TableCell>
-                </TableRow>) :
-
-            workers.map((it) => (
-              <TableRow hover tabIndex={0} key={it.id} onClick={() => handleWorkerDetails(it)} onKeyDown={(e) => { if (e.key === 'Enter') handleWorkerDetails(it); }} style={{ cursor: 'pointer' }}>
-                <TableCell component="th" scope="row">{it.username}</TableCell>
-                <TableCell>{it.lastName}, {it.firstName}</TableCell>
-                <TableCell>{it.warehouse}</TableCell>
-                <TableCell>{it.shift}</TableCell>
-                <TableCell>{it.role}</TableCell>
-                <TableCell>{it.skills}</TableCell>
-                <TableCell size='small'><Phone onClick={(event) => handleDeviceRegister(event, it.id)}/></TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </TableContainer>
+      <PageHeader title="Workers" actions={manage && <Button variant="contained" onClick={() => setOpen(null)}>Add worker</Button>}>
+        <WarehouseSelect value={warehouseId} onChange={setWarehouseId} all="All warehouses" />
+        <SearchField value={search} onChange={setSearch} />
+      </PageHeader>
+      <Section>
+        <DataTable label="Workers" columns={columns} rows={rows} rowKey={(w) => w.id!} loading={workers.isPending} error={workers.error}
+          onRetry={() => workers.refetch()} onRowClick={setOpen} rowLabel={(w) => w.username} pageSize={50}
+          empty={q ? 'No workers match.' : { title: 'No workers yet.', children: manage ? 'Add the people who work the floor.' : undefined }}
+          actions={manage ? (w) => (
+            <Tooltip title="Register a handheld">
+              <IconButton size="small" aria-label={`Register a handheld for ${w.username}`} onClick={() => setRegistering(w)}><PhoneIcon fontSize="small" /></IconButton>
+            </Tooltip>
+          ) : undefined} />
+      </Section>
+      <WorkerDetailsModal value={open ?? null} show={open !== undefined}
+        onClose={(changed) => { setOpen(undefined); if (changed) queryClient.invalidateQueries({ queryKey: ['workers'] }); }}
+        onRegister={(w) => { setOpen(undefined); setRegistering(w); }} />
+      {registering && <UserRegisterModal value={registering} show onCancel={() => { setRegistering(null); queryClient.invalidateQueries({ queryKey: ['workers'] }); }} />}
     </Page>
   );
 }

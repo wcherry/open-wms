@@ -174,13 +174,13 @@ Done (#57): `roadmaps/group-k-e2e-testing.md` (decisions made 2026-12-23; K1 + K
 
 ## M. Storybook and common UI components
 
-Planned: `roadmaps/group-m-ui-components.md` (decisions made 2026-12-23; M1 + M2 in one PR, then one PR per step). Storybook for the web client and a shared component set in `client/frontend/src/ui/`, modelled on Neutrino's `@neutrino/ui`. The rules the components carry are in [ui-ux-standards.md](ui-ux-standards.md).
+Built (not yet merged): `roadmaps/group-m-ui-components.md` (decisions made 2026-12-23; what differs from the plan is in its section 8). Storybook for the web client and a shared component set in `client/frontend/src/ui/`, modelled on Neutrino's `@neutrino/ui`. The rules the components carry are in [ui-ux-standards.md](ui-ux-standards.md).
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
-| **Storybook and foundations** | | P1 | M1, M2: Storybook with theme, mode and density toolbars and the a11y addon, stories run as tests; status and chart tokens; no hex colours outside the theme. |
-| **Common components** | | P1 | M3–M5: dialogs and feedback, `DataTable` and display components, inputs (scan, pickers, dates in the warehouse zone). Today 89 tables, 46 dialogs and 43 status chips are built by hand, page by page. |
-| **Page migration and guard rails** | | P2 | M6, M7: every page on `ui/`, old components deleted, ESLint rules, design.md §9 rewritten. |
+| **Storybook and foundations** | ✅ | P1 | M1, M2: Storybook with theme, mode and density toolbars and the a11y addon, stories run as tests; status and chart tokens; no hex colours outside the theme. |
+| **Common components** | ✅ | P1 | M3–M5: dialogs and feedback, `DataTable` and display components, inputs (scan, pickers, dates in the warehouse zone). Today 89 tables, 46 dialogs and 43 status chips are built by hand, page by page. |
+| **Page migration and guard rails** | ✅ | P2 | M6, M7: every page on `ui/`, old components deleted, guard tests in place of ESLint rules (KI-122), design.md §9 rewritten. |
 
 ## Suggested grouping into phases
 

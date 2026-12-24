@@ -1,23 +1,23 @@
 /** Operations → Tasks (design.md §21.1): every piece of floor work on one board. Supervisors see
  * what is waiting, who has what and what is late; they reassign (drag a card onto a worker),
  * reprioritise, hold and release, one task or many. */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Alert, Box, Button, Checkbox, Chip, FormControl, IconButton, InputLabel, MenuItem, Paper, Select, Stack, Table, TableBody, TableCell,
-  TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
+  Box, Button, Chip, IconButton, MenuItem, Paper, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import { Pause, PlayArrow } from '@mui/icons-material';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, errorMessage, fetchAll } from './service';
+import { api } from './service';
 import { useAuth } from './auth';
 import Page from './components/Page';
-import PanelBar from './components/PanelBar';
 import type { FloorWorker, Task } from './api-types';
-import type { BaseProps, Warehouse } from './schema';
+import {
+  DataTable, ErrorAlert, PageHeader, SelectField, StatusChip, WarehouseSelect, formatDateTime, humanize, useNotify, type Column, type RowKey,
+} from './ui';
 
 export const TASK_KINDS = ['PICK', 'REPLENISH', 'MOVE', 'RECEIVE', 'PUTAWAY', 'COUNT', 'YARD_MOVE'] as const;
 const COLUMNS = ['OPEN', 'ASSIGNED', 'IN_PROGRESS'] as const;
-const label = (s: string) => s.replace(/_/g, ' ').toLowerCase();
+const label = humanize;
 const kindLabel = (k: string) => (k === 'PUTAWAY' ? 'put away' : k === 'YARD_MOVE' ? 'yard move' : k.toLowerCase());
 /** Moves, replenishments and counts can be cancelled here; the rest follow their cause. */
 export const cancellable = (t: Task) => ['MOVE', 'REPLENISH', 'COUNT', 'YARD_MOVE'].includes(t.kind);
@@ -31,7 +31,7 @@ export function age(iso?: string | null, now = Date.now()): string {
   return `${Math.floor(minutes / (24 * 60))} d`;
 }
 
-const due = (t: Task) => (t.dueAt ? new Date(t.dueAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+const due = (t: Task) => (t.dueAt ? formatDateTime(t.dueAt) : '');
 
 type Change = { path: string; body?: object; done: string };
 
@@ -119,23 +119,19 @@ function WorkersPanel({ workers, manage, onDropTask }: { workers: FloorWorker[];
 }
 
 /** Operations → Tasks. */
-export default function TasksPage({ setNotification }: BaseProps) {
+export default function TasksPage() {
+  const notify = useNotify();
   const { can } = useAuth();
   const manage = can('MANAGE_OPERATIONS');
   const queryClient = useQueryClient();
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [warehouseId, setWarehouseId] = useState(0);
   const [view, setView] = useState<'board' | 'list'>('board');
   const [kinds, setKinds] = useState<string[]>([]);
   const [dueFilter, setDueFilter] = useState('');
   const [zone, setZone] = useState('');
-  const [selected, setSelected] = useState<number[]>([]);
+  const [selected, setSelected] = useState<Set<RowKey>>(new Set());
   const [bulkUser, setBulkUser] = useState(0);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    fetchAll('/api/warehouses').then((ws: Warehouse[]) => { setWarehouses(ws); if (ws.length) setWarehouseId((id) => id || ws[0].id); }).catch((e) => setError(errorMessage(e)));
-  }, []);
+  const [error, setError] = useState<unknown>(null);
 
   const params = new URLSearchParams({ warehouseId: String(warehouseId) });
   if (kinds.length) params.set('kind', kinds.join(','));
@@ -160,8 +156,8 @@ export default function TasksPage({ setNotification }: BaseProps) {
     queryClient.invalidateQueries({ queryKey: ['pick-tasks'] });
   };
   const change = async (t: Task, c: Change) => {
-    setError('');
-    try { await api('PUT', `/api/tasks/${t.id}/${c.path}`, c.body); setNotification(c.done); refresh(); } catch (e) { setError(errorMessage(e)); }
+    setError(null);
+    try { await api('PUT', `/api/tasks/${t.id}/${c.path}`, c.body); notify(c.done); refresh(); } catch (e) { setError(e); }
   };
   const dropped = (taskId: number, w: FloorWorker | null) => {
     const task = all.find((t) => t.id === taskId);
@@ -169,47 +165,55 @@ export default function TasksPage({ setNotification }: BaseProps) {
     change(task, { path: 'assign', body: { userId: w?.id ?? null }, done: w ? `Task ${taskId} given to ${w.name}` : `Task ${taskId} back in the queue` });
   };
   const bulk = async (action: string, extra: object, done: string) => {
-    setError('');
+    setError(null);
     try {
-      await api('PUT', '/api/tasks/bulk', { ids: selected, action, ...extra });
-      setNotification(done);
-      setSelected([]);
+      await api('PUT', '/api/tasks/bulk', { ids: [...selected], action, ...extra });
+      notify(done);
+      setSelected(new Set());
       refresh();
-    } catch (e) { setError(errorMessage(e)); }
+    } catch (e) { setError(e); }
   };
   const cancel = async (t: Task) => change(t, { path: 'cancel', done: `Cancelled task ${t.id}` });
-  const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const n = selected.size;
+  const listColumns: Column<Task>[] = [
+    { id: 'id', header: 'Task', numeric: true, sortable: true },
+    { id: 'kind', header: 'Kind', sortable: true, cell: (t) => kindLabel(t.kind) },
+    { id: 'title', header: 'What' },
+    { id: 'zone', header: 'Zone', sortable: true, cell: (t) => t.zone ?? '—' },
+    { id: 'status', header: 'Status', cell: (t) => (
+      <Stack direction="row" spacing={0.5}>
+        <StatusChip status={t.status} kind="task" />
+        {t.held && <StatusChip status="HELD" label="held" />}
+      </Stack>
+    ) },
+    { id: 'assignedToName', header: 'Who', sortable: true, cell: (t) => t.assignedToName ?? 'Queue' },
+    { id: 'priority', header: 'Priority', numeric: true, sortable: true },
+    { id: 'dueAt', header: 'Due', sortable: true, sortValue: (t) => t.dueAt ?? null, cell: (t) => due(t) || '—' },
+    { id: 'createdAt', header: 'Age', sortable: true, sortValue: (t) => (t.createdAt ? -new Date(t.createdAt).getTime() : null), cell: (t) => age(t.createdAt) },
+  ];
 
   return (
     <Page>
-      <PanelBar title="Tasks">
-        <FormControl size="small" sx={{ minWidth: 180 }}>
-          <InputLabel id="tasks-warehouse">Warehouse</InputLabel>
-          <Select labelId="tasks-warehouse" label="Warehouse" value={warehouseId || ''} onChange={(e) => { setWarehouseId(Number(e.target.value)); setSelected([]); }}>
-            {warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-          </Select>
-        </FormControl>
+      <PageHeader title="Tasks">
+        <WarehouseSelect value={warehouseId || null} pickFirst onChange={(id) => { setWarehouseId(id ?? 0); setSelected(new Set()); }} />
         <ToggleButtonGroup exclusive size="small" value={view} onChange={(_, v) => v && setView(v)} aria-label="View">
           <ToggleButton value="board">Board</ToggleButton>
           <ToggleButton value="list">List</ToggleButton>
         </ToggleButtonGroup>
-      </PanelBar>
+      </PageHeader>
       <Stack direction="row" spacing={1} sx={{ mb: 2, flexWrap: 'wrap', rowGap: 1, alignItems: 'center' }}>
         {TASK_KINDS.map((k) => (
           <Chip key={k} label={kindLabel(k)} color={kinds.includes(k) ? 'primary' : 'default'} variant={kinds.includes(k) ? 'filled' : 'outlined'}
             onClick={() => setKinds((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]))} aria-pressed={kinds.includes(k)} />
         ))}
-        <TextField select size="small" label="Due" value={dueFilter} onChange={(e) => setDueFilter(e.target.value)} sx={{ minWidth: 130 }}>
-          <MenuItem value="">Any time</MenuItem>
-          <MenuItem value="LATE">Late</MenuItem>
-          <MenuItem value="TODAY">Due today</MenuItem>
-        </TextField>
+        <SelectField<string> label="Due" value={dueFilter || null} onChange={(v) => setDueFilter(v ?? '')} none="Any time" minWidth={130}
+          options={[{ value: 'LATE', label: 'Late' }, { value: 'TODAY', label: 'Due today' }]} />
         <TextField size="small" label="Zone" value={zone} onChange={(e) => setZone(e.target.value)} sx={{ width: 140 }} />
         <Typography variant="body2" color="text.secondary">
           {all.length} to do{late ? `, ${late} late` : ''}. Workers get them from "Get next task" on the handheld.
         </Typography>
       </Stack>
-      {(error || tasks.error) && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error || errorMessage(tasks.error)}</Alert>}
+      <ErrorAlert error={error} onClose={() => setError(null)} sx={{ mb: 2 }} />
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: 'flex-start' }}>
         <Box sx={{ flex: 1, minWidth: 0, width: '100%' }}>
           {view === 'board' ? (
@@ -223,62 +227,37 @@ export default function TasksPage({ setNotification }: BaseProps) {
               ))}
             </Stack>
           ) : (
-            <Paper sx={{ p: 2 }}>
-              {manage && (
-                <Stack direction="row" spacing={1} sx={{ mb: 1, alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }} aria-label="Bulk actions">
-                  <Typography variant="body2" sx={{ mr: 1 }}>{selected.length} selected</Typography>
-                  <TextField select size="small" label="Give to" value={bulkUser} onChange={(e) => setBulkUser(Number(e.target.value))} sx={{ minWidth: 160 }}>
-                    <MenuItem value={0}>The queue</MenuItem>
-                    {people.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-                  </TextField>
-                  <Button size="small" disabled={!selected.length}
-                    onClick={() => bulk('ASSIGN', { userId: bulkUser || null }, `${selected.length} tasks ${bulkUser ? `given to ${people.find((w) => w.id === bulkUser)?.name}` : 'back in the queue'}`)}>Assign</Button>
-                  {[1, 3].map((p) => (
-                    <Button key={p} size="small" disabled={!selected.length} onClick={() => bulk('PRIORITY', { priority: p }, `${selected.length} tasks are priority ${p}`)}>Priority {p}</Button>
-                  ))}
-                  <Button size="small" disabled={!selected.length} onClick={() => bulk('HOLD', {}, `${selected.length} tasks held`)}>Hold</Button>
-                  <Button size="small" disabled={!selected.length} onClick={() => bulk('RELEASE', {}, `${selected.length} tasks released`)}>Release</Button>
-                </Stack>
-              )}
-              <Box sx={{ overflowX: 'auto' }}>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      {manage && (
-                        <TableCell padding="checkbox">
-                          <Checkbox size="small" slotProps={{ input: { 'aria-label': 'Select all' } }} checked={all.length > 0 && selected.length === all.length}
-                            indeterminate={selected.length > 0 && selected.length < all.length}
-                            onChange={(e) => setSelected(e.target.checked ? all.map((t) => t.id) : [])} />
-                        </TableCell>
-                      )}
-                      <TableCell>Task</TableCell><TableCell>Kind</TableCell><TableCell>What</TableCell><TableCell>Zone</TableCell><TableCell>Status</TableCell>
-                      <TableCell>Who</TableCell><TableCell>Priority</TableCell><TableCell>Due</TableCell><TableCell>Age</TableCell><TableCell />
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {all.length === 0 && <TableRow><TableCell colSpan={11}>Nothing to do.</TableCell></TableRow>}
-                    {all.map((t) => (
-                      <TableRow key={t.id} selected={selected.includes(t.id)}>
-                        {manage && <TableCell padding="checkbox"><Checkbox size="small" slotProps={{ input: { 'aria-label': `Select task ${t.id}` } }} checked={selected.includes(t.id)} onChange={() => toggle(t.id)} /></TableCell>}
-                        <TableCell>{t.id}</TableCell>
-                        <TableCell>{kindLabel(t.kind)}</TableCell>
-                        <TableCell>{t.title}</TableCell>
-                        <TableCell>{t.zone ?? '–'}</TableCell>
-                        <TableCell>
-                          {label(t.status)}
-                          {t.held && <Chip size="small" color="warning" label="held" sx={{ ml: 0.5 }} />}
-                        </TableCell>
-                        <TableCell>{t.assignedToName ?? 'Queue'}</TableCell>
-                        <TableCell>{t.priority}</TableCell>
-                        <TableCell sx={{ color: t.late ? 'error.main' : undefined }}>{due(t) || '–'}</TableCell>
-                        <TableCell>{age(t.createdAt)}</TableCell>
-                        <TableCell>{manage && cancellable(t) && <Button size="small" onClick={() => cancel(t)}>Cancel</Button>}</TableCell>
-                      </TableRow>
+            <DataTable<Task>
+              label="Tasks"
+              columns={listColumns}
+              rows={tasks.data}
+              rowKey={(t) => t.id}
+              loading={tasks.isPending && warehouseId > 0}
+              error={tasks.error}
+              onRetry={() => tasks.refetch()}
+              empty="Nothing to do."
+              rowLabel={(t) => `task ${t.id}`}
+              rowTone={(t) => (t.late ? 'danger' : undefined)}
+              actions={manage ? (t) => (cancellable(t) ? <Button size="small" onClick={() => cancel(t)}>Cancel</Button> : null) : undefined}
+              selection={manage ? {
+                selected,
+                onChange: setSelected,
+                bulkActions: (
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }} aria-label="Bulk actions">
+                    <TextField select size="small" label="Give to" value={bulkUser} onChange={(e) => setBulkUser(Number(e.target.value))} sx={{ minWidth: 160 }}>
+                      <MenuItem value={0}>The queue</MenuItem>
+                      {people.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
+                    </TextField>
+                    <Button size="small" onClick={() => bulk('ASSIGN', { userId: bulkUser || null }, `${n} tasks ${bulkUser ? `given to ${people.find((w) => w.id === bulkUser)?.name}` : 'back in the queue'}`)}>Assign</Button>
+                    {[1, 3].map((p) => (
+                      <Button key={p} size="small" onClick={() => bulk('PRIORITY', { priority: p }, `${n} tasks are priority ${p}`)}>Priority {p}</Button>
                     ))}
-                  </TableBody>
-                </Table>
-              </Box>
-            </Paper>
+                    <Button size="small" onClick={() => bulk('HOLD', {}, `${n} tasks held`)}>Hold</Button>
+                    <Button size="small" onClick={() => bulk('RELEASE', {}, `${n} tasks released`)}>Release</Button>
+                  </Stack>
+                ),
+              } : undefined}
+            />
           )}
         </Box>
         <WorkersPanel workers={people} manage={manage} onDropTask={dropped} />
