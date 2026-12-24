@@ -40,11 +40,11 @@ type Section = { label: string; children: Entry[] };
 
 export const SECTIONS: Section[] = [
   { label: 'Dashboard', children: [{ to: '/', label: 'Dashboard', end: true }] },
-  { label: 'Orders', children: [{ to: '/orders', label: 'Orders' }, { to: '/packing', label: 'Packing', needs: 'FLOOR_WORK' }] },
+  { label: 'Orders', children: [{ to: '/orders', label: 'Orders' }, { to: '/returns', label: 'Returns' }, { to: '/packing', label: 'Packing', needs: 'FLOOR_WORK' }] },
   { label: 'Operations', children: [{ to: '/tasks', label: 'Tasks' }] },
   {
     label: 'Inventory', children: [
-      { to: '/inventory', label: 'Stock' }, { to: '/adjustments', label: 'Adjustments' }, { to: '/quality', label: 'Holds & QC' },
+      { to: '/inventory', label: 'Stock' }, { to: '/adjustments', label: 'Adjustments' }, { to: '/quality', label: 'Holds & QC' }, { to: '/recalls', label: 'Recalls' }, { to: '/vendor-returns', label: 'Vendor returns' },
       { to: '/moves', label: 'Moves' }, { to: '/transfers', label: 'Transfers' }, { to: '/replenishment', label: 'Replenishment' }, { to: '/slotting', label: 'Slotting' },
       { to: '/containers', label: 'Containers' }, { to: '/serials', label: 'Serials' }, { to: '/kitting', label: 'Kitting' },
       { to: '/cycle-counts', label: 'Cycle counts' },

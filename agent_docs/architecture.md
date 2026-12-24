@@ -71,6 +71,7 @@ src/
 ├── space/          # space utilization (§20.2): positions, cube and weight by location and group, daily snapshots, REGION_NEARLY_FULL (service.rs); routes (mod.rs)
 ├── slotting/       # slotting (§20.3): travel cost, fit, runs of swaps and moves, applying them as MOVE tasks a leg at a time, faces following stock, the CSV import (service.rs); routes (mod.rs)
 ├── yard/           # yard management (§19.3): spots, trailers placed at check-in, drop and hook, YARD_MOVE tasks and their confirm, trailer state from loads, detention, the dwell report (service.rs); routes (mod.rs)
+├── returns/        # returns (§18): RMAs, returns receiving and arrivals without one (rma.rs), dispositions, regrades, refurbish, the returns report (disposition.rs), return to vendor on its own load (vendor.rs), recalls with trace, activation, recovery and closing (recalls.rs); routes (mod.rs)
 ├── receipts/       # receiving with discrepancies (§19.2): counted receipts, damage splits and holds, unexpected stock, photos, the receipt report (CSV, HTML), vendor email with retries, vendor accuracy (service.rs); routes (mod.rs)
 ├── inventory/ledger.rs # the inventory ledger: every stock change goes through ledger::record (§16.1)
 ├── inventory/uom.rs # units of measure and GTINs; quantities converted to base units at the API edge (§16.2)

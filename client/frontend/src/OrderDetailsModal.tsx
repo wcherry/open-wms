@@ -7,7 +7,8 @@ import { useAuth } from './auth';
 import { localeSettings } from './locale';
 import { localToday } from './zonedTime';
 import { canCancel, canHold, canPlan } from './orders';
-import type { HistoryEntry, OrderDetail, PlannedLoad } from './api-types';
+import type { HistoryEntry, OrderDetail, PlannedLoad, Rma } from './api-types';
+import { CreateRmaDialog, RmaDetailDialog } from './Returns';
 import {
   DataTable, DateTime, DetailDialog, ErrorAlert, KeyValueList, Loading, Section, StatusChip, formatDay, humanize, useConfirm, useNotify, type Column,
 } from './ui';
@@ -26,6 +27,8 @@ export default function OrderDetailsModal({ orderId, onClose }: {
   const [loadId, setLoadId] = useState<number | ''>('');
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   const [changed, setChanged] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const [rmaOpen, setRmaOpen] = useState<number | null>(null);
   const detail = useQuery({
     queryKey: ['order', orderId],
     queryFn: () => api<OrderDetail>('GET', `/api/orders/${orderId}`),
@@ -33,6 +36,8 @@ export default function OrderDetailsModal({ orderId, onClose }: {
   });
   const manage = can('MANAGE_OPERATIONS');
   const order = detail.data?.order;
+  const shipped = !!order && ['PARTIALLY_SHIPPED', 'SHIPPED'].includes(order.status);
+  const rmas = useQuery({ queryKey: ['rmas', 'order', orderId], enabled: shipped, queryFn: () => api<Rma[]>('GET', `/api/rmas?orderId=${orderId}`) });
   const loads = useQuery({
     queryKey: ['loads'],
     queryFn: () => api<LoadSummary[]>('GET', '/api/loads'),
@@ -100,6 +105,7 @@ export default function OrderDetailsModal({ orderId, onClose }: {
       destructive={order && manage && canCancel(order.status) && <Button color="error" onClick={cancelOrder}>Cancel order</Button>}
       actions={(
         <>
+          {shipped && can('MANAGE_RETURNS') && <Button onClick={() => setReturning(true)}>Create return</Button>}
           {order && !history && <Button onClick={() => api<HistoryEntry[]>('GET', `/api/history/orders/${order.id}`).then(setHistory).catch(setError)}>History</Button>}
           {order && manage && (canHold(order.status) || canCancel(order.status)) && (
             <TextField size="small" label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -154,6 +160,19 @@ export default function OrderDetailsModal({ orderId, onClose }: {
             <ErrorAlert error={error} onClose={() => setError(null)} />
           </Stack>
         )}
+      {shipped && !!rmas.data?.length && (
+        <DataTable label="Returns" rows={rmas.data} rowKey={(r) => r.id} empty="No returns." onRowClick={(r) => setRmaOpen(r.id)} rowLabel={(r) => `Open ${r.rmaNumber}`}
+          columns={[
+            { id: 'rma', header: 'RMA', cell: (r) => r.rmaNumber },
+            { id: 'qty', header: 'Received / authorized', cell: (r) => `${r.qtyReceived} / ${r.qtyAuthorized}` },
+            { id: 'status', header: 'Status', cell: (r) => <StatusChip status={r.status} /> },
+          ]} />
+      )}
+      {order && (
+        <CreateRmaDialog open={returning} orderId={order.id} warehouseId={order.warehouseId} onClose={() => setReturning(false)}
+          onDone={(r) => { notify(`Authorized ${r.rmaNumber}`); queryClient.invalidateQueries({ queryKey: ['rmas'] }); setRmaOpen(r.id); }} />
+      )}
+      <RmaDetailDialog id={rmaOpen} onClose={() => setRmaOpen(null)} />
     </DetailDialog>
   );
 }

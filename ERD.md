@@ -331,6 +331,129 @@ erDiagram
         varchar phase
     }
 
+    return_reasons {
+        varchar code PK
+        varchar description
+        bool active
+    }
+
+    rmas {
+        int id PK
+        bigint warehouse_id FK
+        varchar rma_number
+        bigint customer_id FK
+        bigint order_id FK
+        varchar rma_type "CUSTOMER, RECALL"
+        bigint recall_id FK
+        bool unauthorized "made at the dock"
+        varchar status "OPEN, PARTIALLY_RECEIVED, RECEIVED, CLOSED, CANCELLED, EXPIRED"
+        timestamp expires_at
+        varchar customer_reference
+        bigint load_id FK "a bulk return's receiving load"
+    }
+
+    rma_lines {
+        int id PK
+        bigint rma_id FK
+        int line_number
+        varchar sku
+        bigint qty_authorized
+        bigint order_line_id FK
+        varchar return_reason FK
+        varchar expected_lot_code
+        text serials
+    }
+
+    rma_receipts {
+        int id PK
+        bigint rma_line_id FK
+        bigint lot_id FK "the returned lot"
+        bigint qty
+        varchar condition "SEALED, OPENED, DAMAGED"
+        bigint original_lot_id FK "the lot it shipped from"
+        bool over_receipt
+        timestamp received_at
+    }
+
+    return_arrivals {
+        int id PK
+        bigint warehouse_id FK
+        bigint customer_id FK
+        varchar order_number
+        varchar decision "REFUSED, RMA_CREATED"
+        bigint rma_id FK
+        timestamp recorded_at
+    }
+
+    return_dispositions {
+        int id PK
+        bigint rma_receipt_id FK
+        bigint lot_id FK
+        bigint qty
+        varchar disposition "RESTOCK, QUARANTINE, REFURBISH, RETURN_TO_VENDOR, DISPOSE"
+        varchar graded_sku
+        bigint vendor_id FK
+        bool followup "a refurbish completed"
+        bigint adjustment_id FK
+        bigint move_task_id FK
+        timestamp decided_at
+    }
+
+    vendor_returns {
+        int id PK
+        bigint warehouse_id FK
+        varchar rtv_number
+        bigint vendor_id FK
+        varchar vendor_rma_number
+        varchar status "DRAFT, PICKING, SHIPPED, CLOSED, CANCELLED"
+        bigint load_id FK
+        real credit_amount
+        timestamp shipped_at
+    }
+
+    vendor_return_lines {
+        int id PK
+        bigint vendor_return_id FK
+        bigint lot_id FK
+        varchar sku
+        bigint qty
+        varchar reason "RETURN, QC_FAILED, RECALL, DAMAGE, EXPIRED, OTHER"
+        bigint pick_id FK
+    }
+
+    recalls {
+        int id PK
+        varchar recall_number
+        varchar sku
+        bigint warehouse_id "0 = every warehouse"
+        varchar source
+        varchar severity
+        varchar disposition "QUARANTINE, RETURN_TO_VENDOR, DISPOSE"
+        varchar status "DRAFT, ACTIVE, RECOVERING, CLOSED"
+        timestamp opened_at
+        timestamp closed_at
+    }
+
+    recall_scopes {
+        int id PK
+        bigint recall_id FK
+        varchar scope_type "LOT_CODES, BEST_BY, RECEIVED, SERIALS"
+        text vals
+        date date_from
+        date date_to
+    }
+
+    recall_customers {
+        int id PK
+        bigint recall_id FK
+        bigint customer_id FK
+        bigint order_line_id FK
+        bigint qty_shipped
+        bigint qty_recovered
+        bigint rma_id FK
+        varchar status "TO_NOTIFY, NOTIFIED, RECOVERED, WRITTEN_OFF"
+    }
+
     yard_spots {
         int id PK
         bigint warehouse_id FK
@@ -837,6 +960,17 @@ erDiagram
 
     %% Slotting and space (design.md §20)
     warehouses ||--o{ item_velocity : "ranks"
+    rmas ||--o{ rma_lines : "authorizes"
+    rma_lines ||--o{ rma_receipts : "received as"
+    rma_receipts ||--o{ return_dispositions : "decided"
+    lots ||--o{ rma_receipts : "returned lot"
+    return_arrivals |o--o| rmas : "made at the dock"
+    vendor_returns ||--o{ vendor_return_lines : "sends"
+    vendor_returns |o--o| loads : "ships on"
+    lots ||--o{ vendor_return_lines : "goes back"
+    recalls ||--o{ recall_scopes : "covers"
+    recalls ||--o{ recall_customers : "reached"
+    recalls ||--o{ rmas : "recovers through"
     warehouses ||--o{ space_snapshots : "measured"
     warehouses ||--o{ slotting_runs : "slotted"
     slotting_runs ||--o{ slotting_moves : "proposes"

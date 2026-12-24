@@ -916,6 +916,54 @@ The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay th
 - **Parcel loads (D4):** planning (`POST /orders/plan`) puts every PARCEL order, whatever the grouping, on the warehouse's parcel load for the day, `PARCEL <date>`: the open one (scheduled or picking) if there is one, else a new one due at 23:00. Picking, docks, the gate and load completion work as for any load; the carrier is chosen per carton when it is labeled.
 - **Web:** at the packing station a closed carton shows "Rate & label": the address check, the rates (best and late marked), "Buy label" (the label opens to print), then "Print shipping label" and "Void label". The Packing page's **Parcels** tab lists the labels with their tracking status and closes out each carrier's labeled parcels.
 
+## 18. Returns (Group C)
+
+Roadmap [roadmaps/group-c-returns.md](roadmaps/group-c-returns.md). Built: C1–C4 in one PR (decision D6). Code: `src/returns/` (`rma.rs` §18.1, `disposition.rs` §18.2, `vendor.rs` §18.3, `recalls.rs` §18.4, routes in `mod.rs`); migrations 0037–0040; demo data `migrations/seed/9012_demo_returns.sql`. Web: `client/frontend/src/Returns.tsx`, `VendorReturns.tsx`, `Recalls.tsx`; handheld: `return_receive_screen.dart`, `return_disposition_screen.dart`.
+
+**Principles.** A return is stock coming back, so it goes through the same ledger, holds and costing as everything else: a RETURN row (a receipt for costing, `costing::RECEIPTS`), at the cost of the lot it shipped from when that is known. Every returned unit waits on a RETURN_PENDING hold until someone decides what happens to it. Credits are the ERP's (D5): the WMS sends events.
+
+### 18.1 RMAs and returns receiving (C1)
+- **RMA** (`rmas`, `rma_lines`; number RMA-%05d): against an order's shipped lines (`GET /orders/{id}/returnable` gives what shipped, by lot, less what other RMAs authorized; an RMA can't exceed it) or free SKU lines. Types CUSTOMER and RECALL (made by a recall, §18.4); one made at the dock without an RMA (D2) is flagged `unauthorized`. Statuses OPEN → PARTIALLY_RECEIVED → RECEIVED → CLOSED, or CANCELLED (nothing received) and EXPIRED (nothing received within `rma_valid_days`, 30, by the rules loop). `returns_auto_close` closes an RMA when everything authorized is received and decided. Reasons are a table (`return_reasons`, editable at `PUT /return-reasons/{code}`).
+- **Receiving** (D1): `POST /rmas/{id}/receipts` (floor work) takes each line's count, condition (SEALED, OPENED, DAMAGED), lot code and serials, and optionally a RETURNS or QUARANTINE location. Each line becomes a new lot on a returns pallet, linked to its `rma_receipts` row and to the lot it shipped from (`original_lot_id`; unknown when the lot code doesn't match one that shipped), with a RETURN ledger row and a RETURN_PENDING LOT hold. More than authorized is refused unless `returns_allow_over_receipt`. Serials go from SHIPPED to RETURNED. A bulk return can be attached to a receiving load (`PUT /rmas/{id}/load`); receiving it counts against the RMA.
+- **Without an RMA** (D2): `POST /returns/arrivals` records the parcel. REFUSE raises exception **22 UNAUTHORIZED_RETURN** (ref RETURN_ARRIVAL) for a supervisor; CREATE_RMA (ManageReturns) makes an RMA there and receives it at once. Action **220** authorizes it from the exception.
+- **Photos:** `PUT /returns/photos/{kind}/{id}` (receipt, arrival, disposition), as for QC.
+- **Events:** `return.authorized`, `return.received`.
+
+### 18.2 Inspection and disposition (C2)
+- **The queue:** `GET /returns/pending?warehouseId&lotId&pallet` lists returned lots still on RETURN_PENDING, with the return QC checklist (QC rules now have a `context`, RECEIPT or RETURN; the demo has one for every SKU of Fresno), graded SKUs, and `overdue` after `return_disposition_overdue_hours` (48).
+- **Deciding** (`POST /returns/dispositions`, floor work): the checklist must be answered; the lot can be split into parts (`moves::split_lot` plus a MOVE row), each with a disposition:
+  - **RESTOCK:** the hold is released and serials go IN_STOCK; with a `gradedSku` (an item whose `graded_from_sku` is this one, D3), the units are re-SKU'd by two RETURN_REGRADE rows at the lot's cost. Putaway suggestions come back. Never for recalled stock.
+  - **QUARANTINE:** the hold becomes DAMAGE or INVESTIGATION.
+  - **REFURBISH:** a REFURBISH hold and a MOVE task to a REFURBISH location; `PUT /returns/refurbish/{lotId}/complete` restocks it later (a follow-up disposition row).
+  - **RETURN_TO_VENDOR:** an RTV_PENDING hold with the vendor (the item's preferred vendor, else the lot's), ready for §18.3.
+  - **DISPOSE:** a DAMAGE hold and a RETURN_SCRAP adjustment request (approval rules apply); posting it removes the stock, scraps its serials, and releases the holds.
+- **Exceptions:** **23 RETURN_NOT_DISPOSITIONED** (LOT) after the overdue hours, with action **230** restock as is (ManageReturns); **24 RTV_PENDING_STALE** (LOT) when stock waits on RTV_PENDING more than `rtv_pending_days` (14), with action **240** start a vendor return.
+- **Report:** `GET /reports/returns?from&to&groupBy=reason|customer|sku|disposition` (ViewFinancials; CSV). The cost-of-goods report shows units and cost returned.
+- **Event:** `return.dispositioned`.
+
+### 18.3 Return to vendor (C3)
+- **Candidates:** `GET /vendor-returns/candidates?warehouseId&vendorId`: held lots (RTV_PENDING, QC_FAILED, RECALL, DAMAGE) with their vendor and value.
+- **A vendor return** (`vendor_returns`, `vendor_return_lines`; RTV-%05d; ManageReturns to create): DRAFT → PICKING → SHIPPED → CLOSED, or CANCELLED. A lot can be on one open RTV; a lot that isn't held needs a note.
+  - **PICKING** (floor work) makes a SHIPPING load (reference the RTV number, `loads.vendor_return_id`) with a line and a pick per lot. Held stock may be picked only for its own RTV load (`vendor::refuse_held_on`); ordinary allocation never takes it, and the RTV load can't be allocated.
+  - **SHIPPED** (floor work) writes RTV ledger rows, releases the lots' holds, sets serials RETURNED_TO_VENDOR, completes the load (appointments and yard hooks as usual) and resolves exception 24. Completing an RTV load directly is refused.
+  - **CLOSED** records the vendor's credit (ManageReturns). Cancelling is refused once a pick is made.
+- **Packing list:** `GET /vendor-returns/{id}/packing-list` (addresses as on the manifest). **Report:** `GET /reports/vendor-returns` (ViewFinancials): value sent, credited and outstanding by vendor.
+- **Event:** `vendor_return.shipped`.
+
+### 18.4 Recalls (C4)
+- **A recall** (`recalls`, `recall_scopes`, `recall_customers`; RCL-%05d; ManageQuality): a SKU, one warehouse or all, source, severity, what the stock becomes (QUARANTINE, RETURN_TO_VENDOR or DISPOSE), and scopes: LOT_CODES, BEST_BY or RECEIVED date ranges, SERIALS. DRAFT → ACTIVE or RECOVERING → CLOSED. A draft can be edited; `POST /recalls/preview` shows what it would cover (run in a rolled-back transaction).
+- **The trace** (`GET /recalls/{id}/trace`, CSV): every matching lot (direct, and kits built from them through KIT_BUILD rows) on hand, in transit (a transfer's load), in kits, shipped (to which customer, order and load, with serials) and handled (returned, sent to vendor, disposed), with counts.
+- **Activation** (PUT status ACTIVE): in one transaction, holds with `recall_id`: SKU_LOT_CODE per lot code, the new **SKU_DATE_RANGE** scope (D4) per date range (`date_field` BEST_BY or RECEIVED), LOT holds for named serials and kits; `recall_customers` rows from the shipped picks; with `recall_auto_rma`, a RECALL RMA per customer. The status is RECOVERING when stock is with customers, else ACTIVE. Exception **33 RECALL_ACTIVATED** (Error, ref RECALL) per warehouse it reaches, so every subscriber hears; event `recall.activated`. Holds are computed (`lot_holds_v`), so a lot that arrives later is held too.
+- **Recovery:** a receipt on a RECALL RMA adds to the customer line's `qty_recovered` (RECOVERED when complete); the checklist (`PUT /recalls/{id}/customers/{lineId}`) marks customers notified or written off. Moving recalled stock anywhere but quarantine raises **25 RECALL_STOCK_MOVED** (LOT). The handheld's move screen says "Recalled: take it to quarantine only".
+- **Closing:** refused (409) while units are on hand that are neither on an open RTV nor on a pending RETURN_SCRAP; open customer lines need `force` and a note. The holds stay (closing doesn't release recalled stock); exception 33 resolves; event `recall.closed`.
+
+### 18.5 Where it shows
+- **Web:** Orders → **Returns** (`/returns`: RMAs with progress and the detail with label, receipts and load; Create RMA; the disposition queue; returns without an RMA); an order's dialog has **Create return** and its returns. Inventory → **Recalls** (`/recalls`: drafts with preview, activation, the trace tabs, the customer checklist, close) and **Vendor returns** (`/vendor-returns`). Holds & QC: the QC rule's **Checks** (receipts or customer returns). Inventory → Stock shows a banner while a recall is in force. Reports → cost of goods shows what came back.
+- **Handheld:** Receive a return (`/returnReceive`: scan the RMA label or order number, count each line with its condition, optional returns location; **No RMA** records a refused parcel), Decide a return (`/returnDisposition`: scan the pallet, answer the checklist, split into parts). Receipts and dispositions are queued offline and replayed once.
+- **Permissions:** new **MANAGE_RETURNS** (supervisor): authorize RMAs, dock RMAs, close and cancel, create and close vendor returns. Receiving, deciding, picking and shipping an RTV are floor work. Recalls need MANAGE_QUALITY; the reports VIEW_FINANCIALS.
+
+**As built, differently from the roadmap:** migrations are 0037–0040 (the roadmap guessed 0036+); the recall notification is exception 33 (codes 26–32 were taken). Returns locations (space types RETURNS and REFURBISH) are never offered for putaway, and returns receiving into them skips the fit and temperature checks (KI-126). `split_lot` now copies a lot's LOT holds to the new lot, closing a gap where a split escaped its lot's hold.
+
 ## 19. Dock, yard and inbound (Group D)
 
 Roadmap [roadmaps/group-d-dock-yard-inbound.md](roadmaps/group-d-dock-yard-inbound.md). Built: D1, D2. Code: `src/appointments/` (`service.rs` the rules, `mod.rs` the staff endpoints, `carrier.rs` the carrier portal, `accounts.rs` carrier users and invitations), `src/receipts/` (D2), `client/frontend/src/DockSchedulePage.tsx`, `CarrierPortal.tsx`, `CarrierUsersDialog.tsx`, `InvitePage.tsx`, `zonedTime.ts`, `ReceiptParts.tsx`, `VendorReportEmailDialog.tsx`.

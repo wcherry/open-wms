@@ -78,13 +78,13 @@ Progress: Group B is done (design.md §16.1–§16.10); the steps and as-built n
 
 ## C. Returns (reverse logistics)
 
-Planned: `roadmaps/group-c-returns.md` (decisions made 2026-12-14; one PR).
+Built 2026-12-23: `roadmaps/group-c-returns.md`, design.md §18.
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
-| **RMA and returns receiving** | 🆕 | P1 | Returns processing is in every baseline checklist, as well as in Manhattan, ERPNext, OpenBoxes and Shopify. Add an RMA (authorized items, reason, original order), a mobile returns receipt, and inspection with a disposition per unit: restock, quarantine, refurbish, return to vendor, dispose. Notify the ERP. |
-| **Return to vendor** | 🆕 | P2 | Pick and ship rejected or recalled stock back to a supplier, with a document. |
-| **Recalls** | 🟡 | P2 | Lot history exists. Add a recall by item and lot range that places a hold, lists where the stock is and where it shipped (customers), and tracks recovery. |
+| **RMA and returns receiving** | ✅ | P1 | Returns processing is in every baseline checklist, as well as in Manhattan, ERPNext, OpenBoxes and Shopify. Add an RMA (authorized items, reason, original order), a mobile returns receipt, and inspection with a disposition per unit: restock, quarantine, refurbish, return to vendor, dispose. Notify the ERP. |
+| **Return to vendor** | ✅ | P2 | Pick and ship rejected or recalled stock back to a supplier, with a document. |
+| **Recalls** | ✅ | P2 | Lot history exists. Add a recall by item and lot range that places a hold, lists where the stock is and where it shipped (customers), and tracks recovery. |
 
 ## D. Dock, yard and inbound planning
 

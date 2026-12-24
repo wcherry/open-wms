@@ -41,7 +41,7 @@ fn clean(serials: &[String]) -> FlowResult<Vec<String>> {
     Ok(out)
 }
 
-async fn event(conn: &mut SqliteConnection, serial_id: i64, what: &str, lot_id: Option<i64>, reference: (&str, i64), user_id: i64) -> FlowResult<()> {
+pub async fn record_event(conn: &mut SqliteConnection, serial_id: i64, what: &str, lot_id: Option<i64>, reference: (&str, i64), user_id: i64) -> FlowResult<()> {
     query("INSERT INTO serial_events (serial_id, event, lot_id, ref_type, ref_id, created_by) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(serial_id)
         .bind(what)
@@ -121,7 +121,7 @@ pub async fn register(conn: &mut SqliteConnection, dto: &RegisterSerialsDto, use
             .execute(&mut *conn)
             .await?
             .last_insert_rowid();
-        event(&mut *conn, id, "REGISTERED", Some(dto.lot_id), ("LOT", dto.lot_id), user_id).await?;
+        record_event(&mut *conn, id, "REGISTERED", Some(dto.lot_id), ("LOT", dto.lot_id), user_id).await?;
     }
     Ok(serials.len())
 }
@@ -144,7 +144,7 @@ pub async fn on_receive(conn: &mut SqliteConnection, lot_ids: &[i64], pallet_id:
                 .bind(id)
                 .execute(&mut *conn)
                 .await?;
-            event(&mut *conn, id, "RECEIVED", Some(lot), ("PALLET", pallet_id), user_id).await?;
+            record_event(&mut *conn, id, "RECEIVED", Some(lot), ("PALLET", pallet_id), user_id).await?;
         }
     }
     Ok(())
@@ -162,7 +162,7 @@ pub async fn follow_split(conn: &mut SqliteConnection, from_lot: i64, to_lot: i6
     }
     for id in in_lot(&mut *conn, &sku, &serials, from_lot, status::IN_STOCK).await? {
         query("UPDATE serials SET lot_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(to_lot).bind(user_id).bind(id).execute(&mut *conn).await?;
-        event(&mut *conn, id, "MOVED", Some(to_lot), ("LOT", from_lot), user_id).await?;
+        record_event(&mut *conn, id, "MOVED", Some(to_lot), ("LOT", from_lot), user_id).await?;
     }
     Ok(())
 }
@@ -240,7 +240,7 @@ pub async fn on_pick(
             .bind(id)
             .execute(&mut *conn)
             .await?;
-        event(&mut *conn, id, "PICKED", Some(picked_lot), ("PICK", pick_id), user_id).await?;
+        record_event(&mut *conn, id, "PICKED", Some(picked_lot), ("PICK", pick_id), user_id).await?;
     }
     Ok(())
 }
@@ -266,7 +266,7 @@ pub async fn on_ship(conn: &mut SqliteConnection, load_id: i64, user_id: i64) ->
             .bind(id)
             .execute(&mut *conn)
             .await?;
-        event(&mut *conn, id, "SHIPPED", lot, ("LOAD", load_id), user_id).await?;
+        record_event(&mut *conn, id, "SHIPPED", lot, ("LOAD", load_id), user_id).await?;
     }
     Ok(())
 }

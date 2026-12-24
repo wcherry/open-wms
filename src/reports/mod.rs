@@ -338,6 +338,10 @@ pub struct CogsRow {
     /// The cost of what was shipped; rows with no cost are left out (see `qtyWithoutCost`)
     pub cost: f64,
     pub qty_without_cost: i64,
+    /// Returned by customers in the same days (RETURN rows; design.md §18.2)
+    pub qty_returned: i64,
+    /// What the returns came back at
+    pub returned_cost: f64,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -346,17 +350,22 @@ pub struct CostOfGoodsShipped {
     pub rows: Vec<CogsRow>,
     pub total_qty: i64,
     pub total_cost: f64,
+    pub total_returned_qty: i64,
+    pub total_returned_cost: f64,
 }
 
 pub async fn cost_of_goods_shipped(warehouse_id: i64, start: NaiveDate, end: NaiveDate, pool: &SqlitePool) -> Result<CostOfGoodsShipped, sqlx::Error> {
     let rows: Vec<CogsRow> = query_as(
-        "SELECT w.id AS warehouse_id, w.name AS warehouse, t.sku, MAX(i.name) AS name, CAST(-SUM(t.qty_delta) AS INTEGER) AS qty,
-            ROUND(-COALESCE(SUM(t.extended_cost), 0), 2) AS cost,
-            CAST(-SUM(CASE WHEN t.extended_cost IS NULL THEN t.qty_delta ELSE 0 END) AS INTEGER) AS qty_without_cost
+        "SELECT w.id AS warehouse_id, w.name AS warehouse, t.sku, MAX(i.name) AS name,
+            CAST(-SUM(CASE WHEN t.txn_type = 'SHIP' THEN t.qty_delta ELSE 0 END) AS INTEGER) AS qty,
+            ROUND(-COALESCE(SUM(CASE WHEN t.txn_type = 'SHIP' THEN t.extended_cost END), 0), 2) AS cost,
+            CAST(-SUM(CASE WHEN t.txn_type = 'SHIP' AND t.extended_cost IS NULL THEN t.qty_delta ELSE 0 END) AS INTEGER) AS qty_without_cost,
+            CAST(SUM(CASE WHEN t.txn_type = 'RETURN' THEN t.qty_delta ELSE 0 END) AS INTEGER) AS qty_returned,
+            ROUND(COALESCE(SUM(CASE WHEN t.txn_type = 'RETURN' THEN t.extended_cost END), 0), 2) AS returned_cost
         FROM inventory_transactions t
         JOIN warehouses w ON w.id = t.warehouse_id
         LEFT JOIN items i ON i.sku = t.sku
-        WHERE t.txn_type = 'SHIP' AND (? = 0 OR t.warehouse_id = ?) AND date(t.created_at) >= date(?) AND date(t.created_at) <= date(?)
+        WHERE t.txn_type IN ('SHIP', 'RETURN') AND (? = 0 OR t.warehouse_id = ?) AND date(t.created_at) >= date(?) AND date(t.created_at) <= date(?)
         GROUP BY w.id, t.sku
         ORDER BY w.name, t.sku",
     )
@@ -368,7 +377,9 @@ pub async fn cost_of_goods_shipped(warehouse_id: i64, start: NaiveDate, end: Nai
     .await?;
     let total_qty = rows.iter().map(|r| r.qty).sum();
     let total_cost = (rows.iter().map(|r| r.cost).sum::<f64>() * 100.0).round() / 100.0;
-    Ok(CostOfGoodsShipped { rows, total_qty, total_cost })
+    let total_returned_qty = rows.iter().map(|r| r.qty_returned).sum();
+    let total_returned_cost = (rows.iter().map(|r| r.returned_cost).sum::<f64>() * 100.0).round() / 100.0;
+    Ok(CostOfGoodsShipped { rows, total_qty, total_cost, total_returned_qty, total_returned_cost })
 }
 
 /// Cost of goods shipped. Needs VIEW_FINANCIALS.
@@ -402,7 +413,7 @@ pub async fn get_cost_of_goods_shipped(
     if !wants_csv(&query) {
         return Ok(HttpResponse::Ok().json(report));
     }
-    let mut body = csv_row(&["Warehouse", "SKU", "Item", "Quantity", "Cost", "Quantity without cost"].map(String::from));
+    let mut body = csv_row(&["Warehouse", "SKU", "Item", "Quantity", "Cost", "Quantity without cost", "Returned", "Returned cost"].map(String::from));
     for r in &report.rows {
         body.push_str(&csv_row(&[
             r.warehouse.clone(),
@@ -411,9 +422,20 @@ pub async fn get_cost_of_goods_shipped(
             r.qty.to_string(),
             format!("{:.2}", r.cost),
             r.qty_without_cost.to_string(),
+            r.qty_returned.to_string(),
+            format!("{:.2}", r.returned_cost),
         ]));
     }
-    body.push_str(&csv_row(&["Total".to_string(), String::new(), String::new(), report.total_qty.to_string(), format!("{:.2}", report.total_cost), String::new()]));
+    body.push_str(&csv_row(&[
+        "Total".to_string(),
+        String::new(),
+        String::new(),
+        report.total_qty.to_string(),
+        format!("{:.2}", report.total_cost),
+        String::new(),
+        report.total_returned_qty.to_string(),
+        format!("{:.2}", report.total_returned_cost),
+    ]));
     Ok(csv_response("cost-of-goods-shipped.csv", body))
 }
 

@@ -38,6 +38,34 @@ pub async fn add_unique_exception(ex: ExceptionDto, app_state: &AppState) -> Res
     Ok(true)
 }
 
+/// [`add_unique_exception`] inside the caller's transaction, for guards that must be recorded
+/// with the change that tripped them. Subscribers aren't notified (no pool outside the
+/// transaction); the exception shows on the list and the dashboard. Returns the new id.
+pub async fn add_unique_in(conn: &mut sqlx::SqliteConnection, ex: &ExceptionDto) -> Result<Option<i64>, DbError> {
+    let created_by = ex.created_by.unwrap_or(0);
+    let result = query("INSERT INTO exceptions (status, warehouse_id, message, level, code, ref_id, created_by, updated_by)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE NOT EXISTS (
+            SELECT 1 FROM exceptions
+            WHERE status = 'NEW' AND active AND warehouse_id = ? AND level = ? AND code = ? AND ref_id IS ?
+        )")
+        .bind(&ex.status)
+        .bind(ex.warehouse_id)
+        .bind(&ex.message)
+        .bind(ex.level)
+        .bind(ex.code)
+        .bind(ex.ref_id)
+        .bind(created_by)
+        .bind(created_by)
+        .bind(ex.warehouse_id)
+        .bind(ex.level)
+        .bind(ex.code)
+        .bind(ex.ref_id)
+        .execute(&mut *conn)
+        .await?;
+    Ok((result.rows_affected() == 1).then(|| result.last_insert_rowid()))
+}
+
 /// Filters for the exception list.
 pub struct ExceptionFilter {
     /// 0 = every warehouse.

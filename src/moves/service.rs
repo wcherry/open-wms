@@ -238,9 +238,9 @@ pub async fn split_lot(
     if taken.rows_affected() == 0 {
         return Err(FlowError::Conflict(format!("Lot {lot_id} no longer has more than {qty}")));
     }
-    Ok(query(
-        "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, storage_id, created_by, updated_by, unit_cost)
-         SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, ?, unit_cost FROM lots WHERE id = ?",
+    let new_id = query(
+        "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, storage_id, created_by, updated_by, unit_cost, rma_receipt_id)
+         SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, ?, unit_cost, rma_receipt_id FROM lots WHERE id = ?",
     )
     .bind(status)
     .bind(qty)
@@ -251,7 +251,21 @@ pub async fn split_lot(
     .bind(lot_id)
     .execute(&mut *conn)
     .await?
-    .last_insert_rowid())
+    .last_insert_rowid();
+    // The lot's own holds go with the part split off: a held lot can't shed its hold by being
+    // split (design.md §18.2).
+    query(
+        "INSERT INTO inventory_holds (scope_type, scope_id, warehouse_id, reason, note, status, qc_rule_id, recall_id, placed_by, placed_at, created_by, updated_by)
+         SELECT 'LOT', ?, warehouse_id, reason, note, 'ACTIVE', qc_rule_id, recall_id, placed_by, placed_at, ?, ?
+         FROM inventory_holds WHERE scope_type = 'LOT' AND scope_id = ? AND status = 'ACTIVE' AND active ORDER BY id",
+    )
+    .bind(new_id)
+    .bind(user_id)
+    .bind(user_id)
+    .bind(lot_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(new_id)
 }
 
 /// Where a lot goes when it leaves its pallet.
@@ -366,9 +380,25 @@ pub async fn move_in(conn: &mut SqliteConnection, source: Source, to_storage_id:
 
     // Holds (design.md §16.4).
     let ids: Vec<i64> = lots.iter().map(|l| l.id).collect();
-    let held = !crate::quality::service::held_reasons(&mut *conn, &ids).await?.is_empty();
-    if held && !is_quarantine(&dest) && crate::quality::service::has_quarantine(&mut *conn, warehouse_id).await? {
+    let reasons = crate::quality::service::held_reasons(&mut *conn, &ids).await?;
+    let held = !reasons.is_empty();
+    // Returns waiting for a disposition may also go to a returns area, and stock being
+    // refurbished to a refurbish area (design.md §18.2).
+    let only = |r: &str| reasons.values().all(|rs| rs.iter().all(|x| x == r));
+    let space = dest.space_type.as_deref().unwrap_or_default();
+    let allowed = is_quarantine(&dest)
+        || (space == crate::returns::rma::RETURNS_SPACE && only(crate::returns::rma::RETURN_PENDING))
+        || (space == crate::returns::disposition::REFURBISH_SPACE && only(crate::returns::disposition::REFURBISH_HOLD));
+    if held && !allowed && crate::quality::service::has_quarantine(&mut *conn, warehouse_id).await? {
         return Err(FlowError::Conflict("It is on hold: it can only go to a quarantine location".to_string()));
+    }
+    // Recalled stock moved anywhere but quarantine: the guard (exception 25, design.md §18.4).
+    if !is_quarantine(&dest) {
+        for (lot, rs) in &reasons {
+            if rs.iter().any(|r| r == crate::quality::service::RECALL) {
+                crate::returns::recalls::guard_moved(&mut *conn, *lot, warehouse_id, &dest.name, opts.user.user_id).await?;
+            }
+        }
     }
     if !held && is_quarantine(&dest) {
         return Err(FlowError::Invalid(format!("{} is a quarantine location: only held stock goes there", dest.name)));

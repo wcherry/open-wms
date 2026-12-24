@@ -23,7 +23,8 @@ async fn items_are_found_by_sku_or_name_in_any_case() {
 
     let by_name = search(&app, &admin, "?search=STRAWBERR").await;
     let skus: Vec<&str> = by_name.iter().map(|i| i["sku"].as_str().unwrap()).collect();
-    assert_eq!(skus, ["1000-1000-01", "1000-1000-02", "1000-1000-03"]);
+    // With the graded return item of seed 9012.
+    assert_eq!(skus, ["1000-1000-01", "1000-1000-01-B", "1000-1000-02", "1000-1000-03"]);
     assert_eq!(by_name[0]["name"], "Strawberries 10lb");
     assert!(by_name[0]["onHand"].as_i64().unwrap() > 0, "{:?}", by_name[0]);
 

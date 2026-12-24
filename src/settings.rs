@@ -10,7 +10,8 @@ use sqlx::{query, query_as, query_scalar};
 use utoipa::ToSchema;
 
 /// Settings whose value is a whole number of minutes, days or attempts.
-const NUMBER_SETTINGS: [&str; 17] = [
+const NUMBER_SETTINGS: [&str; 18] = [
+    "return_disposition_overdue_hours",
     "transfer_overdue_grace_hours",
     "pick_from_reserve_threshold",
     "adjustment_approval_units",
@@ -29,6 +30,9 @@ const NUMBER_SETTINGS: [&str; 17] = [
     "login_lockout_min",
     "max_early_clock_in_min",
 ];
+
+/// Settings that are true or false without the `_enabled` suffix (Group C, design.md §18).
+const BOOL_SETTINGS: [&str; 3] = ["returns_allow_over_receipt", "returns_auto_close", "recall_auto_rma"];
 
 /// A setting to save: global (`warehouseId` 0) or a warehouse's override.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -68,7 +72,7 @@ pub fn validate_setting(name: &str, value: &str) -> Result<(), String> {
     if is_number && value.parse::<u32>().is_err() {
         return Err(format!("{name} must be a whole number of 0 or more"));
     }
-    if name.ends_with("_enabled") && value != "true" && value != "false" {
+    if (name.ends_with("_enabled") || BOOL_SETTINGS.contains(&name)) && value != "true" && value != "false" {
         return Err(format!("{name} must be true or false"));
     }
     if name == "parcel_weight_unit" && !["LB", "OZ", "KG", "G"].contains(&value) {

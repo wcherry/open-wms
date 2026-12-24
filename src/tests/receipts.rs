@@ -298,7 +298,11 @@ async fn damage_and_discrepancy_exceptions_resolve_with_their_actions() {
 
     // Cosmetic: release the hold
     let e1 = exception(&state, 28, scuffed).await;
-    assert_eq!(ids(&call(&app, actions(e1), &admin, StatusCode::OK).await), vec![280, 282, 0]);
+    let offered = call(&app, actions(e1), &admin, StatusCode::OK).await;
+    // 281 sends it back to the strawberries' preferred vendor on a vendor return (Group C, design.md §18.3)
+    assert_eq!(ids(&offered), vec![280, 281, 282, 0]);
+    let valley = scalar(&state, "SELECT id FROM companies WHERE name = 'Valley Berry Farms'").await;
+    assert_eq!(offered[1]["refId"], valley, "{offered}");
     let done = call(&app, resolve(e1, 280, scuffed), &admin, StatusCode::OK).await;
     assert!(done["message"].as_str().unwrap().contains("Released"), "{done}");
     assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM lot_holds_v WHERE lot_id = {scuffed}")).await, 0);
@@ -310,6 +314,20 @@ async fn damage_and_discrepancy_exceptions_resolve_with_their_actions() {
     assert_eq!(text(&state, &format!("SELECT reason_code || ' ' || qty_delta || ' ' || status FROM adjustments WHERE lot_id = {blue}")).await, "QUALITY_REJECT -5 POSTED");
     assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM lot_holds_v WHERE lot_id = {blue}")).await, 0);
     ledger_balances(&state).await;
+
+    // Back to the vendor: 281 starts a DRAFT vendor return of the damaged lot, still held
+    let load2 = receiving(&app, &admin, "PO-DMG3", Some(berries), &[&[(STRAWBERRIES, 4)]]).await;
+    let p3 = pallet(&state, "PO-DMG3-1").await;
+    let crushed = lot(&state, p3, STRAWBERRIES).await;
+    call(&app, receive(load2, p3, json!([{ "lotId": crushed, "qtyReceived": 0, "qtyDamaged": 4, "damageReason": "Crushed" }])), &admin, StatusCode::OK).await;
+    let e4 = exception(&state, 28, crushed).await;
+    let done = call(&app, resolve(e4, 281, valley), &admin, StatusCode::OK).await;
+    assert!(done["message"].as_str().unwrap().contains("Started vendor return RTV-"), "{done}");
+    let rtv = text(&state, &format!(
+        "SELECT v.status || ' ' || l.qty || ' ' || l.reason FROM vendor_returns v JOIN vendor_return_lines l ON l.vendor_return_id = v.id WHERE l.lot_id = {crushed} AND v.vendor_id = {valley}"
+    )).await;
+    assert_eq!(rtv, "DRAFT 4 DAMAGE");
+    assert_eq!(text(&state, &format!("SELECT GROUP_CONCAT(reason) FROM lot_holds_v WHERE lot_id = {crushed}")).await, "DAMAGE");
 
     // The discrepancy: without email set up, only "acknowledged" is offered
     call(&app, complete(load), &admin, StatusCode::OK).await;

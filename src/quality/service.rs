@@ -24,7 +24,9 @@ pub mod scope {
     pub const LOCATION: &str = "LOCATION";
     pub const SKU: &str = "SKU";
     pub const SKU_LOT_CODE: &str = "SKU_LOT_CODE";
-    pub const ALL: [&str; 5] = [LOT, PALLET, LOCATION, SKU, SKU_LOT_CODE];
+    /// A SKU's lots by best-by or receipt date (decision D4 of Group C, for recalls)
+    pub const SKU_DATE_RANGE: &str = "SKU_DATE_RANGE";
+    pub const ALL: [&str; 6] = [LOT, PALLET, LOCATION, SKU, SKU_LOT_CODE, SKU_DATE_RANGE];
 }
 
 pub const QC_PENDING: &str = "QC_PENDING";
@@ -33,7 +35,9 @@ pub const TEMPERATURE: &str = "TEMPERATURE";
 /// Stock that arrived damaged (design.md §19.2), among others
 pub const DAMAGE: &str = "DAMAGE";
 /// Why stock is held.
-pub const REASONS: [&str; 7] = [QC_PENDING, QC_FAILED, DAMAGE, "RECALL", "CUSTOMER", "INVESTIGATION", TEMPERATURE];
+pub const REASONS: [&str; 10] =
+    [QC_PENDING, QC_FAILED, DAMAGE, RECALL, "CUSTOMER", "INVESTIGATION", TEMPERATURE, "RETURN_PENDING", "RTV_PENDING", "REFURBISH"];
+pub const RECALL: &str = "RECALL";
 /// The storage space type that takes held stock.
 pub const QUARANTINE: &str = "QUARANTINE";
 /// The adjustment reason a failed REJECT inspection posts.
@@ -53,12 +57,18 @@ fn id_list(ids: &[i64]) -> String {
 #[serde(rename_all = "camelCase")]
 pub struct Hold {
     pub id: i64,
-    /// LOT, PALLET, LOCATION, SKU or SKU_LOT_CODE
+    /// LOT, PALLET, LOCATION, SKU, SKU_LOT_CODE or SKU_DATE_RANGE
     pub scope_type: String,
     /// The lot, pallet or location id
     pub scope_id: Option<i64>,
     pub sku: Option<String>,
     pub lot_code: Option<String>,
+    /// SKU_DATE_RANGE: BEST_BY or RECEIVED, from and to inclusive
+    pub date_field: Option<String>,
+    pub date_from: Option<String>,
+    pub date_to: Option<String>,
+    /// The recall that placed it
+    pub recall_id: Option<i64>,
     /// 0 = every warehouse
     pub warehouse_id: i64,
     /// What it covers, for people: "Lot L-1", "Location A-01", "SKU 1000 lot 24A"
@@ -81,12 +91,15 @@ pub struct Hold {
     pub units: i64,
 }
 
-const HOLD_SELECT: &str = "SELECT h.id, h.scope_type, h.scope_id, h.sku, h.lot_code, h.warehouse_id,
+const HOLD_SELECT: &str = "SELECT h.id, h.scope_type, h.scope_id, h.sku, h.lot_code, h.date_field, CAST(h.date_from AS TEXT) AS date_from,
+        CAST(h.date_to AS TEXT) AS date_to, h.recall_id, h.warehouse_id,
         CASE h.scope_type
             WHEN 'LOT' THEN 'Lot ' || COALESCE((SELECT scan_code FROM lots WHERE id = h.scope_id), h.scope_id)
             WHEN 'PALLET' THEN 'Pallet ' || COALESCE((SELECT scan_code FROM pallets WHERE id = h.scope_id), h.scope_id)
             WHEN 'LOCATION' THEN 'Location ' || COALESCE((SELECT name FROM storage_space WHERE id = h.scope_id), h.scope_id)
             WHEN 'SKU' THEN 'SKU ' || h.sku
+            WHEN 'SKU_DATE_RANGE' THEN 'SKU ' || h.sku || CASE h.date_field WHEN 'BEST_BY' THEN ' best by ' ELSE ' received ' END
+                || h.date_from || ' to ' || h.date_to
             ELSE 'SKU ' || h.sku || ' lot ' || h.lot_code END AS scope_label,
         h.reason, h.note, h.status, h.qc_rule_id, h.placed_by, pu.first_name || ' ' || pu.last_name AS placed_by_name, h.placed_at,
         ru.first_name || ' ' || ru.last_name AS released_by_name, h.released_at, h.release_note,
@@ -136,7 +149,7 @@ pub async fn find_holds(conn: &mut SqliteConnection, f: &HoldFilter) -> FlowResu
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HoldDto {
-    /// LOT, PALLET, LOCATION, SKU or SKU_LOT_CODE
+    /// LOT, PALLET, LOCATION, SKU, SKU_LOT_CODE or SKU_DATE_RANGE
     pub scope_type: String,
     /// For LOT, PALLET and LOCATION: the lot, pallet or storage location id
     #[serde(default)]
@@ -147,13 +160,25 @@ pub struct HoldDto {
     /// For SKU_LOT_CODE: the lot code (a lot's scan code), e.g. a recalled batch
     #[serde(default)]
     pub lot_code: Option<String>,
-    /// For SKU and SKU_LOT_CODE: one warehouse, or 0 / absent for every warehouse
+    /// For SKU_DATE_RANGE: BEST_BY or RECEIVED
+    #[serde(default)]
+    pub date_field: Option<String>,
+    /// For SKU_DATE_RANGE: YYYY-MM-DD, both included
+    #[serde(default)]
+    pub date_from: Option<String>,
+    #[serde(default)]
+    pub date_to: Option<String>,
+    /// For SKU, SKU_LOT_CODE and SKU_DATE_RANGE: one warehouse, or 0 / absent for every warehouse
     #[serde(default)]
     pub warehouse_id: Option<i64>,
-    /// QC_PENDING, QC_FAILED, DAMAGE, RECALL, CUSTOMER, INVESTIGATION or TEMPERATURE
+    /// QC_PENDING, QC_FAILED, DAMAGE, RECALL, CUSTOMER, INVESTIGATION, TEMPERATURE, RETURN_PENDING,
+    /// RTV_PENDING or REFURBISH
     pub reason: String,
     #[serde(default)]
     pub note: Option<String>,
+    /// Set by a recall (not from the API)
+    #[serde(skip)]
+    pub recall_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
@@ -202,6 +227,7 @@ pub async fn place_in(conn: &mut SqliteConnection, dto: &HoldDto, qc_rule_id: Op
     }
     let note = clean_note(dto.note.as_deref())?;
     let text = |v: &Option<String>| v.as_deref().map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+    let mut dates: (Option<String>, Option<String>, Option<String>) = (None, None, None);
     let (scope_id, sku, lot_code, warehouse_id) = match scope_type.as_str() {
         scope::LOT | scope::PALLET | scope::LOCATION => {
             let id = dto.scope_id.ok_or_else(|| FlowError::Invalid(format!("A {scope_type} hold needs scopeId")))?;
@@ -225,16 +251,40 @@ pub async fn place_in(conn: &mut SqliteConnection, dto: &HoldDto, qc_rule_id: Op
             }
             (None, Some(sku), lot_code.filter(|_| scope_type == scope::SKU_LOT_CODE), dto.warehouse_id.unwrap_or(0).max(0))
         }
+        scope::SKU_DATE_RANGE => {
+            let sku = text(&dto.sku).ok_or_else(|| FlowError::Invalid("A SKU_DATE_RANGE hold needs sku".to_string()))?;
+            let known: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM items WHERE sku = ? AND active)").bind(&sku).fetch_one(&mut *conn).await?;
+            if !known {
+                return Err(FlowError::NotFound(format!("Item {sku}")));
+            }
+            let field = text(&dto.date_field).map(|f| f.to_uppercase());
+            if !matches!(field.as_deref(), Some("BEST_BY") | Some("RECEIVED")) {
+                return Err(FlowError::Invalid("A SKU_DATE_RANGE hold needs dateField BEST_BY or RECEIVED".to_string()));
+            }
+            let day = |v: &Option<String>, what: &str| -> FlowResult<String> {
+                let v = text(v).ok_or_else(|| FlowError::Invalid(format!("A SKU_DATE_RANGE hold needs {what}")))?;
+                chrono::NaiveDate::parse_from_str(&v, "%Y-%m-%d").map(|d| d.to_string()).map_err(|_| FlowError::Invalid(format!("{what} is YYYY-MM-DD")))
+            };
+            let (from, to) = (day(&dto.date_from, "dateFrom")?, day(&dto.date_to, "dateTo")?);
+            if to < from {
+                return Err(FlowError::Invalid("dateTo is on or after dateFrom".to_string()));
+            }
+            dates = (field, Some(from), Some(to));
+            (None, Some(sku), None, dto.warehouse_id.unwrap_or(0).max(0))
+        }
         _ => return Err(FlowError::Invalid(format!("A hold's scopeType is one of {}", scope::ALL.join(", ")))),
     };
     let same: bool = query_scalar(
         "SELECT EXISTS(SELECT 1 FROM inventory_holds WHERE status = 'ACTIVE' AND active AND scope_type = ? AND scope_id IS ? AND sku IS ? AND lot_code IS ?
-            AND warehouse_id = ? AND reason = ?)",
+            AND date_field IS ? AND date_from IS ? AND date_to IS ? AND warehouse_id = ? AND reason = ?)",
     )
     .bind(&scope_type)
     .bind(scope_id)
     .bind(&sku)
     .bind(&lot_code)
+    .bind(&dates.0)
+    .bind(&dates.1)
+    .bind(&dates.2)
     .bind(warehouse_id)
     .bind(&reason)
     .fetch_one(&mut *conn)
@@ -243,17 +293,22 @@ pub async fn place_in(conn: &mut SqliteConnection, dto: &HoldDto, qc_rule_id: Op
         return Err(FlowError::Conflict(format!("That stock is already on a {reason} hold")));
     }
     let id = query(
-        "INSERT INTO inventory_holds (scope_type, scope_id, sku, lot_code, warehouse_id, reason, note, qc_rule_id, placed_by, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO inventory_holds (scope_type, scope_id, sku, lot_code, date_field, date_from, date_to, warehouse_id, reason, note, qc_rule_id, recall_id,
+            placed_by, created_by, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&scope_type)
     .bind(scope_id)
     .bind(&sku)
     .bind(&lot_code)
+    .bind(&dates.0)
+    .bind(&dates.1)
+    .bind(&dates.2)
     .bind(warehouse_id)
     .bind(&reason)
     .bind(&note)
     .bind(qc_rule_id)
+    .bind(dto.recall_id)
     .bind(user_id)
     .bind(user_id)
     .bind(user_id)
@@ -445,7 +500,18 @@ pub struct QcRule {
     pub on_fail: String,
     #[serde(default = "yes")]
     pub active: bool,
+    /// RECEIPT (inspect on receipt, the default) or RETURN (the checklist of a return's
+    /// disposition, design.md §18.2)
+    #[serde(default = "receipt_word")]
+    pub context: String,
 }
+
+fn receipt_word() -> String {
+    RECEIPT_CONTEXT.to_string()
+}
+
+pub const RECEIPT_CONTEXT: &str = "RECEIPT";
+pub const RETURN_CONTEXT: &str = "RETURN";
 
 fn hold_word() -> String {
     "HOLD".to_string()
@@ -469,6 +535,7 @@ struct QcRuleRow {
     checklist: String,
     on_fail: String,
     active: bool,
+    context: String,
 }
 
 impl From<QcRuleRow> for QcRule {
@@ -486,12 +553,13 @@ impl From<QcRuleRow> for QcRule {
             checklist: serde_json::from_str(&r.checklist).unwrap_or_default(),
             on_fail: r.on_fail,
             active: r.active,
+            context: r.context,
         }
     }
 }
 
 const RULE_SELECT: &str = "SELECT r.id, r.name, r.scope_type, r.sku, r.vendor_id, c.name AS vendor_name, r.warehouse_id, r.sample_qty, r.sample_pct,
-        r.checklist, r.on_fail, r.active
+        r.checklist, r.on_fail, r.active, r.context
     FROM qc_rules r LEFT JOIN companies c ON c.id = r.vendor_id";
 
 pub async fn find_rules(conn: &mut SqliteConnection, include_inactive: bool) -> FlowResult<Vec<QcRule>> {
@@ -553,12 +621,16 @@ pub async fn save_rule(conn: &mut SqliteConnection, id: Option<i64>, dto: &QcRul
     if on_fail != "HOLD" && on_fail != "REJECT" {
         return Err(FlowError::Invalid("onFail is HOLD or REJECT".to_string()));
     }
+    let context = dto.context.trim().to_uppercase();
+    if context != RECEIPT_CONTEXT && context != RETURN_CONTEXT {
+        return Err(FlowError::Invalid("A QC rule's context is RECEIPT or RETURN".to_string()));
+    }
     let checklist = serde_json::to_string(&checklist).unwrap_or_else(|_| "[]".to_string());
     let id = match id {
         Some(id) => {
             let done = query(
                 "UPDATE qc_rules SET name = ?, scope_type = ?, sku = ?, vendor_id = ?, warehouse_id = ?, sample_qty = ?, sample_pct = ?, checklist = ?, on_fail = ?,
-                    active = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    active = ?, context = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
             )
             .bind(name)
             .bind(&scope_type)
@@ -570,6 +642,7 @@ pub async fn save_rule(conn: &mut SqliteConnection, id: Option<i64>, dto: &QcRul
             .bind(&checklist)
             .bind(&on_fail)
             .bind(dto.active)
+            .bind(&context)
             .bind(user_id)
             .bind(id)
             .execute(&mut *conn)
@@ -580,8 +653,8 @@ pub async fn save_rule(conn: &mut SqliteConnection, id: Option<i64>, dto: &QcRul
             id
         }
         None => query(
-            "INSERT INTO qc_rules (name, scope_type, sku, vendor_id, warehouse_id, sample_qty, sample_pct, checklist, on_fail, active, created_by, updated_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO qc_rules (name, scope_type, sku, vendor_id, warehouse_id, sample_qty, sample_pct, checklist, on_fail, active, context, created_by, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(name)
         .bind(&scope_type)
@@ -593,6 +666,7 @@ pub async fn save_rule(conn: &mut SqliteConnection, id: Option<i64>, dto: &QcRul
         .bind(&checklist)
         .bind(&on_fail)
         .bind(dto.active)
+        .bind(&context)
         .bind(user_id)
         .bind(user_id)
         .execute(&mut *conn)
@@ -602,16 +676,18 @@ pub async fn save_rule(conn: &mut SqliteConnection, id: Option<i64>, dto: &QcRul
     find_rule(conn, id).await?.ok_or_else(|| FlowError::NotFound(format!("QC rule {id}")))
 }
 
-/// The rule that applies to a receipt of this SKU: SKU before VENDOR before ALL, and a
-/// warehouse's own rule before an every-warehouse one.
-pub async fn rule_for(conn: &mut SqliteConnection, warehouse_id: i64, sku: &str) -> FlowResult<Option<QcRule>> {
+/// The rule that applies to a receipt (context RECEIPT) or a return's disposition (RETURN) of
+/// this SKU: SKU before VENDOR before ALL, and a warehouse's own rule before an every-warehouse
+/// one.
+pub async fn rule_for(conn: &mut SqliteConnection, warehouse_id: i64, sku: &str, context: &str) -> FlowResult<Option<QcRule>> {
     let row: Option<QcRuleRow> = query_as(sqlx::AssertSqlSafe(format!(
-        "{RULE_SELECT} WHERE r.active AND r.warehouse_id IN (0, ?)
+        "{RULE_SELECT} WHERE r.active AND r.context = ? AND r.warehouse_id IN (0, ?)
            AND ((r.scope_type = 'SKU' AND r.sku = ?)
              OR (r.scope_type = 'VENDOR' AND r.vendor_id = (SELECT prefered_vendor_id FROM items WHERE sku = ? AND active))
              OR r.scope_type = 'ALL')
          ORDER BY CASE r.scope_type WHEN 'SKU' THEN 0 WHEN 'VENDOR' THEN 1 ELSE 2 END, r.warehouse_id = 0, r.id LIMIT 1"
     )))
+    .bind(context)
     .bind(warehouse_id)
     .bind(sku)
     .bind(sku)
@@ -644,7 +720,7 @@ pub async fn on_receipt(conn: &mut SqliteConnection, pallet_id: i64, user_id: i6
     .await?;
     let mut holds = Vec::new();
     for (lot_id, warehouse_id, sku, qty) in lots {
-        if let Some(rule) = rule_for(conn, warehouse_id, &sku).await? {
+        if let Some(rule) = rule_for(conn, warehouse_id, &sku, RECEIPT_CONTEXT).await? {
             let sample = sample_size(rule.sample_qty, rule.sample_pct, qty);
             let dto = HoldDto {
                 scope_type: scope::LOT.to_string(),

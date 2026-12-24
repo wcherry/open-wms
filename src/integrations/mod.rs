@@ -70,8 +70,19 @@ pub mod event {
     pub const YARD_TRAILER_MOVED: &str = "yard.trailer_moved";
     /// A trailer left with a truck at gate check-out
     pub const YARD_TRAILER_DEPARTED: &str = "yard.trailer_departed";
+    /// An RMA was authorized (design.md §18.1)
+    pub const RETURN_AUTHORIZED: &str = "return.authorized";
+    /// Units were received against an RMA
+    pub const RETURN_RECEIVED: &str = "return.received";
+    /// Returned units got their disposition (§18.2): the ERP issues the credit (decision D5)
+    pub const RETURN_DISPOSITIONED: &str = "return.dispositioned";
+    /// A vendor return left (§18.3)
+    pub const VENDOR_RETURN_SHIPPED: &str = "vendor_return.shipped";
+    /// A recall was activated (§18.4)
+    pub const RECALL_ACTIVATED: &str = "recall.activated";
+    pub const RECALL_CLOSED: &str = "recall.closed";
     pub const TEST: &str = "test";
-    pub const ALL: [&str; 26] = [
+    pub const ALL: [&str; 32] = [
         LOAD_CREATED,
         LOAD_STATUS_CHANGED,
         LOAD_COMPLETED,
@@ -98,6 +109,12 @@ pub mod event {
         YARD_TRAILER_ARRIVED,
         YARD_TRAILER_MOVED,
         YARD_TRAILER_DEPARTED,
+        RETURN_AUTHORIZED,
+        RETURN_RECEIVED,
+        RETURN_DISPOSITIONED,
+        VENDOR_RETURN_SHIPPED,
+        RECALL_ACTIVATED,
+        RECALL_CLOSED,
     ];
 }
 

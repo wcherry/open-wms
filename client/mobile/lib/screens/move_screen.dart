@@ -23,6 +23,8 @@ class _MoveScreenState extends State<MoveScreen> {
   ScannedPallet? pallet;
   PalletLot? lot;
   String? error;
+  /// Recalls in force on the chosen lot: it may only go to quarantine (design.md §18.4).
+  String? recallWarning;
   bool busy = false;
 
   @override
@@ -35,7 +37,14 @@ class _MoveScreenState extends State<MoveScreen> {
 
   void _choose(PalletLot? l) {
     lot = l;
+    recallWarning = null;
     qty.text = l == null ? '' : '${l.itemQty}';
+    if (l != null) {
+      widget.service.lotRecalls(l.id).then((recalls) {
+        if (!mounted || lot?.id != l.id || recalls.isEmpty) return;
+        setState(() => recallWarning = 'Recalled (${recalls.map((r) => r.recallNumber).join(', ')}): take it to quarantine only');
+      }).catchError((_) {});
+    }
   }
 
   Future<void> _find() async {
@@ -125,6 +134,11 @@ class _MoveScreenState extends State<MoveScreen> {
               ),
             ],
           ],
+          if (recallWarning != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(recallWarning!, key: const Key('recallWarning'), style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+            ),
           if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: const TextStyle(color: Colors.red))),
           const SizedBox(height: 16),
           if (pallet == null)

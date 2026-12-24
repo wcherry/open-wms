@@ -116,6 +116,18 @@ class _LandingScreenState extends State<LandingScreen> {
                 label: const Text('QC inspect'),
               ),
               OutlinedButton.icon(
+                key: const Key('returnReceive'),
+                onPressed: () => Navigator.of(context).pushNamed('/returnReceive', arguments: workerInfo?.defaultWarehouseId ?? 1),
+                icon: const Icon(Icons.assignment_return),
+                label: const Text('Receive a return'),
+              ),
+              OutlinedButton.icon(
+                key: const Key('returnDisposition'),
+                onPressed: () => Navigator.of(context).pushNamed('/returnDisposition'),
+                icon: const Icon(Icons.rule),
+                label: const Text('Decide a return'),
+              ),
+              OutlinedButton.icon(
                 onPressed: () => Navigator.of(context).pushNamed('/adjust'),
                 icon: const Icon(Icons.exposure),
                 label: const Text('Adjust stock'),

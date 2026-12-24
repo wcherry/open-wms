@@ -236,11 +236,21 @@ pub(crate) fn is_quarantine(loc: &StorageLocation) -> bool {
     loc.space_type.as_deref() == Some(crate::quality::service::QUARANTINE)
 }
 
+/// Whether a location is a returns staging area or a refurbish bench (design.md §18): only the
+/// returns flow puts stock there, never putaway.
+fn is_returns_area(loc: &StorageLocation) -> bool {
+    matches!(loc.space_type.as_deref(), Some(crate::returns::rma::RETURNS_SPACE) | Some(crate::returns::disposition::REFURBISH_SPACE))
+}
+
 /// Keeps the locations stock may go to (design.md §16.4): held stock only to quarantine
-/// locations when the warehouse has any, other stock never to them.
+/// locations when the warehouse has any, other stock never to them; returns areas never.
 async fn quarantine_rule(conn: &mut SqliteConnection, warehouse_id: i64, held: bool, locations: Vec<StorageLocation>) -> FlowResult<Vec<StorageLocation>> {
     let quarantine = crate::quality::service::has_quarantine(conn, warehouse_id).await?;
-    Ok(locations.into_iter().filter(|loc| if held && quarantine { is_quarantine(loc) } else { !is_quarantine(loc) }).collect())
+    Ok(locations
+        .into_iter()
+        .filter(|loc| !is_returns_area(loc))
+        .filter(|loc| if held && quarantine { is_quarantine(loc) } else { !is_quarantine(loc) })
+        .collect())
 }
 
 /// Whether any of the lots is held.

@@ -6,7 +6,7 @@ import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import 'package:mobile/device_settings.dart';
-import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, ContainerView, ExtraResult, IndirectActivity, KitWorkOrder, MoveResult, MoveTask, MyDay, OpenLoad, PalletLabel, PickTask, QcInspection, QcPending, ServerVersion, ShortPickResult, Task, WorkTask;
+import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, ContainerView, ExtraResult, IndirectActivity, KitWorkOrder, MoveResult, MoveTask, MyDay, Recall, ReceiptResult, DispositionResult, ReturnPending, Rma, OpenLoad, PalletLabel, PickTask, QcInspection, QcPending, ServerVersion, ShortPickResult, Task, WorkTask;
 import 'package:mobile/model.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/token_store.dart';
@@ -381,6 +381,53 @@ class Service {
         },
         description: 'Move lot $lotId to $toStorageScanCode');
     return answer == null ? null : MoveResult.fromJson(answer as Map<String, dynamic>);
+  }
+
+  // ------------------------------------------------------------------ returns (design.md §18)
+
+  /// Open RMAs matching a scanned or typed RMA, order or PO number.
+  Future<List<Rma>> lookupRmas(String code, {int? warehouseId}) async {
+    final q = {'code': code.trim(), if (warehouseId != null) 'warehouseId': '$warehouseId'};
+    final response = await _client.get(Uri.parse('$hostName/api/rmas/lookup').replace(queryParameters: q), headers: _headers);
+    return [for (final r in _decode(response) as List<dynamic>) Rma.fromJson(r as Map<String, dynamic>)];
+  }
+
+  /// Receives units against an RMA. [lines] are `{rmaLineId, qty, condition, lotCode?, toStorageScanCode?}`.
+  /// Null when queued offline (the server replays it once).
+  Future<ReceiptResult?> receiveReturn(Rma rma, List<Map<String, Object>> lines) async {
+    final answer = await sendOrQueue('POST', '/api/rmas/${rma.id}/receipts', body: {'lines': lines}, description: 'Receive return ${rma.rmaNumber}');
+    return answer == null ? null : ReceiptResult.fromJson(answer as Map<String, dynamic>);
+  }
+
+  /// Records a return that came without an RMA and is refused (exception 22). Online only.
+  Future<void> refuseReturn({required int warehouseId, required String note, String? orderNumber}) async {
+    final response = await _client.post(Uri.parse('$hostName/api/returns/arrivals'), headers: _headers, body: jsonEncode({
+      'warehouseId': warehouseId, 'note': note.trim(), 'decision': 'REFUSE',
+      if (orderNumber != null && orderNumber.trim().isNotEmpty) 'orderNumber': orderNumber.trim(),
+    }));
+    _decode(response);
+  }
+
+  /// Returned lots on a pallet waiting for a disposition.
+  Future<List<ReturnPending>> returnsPending({required String pallet}) async {
+    final response = await _client.get(Uri.parse('$hostName/api/returns/pending').replace(queryParameters: {'pallet': pallet.trim()}), headers: _headers);
+    return [for (final p in _decode(response) as List<dynamic>) ReturnPending.fromJson(p as Map<String, dynamic>)];
+  }
+
+  /// Decides a returned lot. [parts] are `{qty, disposition, gradedSku?, holdReason?}`. Null when queued offline.
+  Future<DispositionResult?> decideReturn(ReturnPending lot, List<Map<String, Object>> parts, Map<String, bool> checklist, {String note = ''}) async {
+    final answer = await sendOrQueue('POST', '/api/returns/dispositions', body: {
+      'lotId': lot.lotId, 'lines': parts,
+      'checklist': [for (final item in lot.checklist) {'item': item, 'passed': checklist[item] ?? false}],
+      if (note.trim().isNotEmpty) 'note': note.trim(),
+    }, description: 'Decide ${lot.qty} ${lot.sku} from ${lot.rmaNumber}');
+    return answer == null ? null : DispositionResult.fromJson(answer as Map<String, dynamic>);
+  }
+
+  /// Recalls in force on a lot (the scan message).
+  Future<List<Recall>> lotRecalls(int lotId) async {
+    final response = await _client.get(Uri.parse('$hostName/api/lots/$lotId/recalls'), headers: _headers);
+    return [for (final r in _decode(response) as List<dynamic>) Recall.fromJson(r as Map<String, dynamic>)];
   }
 
   /// Kit work orders of a warehouse ready to complete (design.md §16.9).

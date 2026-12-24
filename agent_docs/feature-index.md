@@ -364,6 +364,42 @@ All resource routes are plural. The old singular paths (`/load…`, `/warehouse�
 
 A GS1-128 scan of an LPN label (`00` + SSCC, maybe `]C1` first) is read as the SSCC by `GET /pallets/scan/{code}`, `PUT /loads/{id}/scan/{code}` and `GET /containers/{lpn}`.
 
+### Returns (`src/returns/`, design.md §18)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/return-reasons` | `get_return_reasons` | any | ✅ | Reason codes for RMA lines |
+| PUT | `/return-reasons/{code}` | `put_return_reason` | manage returns | ✅ | Add or edit a reason |
+| GET | `/rmas?warehouseId&status&customerId&orderId&recallId&page` | `get_rmas` | any | ✅ | Newest first, 100 a page, with lines |
+| GET | `/rmas/lookup?code&warehouseId` | `get_rma_lookup` | any | ✅ | By RMA, order or PO number (the handheld's scan) |
+| GET | `/rmas/{id}` | `get_rma` | any | ✅ | With lines and receipts |
+| POST | `/rmas` | `post_rma` | manage returns | ✅ | Against an order's shipped lines (capped at what shipped) or free SKU lines |
+| PUT | `/rmas/{id}/status` | `put_rma_status` | manage returns | ✅ | CLOSED or CANCELLED (nothing received) |
+| PUT | `/rmas/{id}/load` | `put_rma_load` | manage returns | ✅ | Attach a receiving load for a bulk return |
+| POST | `/rmas/{id}/receipts` | `post_rma_receipt` | floor work or manage returns | ✅ | Lines with count, condition, lot code, serials, location: new lots on a RETURN_PENDING hold, RETURN ledger rows |
+| GET | `/orders/{id}/returnable` | `get_returnable` | any | ✅ | Shipped lines by lot, less what RMAs authorized |
+| GET/POST | `/returns/arrivals` | `get_arrivals`, `post_arrival` | any / floor work (CREATE_RMA: manage returns) | ✅ | Returns without an RMA: REFUSE raises exception 22; CREATE_RMA authorizes and receives |
+| GET | `/returns/pending?warehouseId&lotId&pallet` | `get_pending` | any | ✅ | The disposition queue, with checklist, graded SKUs, overdue |
+| POST | `/returns/dispositions` | `post_disposition` | floor work or manage returns | ✅ | Split a returned lot across RESTOCK (optionally regraded), QUARANTINE, REFURBISH, RETURN_TO_VENDOR, DISPOSE |
+| GET | `/returns/dispositions?lotId&rmaId` | `get_dispositions` | any | ✅ | |
+| PUT | `/returns/refurbish/{lotId}/complete` | `put_refurbish_done` | floor work or manage returns | ✅ | Refurbished: restock it |
+| PUT/GET | `/returns/photos/{kind}/{id}` | `put_photo`, `get_photo` | floor work / any | ✅ | kind receipt, arrival or disposition |
+| GET | `/vendor-returns?status&vendorId` | `get_vendor_returns` | any | ✅ | |
+| GET | `/vendor-returns/candidates?warehouseId&vendorId` | `get_rtv_candidates` | any | ✅ | Held lots that can go back, with vendor and value |
+| GET | `/vendor-returns/{id}` | `get_vendor_return` | any | ✅ | With lines, picks and serials |
+| GET | `/vendor-returns/{id}/packing-list` | `get_rtv_packing_list` | any | ✅ | |
+| POST | `/vendor-returns` | `post_vendor_return` | manage returns | ✅ | A DRAFT; 409 when a lot is on another open one |
+| PUT | `/vendor-returns/{id}/status` | `put_vendor_return_status` | PICKING, SHIPPED floor work; others manage returns | ✅ | PICKING makes its load and picks; SHIPPED writes RTV rows and releases the holds; CLOSED records the credit; CANCELLED |
+| GET | `/recalls?status&sku` | `get_recalls` | any | ✅ | With progress |
+| GET | `/recalls/{id}` | `get_recall` | any | ✅ | With scopes and customers |
+| GET | `/lots/{id}/recalls` | `get_lot_recalls` | any | ✅ | Recalls in force on a lot |
+| POST | `/recalls`, PUT `/recalls/{id}` | `post_recall`, `put_recall` | manage quality | ✅ | Drafts only |
+| POST | `/recalls/preview` | `post_recall_preview` | manage quality | ✅ | The trace a draft would have (rolled back) |
+| PUT | `/recalls/{id}/status` | `put_recall_status` | manage quality | ✅ | ACTIVE: holds, customers, exception 33; CLOSED: 409 with unhandled stock, `force` + note with open customers |
+| GET | `/recalls/{id}/trace?format=csv` | `get_recall_trace` | any | ✅ | On hand, in transit, in kits, shipped, handled |
+| PUT | `/recalls/{id}/customers/{lineId}` | `put_recall_customer` | manage quality | ✅ | Notified, written off |
+| GET | `/reports/returns?warehouseId&from&to&groupBy&format=csv` | `get_returns_report` | view financials | ✅ | By reason, customer, SKU or disposition |
+| GET | `/reports/vendor-returns?warehouseId&from&to` | `get_vendor_returns_report` | view financials | ✅ | Sent, credited and outstanding by vendor |
+
 ### Velocity (`src/velocity/`, design.md §20.1)
 | Method | Path | Handler | Auth | Status | Notes |
 |---|---|---|---|---|---|
@@ -499,6 +535,9 @@ Carrier users may call only these, `/me`, `/me/password` and `/logout`; everythi
 | `/serials` | `SerialsPage` (`Serials.tsx`) | `GET /serials/{sku}/{serial}`, `GET`/`POST /serials`, `PUT /items/{sku}/serial-tracking` | ✅ Serials under Inventory: look up a serial (where, or which customer, and history), list an item's, register serials on a lot, set tracking |
 | `/containers` | `ContainersPage` (`Containers.tsx`) | `GET`/`POST /containers`, `PUT /containers/{id}/nest`, `PUT /containers/{id}/unnest` | ✅ Containers under Inventory: find an LPN, its tree, New LPNs, Put on, Take off; Print LPN labels (the new ones) and Print label (`GET /pallets/{id}/label`, §19.4) |
 | `/transfers` | `TransfersPage` (`Transfers.tsx`) | `GET`/`POST /transfers`, `PUT /transfers/{id}/status` | ✅ Transfers under Inventory: create, start picking, ship, cancel; late ones are flagged |
+| `/returns` | `ReturnsPage` (`Returns.tsx`) | `/rmas*`, `/return-reasons`, `/orders/{id}/returnable`, `/returns/pending`, `/returns/dispositions`, `/returns/arrivals` | ✅ Returns under Orders (design.md §18): RMAs with progress, the RMA dialog (label, receipts, attach a load, close, cancel), Create RMA, the disposition queue (split, regrade, checklist), returns without an RMA. The order dialog has Create return and its returns |
+| `/vendor-returns` | `VendorReturnsPage` (`VendorReturns.tsx`) | `/vendor-returns*` | ✅ Vendor returns under Inventory: new from held candidates, start picking, ship, close with credit, cancel |
+| `/recalls` | `RecallsPage` (`Recalls.tsx`) | `/recalls*` | ✅ Recalls under Inventory: draft editor with preview, activate, the trace tabs, the customer checklist, close (force with a note). Inventory → Stock shows `RecallBanner` while one is in force |
 | `/ship-receive` | `ShipRecvPage`, `LoadDetailsModal`, `CreateLoadModal` | loads, receiving, picking and history endpoints | ✅ Status and dock columns, New load (with CSV/ASN import, `loadCsv.ts`), lifecycle buttons, Receive per pallet (a panel: Quantity differs for counts, damage and a photo; §19.2), Unexpected item, the Vendor of a receiving load, the Receipt report of a completed one (Print, CSV, Send to vendor, Acknowledge), Put away per pallet, Label per pallet (`LabelParts.tsx`: new LPN or reprint, Print, ZPL; §19.4), and for shipping loads the lines, FEFO allocation and the pick list. The dialog shows the load's change history and opens its manifest, VICS BOL and packing lists. Auto-refreshes every 30 seconds. |
 | `/schedule` | `SchedulePage` | `GET /schedules`, `PUT /schedules/assignments`, `POST /schedules/copy`, `GET /labor/plan` | ✅ Weekly worker × day grid. Click a cell for Shift 1/2/3/Off, drag a shift to move it, Copy previous week. With "All" warehouses, changes go to the worker's default warehouse. A "Scheduled / needed" row gives workers against people needed per shift each day (MANAGE_WORKFORCE; design.md §21.3). |
 | `/schedule/loads` | `LoadSchedulePage` | `GET /schedules/loads`, `POST /schedules/loads` | ✅ A day's shifts, their loads and the assigned workers; Build schedule per shift |
@@ -516,7 +555,7 @@ Carrier users may call only these, `/me`, `/me/password` and `/logout`; everythi
 | `/invite/:token` | `InvitePage` | `POST /invitations/accept` | ✅ Set a password from an invitation link; no session |
 | `/settings` | `SettingsPage` | `GET /settings`, `PUT /settings`, `DELETE /settings/…` | ✅ Global values or one warehouse's overrides; Save, Reset to global, Add; below, the adjustment reasons editor (`AdjustmentReasonsEditor`, `PUT /adjustment-reasons/{code}`) |
 | `/maintenance` | `MaintenancePage` | maintenance endpoints | ✅ Filters, Report issue (with photo), and a detail dialog to assign, resolve and view or replace the photo |
-| `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, by lot, costing method, CSV, print), Cost of goods shipped (dates, CSV, ledger CSV; §16.10), Timesheets (CSV download), Manifest / BOL (simple or VICS format; print; `?tab=manifest&loadId=N&format=vics`), Packing lists (every order on a load; `?tab=packing&loadId=N`), Vendor accuracy (by vendor and month, CSV; `?tab=vendors`, §19.2) |
+| `/reports?tab` | `ReportsPage` | `GET /loads`, `/loads/{id}/pallets`, `/warehouses/{id}/storage`, `/warehouses/{id}/workers`, report endpoints | ✅ Tabs: Labels & badges (pallet labels for a load, location labels, worker badges with QR codes; print), Inventory valuation (table, by lot, costing method, CSV, print), Cost of goods shipped (dates, returned units and cost, CSV, ledger CSV; §16.10), Returns (by reason, customer, SKU with return rate, or disposition, CSV; vendor returns sent, credited and waiting; `?tab=returns`, §18), Timesheets (CSV download), Manifest / BOL (simple or VICS format; print; `?tab=manifest&loadId=N&format=vics`), Packing lists (every order on a load; `?tab=packing&loadId=N`), Vendor accuracy (by vendor and month, CSV; `?tab=vendors`, §19.2) |
 
 Shared components (design.md §9, Group M): `src/ui/` — `DataTable`, `PageHeader`, `Section`, `StatusChip`, `KeyValueList`, `StatTile`, `Quantity`, `DateTime`, `Duration`, `Progress`, `ParetoChart`, `TrendChart`, `EmptyState`, `ErrorAlert`, `Loading`, `FormDialog`, `DetailDialog`, `ConfirmDialog` with `useConfirm()`, toasts with `useNotify()`, `SelectField`, `NumberField`, `DateField`, `DateTimeField`, `SearchField`, `ScanField`, `WarehouseSelect`, `ItemPicker`, `LocationPicker`, `CsvImportDialog`, `PaperSheet` — each with Storybook stories (`yarn storybook`). `src/components/` keeps `Page`, `BarCode` and `QRCode`.
 
@@ -539,6 +578,8 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `/reportIssue` | `ReportIssueScreen` | `GET /mobile/worker`, `POST /maintenance`, `PUT /maintenance/{id}/photo` | ✅ Type, priority, description and a photo (camera or gallery, `image_picker`), filed in the worker's default warehouse |
 | `/adjust` | `AdjustScreen` | `GET /pallets/scan/{code}`, `GET /adjustment-reasons`, `POST /inventory/adjustments` | ✅ Scan a pallet, choose the lot, remove or add a quantity with a reason that fits; queued offline. Opened from the landing screen (Adjust stock) |
 | `/inspect` | `InspectScreen` | `GET /pallets/scan/{code}`, `GET /qc/pending?palletId`, `POST /qc/inspections`, `PUT /qc/inspections/{id}/photo` | ✅ Scan a pallet, choose the lot waiting for QC, pass or fail each checklist item, an optional photo; online only. Opened from the landing screen (QC inspect). The receive screen shows a held pallet's note ("QC hold: take it to quarantine") |
+| `/returnReceive` | `ReturnReceiveScreen` (`return_receive_screen.dart`) | `GET /rmas/lookup`, `POST /rmas/{id}/receipts`, `POST /returns/arrivals` | ✅ Receive a return (design.md §18.1): scan the RMA label or order number, count each line with its condition, an optional returns location; receipts are queued offline. No RMA records the parcel as refused (online only). Opened from the landing screen |
+| `/returnDisposition` | `ReturnDispositionScreen` (`return_disposition_screen.dart`) | `GET /returns/pending?pallet`, `POST /returns/dispositions` | ✅ Decide a return (§18.2): scan the pallet, answer the checklist, split into parts with a disposition each (restock as a graded SKU); queued offline. The move screen warns when the lot is recalled (`GET /lots/{id}/recalls`) |
 | `/move` | `MoveScreen` (`move_screen.dart`) | `GET /pallets/scan/{code}`, `POST /inventory/moves` | ✅ Scan a pallet, choose the lot, quantity (part of it splits), scan the destination; queued offline. Opened from the landing screen (Move stock) |
 | `/kitBuilds` | `KitBuildScreen` (`kit_build_screen.dart`) | `GET /kit-work-orders?status=BUILDING`, `PUT /kit-work-orders/{id}/status` | ✅ Kit work orders ready to complete; scan the assembly location, Complete; online only. Opened from the landing screen (Kit builds) |
 | `/buildPallet` | `BuildPalletScreen` (`build_pallet_screen.dart`) | `GET /containers/{lpn}`, `PUT /containers/{id}/nest` | ✅ Scan a pallet LPN, then each case, tote or carton onto it; online only. Opened from the landing screen (Build pallet) |
@@ -565,10 +606,15 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `appointment_no_show` | `loading_rules.rs` | 26 | `appointment_no_show_min` (default 120; design.md §19.1). `load_unload_is_overdue` (2) leaves out loads with a live appointment |
 | (inline) receipt with differences | `receipts/service.rs::after_complete` | 27 | `receipt_tolerance_pct`, `receipt_tolerance_units` (design.md §19.2). Actions 270 resend to the vendor, 271 acknowledge |
 | `trailer_detention` | `loading_rules.rs` | 29 | `companies.detention_free_hours` (default 2; design.md §19.3). Action 290 a priority-1 move to a free dock |
-| (inline) damaged on receipt | `receipts/service.rs::raise_damaged` | 28 | – (§19.2). Actions 280 release the DAMAGE hold, 282 scrap (QUALITY_REJECT); 281 vendor return waits for Group C |
+| (inline) damaged on receipt | `receipts/service.rs::raise_damaged` | 28 | – (§19.2). Actions 280 release the DAMAGE hold, 282 scrap (QUALITY_REJECT); 281 send it back to the vendor on a vendor return (§18.3) |
 | `region_alerts` (in the SPACE daily job) | `space/service.rs` | 30 | `space_alert_pct` (default 90; 0 = off; design.md §20.2). Resolves itself below the level |
 | `daily_jobs`: VELOCITY and SPACE once a day (no exception) | `rules/daily.rs` | – | `abc_run_hour` (2), `space_snapshot_hour` (1), UTC; `job_runs` remembers the day |
 | `worker_idle` (also settles finished tasks and refreshes historical standards) | `operations_rules.rs` | 32 | `worker_idle_minutes` (default 15; 0 = off), `labor_history_days` (default 30; design.md §21.2) |
+| `return_not_dispositioned` (also expires RMAs) | `operations_rules.rs` | 23 | `return_disposition_overdue_hours` (48), `rma_valid_days` (30; design.md §18). Action 230 restock as is |
+| `rtv_pending_stale` | `operations_rules.rs` | 24 | `rtv_pending_days` (14). Action 240 start a vendor return |
+| (inline) return without an RMA | `returns/rma.rs` | 22 | – (§18.1). Action 220 confirm the RMA made at the dock |
+| (inline) recalled stock moved out of quarantine | `moves/service.rs` → `recalls::guard_moved` | 25 | – (§18.4) |
+| (inline) recall activated | `returns/recalls.rs::after_activated` | 33 | – (§18.4), Error level, one per warehouse; resolved when the recall closes |
 
 ## 5. Settings keys (seeded in `migrations/0002_bootstrap.sql`, global `warehouse_id = 0`)
 
@@ -661,3 +707,7 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `integration_webhooks`, `integration_deliveries` | integrations | Event webhooks and their delivery attempts |
 | `mobile_requests` | mobile (replay) | Saved answers per (device, request id), 7 days |
 | `maintenance_issues` | maintenance | |
+| `return_reasons`, `rmas`, `rma_lines`, `rma_receipts`, `return_arrivals` | returns (C1) | RMAs, their receipts (each a lot on a RETURN_PENDING hold) and returns without one (design.md §18.1) |
+| `return_dispositions` | returns (C2) | Each part's disposition (receipts, arrivals and dispositions keep their photo on the row). `qc_rules.context` RECEIPT or RETURN; `items.graded_from_sku` |
+| `vendor_returns`, `vendor_return_lines` | returns (C3) | Returns to vendor; `loads.vendor_return_id` links its shipping load |
+| `recalls`, `recall_scopes`, `recall_customers` | returns (C4) | Recalls, what they cover, the customers who got the stock; `inventory_holds` has `date_field`, `date_from`, `date_to`, `recall_id` (scope SKU_DATE_RANGE) |
