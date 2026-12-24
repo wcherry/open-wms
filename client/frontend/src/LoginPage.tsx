@@ -2,12 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { TextField, Button, Card, CardContent, Grid, CardHeader, Divider, Alert, Link, Stack } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AuthUser, BaseProps } from './schema';
+import { AuthUser } from './schema';
 import { api } from './service';
 import { useAuth } from './auth';
 import type { LoginResponseDto, MeDto, SsoConfig } from './api-types';
+import { useNotify } from './ui';
 
-interface LoginPageProps extends BaseProps {
+interface LoginPageProps {
     setUser: (authUser: AuthUser|null) => void;
     logout?: Boolean
 }
@@ -20,6 +21,7 @@ function safeNext(next: string | null): string {
 }
 
 export default function LoginPage(props : LoginPageProps) {
+    const notify = useNotify();
     const nav = useNavigate();
     const [params] = useSearchParams();
     const { setSession } = useAuth();
@@ -52,7 +54,7 @@ export default function LoginPage(props : LoginPageProps) {
         const body = await response.json().catch(() => null);
         if (!response.ok || !body?.user) {
             setError(body?.message ?? 'Invalid username or password');
-            props.setNotification(body?.message ?? 'Invalid username or password');
+            notify.error(body?.message ?? 'Invalid username or password');
             return;
         }
         if (code) localStorage.setItem(TENANT_KEY, code); else localStorage.removeItem(TENANT_KEY);
@@ -78,7 +80,7 @@ export default function LoginPage(props : LoginPageProps) {
             window.location.href = '/';
         } catch(error) {
             console.error(error);
-            props.setNotification(`An error occurred during logout. Please try again.`);
+            notify(`An error occurred during logout. Please try again.`);
         }
     }
 

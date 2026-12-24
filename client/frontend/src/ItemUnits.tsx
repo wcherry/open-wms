@@ -5,14 +5,14 @@
  */
 import React, { useEffect, useState } from 'react';
 import {
-  Alert, Button, Checkbox, CircularProgress, IconButton, MenuItem, Radio, Stack, Table, TableBody, TableCell, TableHead,
-  TableRow, TextField, Typography,
+  Button, Checkbox, IconButton, MenuItem, Radio, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, errorMessage } from './service';
+import { api } from './service';
 import { useAuth } from './auth';
 import type { ItemUom, ItemUomDto } from './api-types';
+import { ErrorAlert, Loading } from './ui';
 
 export function useUnits(sku: string | null | undefined) {
   return useQuery({
@@ -60,7 +60,7 @@ export default function ItemUnits({ sku }: { sku: string }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [receiving, setReceiving] = useState('');
   const [picking, setPicking] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
     if (units.data) {
@@ -73,14 +73,14 @@ export default function ItemUnits({ sku }: { sku: string }) {
   const save = useMutation({
     mutationFn: (dtos: ItemUomDto[]) => api<ItemUom[]>('PUT', `/api/items/${encodeURIComponent(sku)}/uoms`, dtos),
     onSuccess: (saved) => {
-      setError('');
+      setError(null);
       queryClient.setQueryData(['uoms', sku], saved);
     },
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => setError(e),
   });
 
-  if (units.isLoading || !rows) return <CircularProgress size={24} />;
-  if (units.error) return <Alert severity="error">{errorMessage(units.error)}</Alert>;
+  if (units.error) return <ErrorAlert error={units.error} onRetry={() => units.refetch()} />;
+  if (units.isLoading || !rows) return <Loading label="Loading the units" />;
   const editable = can('MANAGE_OPERATIONS');
   const set = (i: number, patch: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const baseCode = rows.find((r) => r.isBase)?.uomCode || 'base';
@@ -90,7 +90,8 @@ export default function ItemUnits({ sku }: { sku: string }) {
       <Typography variant="body2" color="text.secondary">
         Stock is kept in the base unit ({baseCode}); other units hold a number of {baseCode}. Scanning a unit's GTIN counts one of that unit.
       </Typography>
-      <Table size="small">
+      {/* An editable grid: a field in every cell, so a plain table rather than a DataTable. */}
+      <Table size="small" aria-label={`Units of ${sku}`}>
         <TableHead>
           <TableRow>
             <TableCell>Code</TableCell><TableCell>Name</TableCell><TableCell>Holds</TableCell><TableCell>Base</TableCell>
@@ -107,10 +108,10 @@ export default function ItemUnits({ sku }: { sku: string }) {
                   ? <TextField size="small" sx={{ width: 90 }} value={r.qtyInBase} onChange={(e) => set(i, { qtyInBase: e.target.value.replace(/\D/g, '') })} slotProps={{ htmlInput: { 'aria-label': 'Holds', inputMode: 'numeric' } }} />
                   : `${r.qtyInBase} ${baseCode}`}
               </TableCell>
-              <TableCell><Radio size="small" checked={r.isBase} disabled={!editable} onChange={() => setRows(rows.map((x, j) => ({ ...x, isBase: j === i })))} /></TableCell>
+              <TableCell><Radio size="small" checked={r.isBase} disabled={!editable} slotProps={{ input: { 'aria-label': `${r.uomCode || 'New unit'} is the base unit` } }} onChange={() => setRows(rows.map((x, j) => ({ ...x, isBase: j === i })))} /></TableCell>
               <TableCell>{editable ? <TextField size="small" sx={{ width: 160 }} value={r.gtin} onChange={(e) => set(i, { gtin: e.target.value.replace(/\D/g, '') })} /> : r.gtin}</TableCell>
-              <TableCell><Checkbox size="small" disabled={!editable} checked={receiving === r.uomCode.toUpperCase()} onChange={() => setReceiving(r.uomCode.toUpperCase())} /></TableCell>
-              <TableCell><Checkbox size="small" disabled={!editable} checked={picking === r.uomCode.toUpperCase()} onChange={() => setPicking(r.uomCode.toUpperCase())} /></TableCell>
+              <TableCell><Checkbox size="small" disabled={!editable} slotProps={{ input: { 'aria-label': `Receive in ${r.uomCode || 'new unit'}` } }} checked={receiving === r.uomCode.toUpperCase()} onChange={() => setReceiving(r.uomCode.toUpperCase())} /></TableCell>
+              <TableCell><Checkbox size="small" disabled={!editable} slotProps={{ input: { 'aria-label': `Pick in ${r.uomCode || 'new unit'}` } }} checked={picking === r.uomCode.toUpperCase()} onChange={() => setPicking(r.uomCode.toUpperCase())} /></TableCell>
               {editable && (
                 <TableCell>
                   <IconButton aria-label="Remove unit" disabled={r.isBase} onClick={() => setRows(rows.filter((_, j) => j !== i))}><DeleteIcon /></IconButton>
@@ -120,7 +121,7 @@ export default function ItemUnits({ sku }: { sku: string }) {
           ))}
         </TableBody>
       </Table>
-      {error && <Alert severity="error">{error}</Alert>}
+      <ErrorAlert error={error} onClose={() => setError(null)} />
       {editable && (
         <Stack direction="row" spacing={1}>
           <Button onClick={() => setRows([...rows, { uomCode: '', name: '', qtyInBase: '', isBase: false, gtin: '' }])}>Add unit</Button>

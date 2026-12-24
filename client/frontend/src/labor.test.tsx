@@ -1,4 +1,6 @@
 import React from 'react';
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -8,6 +10,7 @@ import { AuthProvider } from './auth';
 import LaborPage, { doing, duration, withExtra } from './LaborPage';
 import { plannedOn } from './SchedulePage';
 import { taskDetail } from './LandingPage';
+import { ConfirmProvider, NotificationProvider } from './ui';
 
 type Call = { url: string; method: string; body?: any };
 
@@ -62,9 +65,9 @@ function mockApi() {
 function show(permissions: string[]) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuthProvider initial={{ user, permissions, tenant: 'default' } as any}>
-        <MemoryRouter><LaborPage setNotification={vi.fn()} /></MemoryRouter>
-      </AuthProvider>
+      <AuthProvider initial={{ user, permissions, tenant: 'default' } as any}><NotificationProvider><ConfirmProvider>
+        <LocalizationProvider dateAdapter={AdapterDayjs}><MemoryRouter><LaborPage /></MemoryRouter></LocalizationProvider>
+      </ConfirmProvider></NotificationProvider></AuthProvider>
     </QueryClientProvider>,
   );
 }
@@ -151,7 +154,7 @@ describe('labor page', () => {
   });
 
   it('formats durations, what a worker is doing and the dashboard task line', () => {
-    expect([duration(40), duration(600), duration(3900), duration(null)]).toEqual(['40 s', '10 min', '1 h 5 min', '–']);
+    expect([duration(40), duration(600), duration(3900), duration(null)]).toEqual(['40 s', '10 min', '1 h 5 min', '—']);
     expect(doing(live[2] as any)).toEqual({ label: 'idle 25 min', color: 'warning' });
     expect(doing({ userId: 5, name: 'X', today: row('5', 'X') } as any).label).toBe('not clocked in');
     const d = { tasks: [{ kind: 'PICK', waiting: 10, inProgress: 2, late: 1, oldestMinutes: 95 }, { kind: 'PUTAWAY', waiting: 3, inProgress: 0, late: 0, oldestMinutes: 5 }] };

@@ -30,7 +30,7 @@ describe('ExceptionsDetailsModal', () => {
       return respond({ id: 7, message: 'Moved lot 9 to Fresh Veggies' });
     });
     const onSubmit = vi.fn();
-    render(<ExceptionsDetailsModal show value={exception} onSubmit={onSubmit} setNotification={() => {}}
+    render(<ExceptionsDetailsModal show value={exception} onSubmit={onSubmit}
       codes={[{ code: 6, name: 'TEMPERATURE_MISMATCH', description: 'A lot is stored at the wrong temperature', refKind: 'LOT' }]} />);
 
     expect(screen.getByText(/TEMPERATURE_MISMATCH/)).toBeInTheDocument();
@@ -48,7 +48,7 @@ describe('ExceptionsDetailsModal', () => {
       ? respond([{ actionId: 0, refId: 0, text: 'Resolved manually, no further action required' }])
       : respond({ status: 'fail', code: 'CONFLICT', message: 'Exception 7 is already RESOLVED' }, 409));
     const onSubmit = vi.fn();
-    render(<ExceptionsDetailsModal show value={exception} onSubmit={onSubmit} setNotification={() => {}} />);
+    render(<ExceptionsDetailsModal show value={exception} onSubmit={onSubmit} />);
     await userEvent.click(await screen.findByText(/Resolved manually/));
     await userEvent.click(screen.getByRole('button', { name: 'Resolve' }));
     expect(await screen.findByText('Exception 7 is already RESOLVED')).toBeInTheDocument();

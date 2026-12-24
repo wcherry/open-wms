@@ -8,6 +8,7 @@ import { AuthProvider, RequireAuth, RequirePermission, Session } from './auth';
 import { configureLocale, formatDate, formatDateTime, formatTime } from './locale';
 import NavBar, { SECTIONS, matchScore } from './NavBar';
 import GatePage from './GatePage';
+import { ConfirmProvider, NotificationProvider } from './ui';
 
 function respond(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -21,7 +22,7 @@ function wrap(ui: React.ReactNode, session: Session | null, path = '/') {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
-        <AuthProvider initial={session}>{ui}</AuthProvider>
+        <AuthProvider initial={session}><NotificationProvider><ConfirmProvider>{ui}</ConfirmProvider></NotificationProvider></AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -125,15 +126,15 @@ describe('GatePage', () => {
       }
       return respond({});
     });
-    const notify = vi.fn();
-    wrap(<GatePage setNotification={notify} />, floor);
+    wrap(<GatePage />, floor);
     await screen.findByText('Main');
     await userEvent.type(screen.getByTestId('plate'), '7ABC123');
     await userEvent.type(screen.getByTestId('driver'), 'Dana');
     await userEvent.type(screen.getByLabelText(/Load references/), 'PO-1, PO-2');
     await userEvent.click(screen.getByRole('button', { name: 'Check in' }));
 
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('Checked in 7ABC123; go to Load 4: Dock 2'));
+    // On the page, to keep, and in a toast.
+    expect(await screen.findAllByText('Checked in 7ABC123; go to Load 4: Dock 2')).not.toHaveLength(0);
     expect(await screen.findByText('Appointment 5 at dock 2: late')).toBeInTheDocument();
     expect(posted[0]).toMatchObject({ warehouseId: 1, plateNumber: '7ABC123', driverName: 'Dana', referenceNumbers: ['PO-1', 'PO-2'] });
     expect(await screen.findByText('#4')).toBeInTheDocument();
@@ -175,7 +176,7 @@ describe('an expired session', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={['/login']}><AuthProvider><div>login page</div></AuthProvider></MemoryRouter>
+        <MemoryRouter initialEntries={['/login']}><AuthProvider><NotificationProvider><ConfirmProvider><div>login page</div></ConfirmProvider></NotificationProvider></AuthProvider></MemoryRouter>
       </QueryClientProvider>,
     );
     expect(fetch).not.toHaveBeenCalled();

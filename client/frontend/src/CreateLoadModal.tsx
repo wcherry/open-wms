@@ -1,19 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, IconButton, InputLabel, MenuItem,
-  Select, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
-} from '@mui/material';
+import { Button, IconButton, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
-import { DateTimePicker } from '@mui/x-date-pickers';
-import dayjs, { Dayjs } from 'dayjs';
-import { Warehouse } from './schema';
-import { api, errorMessage, fetchAll } from './service';
+import dayjs from 'dayjs';
+import { api, errorMessage } from './service';
 import { parseLoadCsv, ReceiveRow, ShipRow } from './loadCsv';
+import { localeSettings } from './locale';
+import { addDays, localToday, zonedToUtc } from './zonedTime';
+import { DateTimeField, ErrorAlert, FormDialog, SelectField, WarehouseSelect, useNotify } from './ui';
 
 interface CreateLoadModalProps {
   show: boolean;
   onClose: (created?: number) => void;
-  setNotification: (message: string) => void;
 }
 
 const emptyReceiveRow = (): ReceiveRow => ({ palletScanCode: '', sku: '', qty: 1, bestByDate: '', lotScanCode: '' });
@@ -24,26 +21,20 @@ const emptyShipRow = (): ShipRow => ({ sku: '', qty: 1 });
  * same pallet code share a pallet); a shipping load lists SKUs and quantities. Either can be
  * imported from a CSV file or an ASN export (see loadCsv.ts for the columns).
  */
-export default function CreateLoadModal({ show, onClose, setNotification }: CreateLoadModalProps) {
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+export default function CreateLoadModal({ show, onClose }: CreateLoadModalProps) {
+  const notify = useNotify();
   const [type, setType] = useState<'RECEIVING' | 'SHIPPING'>('RECEIVING');
-  const [warehouseId, setWarehouseId] = useState<number>(0);
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
   const [reference, setReference] = useState('');
-  const [expected, setExpected] = useState<Dayjs | null>(dayjs().add(1, 'day').hour(9).minute(0).second(0));
+  // Tomorrow at 9:00 on the warehouse's clock.
+  const tomorrowAtNine = () => { const tz = localeSettings().timeZone; return zonedToUtc(addDays(localToday(tz), 1), '09:00', tz); };
+  const [expected, setExpected] = useState<string | null>(tomorrowAtNine);
   const [receiveRows, setReceiveRows] = useState<ReceiveRow[]>([emptyReceiveRow()]);
   const [shipRows, setShipRows] = useState<ShipRow[]>([emptyShipRow()]);
   const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (!show) return;
-    fetchAll('/api/warehouses').then((list: Warehouse[]) => {
-      setWarehouses(list);
-      if (list.length > 0) setWarehouseId((current) => current || list[0].id);
-    });
-    setError('');
-  }, [show]);
+  useEffect(() => { if (show) setError(''); }, [show]);
 
   const reset = () => {
     setReference('');
@@ -63,7 +54,7 @@ export default function CreateLoadModal({ show, onClose, setNotification }: Crea
       } else {
         setShipRows(parsed.rows);
       }
-      setNotification(`Imported ${parsed.rows.length} rows from ${file.name}`);
+      notify(`Imported ${parsed.rows.length} rows from ${file.name}`);
       setError('');
     } catch (e) {
       setError(errorMessage(e));
@@ -75,7 +66,7 @@ export default function CreateLoadModal({ show, onClose, setNotification }: Crea
       type,
       warehouseId,
       referenceNumber: reference.trim(),
-      expectedDelivery: expected?.toDate().toISOString(),
+      expectedDelivery: expected ?? undefined,
     };
     if (type === 'SHIPPING') {
       return { load, lines: shipRows.filter((r) => r.sku.trim()).map((r) => ({ sku: r.sku.trim(), qty: Number(r.qty), uom: r.uom?.trim() || undefined })) };
@@ -98,21 +89,10 @@ export default function CreateLoadModal({ show, onClose, setNotification }: Crea
   };
 
   const handleSave = async () => {
-    if (!warehouseId || !expected) {
-      setError('Choose a warehouse and the expected time');
-      return;
-    }
-    setSaving(true);
-    try {
-      const created = await api<{ id: number, dockId?: number }>('POST', '/api/loads', buildBody());
-      setNotification(created.dockId ? `Created load ${created.id} at dock ${created.dockId}` : `Created load ${created.id}; no dock was free`);
-      reset();
-      onClose(created.id);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setSaving(false);
-    }
+    const created = await api<{ id: number, dockId?: number }>('POST', '/api/loads', buildBody());
+    notify(created.dockId ? `Created load ${created.id} at dock ${created.dockId}` : `Created load ${created.id}; no dock was free`);
+    reset();
+    onClose(created.id);
   };
 
   const setReceive = (i: number, patch: Partial<ReceiveRow>) =>
@@ -120,41 +100,33 @@ export default function CreateLoadModal({ show, onClose, setNotification }: Crea
   const setShip = (i: number, patch: Partial<ShipRow>) =>
     setShipRows((rows) => rows.map((row, j) => (i === j ? { ...row, ...patch } : row)));
 
+  const cell = (label: string, i: number) => ({ htmlInput: { 'aria-label': `${label}, row ${i + 1}` } });
+
   return (
-    <Dialog open={show} maxWidth="lg" fullWidth onClose={() => onClose()}>
-      <DialogTitle>New Load</DialogTitle>
-      <DialogContent dividers>
-        <Stack direction="row" spacing={2} sx={{ mb: 2, mt: 1 }}>
-          <FormControl sx={{ minWidth: 160 }}>
-            <InputLabel id="load-type">Type</InputLabel>
-            <Select labelId="load-type" label="Type" value={type} onChange={(e) => setType(e.target.value as 'RECEIVING' | 'SHIPPING')}>
-              <MenuItem value="RECEIVING">Receiving</MenuItem>
-              <MenuItem value="SHIPPING">Shipping</MenuItem>
-            </Select>
-          </FormControl>
-          <FormControl sx={{ minWidth: 180 }}>
-            <InputLabel id="load-warehouse">Warehouse</InputLabel>
-            <Select labelId="load-warehouse" label="Warehouse" value={warehouseId || ''} onChange={(e) => setWarehouseId(Number(e.target.value))}>
-              {warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-            </Select>
-          </FormControl>
+    <FormDialog open={show} onClose={() => onClose()} title="New load" submitLabel="Create load" onSubmit={handleSave} maxWidth="lg"
+      submitDisabled={!warehouseId || !expected} closeOnSuccess={false}>
+        <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap', rowGap: 2 }}>
+          <SelectField<'RECEIVING' | 'SHIPPING'> label="Direction" size="medium" value={type} onChange={(v) => v && setType(v)}
+            options={[{ value: 'RECEIVING', label: 'Receiving' }, { value: 'SHIPPING', label: 'Shipping' }]} />
+          <WarehouseSelect value={warehouseId} onChange={setWarehouseId} pickFirst required size="medium" />
           <TextField label="Reference #" value={reference} onChange={(e) => setReference(e.target.value)} />
-          <DateTimePicker label={type === 'RECEIVING' ? 'Expected arrival' : 'Departs'} value={expected} onChange={setExpected} />
+          <DateTimeField label={type === 'RECEIVING' ? 'Expected arrival' : 'Departs'} value={expected} onChange={setExpected} required size="medium" />
         </Stack>
 
-        <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 1 }}>
-          <Typography variant="subtitle1" sx={{ flexGrow: 1 }}>
+        <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+          <Typography variant="subtitle1" component="h3" sx={{ flexGrow: 1 }}>
             {type === 'RECEIVING' ? 'Pallets and lots (one row per lot)' : 'Lines to ship'}
           </Typography>
-          <input ref={fileInput} type="file" accept=".csv,.txt,text/csv" hidden onChange={handleImport} />
+          <input ref={fileInput} type="file" accept=".csv,.txt,text/csv" hidden onChange={handleImport} aria-label="Load CSV or ASN file" />
           <Button variant="outlined" onClick={() => fileInput.current?.click()}>Import CSV / ASN</Button>
           <Button onClick={() => (type === 'RECEIVING' ? setReceiveRows([...receiveRows, emptyReceiveRow()]) : setShipRows([...shipRows, emptyShipRow()]))}>
             Add row
           </Button>
         </Stack>
 
+        {/* Editable entry grids, one row per lot or line: fields in cells, not a data table. */}
         {type === 'RECEIVING' ? (
-          <Table size="small">
+          <Table size="small" aria-label="Pallets and lots">
             <TableHead>
               <TableRow>
                 <TableCell>Pallet scan code</TableCell><TableCell>SKU or GTIN</TableCell><TableCell>Qty</TableCell><TableCell>Unit</TableCell>
@@ -164,40 +136,35 @@ export default function CreateLoadModal({ show, onClose, setNotification }: Crea
             <TableBody>
               {receiveRows.map((row, i) => (
                 <TableRow key={i}>
-                  <TableCell><TextField size="small" value={row.palletScanCode} onChange={(e) => setReceive(i, { palletScanCode: e.target.value })} /></TableCell>
-                  <TableCell><TextField size="small" value={row.sku} onChange={(e) => setReceive(i, { sku: e.target.value })} /></TableCell>
-                  <TableCell><TextField size="small" type="number" sx={{ width: 90 }} value={row.qty} onChange={(e) => setReceive(i, { qty: Number(e.target.value) })} /></TableCell>
-                  <TableCell><TextField size="small" sx={{ width: 70 }} placeholder="base" value={row.uom ?? ''} onChange={(e) => setReceive(i, { uom: e.target.value.toUpperCase() })} slotProps={{ htmlInput: { 'aria-label': 'Unit' } }} /></TableCell>
-                  <TableCell><TextField size="small" type="date" value={row.bestByDate ?? ''} onChange={(e) => setReceive(i, { bestByDate: e.target.value })} /></TableCell>
-                  <TableCell><TextField size="small" value={row.lotScanCode ?? ''} onChange={(e) => setReceive(i, { lotScanCode: e.target.value })} /></TableCell>
-                  <TableCell><IconButton aria-label="Remove row" onClick={() => setReceiveRows(receiveRows.filter((_, j) => j !== i))}><DeleteIcon /></IconButton></TableCell>
+                  <TableCell><TextField size="small" value={row.palletScanCode} onChange={(e) => setReceive(i, { palletScanCode: e.target.value })} slotProps={cell('Pallet scan code', i)} /></TableCell>
+                  <TableCell><TextField size="small" value={row.sku} onChange={(e) => setReceive(i, { sku: e.target.value })} slotProps={cell('SKU', i)} /></TableCell>
+                  <TableCell><TextField size="small" type="number" sx={{ width: 90 }} value={row.qty} onChange={(e) => setReceive(i, { qty: Number(e.target.value) })} slotProps={cell('Qty', i)} /></TableCell>
+                  <TableCell><TextField size="small" sx={{ width: 70 }} placeholder="base" value={row.uom ?? ''} onChange={(e) => setReceive(i, { uom: e.target.value.toUpperCase() })} slotProps={cell('Unit', i)} /></TableCell>
+                  <TableCell><TextField size="small" type="date" value={row.bestByDate ?? ''} onChange={(e) => setReceive(i, { bestByDate: e.target.value })} slotProps={cell('Best by', i)} /></TableCell>
+                  <TableCell><TextField size="small" value={row.lotScanCode ?? ''} onChange={(e) => setReceive(i, { lotScanCode: e.target.value })} slotProps={cell('Lot scan code', i)} /></TableCell>
+                  <TableCell><IconButton aria-label={`Remove row ${i + 1}`} onClick={() => setReceiveRows(receiveRows.filter((_, j) => j !== i))}><DeleteIcon /></IconButton></TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         ) : (
-          <Table size="small">
+          <Table size="small" aria-label="Lines to ship">
             <TableHead>
               <TableRow><TableCell>SKU or GTIN</TableCell><TableCell>Qty</TableCell><TableCell>Unit</TableCell><TableCell /></TableRow>
             </TableHead>
             <TableBody>
               {shipRows.map((row, i) => (
                 <TableRow key={i}>
-                  <TableCell><TextField size="small" value={row.sku} onChange={(e) => setShip(i, { sku: e.target.value })} /></TableCell>
-                  <TableCell><TextField size="small" type="number" sx={{ width: 110 }} value={row.qty} onChange={(e) => setShip(i, { qty: Number(e.target.value) })} /></TableCell>
-                  <TableCell><TextField size="small" sx={{ width: 70 }} placeholder="base" value={row.uom ?? ''} onChange={(e) => setShip(i, { uom: e.target.value.toUpperCase() })} slotProps={{ htmlInput: { 'aria-label': 'Unit' } }} /></TableCell>
-                  <TableCell><IconButton aria-label="Remove row" onClick={() => setShipRows(shipRows.filter((_, j) => j !== i))}><DeleteIcon /></IconButton></TableCell>
+                  <TableCell><TextField size="small" value={row.sku} onChange={(e) => setShip(i, { sku: e.target.value })} slotProps={cell('SKU', i)} /></TableCell>
+                  <TableCell><TextField size="small" type="number" sx={{ width: 110 }} value={row.qty} onChange={(e) => setShip(i, { qty: Number(e.target.value) })} slotProps={cell('Qty', i)} /></TableCell>
+                  <TableCell><TextField size="small" sx={{ width: 70 }} placeholder="base" value={row.uom ?? ''} onChange={(e) => setShip(i, { uom: e.target.value.toUpperCase() })} slotProps={cell('Unit', i)} /></TableCell>
+                  <TableCell><IconButton aria-label={`Remove row ${i + 1}`} onClick={() => setShipRows(shipRows.filter((_, j) => j !== i))}><DeleteIcon /></IconButton></TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         )}
-        {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={() => onClose()}>Cancel</Button>
-        <Button variant="contained" onClick={handleSave} disabled={saving}>Create load</Button>
-      </DialogActions>
-    </Dialog>
+        <ErrorAlert error={error || null} onClose={() => setError('')} />
+    </FormDialog>
   );
 }

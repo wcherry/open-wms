@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
 import { AuthProvider } from './auth';
 import AdjustmentsPage, { AdjustLotDialog } from './Adjustments';
+import { ConfirmProvider, NotificationProvider } from './ui';
 
 const reasons = [
   { code: 'DAMAGED', description: 'Damaged', direction: 'OUT', requiresApproval: false, active: true },
@@ -42,8 +43,8 @@ test('a lot is adjusted down with a reason that fits', async () => {
   const calls = mockApi();
   const done = vi.fn();
   wrap(<AdjustLotDialog lot={{ id: 3, sku: 'S-1', qty: 50, scanCode: 'LOT-3' }} onClose={() => {}} onDone={done} />);
-  await userEvent.type(screen.getByLabelText('Quantity (base units)'), '3');
-  await userEvent.click(screen.getByLabelText('Reason'));
+  await userEvent.type(await screen.findByLabelText(/^Quantity \(base units\)/), '3');
+  await userEvent.click(screen.getByRole('combobox', { name: /^Reason/ }));
   // Removing offers OUT and BOTH reasons, not FOUND.
   expect(await screen.findByRole('option', { name: /DAMAGED/ })).toBeInTheDocument();
   expect(screen.queryByRole('option', { name: /FOUND/ })).not.toBeInTheDocument();
@@ -56,14 +57,13 @@ test('a lot is adjusted down with a reason that fits', async () => {
 test('an approver approves a pending adjustment', async () => {
   const calls = mockApi();
   const session = { user: { id: 1, username: 'sup', role: 'supervisor' } as any, permissions: ['APPROVE_ADJUSTMENTS' as const], tenant: 'default' };
-  const notify = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter><AuthProvider initial={session}><AdjustmentsPage setNotification={notify} /></AuthProvider></MemoryRouter>
+      <MemoryRouter><AuthProvider initial={session}><NotificationProvider><ConfirmProvider><AdjustmentsPage /></ConfirmProvider></NotificationProvider></AuthProvider></MemoryRouter>
     </QueryClientProvider>,
   );
   expect(await screen.findByText('LOT-3')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url === '/api/inventory/adjustments/9/approve')).toBe(true));
-  expect(notify).toHaveBeenCalledWith('Approved the S-1 adjustment');
+  expect(await screen.findByText('Approved the S-1 adjustment')).toBeInTheDocument();
 });

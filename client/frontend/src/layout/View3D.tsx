@@ -128,7 +128,7 @@ function Scene(props: View3DProps & { upTo: number; walk: boolean; tokens: Theme
     return boxes;
   }), [objects]);
   const slots = React.useMemo(() => allSlots.filter((s) => s.level <= upTo), [allSlots, upTo]);
-  const solids = React.useMemo(() => solidBoxes(objects, clearHeight), [objects, clearHeight]);
+  const solids = React.useMemo(() => solidBoxes(objects, clearHeight, tokens.map.kinds), [objects, clearHeight, tokens.map.kinds]);
 
   const byKey = React.useMemo(() => {
     const map = new Map<string, Overlay['locations'][number]>();
@@ -140,14 +140,14 @@ function Scene(props: View3DProps & { upTo: number; walk: boolean; tokens: Theme
     const top = Math.max(1e-9, overlay?.max ?? 0);
     const neutral = new THREE.Color(tokens.border);
     const kindOf = new Map(objects.map((o) => [o.objectKey, o.kind]));
-    const white = new THREE.Color('#ffffff');
+    const white = new THREE.Color(tokens.map.scene.sky);
     return slots.map((s) => {
       const c = colorOf(s);
       // A selected object keeps its overlay colours, brightened; an outline marks it too.
       return selected.includes(s.objectKey) ? c.lerp(white, 0.35) : c;
     });
     function colorOf(s: SlotBox): THREE.Color {
-      if (!overlay) return new THREE.Color(KINDS[kindOf.get(s.objectKey) ?? 'RACK_RUN'].fill);
+      if (!overlay) return new THREE.Color(tokens.map.kinds[kindOf.get(s.objectKey) ?? 'RACK_RUN'].fill);
       const loc = byKey.get(slotKey(s.objectKey, s.bay, s.level, s.position));
       if (!loc) return neutral.clone();
       const c = new THREE.Color(levelColor(loc.level, tokens));
@@ -208,7 +208,7 @@ function Scene(props: View3DProps & { upTo: number; walk: boolean; tokens: Theme
     <>
       <ambientLight intensity={0.7} />
       <directionalLight position={[cx - 20, 40, cz - 30]} intensity={0.9} />
-      <hemisphereLight args={['#ffffff', '#666666', 0.35]} />
+      <hemisphereLight args={[tokens.map.scene.sky, tokens.map.scene.ground, 0.35]} />
       {walk ? <WalkControls floor={floor} /> : <OrbitControls makeDefault target={[cx, 0, cz]} enabled={!drag} maxPolarAngle={Math.PI / 2 - 0.02} />}
 
       {/* The floor: also catches the pointer while an object is dragged */}

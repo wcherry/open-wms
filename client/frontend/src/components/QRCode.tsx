@@ -1,28 +1,21 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import qrcode from 'qrcode-generator';
 
 interface QRCodeProps {
-   uuid: string; 
+   uuid: string;
+   /** What the code is, for screen readers: "Device registration code". Defaults to the value. */
+   label?: string;
 }
 
-const QRCode: React.FC<QRCodeProps> = ({uuid}) => {
-    const typeNumber = 0; // the smallest size that fits the data
-    const errorCorrectionLevel = 'L';
-    const ref = React.useRef<HTMLDivElement>(null);
-    
-    useEffect(()=>{
-        const qr = qrcode(typeNumber, errorCorrectionLevel);
+/** A QR code of `uuid`, as an image (for badges and device registration). */
+const QRCode: React.FC<QRCodeProps> = ({ uuid, label }) => {
+    const src = React.useMemo(() => {
+        const qr = qrcode(0, 'L'); // the smallest size that fits the data, low error correction
         qr.addData(uuid);
         qr.make();
-        if (ref.current) {
-            ref.current.innerHTML = qr.createImgTag(4);
-        }
+        return qr.createDataURL(4, 16);
     }, [uuid]);
-
-  
-    return (
-        <div ref={ref} />            
-    );
+    return <img src={src} alt={label ?? `QR code: ${uuid}`} />;
 };
 
 export default QRCode;

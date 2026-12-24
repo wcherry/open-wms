@@ -1,17 +1,14 @@
 /** Parcel shipping (design.md §17.9): rate and label a closed carton at the packing station,
  * void a label, and close out a carrier's parcels for the day. */
 import React, { useEffect, useState } from 'react';
-import {
-  Alert, Box, Button, Chip, FormControl, InputLabel, MenuItem, Paper, Radio, Select, Stack, Table, TableBody, TableCell, TableHead,
-  TableRow, Typography,
-} from '@mui/material';
+import { Alert, Box, Button, Chip, Paper, Radio, Stack, Typography } from '@mui/material';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from './service';
 import type { ParcelManifest, ParcelShipment, RateQuote } from './api-types';
-import type { Warehouse } from './schema';
+import { DataTable, ErrorAlert, StatusChip, WarehouseSelect, formatDate, humanize } from './ui';
 
 const money = (v: number | null | undefined, currency?: string | null) => (v == null ? '–' : `${v.toFixed(2)} ${currency ?? ''}`.trim());
-const day = (d?: string | null) => (d ? new Date(d).toLocaleDateString() : '–');
+const day = (d?: string | null) => formatDate(d);
 const openLabel = (cartonId: number) => window.open(`/api/cartons/${cartonId}/shipping-label`, '_blank', 'noopener');
 
 /** "Rate & label" for a closed carton, or its label once bought. */
@@ -60,7 +57,7 @@ export function ParcelLabel({ cartonId, onNotify }: { cartonId: number; onNotify
         <Stack spacing={1}>
           <Typography>
             {live.carrier} {live.service} · {money(live.rate, live.currency)} · tracking <b>{live.trackingNumber}</b>{' '}
-            <Chip size="small" label={live.status.toLowerCase()} />
+            <StatusChip status={live.status} />
           </Typography>
           <Stack direction="row" spacing={1}>
             <Button variant="contained" onClick={() => openLabel(cartonId)}>Print shipping label</Button>
@@ -82,22 +79,22 @@ export function ParcelLabel({ cartonId, onNotify }: { cartonId: number; onNotify
               <Typography variant="body2" color="text.secondary">
                 {quote.serviceLevel ? `Service level ${quote.serviceLevel}. ` : ''}{quote.requestedDeliveryDate ? `Deliver by ${day(quote.requestedDeliveryDate)}.` : ''}
               </Typography>
-              <Table size="small">
-                <TableHead><TableRow><TableCell /><TableCell>Carrier</TableCell><TableCell>Service</TableCell><TableCell>Rate</TableCell><TableCell>Days</TableCell><TableCell /></TableRow></TableHead>
-                <TableBody>
-                  {quote.rates.map((r) => (
-                    <TableRow key={r.id} hover selected={r.id === rateId} onClick={() => setRateId(r.id)} sx={{ cursor: 'pointer', opacity: r.matchesService ? 1 : 0.5 }}>
-                      <TableCell padding="checkbox"><Radio size="small" checked={r.id === rateId} slotProps={{ input: { 'aria-label': `${r.carrier} ${r.service}` } }} /></TableCell>
-                      <TableCell>{r.carrier}</TableCell><TableCell>{r.service}</TableCell><TableCell>{money(r.rate, r.currency)}</TableCell>
-                      <TableCell>{r.deliveryDays ?? '–'}</TableCell>
-                      <TableCell>
-                        {r.id === quote.recommendedRateId && <Chip size="small" color="success" label="best" />}
-                        {r.meetsDate === false && <Chip size="small" label="late" sx={{ ml: 0.5 }} />}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable label="Rates" rowKey={(r) => r.id} rows={quote.rates} empty="No carrier offered a rate."
+                onRowClick={(r) => setRateId(r.id)} isCurrent={(r) => r.id === rateId}
+                columns={[
+                  { id: 'pick', header: 'Choose', cell: (r) => <Radio size="small" checked={r.id === rateId} onChange={() => setRateId(r.id)} slotProps={{ input: { 'aria-label': `${r.carrier} ${r.service}` } }} /> },
+                  { id: 'carrier', header: 'Carrier' },
+                  { id: 'service', header: 'Service' },
+                  { id: 'rate', header: 'Rate', numeric: true, cell: (r) => money(r.rate, r.currency) },
+                  { id: 'deliveryDays', header: 'Days', numeric: true, cell: (r) => r.deliveryDays ?? '—' },
+                  { id: 'notes', header: 'Notes', cell: (r) => (
+                    <Stack direction="row" spacing={0.5}>
+                      {r.id === quote.recommendedRateId && <Chip size="small" color="success" label="best" />}
+                      {r.meetsDate === false && <Chip size="small" label="late" />}
+                      {!r.matchesService && <Chip size="small" variant="outlined" label="other service" />}
+                    </Stack>
+                  ) },
+                ]} />
               <Button variant="contained" sx={{ mt: 1 }} disabled={busy || !rateId} onClick={buy}>Buy label</Button>
             </Box>
           )}
@@ -110,65 +107,59 @@ export function ParcelLabel({ cartonId, onNotify }: { cartonId: number; onNotify
 /** The day's parcels by carrier, closed out onto a manifest for the driver. */
 export function ParcelCloseOut() {
   const queryClient = useQueryClient();
-  const [warehouseId, setWarehouseId] = useState(0);
-  const [error, setError] = useState('');
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [done, setDone] = useState<ParcelManifest | null>(null);
-  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => api<Warehouse[]>('GET', '/api/warehouses') });
-  useEffect(() => { if (!warehouseId && warehouses.data?.[0]) setWarehouseId(warehouses.data[0].id!); }, [warehouses.data]);
   const shipments = useQuery({
     queryKey: ['parcel', 'warehouse', warehouseId],
-    enabled: warehouseId > 0,
+    enabled: !!warehouseId,
     queryFn: () => api<ParcelShipment[]>('GET', `/api/parcel/shipments?warehouseId=${warehouseId}`),
   });
   const labeled = (shipments.data ?? []).filter((s) => s.status === 'LABELED');
   const carriers = [...new Set(labeled.map((s) => s.carrier ?? ''))].filter(Boolean);
 
   const close = async (carrier: string) => {
-    setError('');
+    setError(null);
     try {
       setDone(await api<ParcelManifest>('POST', '/api/parcel/manifest', { warehouseId, carrier }));
       queryClient.invalidateQueries({ queryKey: ['parcel'] });
-    } catch (e) { setError(errorMessage(e)); }
+    } catch (e) { setError(e); }
   };
 
   return (
     <Paper sx={{ p: 2 }}>
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 2 }}>
-        <FormControl size="small" sx={{ minWidth: 180 }}>
-          <InputLabel id="parcel-warehouse">Warehouse</InputLabel>
-          <Select labelId="parcel-warehouse" label="Warehouse" value={warehouseId || ''} onChange={(e) => setWarehouseId(Number(e.target.value))}>
-            {(warehouses.data ?? []).map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-          </Select>
-        </FormControl>
-        {carriers.length === 0 && <Typography color="text.secondary">No labels waiting for a manifest.</Typography>}
+      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 2, flexWrap: 'wrap', rowGap: 1 }}>
+        <WarehouseSelect value={warehouseId} onChange={setWarehouseId} pickFirst />
+        {shipments.isSuccess && carriers.length === 0 && <Typography color="text.secondary">No labels waiting for a manifest.</Typography>}
         {carriers.map((c) => (
           <Button key={c} variant="contained" onClick={() => close(c)}>
             Close out {c} ({labeled.filter((s) => s.carrier === c).length})
           </Button>
         ))}
       </Stack>
-      {error && <Alert severity="error" onClose={() => setError('')} sx={{ mb: 1 }}>{error}</Alert>}
+      <ErrorAlert error={error} onClose={() => setError(null)} sx={{ mb: 1 }} />
       {done && (
         <Alert severity="success" onClose={() => setDone(null)} sx={{ mb: 1 }}>
           {done.count} {done.carrier} parcel(s) manifested.{' '}
           {done.manifestUrl && <a href={done.manifestUrl} target="_blank" rel="noopener noreferrer">Print the manifest</a>}
         </Alert>
       )}
-      <Table size="small">
-        <TableHead>
-          <TableRow><TableCell>Order</TableCell><TableCell>Carton</TableCell><TableCell>Carrier</TableCell><TableCell>Tracking</TableCell><TableCell>Rate</TableCell><TableCell>Status</TableCell><TableCell>Delivered</TableCell></TableRow>
-        </TableHead>
-        <TableBody>
-          {(shipments.data ?? []).map((s) => (
-            <TableRow key={s.id}>
-              <TableCell>{s.orderNumber}</TableCell><TableCell>{s.sscc}</TableCell><TableCell>{s.carrier} {s.service}</TableCell>
-              <TableCell>{s.trackingNumber}</TableCell><TableCell>{money(s.rate, s.currency)}</TableCell>
-              <TableCell>{s.status.toLowerCase()}{s.trackingStatus ? ` (${s.trackingStatus.replace(/_/g, ' ')})` : ''}</TableCell>
-              <TableCell>{day(s.deliveredAt)}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <DataTable label="Parcels" rowKey={(s) => s.id} rows={shipments.data} loading={!!warehouseId && shipments.isPending}
+        error={shipments.error} onRetry={() => shipments.refetch()} empty="No parcels from this warehouse yet."
+        columns={[
+          { id: 'orderNumber', header: 'Order', sortable: true },
+          { id: 'sscc', header: 'Carton' },
+          { id: 'carrier', header: 'Carrier', sortable: true, cell: (s) => `${s.carrier ?? ''} ${s.service ?? ''}`.trim() },
+          { id: 'trackingNumber', header: 'Tracking' },
+          { id: 'rate', header: 'Rate', numeric: true, cell: (s) => money(s.rate, s.currency) },
+          { id: 'status', header: 'Status', cell: (s) => (
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+              <StatusChip status={s.status} />
+              {s.trackingStatus && <span>{humanize(s.trackingStatus)}</span>}
+            </Stack>
+          ) },
+          { id: 'deliveredAt', header: 'Delivered', cell: (s) => day(s.deliveredAt) },
+        ]} />
     </Paper>
   );
 }

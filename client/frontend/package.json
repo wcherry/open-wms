@@ -32,10 +32,15 @@
     "start": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest"
+    "test": "vitest",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build -o storybook-static"
   },
   "type": "module",
   "devDependencies": {
+    "@storybook/addon-a11y": "11.1.0",
+    "@storybook/addon-docs": "11.1.0",
+    "@storybook/react-vite": "11.1.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
@@ -43,8 +48,10 @@
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "axe-core": "4.14.1",
     "jsdom": "^31.2.0",
-    "typescript": "^7.0.2",
+    "storybook": "11.1.0",
+    "typescript": "^7.1.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"
   },

@@ -3,7 +3,8 @@
  * follow the server's generator (src/layout/generate.rs) exactly, so each box is one location:
  * same bay, level and position numbers, same place, same name.
  */
-import { KINDS, Kind, letters, NameParts, PlanObject, renderTemplate, Rect, toFloor } from './shapes';
+import type { MapTokens } from '../theme';
+import { Kind, letters, NameParts, PlanObject, renderTemplate, Rect, toFloor } from './shapes';
 
 /** One location's box. `position` is numbered as stored: side B of a back-to-back run continues after side A. */
 export type SlotBox = {
@@ -109,12 +110,12 @@ export function slotBoxes(o: PlanObject): SlotBox[] {
   return out;
 }
 
-/** The objects that aren't locations, as boxes. `clearHeight` sizes walls and columns without a height. */
-export function solidBoxes(objects: PlanObject[], clearHeight: number): SolidBox[] {
+/** The objects that aren't locations, as boxes, in the theme's kind colours. `clearHeight` sizes walls and columns without a height. */
+export function solidBoxes(objects: PlanObject[], clearHeight: number, kinds: MapTokens['kinds']): SolidBox[] {
   const tall = clearHeight > 0 ? clearHeight : 9000;
   return objects.flatMap((o): SolidBox[] => {
     const rect = rectToFloor(o, 0, 0, o.width, o.depth);
-    const info = KINDS[o.kind];
+    const info = kinds[o.kind];
     const box = (z: number, h: number, opacity = 1, color = info.fill): SolidBox => ({ objectKey: o.objectKey, kind: o.kind, rect, z, h, color, opacity });
     switch (o.kind) {
       case 'WALL': return [box(0, o.height > 0 ? o.height : tall, 1, info.stroke)];

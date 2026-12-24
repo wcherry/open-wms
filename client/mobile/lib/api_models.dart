@@ -5257,6 +5257,37 @@ class ItemFreight {
       };
 }
 
+/// An item's units of measure, largest first (design.md §16.2).
+/// An item found by search: for pickers (the web app's item picker, design.md §9).
+class ItemMatch {
+  final String? defaultUom;
+  final String name;
+  /// Units in stock (not shipped, expired or removed), in all warehouses or the one asked for
+  final int onHand;
+  final String sku;
+
+  const ItemMatch({
+    this.defaultUom,
+    required this.name,
+    required this.onHand,
+    required this.sku,
+  });
+
+  factory ItemMatch.fromJson(Map<String, dynamic> json) => ItemMatch(
+        defaultUom: json['defaultUom'] == null ? null : json['defaultUom'] as String,
+        name: json['name'] as String,
+        onHand: (json['onHand'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'defaultUom': defaultUom,
+        'name': name,
+        'onHand': onHand,
+        'sku': sku,
+      };
+}
+
 /// One of an item's units.
 class ItemUom {
   final double? depth;

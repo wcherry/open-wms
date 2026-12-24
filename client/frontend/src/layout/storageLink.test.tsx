@@ -2,7 +2,9 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { vi } from 'vitest';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { AppThemeProvider } from '../theme';
+import { testQueryClient } from '../ui/testing';
 import WarehouseStoragePage from '../WarehouseStoragePage';
 
 function respond(body: unknown) {
@@ -25,9 +27,11 @@ describe('the storage page', () => {
     });
     render(
       <AppThemeProvider>
-        <MemoryRouter initialEntries={['/warehouse/3/storage?storage=41']}>
-          <Routes><Route path="/warehouse/:warehouseId/storage" element={<WarehouseStoragePage setNotification={() => undefined} />} /></Routes>
-        </MemoryRouter>
+        <QueryClientProvider client={testQueryClient()}>
+          <MemoryRouter initialEntries={['/warehouse/3/storage?storage=41']}>
+            <Routes><Route path="/warehouse/:warehouseId/storage" element={<WarehouseStoragePage />} /></Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
       </AppThemeProvider>,
     );
     const dialog = await screen.findByRole('dialog');

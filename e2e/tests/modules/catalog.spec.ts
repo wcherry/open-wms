@@ -11,7 +11,7 @@ test('add a location to a warehouse', async ({ page, api }) => {
   const name = unique('E2E SHELF');
   const scan = unique('SC');
   await page.goto(`/warehouse/${wh.id}/storage`);
-  await page.getByRole('button', { name: 'Create New' }).click();
+  await page.getByRole('button', { name: 'New location' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill(name);
   await dialog.getByLabel('Scan Code').fill(scan);

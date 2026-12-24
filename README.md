@@ -95,7 +95,9 @@ app, `login_admin()` / `login_user()` log in through `POST /api/login`, `bearer(
 header, and `expect_status()` checks a response and includes the body in the failure message.
 
 The web app's tests are Vitest with Testing Library (`cd client/frontend && yarn test run`), and the
-mobile app's are `flutter test` in `client/mobile`.
+mobile app's are `flutter test` in `client/mobile`. The web app's shared components are in
+`client/frontend/src/ui/`, with stories in Storybook: `yarn storybook` opens it on port 6006, and
+`yarn build-storybook` builds it into `storybook-static/` (CI keeps it as the `storybook` artifact).
 
 **End-to-end tests** run the built Docker image with its demo data, and drive it from a browser
 (Playwright) and from the Flutter app (`integration_test`):

@@ -1,32 +1,36 @@
+import { useAppTheme } from './theme';
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   Alert, Box, Button, FormControl, FormControlLabel, Switch, InputLabel, MenuItem, Paper, Select, Stack, Tab, Table, TableBody, TableCell, TableHead,
-  TableRow, Tabs, TextField, Typography,
+  TableRow, Tabs, Typography,
 } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
 import DownloadIcon from '@mui/icons-material/Download';
 import { useAuth } from './auth';
 import type { Permission } from './api-types';
-import { BaseProps, Load, Manifest, ManifestAddress, Pallet, Storage, Valuation, Warehouse, WorkerSummary } from './schema';
-import { api, errorMessage, fetchAll } from './service';
+import { Load, Manifest, ManifestAddress, Pallet, Storage, Valuation, Warehouse, WorkerSummary } from './schema';
+import { api, errorMessage } from './service';
 import { formatShortDate, formatShortDateTime } from './helper';
 import BarCode from './components/BarCode';
 import QRCode from './components/QRCode';
-import PanelBar from './components/PanelBar';
 import Page from './components/Page';
 import { BolView, LoadPackingLists } from './FreightDocs';
 import type { BillOfLading, CostOfGoodsShipped } from './api-types';
 import { AdjustmentsReport } from './Adjustments';
-import PaperBox from './components/PaperBox';
 import { VendorAccuracyReport } from './ReceiptParts';
 import { AbcReportView, SpaceReportView } from './SpaceParts';
+import {
+  DataTable, DateField, ErrorAlert, PageHeader, PaperSheet, SelectField, WarehouseSelect, formatDate, formatMoney, type Column,
+} from './ui';
+import { localeSettings } from './locale';
+import { addDays, localToday } from './zonedTime';
 
 const TABS = ['labels', 'valuation', 'cogs', 'timesheets', 'manifest', 'packing', 'adjustments', 'vendors', 'abc', 'space'] as const;
 type TabId = typeof TABS[number];
 /** Tabs whose report the server keeps to one permission (the rest are open to everyone). */
 const TAB_NEEDS: Partial<Record<TabId, Permission>> = { valuation: 'VIEW_FINANCIALS', cogs: 'VIEW_FINANCIALS', timesheets: 'MANAGE_WORKFORCE' };
-const money = (n?: number | null) => n == null ? '–' : n.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
+const money = (n?: number | null) => formatMoney(n);
 
 /** Downloads a file from the API (the session cookie goes along). */
 export async function download(url: string, fileName: string) {
@@ -43,31 +47,17 @@ export async function download(url: string, fileName: string) {
   URL.revokeObjectURL(link.href);
 }
 
-function WarehouseSelect({ warehouses, value, onChange, allowAll }: { warehouses: Warehouse[], value: number, onChange: (id: number) => void, allowAll?: boolean }) {
+function LoadSelect({ loads, value, onChange }: { loads: Load[], value: number, onChange: (id: number) => void }) {
   return (
-    <FormControl size="small" sx={{ minWidth: 180 }}>
-      <InputLabel id="report-warehouse">Warehouse</InputLabel>
-      <Select labelId="report-warehouse" label="Warehouse" value={value || (allowAll ? 0 : '')} onChange={(e) => onChange(Number(e.target.value))}>
-        {allowAll && <MenuItem value={0}>All</MenuItem>}
-        {warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-      </Select>
-    </FormControl>
+    <SelectField label="Load" value={value || null} onChange={(v) => onChange(v ?? 0)} minWidth={260}
+      options={loads.map((l) => ({ value: l.id!, label: `${l.referenceNumber || `Load ${l.id}`} · ${l.type === 'SHIPPING' ? 'out' : 'in'} · ${formatShortDate(l.expectedDelivery)}` }))} />
   );
 }
 
-function LoadSelect({ loads, value, onChange }: { loads: Load[], value: number, onChange: (id: number) => void }) {
-  return (
-    <FormControl size="small" sx={{ minWidth: 260 }}>
-      <InputLabel id="report-load">Load</InputLabel>
-      <Select labelId="report-load" label="Load" value={value || ''} onChange={(e) => onChange(Number(e.target.value))}>
-        {loads.map((l) => (
-          <MenuItem key={l.id} value={l.id}>
-            {l.referenceNumber || `Load ${l.id}`} · {l.type === 'SHIPPING' ? 'out' : 'in'} · {formatShortDate(l.expectedDelivery)}
-          </MenuItem>
-        ))}
-      </Select>
-    </FormControl>
-  );
+/** The first of this month and today, in the user's time zone. */
+function thisMonth() {
+  const today = localToday(localeSettings().timeZone);
+  return { first: `${today.slice(0, 8)}01`, today };
 }
 
 // ---------------------------------------------------------------- Labels and badges
@@ -75,24 +65,24 @@ function LoadSelect({ loads, value, onChange }: { loads: Load[], value: number, 
 type LabelKind = 'pallets' | 'locations' | 'badges';
 
 function Labels({ warehouses, loads }: { warehouses: Warehouse[], loads: Load[] }) {
+  const { paper } = useAppTheme().tokens;
   const [kind, setKind] = useState<LabelKind>('pallets');
-  const [warehouseId, setWarehouseId] = useState(0);
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
   const [loadId, setLoadId] = useState(0);
   const [pallets, setPallets] = useState<Pallet[]>([]);
   const [locations, setLocations] = useState<Storage[]>([]);
   const [workers, setWorkers] = useState<WorkerSummary[]>([]);
 
-  useEffect(() => { if (!warehouseId && warehouses[0]) setWarehouseId(warehouses[0].id); }, [warehouses]);
-  useEffect(() => { if (loadId) fetchAll(`/api/loads/${loadId}/pallets`).then(setPallets); }, [loadId]);
+  useEffect(() => { if (loadId) api('GET', `/api/loads/${loadId}/pallets`).then(setPallets).catch(() => setPallets([])); }, [loadId]);
   useEffect(() => {
     if (!warehouseId) return;
-    if (kind === 'locations') fetchAll(`/api/warehouses/${warehouseId}/storage`).then(setLocations);
-    if (kind === 'badges') fetchAll(`/api/warehouses/${warehouseId}/workers`).then(setWorkers);
+    if (kind === 'locations') api('GET', `/api/warehouses/${warehouseId}/storage`).then(setLocations).catch(() => setLocations([]));
+    if (kind === 'badges') api('GET', `/api/warehouses/${warehouseId}/workers`).then(setWorkers).catch(() => setWorkers([]));
   }, [kind, warehouseId]);
 
   const labels: React.ReactNode[] = kind === 'pallets'
     ? pallets.map((p) => (
-      <Box key={p.id} className="label" sx={{ border: '1px dashed #999', p: 1, width: 300, textAlign: 'center' }}>
+      <Box key={p.id} className="label" sx={{ border: 1, borderStyle: 'dashed', borderColor: paper.border, p: 1, width: 300, textAlign: 'center' }}>
         <Typography sx={{ fontWeight: 800 }}>{p.scanCode}</Typography>
         <Typography variant="caption">{(p.lots ?? []).map((l) => `${l.itemQty} × ${l.sku}`).join(', ')}</Typography>
         <BarCode uuid={p.scanCode} />
@@ -100,14 +90,14 @@ function Labels({ warehouses, loads }: { warehouses: Warehouse[], loads: Load[] 
     ))
     : kind === 'locations'
       ? locations.filter((l) => l.scanCode).map((l) => (
-        <Box key={l.id} className="label" sx={{ border: '1px dashed #999', p: 1, width: 300, textAlign: 'center' }}>
+        <Box key={l.id} className="label" sx={{ border: 1, borderStyle: 'dashed', borderColor: paper.border, p: 1, width: 300, textAlign: 'center' }}>
           <Typography sx={{ fontWeight: 800, fontSize: 20 }}>{l.name}</Typography>
           <Typography variant="caption">{[l.storageRegion, l.temperture != null ? `${l.temperture}°` : null].filter(Boolean).join(' · ')}</Typography>
           <BarCode uuid={l.scanCode!} />
         </Box>
       ))
       : workers.map((w) => (
-        <Box key={w.id} className="label" sx={{ border: '1px solid #333', borderRadius: 2, p: 2, width: 204, height: 324, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Box key={w.id} className="label" sx={{ border: 1, borderColor: paper.cut, borderRadius: 2, p: 2, width: 204, height: 324, textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between' }}>
           <Typography sx={{ fontWeight: 900, letterSpacing: 2 }}>OPENWMS</Typography>
           <Box>
             <Typography sx={{ fontWeight: 800, fontSize: 22 }}>{w.firstName}</Typography>
@@ -122,52 +112,51 @@ function Labels({ warehouses, loads }: { warehouses: Warehouse[], loads: Load[] 
   return (
     <>
       <Stack direction="row" spacing={2} className="no-print" sx={{ mb: 2, alignItems: 'center' }}>
-        <FormControl size="small" sx={{ minWidth: 180 }}>
-          <InputLabel id="label-kind">Print</InputLabel>
-          <Select labelId="label-kind" label="Print" value={kind} onChange={(e) => setKind(e.target.value as LabelKind)}>
-            <MenuItem value="pallets">Pallet labels (a load)</MenuItem>
-            <MenuItem value="locations">Location labels</MenuItem>
-            <MenuItem value="badges">Worker badges</MenuItem>
-          </Select>
-        </FormControl>
+        <SelectField label="Print" value={kind} onChange={(v) => setKind(v ?? 'pallets')} minWidth={200}
+          options={[
+            { value: 'pallets' as const, label: 'Pallet labels (a load)' },
+            { value: 'locations' as const, label: 'Location labels' },
+            { value: 'badges' as const, label: 'Worker badges' },
+          ]} />
         {kind === 'pallets'
           ? <LoadSelect loads={loads} value={loadId} onChange={setLoadId} />
-          : <WarehouseSelect warehouses={warehouses} value={warehouseId} onChange={setWarehouseId} />}
+          : <WarehouseSelect value={warehouseId} onChange={setWarehouseId} pickFirst />}
         <Button variant="contained" startIcon={<PrintIcon />} disabled={labels.length === 0} onClick={() => window.print()}>Print {labels.length}</Button>
       </Stack>
-      <PaperBox className="print-area label-sheet" sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, p: 1 }}>
+      <PaperSheet className="print-area label-sheet" sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, p: 1 }}>
         {labels.length === 0 ? <Typography className="no-print">Nothing to print yet.</Typography> : labels}
-      </PaperBox>
+      </PaperSheet>
     </>
   );
 }
 
 // ---------------------------------------------------------------- Inventory valuation
 
-function ValuationReport({ warehouses }: { warehouses: Warehouse[] }) {
-  const [warehouseId, setWarehouseId] = useState(0);
+function ValuationReport() {
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
   const [byLot, setByLot] = useState(false);
   const [valuation, setValuation] = useState<Valuation | null>(null);
-  const [error, setError] = useState('');
-  const query = `warehouseId=${warehouseId}&byLot=${byLot}`;
+  const [error, setError] = useState<unknown>(null);
+  const query = `warehouseId=${warehouseId ?? 0}&byLot=${byLot}`;
 
   useEffect(() => {
-    api<Valuation>('GET', `/api/reports/inventory-valuation?${query}`).then((v) => { setValuation(v); setError(''); }).catch((e) => setError(errorMessage(e)));
+    api<Valuation>('GET', `/api/reports/inventory-valuation?${query}`).then((v) => { setValuation(v); setError(null); }).catch(setError);
   }, [query]);
 
   return (
     <>
       <Stack direction="row" spacing={2} className="no-print" sx={{ mb: 2 }}>
-        <WarehouseSelect warehouses={warehouses} value={warehouseId} onChange={setWarehouseId} allowAll />
+        <WarehouseSelect value={warehouseId} onChange={setWarehouseId} all="All warehouses" />
         <FormControlLabel control={<Switch checked={byLot} onChange={(e) => setByLot(e.target.checked)} />} label="By lot" />
-        <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/reports/inventory-valuation?${query}&format=csv`, 'inventory-valuation.csv').catch((e) => setError(errorMessage(e)))}>CSV</Button>
+        <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/reports/inventory-valuation?${query}&format=csv`, 'inventory-valuation.csv').catch(setError)}>Download CSV</Button>
         <Button startIcon={<PrintIcon />} disabled={!valuation} onClick={() => window.print()}>Print</Button>
       </Stack>
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      <ErrorAlert error={error} sx={{ mb: 2 }} />
       {valuation && (
-        <PaperBox className="print-area">
-          <Typography variant="h6">Inventory valuation · {new Date().toLocaleDateString()}</Typography>
-          <Table size="small">
+        <PaperSheet className="print-area">
+          <Typography variant="h6">Inventory valuation · {formatDate(new Date())}</Typography>
+          {/* A printable: every row on paper, so a plain table rather than DataTable (it pages). */}
+          <Table size="small" aria-label="Inventory valuation">
             <TableHead><TableRow><TableCell>Warehouse</TableCell><TableCell>SKU</TableCell><TableCell>Item</TableCell><TableCell>{byLot ? 'Lot' : ''}</TableCell><TableCell>Method</TableCell>
               <TableCell align="right">Qty</TableCell><TableCell align="right">Unit cost</TableCell><TableCell align="right">Value</TableCell></TableRow></TableHead>
             <TableBody>
@@ -191,7 +180,7 @@ function ValuationReport({ warehouses }: { warehouses: Warehouse[] }) {
           <Typography variant="body2" color="text.secondary" className="no-print" sx={{ mt: 2 }}>
             Each warehouse values stock by its <i>costing_method</i> setting: STANDARD (the item's unit cost), FIFO (what each lot cost) or AVERAGE.
           </Typography>
-        </PaperBox>
+        </PaperSheet>
       )}
     </>
   );
@@ -199,50 +188,48 @@ function ValuationReport({ warehouses }: { warehouses: Warehouse[] }) {
 
 // ---------------------------------------------------------------- Cost of goods shipped
 
+type CogsRow = CostOfGoodsShipped['rows'][number] & { total?: boolean };
+
 /** What was shipped between two dates and what it cost; and the ledger with costs, for the ERP. */
-export function CogsReport({ warehouses }: { warehouses: Warehouse[] }) {
-  const today = new Date().toISOString().slice(0, 10);
-  const [warehouseId, setWarehouseId] = useState(0);
-  const [start, setStart] = useState(today.slice(0, 8) + '01');
+export function CogsReport() {
+  const [{ first, today }] = useState(thisMonth);
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  const [start, setStart] = useState(first);
   const [end, setEnd] = useState(today);
   const [report, setReport] = useState<CostOfGoodsShipped | null>(null);
-  const [error, setError] = useState('');
-  const query = `warehouseId=${warehouseId}&startDate=${start}&endDate=${end}`;
+  const [error, setError] = useState<unknown>(null);
+  const wid = warehouseId ?? 0;
+  const query = `warehouseId=${wid}&startDate=${start}&endDate=${end}`;
 
   useEffect(() => {
-    if (!start || !end) return;
-    api<CostOfGoodsShipped>('GET', `/api/reports/cost-of-goods-shipped?${query}`).then((r) => { setReport(r); setError(''); }).catch((e) => setError(errorMessage(e)));
-  }, [query, start, end]);
+    api<CostOfGoodsShipped>('GET', `/api/reports/cost-of-goods-shipped?${query}`).then((r) => { setReport(r); setError(null); }).catch(setError);
+  }, [query]);
+
+  // The total goes last, in bold; the columns don't sort so it stays there.
+  const rows: CogsRow[] | undefined = report ? (report.rows.length > 0
+    ? [...report.rows, { warehouseId: -1, warehouse: '', sku: '', name: '', qty: report.totalQty, cost: report.totalCost, qtyWithoutCost: 0, total: true }]
+    : []) : undefined;
+  const bold = (r: CogsRow, v: React.ReactNode) => (r.total ? <strong>{v}</strong> : v);
+  const columns: Column<CogsRow>[] = [
+    { id: 'warehouse', header: 'Warehouse', cell: (r) => (r.total ? <strong>Total</strong> : r.warehouse) },
+    { id: 'sku', header: 'SKU' },
+    { id: 'name', header: 'Item' },
+    { id: 'qty', header: 'Shipped', numeric: true, cell: (r) => bold(r, r.qty) },
+    { id: 'cost', header: 'Cost', numeric: true, cell: (r) => bold(r, `${money(r.cost)}${r.qtyWithoutCost > 0 ? ` (${r.qtyWithoutCost} without a cost)` : ''}`) },
+  ];
 
   return (
     <>
-      <Stack direction="row" spacing={2} className="no-print" sx={{ mb: 2 }}>
-        <WarehouseSelect warehouses={warehouses} value={warehouseId} onChange={setWarehouseId} allowAll />
-        <TextField size="small" type="date" label="From" value={start} onChange={(e) => setStart(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-        <TextField size="small" type="date" label="To" value={end} onChange={(e) => setEnd(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-        <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/reports/cost-of-goods-shipped?${query}&format=csv`, 'cost-of-goods-shipped.csv').catch((e) => setError(errorMessage(e)))}>CSV</Button>
-        <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/inventory/transactions?warehouseId=${warehouseId}&from=${start}&to=${end}&format=csv`, `inventory-ledger-${start}-to-${end}.csv`).catch((e) => setError(errorMessage(e)))}>
+      <Stack direction="row" spacing={2} className="no-print" sx={{ mb: 2, flexWrap: 'wrap', rowGap: 1 }}>
+        <WarehouseSelect value={warehouseId} onChange={setWarehouseId} all="All warehouses" />
+        <DateField label="From" value={start} onChange={(d) => d && setStart(d)} max={end} />
+        <DateField label="To" value={end} onChange={(d) => d && setEnd(d)} min={start} />
+        <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/inventory/transactions?warehouseId=${wid}&from=${start}&to=${end}&format=csv`, `inventory-ledger-${start}-to-${end}.csv`).catch(setError)}>
           Ledger CSV
         </Button>
       </Stack>
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-      {report && (
-        <Table size="small">
-          <TableHead><TableRow><TableCell>Warehouse</TableCell><TableCell>SKU</TableCell><TableCell>Item</TableCell><TableCell align="right">Shipped</TableCell><TableCell align="right">Cost</TableCell></TableRow></TableHead>
-          <TableBody>
-            {report.rows.length === 0 && <TableRow><TableCell colSpan={5}>Nothing shipped in these dates.</TableCell></TableRow>}
-            {report.rows.map((r) => (
-              <TableRow key={`${r.warehouseId}-${r.sku}`}>
-                <TableCell>{r.warehouse}</TableCell><TableCell>{r.sku}</TableCell><TableCell>{r.name}</TableCell><TableCell align="right">{r.qty}</TableCell>
-                <TableCell align="right">{money(r.cost)}{r.qtyWithoutCost > 0 ? ` (${r.qtyWithoutCost} without a cost)` : ''}</TableCell>
-              </TableRow>
-            ))}
-            <TableRow>
-              <TableCell colSpan={3}><b>Total</b></TableCell><TableCell align="right"><b>{report.totalQty}</b></TableCell><TableCell align="right"><b>{money(report.totalCost)}</b></TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-      )}
+      <DataTable label="Cost of goods shipped" columns={columns} rows={rows} rowKey={(r) => `${r.warehouseId}-${r.sku}`} loading={!report && !error}
+        error={error} empty="Nothing shipped in these dates." csvHref={`/api/reports/cost-of-goods-shipped?${query}&format=csv`} />
     </>
   );
 }
@@ -250,23 +237,25 @@ export function CogsReport({ warehouses }: { warehouses: Warehouse[] }) {
 // ---------------------------------------------------------------- Timesheet export
 
 function TimesheetExport() {
-  const monday = (() => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toISOString().slice(0, 10); })();
+  const [today] = useState(() => localToday(localeSettings().timeZone));
+  // Monday of this week: the weekday of a calendar day doesn't depend on the time zone.
+  const monday = addDays(today, -((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7));
   const [start, setStart] = useState(monday);
-  const [end, setEnd] = useState(new Date().toISOString().slice(0, 10));
-  const [error, setError] = useState('');
+  const [end, setEnd] = useState(today);
+  const [error, setError] = useState<unknown>(null);
 
   return (
     <Stack spacing={2}>
       <Typography>Every clock-in and clock-out between two dates, one row per punch, for payroll.</Typography>
       <Stack direction="row" spacing={2}>
-        <TextField size="small" type="date" label="From" value={start} onChange={(e) => setStart(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-        <TextField size="small" type="date" label="To" value={end} onChange={(e) => setEnd(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
+        <DateField label="From" value={start} onChange={(d) => d && setStart(d)} max={end} />
+        <DateField label="To" value={end} onChange={(d) => d && setEnd(d)} min={start} />
         <Button variant="contained" startIcon={<DownloadIcon />} disabled={!start || !end}
-          onClick={() => download(`/api/reports/timesheets?startDate=${start}&endDate=${end}`, `timesheets-${start}-to-${end}.csv`).then(() => setError('')).catch((e) => setError(errorMessage(e)))}>
+          onClick={() => download(`/api/reports/timesheets?startDate=${start}&endDate=${end}`, `timesheets-${start}-to-${end}.csv`).then(() => setError(null)).catch(setError)}>
           Download CSV
         </Button>
       </Stack>
-      {error && <Alert severity="error">{error}</Alert>}
+      <ErrorAlert error={error} />
     </Stack>
   );
 }
@@ -291,7 +280,7 @@ export function ManifestView({ manifest }: { manifest: Manifest }) {
   const { load } = manifest;
   const shipping = load.loadType === 'SHIPPING';
   return (
-    <PaperBox className="print-area" sx={{ p: 2 }}>
+    <PaperSheet className="print-area" sx={{ p: 2 }}>
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
         <Box>
           <Typography variant="h5" sx={{ fontWeight: 800 }}>{shipping ? 'Bill of Lading' : 'Receiving Manifest'}</Typography>
@@ -332,7 +321,7 @@ export function ManifestView({ manifest }: { manifest: Manifest }) {
           <Box key={s} sx={{ flex: 1, borderTop: '1px solid black', pt: 0.5 }}><Typography variant="caption">{s}</Typography></Box>
         ))}
       </Stack>
-    </PaperBox>
+    </PaperSheet>
   );
 }
 
@@ -391,7 +380,7 @@ function PackingListsReport({ loads, initialLoadId }: { loads: Load[], initialLo
 
 /** Reports and printables (design.md §14.5). `?tab=manifest&loadId=N` opens a load's manifest (`&format=vics` its
  * bill of lading); `?tab=packing&loadId=N` its packing lists. */
-export default function ReportsPage(_props: BaseProps) {
+export default function ReportsPage() {
   const [params, setParams] = useSearchParams();
   const { can } = useAuth();
   const allowed = (t: TabId) => !TAB_NEEDS[t] || can(TAB_NEEDS[t]!);
@@ -401,14 +390,14 @@ export default function ReportsPage(_props: BaseProps) {
   const [loads, setLoads] = useState<Load[]>([]);
 
   useEffect(() => {
-    fetchAll('/api/warehouses').then(setWarehouses);
-    fetchAll('/api/loads').then(setLoads);
+    api('GET', '/api/warehouses').then(setWarehouses).catch(() => setWarehouses([]));
+    api('GET', '/api/loads').then(setLoads).catch(() => setLoads([]));
   }, []);
 
   return (
     <Page>
       <Box className="no-print">
-        <PanelBar title="Reports & Printables">
+        <PageHeader title="Reports & printables">
           <Tabs value={tab} onChange={(_, t) => setParams({ tab: t })}>
             <Tab value="labels" label="Labels & badges" />
             {allowed('valuation') && <Tab value="valuation" label="Inventory valuation" />}
@@ -421,15 +410,15 @@ export default function ReportsPage(_props: BaseProps) {
             <Tab value="abc" label="ABC analysis" />
             <Tab value="space" label="Space utilization" />
           </Tabs>
-        </PanelBar>
+        </PageHeader>
       </Box>
       <Paper sx={{ p: 2 }}>
         {tab === 'labels' && <Labels warehouses={warehouses} loads={loads} />}
-        {tab === 'valuation' && <ValuationReport warehouses={warehouses} />}
-        {tab === 'cogs' && <CogsReport warehouses={warehouses} />}
+        {tab === 'valuation' && <ValuationReport />}
+        {tab === 'cogs' && <CogsReport />}
         {tab === 'timesheets' && <TimesheetExport />}
         {tab === 'manifest' && <ManifestReport loads={loads} initialLoadId={Number(params.get('loadId') ?? 0)} initialFormat={params.get('format') ?? ''} />}
-        {tab === 'adjustments' && <AdjustmentsReport warehouses={warehouses} />}
+        {tab === 'adjustments' && <AdjustmentsReport />}
         {tab === 'vendors' && <VendorAccuracyReport warehouses={warehouses} />}
         {tab === 'abc' && <AbcReportView warehouses={warehouses} />}
         {tab === 'space' && <SpaceReportView warehouses={warehouses} />}

@@ -1,178 +1,73 @@
-import React, { useState, useEffect } from 'react';
-import {Alert, Button, Checkbox, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, FormControlLabel, InputLabel, Select, MenuItem, Input, FilledInput, TextField} from '@mui/material';
-import { AuthUser, BaseProps, Storage, Dictionary, Warehouse } from './schema';
-import { api, errorMessage, fetchAll } from './service';
-import { formatPhoneNumberLive, getDict } from './helper';
+import React, { useEffect, useState } from 'react';
+import { Checkbox, FormControlLabel, Stack, TextField } from '@mui/material';
+import { Storage } from './schema';
+import { api } from './service';
+import { FormDialog, NumberField, SelectField } from './ui';
 
-import Chip from '@mui/material/Chip';
-import Autocomplete from '@mui/material/Autocomplete';
-
-const skills = ["Forklift", "Pallet Jack", "Maintanice"]; 
-
-
-interface StorageDetailsModalProps extends BaseProps {
-  value : Storage | null;
+interface StorageDetailsModalProps {
+  /** The location to edit, or null to add one. */
+  value: Storage | null;
   warehouseId: number;
-  onClose?: Function;
+  onClose?: () => void;
   show: boolean;
 }
 
-export default function WorkerDetailsModal({
-  value,
-  warehouseId,
-  onClose,
-  show,
-}: StorageDetailsModalProps) {
-  const [visible, setVisible] = useState(show);
-  const [readyToSave, setReadyToSave] = useState(false);
-  const [settings, setSettings] = useState<Dictionary<Dictionary<string>> | null>(null);
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [selectedWarehouse, setSelectedWarehouse] = useState<number>(0);
-  const [selectedShift, setSelectedShift] = useState<number>(1);
-  const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
-  const [storage, setStorage] = useState<Storage>({...value} as Storage);
-  const [error, setError] = useState('');
+// CROSS_DOCK: a lane for cross-docked stock, never a putaway suggestion (design.md §17.8).
+// QUARANTINE: takes held stock only (design.md §16.4).
+const SPACE_TYPES = [
+  { value: 'SHELF', label: 'Shelf' },
+  { value: 'RACK', label: 'Rack' },
+  { value: 'FLOOR', label: 'Floor' },
+  { value: 'CROSS_DOCK', label: 'Cross-dock lane' },
+  { value: 'QUARANTINE', label: 'Quarantine' },
+];
 
-  // const getUsers = async () => {
-  //   const users = await fetchAll(`/api/users?filter=workers`);
-  //   setUsers(users);
-  // };
+/** Adds or edits a storage location: its codes, size, map place and slotting limits. */
+export default function StorageDetailsModal({ value, warehouseId, onClose, show }: StorageDetailsModalProps) {
+  const [storage, setStorage] = useState<Storage>({} as Storage);
+  useEffect(() => { if (show) setStorage(value ? { ...value } : { spaceType: 'SHELF', capacity: 1 } as Storage); }, [show, value]);
+  const set = <K extends keyof Storage>(key: K, v: Storage[K]) => setStorage((s) => ({ ...s, [key]: v }));
+  const num = (key: 'shelfWidth' | 'shelfHeight' | 'shelfDepth' | 'temperture' | 'capacity', label: string, extra: { min?: number, integer?: boolean } = {}) => (
+    <NumberField label={label} value={storage[key] ?? null} onChange={(v) => set(key, v ?? undefined)} fullWidth {...extra} />
+  );
 
-  const getSettings = async () => {
-    const settings = await fetchAll(`/api/settings/warehouse`);
-    setSettings(settings);
+  const save = async () => {
+    const body = { ...storage, spaceType: storage.spaceType || 'SHELF', warehouseId };
+    if (storage.id) await api('PUT', `/api/warehouses/${warehouseId}/storage/${storage.id}`, body);
+    else await api('POST', `/api/warehouses/${warehouseId}/storage`, body);
+    onClose?.();
   };
 
-  const getWarehouses = async () => {
-    const warehouses = await fetchAll(`/api/warehouses`);
-    setWarehouses(warehouses);
-  };
-
-  const saveStorage = async () => {
-    const body = {...storage, spaceType: storage.spaceType || 'SHELF', warehouseId};
-    if (storage.id) {
-      await api('PUT', `/api/warehouses/${warehouseId}/storage/${storage.id}`, body);
-    } else {
-      await api('POST', `/api/warehouses/${warehouseId}/storage`, body);
-    }
-  }
-
-  useEffect(() => {
-    // getUsers();
-    getSettings();
-    getWarehouses();
-    setVisible(show);
-    setStorage(value ? {...value} : {spaceType: 'SHELF', capacity: 1} as Storage);
-    setError('');
-  }, [show, value]);
-
-  const handleSave = async () => {
-    try {
-      await saveStorage();
-    } catch (e) {
-      setError(errorMessage(e));
-      return;
-    }
-    setVisible(false);
-    onClose == null || onClose();
-  };
-
-  /** A whole number, or null when the field is blank. */
-  const optionalInt = (text: string) => (text.trim() === '' ? null : parseInt(text, 10));
-
-  const handleClose = () => {
-    setVisible(false);
-    onClose == null || onClose();
-  };
-
-  // const handleUserChange = (event: any) => {
-  //   console.log("User changed to " + event.target.value);
-  //   let user = users.filter((it) => event.target.value === it.username)[0];
-  //   setSelectedUser(() => user);
-  //   //setStorage({...worker, firstName: user.firstName, lastName: user.lastName});
-  // }
-
-  const handleRegisterUser = () => {
-    console.log("Register user clicked")
-  }
-
-  const handleWarehouseChange = (event: any) => {
-    let warehouse = event.target.value;
-    console.log("Warehouse changed to " + warehouse);
-    setSelectedWarehouse(() => parseInt(warehouse));
-    //setSelectedWarehouse(parseInt(warehouse));
-  }
-  
   return (
-    <Dialog open={visible} maxWidth="sm" fullWidth>
-      <DialogTitle>{value ? "Update Shelf" : "Create New Shelf"}</DialogTitle>
-      <DialogContent dividers>
-        <FormControl fullWidth margin='normal'>
-          <InputLabel htmlFor="storage-name">Name</InputLabel>
-          <Input id="storage-name" placeholder='Enter shelf name' value={storage.name} onChange={(event) => setStorage({...storage, name: event.target.value})}></Input>
-        </FormControl> 
-        <FormControl style={{width: "200px"}}>            
-          <InputLabel id="type-select-label">Type</InputLabel>
-          <Select
-            labelId="type-select-label"
-            id="type-select"
-            value={storage.spaceType || 'SHELF'}
-            label="Type"
-            onChange={(event) => setStorage({...storage, spaceType: String(event.target.value)})}
-            data-test-id="type-select"
-          >
-            {/* CROSS_DOCK: a lane for cross-docked stock, never a putaway suggestion (design.md §17.8) */}
-            {/* QUARANTINE: takes held stock only (design.md §16.4) */}
-            {['SHELF', 'RACK', 'FLOOR', 'CROSS_DOCK', 'QUARANTINE'].map((t) => <MenuItem key={t} value={t}>{t.replace('_', '-')}</MenuItem>)}
-          </Select>
-        </FormControl>   
-        <FormControl fullWidth margin='normal'>
-          <InputLabel htmlFor="storage-scan-code">Scan Code</InputLabel>
-          <Input id="storage-scan-code" placeholder='Enter scan code' value={storage.scanCode} onChange={(event) => setStorage({...storage,scanCode: event.target.value})}></Input>
-        </FormControl> 
-        <FormControl fullWidth margin='normal'>
-          <InputLabel htmlFor="storage-storage-region">Storage Region</InputLabel>
-          <Input id="storage-storage-region" placeholder='Enter putaway region, e.g. A1' value={storage.storageRegion ?? ''} onChange={(event) => setStorage({...storage, storageRegion: event.target.value})}></Input>
-        </FormControl> 
-        <FormControl fullWidth margin='normal'>
-          <InputLabel htmlFor="storage-shelf-width">Shelf Width</InputLabel>
-          <Input id="storage-shelf-width" placeholder='Enter shelf width' value={storage.shelfWidth} onChange={(event) => setStorage({...storage, shelfWidth: parseFloat(event.target.value||"0")})}></Input>
-        </FormControl> 
-        <FormControl fullWidth margin='normal'>
-          <InputLabel htmlFor="storage-shelf-height">Shelf Height</InputLabel>
-          <Input id="storage-shelf-height" placeholder='Enter shelf height' value={storage.shelfHeight} onChange={(event) => setStorage({...storage, shelfHeight: parseFloat(event.target.value||"0")})}></Input>
-        </FormControl> 
-        <FormControl fullWidth margin='normal'>
-          <InputLabel htmlFor="storage-shelf-depth">Shelf Depth</InputLabel>
-          <Input id="storage-shelf-depth" placeholder='Enter shelf depth' value={storage.shelfDepth} onChange={(event) => setStorage({...storage, shelfDepth: parseFloat(event.target.value||"0")})}></Input>
-        </FormControl> 
-        <FormControl fullWidth margin='normal'>
-          <InputLabel htmlFor="storage-temperature">Temperature</InputLabel>
-          <Input id="storage-temperature" placeholder='Enter temperature' value={storage.temperture} onChange={(event) => setStorage({...storage, temperture: Number(event.target.value)})}></Input>
-        </FormControl> 
-        <FormControl fullWidth margin='normal'>
-          <InputLabel htmlFor="storage-capacity-pallets">Capacity (pallets)</InputLabel>
-          <Input id="storage-capacity-pallets" type="number" value={storage.capacity ?? 1} onChange={(event) => setStorage({...storage, capacity: parseInt(event.target.value || '0', 10)})}></Input>
-        </FormControl>
-        <div style={{display: 'flex', gap: '8px'}}>
-          {(['mapX', 'mapY', 'mapWidth', 'mapHeight'] as const).map((field) => (
-            <TextField key={field} margin='normal' size='small' type='number' label={`Map ${field.replace('map', '')}`}
-              value={storage[field] ?? ''} onChange={(event) => setStorage({...storage, [field]: optionalInt(event.target.value)})} />
-          ))}
-        </div>
-        <div style={{display: 'flex', gap: '8px', alignItems: 'center'}}>
-          <TextField margin='normal' size='small' type='number' label='Level height' helperText='Shelf floor above the ground'
-            value={storage.levelHeight ?? ''} onChange={(event) => setStorage({...storage, levelHeight: event.target.value === '' ? null : Number(event.target.value)})} />
-          <TextField margin='normal' size='small' type='number' label='Max weight' helperText='Empty: not checked'
-            value={storage.maxWeight ?? ''} onChange={(event) => setStorage({...storage, maxWeight: event.target.value === '' ? null : Number(event.target.value)})} />
-          <FormControlLabel label='Slottable' control={<Checkbox checked={storage.slottable ?? true} onChange={(event) => setStorage({...storage, slottable: event.target.checked})} />} />
-        </div>
-        {error && <Alert severity="error">{error}</Alert>}
-      </DialogContent>
-      <DialogActions>
-        <Button variant="contained" color="primary" onClick={handleClose}>Close</Button>
-        <Button variant="contained" onClick={handleSave} disabled={readyToSave}>Save</Button>
-      </DialogActions>
-    </Dialog>
-  )
+    <FormDialog open={show} onClose={() => onClose?.()} title={value ? `Edit ${value.name ?? 'location'}` : 'New location'} submitLabel="Save location"
+      onSubmit={save} closeOnSuccess={false} submitDisabled={!storage.name?.trim()}>
+      <Stack direction="row" spacing={2}>
+        <TextField label="Name" required fullWidth value={storage.name ?? ''} onChange={(e) => set('name', e.target.value)} />
+        <SelectField label="Type" value={storage.spaceType || 'SHELF'} onChange={(v) => set('spaceType', v ?? 'SHELF')} options={SPACE_TYPES} size="medium" minWidth={200} />
+      </Stack>
+      <Stack direction="row" spacing={2}>
+        <TextField label="Scan code" fullWidth value={storage.scanCode ?? ''} onChange={(e) => set('scanCode', e.target.value)} />
+        <TextField label="Storage region" fullWidth placeholder="A putaway region, e.g. A1" value={storage.storageRegion ?? ''} onChange={(e) => set('storageRegion', e.target.value)} />
+      </Stack>
+      <Stack direction="row" spacing={2}>
+        {num('shelfWidth', 'Shelf width', { min: 0 })}
+        {num('shelfHeight', 'Shelf height', { min: 0 })}
+        {num('shelfDepth', 'Shelf depth', { min: 0 })}
+      </Stack>
+      <Stack direction="row" spacing={2}>
+        {num('capacity', 'Capacity (pallets)', { min: 0, integer: true })}
+        {num('temperture', 'Temperature')}
+      </Stack>
+      <Stack direction="row" spacing={1}>
+        {(['mapX', 'mapY', 'mapWidth', 'mapHeight'] as const).map((field) => (
+          <NumberField key={field} label={`Map ${field.replace('map', '')}`} integer value={storage[field] ?? null} onChange={(v) => set(field, v)} />
+        ))}
+      </Stack>
+      <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+        <NumberField label="Level height" min={0} helperText="Shelf floor above the ground" value={storage.levelHeight ?? null} onChange={(v) => set('levelHeight', v)} />
+        <NumberField label="Max weight" min={0} helperText="Empty: not checked" value={storage.maxWeight ?? null} onChange={(v) => set('maxWeight', v)} />
+        <FormControlLabel label="Slottable" control={<Checkbox checked={storage.slottable ?? true} onChange={(e) => set('slottable', e.target.checked)} />} />
+      </Stack>
+    </FormDialog>
+  );
 }

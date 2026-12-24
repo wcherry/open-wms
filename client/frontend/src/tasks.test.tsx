@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
 import { AuthProvider } from './auth';
 import TasksPage, { age, cancellable } from './TasksPage';
+import { ConfirmProvider, NotificationProvider } from './ui';
 
 type Call = { url: string; method: string; body?: any };
 
@@ -40,15 +41,14 @@ function mockApi() {
   return calls;
 }
 
-function show(permissions: string[], setNotification = vi.fn()) {
+function show(permissions: string[]) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuthProvider initial={{ user, permissions, tenant: 'default' } as any}>
-        <MemoryRouter><TasksPage setNotification={setNotification} /></MemoryRouter>
-      </AuthProvider>
+      <AuthProvider initial={{ user, permissions, tenant: 'default' } as any}><NotificationProvider><ConfirmProvider>
+        <MemoryRouter><TasksPage /></MemoryRouter>
+      </ConfirmProvider></NotificationProvider></AuthProvider>
     </QueryClientProvider>,
   );
-  return setNotification;
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -75,37 +75,37 @@ describe('tasks board', () => {
 
   it('holds and releases a task, and cannot hold one in progress', async () => {
     const calls = mockApi();
-    const notify = show(['MANAGE_OPERATIONS']);
+    show(['MANAGE_OPERATIONS']);
     await userEvent.click(await screen.findByLabelText('Hold task 21'));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('Task 21 held'));
+    expect(await screen.findByText('Task 21 held')).toBeInTheDocument();
     expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ url: '/api/tasks/21/hold' });
     await userEvent.click(screen.getByLabelText('Release task 22'));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('Task 22 released'));
+    expect(await screen.findByText('Task 22 released')).toBeInTheDocument();
     expect(screen.getByLabelText('Hold task 23')).toBeDisabled();
   });
 
   it('reassigns a task by dropping it on a worker', async () => {
     const calls = mockApi();
-    const notify = show(['MANAGE_OPERATIONS']);
+    show(['MANAGE_OPERATIONS']);
     const card = await screen.findByLabelText('Task 21: Pick 12 x S-1');
     const data = new Map<string, string>();
     const dataTransfer = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '', effectAllowed: '' };
     fireEvent.dragStart(card, { dataTransfer });
     fireEvent.dragOver(screen.getByLabelText('Worker Ann Picker'), { dataTransfer });
     fireEvent.drop(screen.getByLabelText('Worker Ann Picker'), { dataTransfer });
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('Task 21 given to Ann Picker'));
+    expect(await screen.findByText('Task 21 given to Ann Picker')).toBeInTheDocument();
     expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ url: '/api/tasks/21/assign', body: { userId: 3 } });
   });
 
   it('assigns, reprioritises and holds many at once in the list', async () => {
     const calls = mockApi();
-    const notify = show(['MANAGE_OPERATIONS']);
+    show(['MANAGE_OPERATIONS']);
     await screen.findByText('Pick 12 x S-1');
     await userEvent.click(screen.getByRole('button', { name: 'List' }));
     await userEvent.click(screen.getByLabelText('Select task 21'));
     await userEvent.click(screen.getByLabelText('Select task 22'));
     await userEvent.click(within(screen.getByLabelText('Bulk actions')).getByRole('button', { name: 'Priority 1' }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('2 tasks are priority 1'));
+    expect(await screen.findByText('2 tasks are priority 1')).toBeInTheDocument();
     expect(calls.find((c) => c.url === '/api/tasks/bulk')).toMatchObject({ method: 'PUT', body: { ids: [21, 22], action: 'PRIORITY', priority: 1 } });
     // Only moves, replenishments and counts can be cancelled here.
     expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);

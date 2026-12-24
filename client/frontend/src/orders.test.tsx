@@ -6,7 +6,9 @@ import { vi } from 'vitest';
 import { configureLocale } from './locale';
 import { AuthProvider } from './auth';
 import OrderDetailsModal from './OrderDetailsModal';
-import { canCancel, canHold, canPlan, emptyLine, progress, statusColor, toOrderDto } from './orders';
+import { canCancel, canHold, canPlan, emptyLine, progress, toOrderDto } from './orders';
+import { toneOf } from './ui/status';
+import { ConfirmProvider, NotificationProvider } from './ui';
 
 const order = {
   id: 7, warehouseId: 1, orderNumber: 'SO-7', customerName: 'Fresh Mart', priority: 2, status: 'NEW', shipMethod: 'LTL',
@@ -40,15 +42,14 @@ function mockApi() {
   return calls;
 }
 
-function show(permissions: string[], setNotification = vi.fn()) {
+function show(permissions: string[]) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuthProvider initial={session(permissions)}>
-        <OrderDetailsModal orderId={7} onClose={vi.fn()} setNotification={setNotification} />
-      </AuthProvider>
+      <AuthProvider initial={session(permissions)}><NotificationProvider><ConfirmProvider>
+        <OrderDetailsModal orderId={7} onClose={vi.fn()} />
+      </ConfirmProvider></NotificationProvider></AuthProvider>
     </QueryClientProvider>,
   );
-  return setNotification;
 }
 
 describe('order helpers', () => {
@@ -69,7 +70,7 @@ describe('order helpers', () => {
     expect([canHold('NEW'), canHold('ALLOCATED'), canHold('PICKING')]).toEqual([true, true, false]);
     expect([canCancel('PICKED'), canCancel('SHIPPED'), canCancel('CANCELLED')]).toEqual([true, false, false]);
     expect([canPlan('PARTIALLY_SHIPPED'), canPlan('ON_HOLD')]).toEqual([true, false]);
-    expect(statusColor('ON_HOLD')).toBe('warning');
+    expect(toneOf('ON_HOLD', 'order')).toBe('danger');
     expect(progress({ qtyOrdered: 20, qtyPlanned: 10, qtyAllocated: 10, qtyPicked: 4, qtyShipped: 0 })).toBe('planned 10 · allocated 10 · picked 4 · shipped 0 of 20');
   });
 });
@@ -92,11 +93,11 @@ describe('order dialog', () => {
 
   it('holds the order with a reason', async () => {
     const calls = mockApi();
-    const notify = show(['MANAGE_OPERATIONS']);
+    show(['MANAGE_OPERATIONS']);
     await screen.findByText('20 CS');
     await userEvent.type(screen.getByLabelText('Reason'), 'Credit check');
     await userEvent.click(screen.getByText('Hold'));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('Order held'));
+    expect(await screen.findByText('Order held')).toBeInTheDocument();
     const put = calls.find((c) => c.method === 'PUT')!;
     expect(put.url).toBe('/api/orders/7/status');
     expect(put.body).toEqual({ action: 'HOLD', reason: 'Credit check' });

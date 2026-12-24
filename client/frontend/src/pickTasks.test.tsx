@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
 import { AuthProvider } from './auth';
 import PickTasks from './PickTasks';
+import { ConfirmProvider, NotificationProvider } from './ui';
 
 const tasks = [
   { id: 11, warehouseId: 1, status: 'ASSIGNED', priority: 3, pickId: 1, loadId: 5, loadReference: 'OUT-5', orderNumber: 'SO-1', sku: 'S', itemName: 'Strawberries',
@@ -30,15 +31,14 @@ function mockApi() {
   return calls;
 }
 
-function show(permissions: string[], setNotification = vi.fn()) {
+function show(permissions: string[]) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuthProvider initial={{ user, permissions, tenant: 'default' } as any}>
-        <MemoryRouter><PickTasks warehouseId={1} setNotification={setNotification} /></MemoryRouter>
-      </AuthProvider>
+      <AuthProvider initial={{ user, permissions, tenant: 'default' } as any}><NotificationProvider><ConfirmProvider>
+        <MemoryRouter><PickTasks warehouseId={1} /></MemoryRouter>
+      </ConfirmProvider></NotificationProvider></AuthProvider>
     </QueryClientProvider>,
   );
-  return setNotification;
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -46,14 +46,14 @@ afterEach(() => vi.restoreAllMocks());
 describe('pick tasks', () => {
   it('lists live tasks and lets a supervisor reassign one', async () => {
     const calls = mockApi();
-    const notify = show(['MANAGE_OPERATIONS']);
+    show(['MANAGE_OPERATIONS']);
     expect(await screen.findByText('1 PL + 12 CS')).toBeInTheDocument();
     expect(calls.find((c) => c.url.startsWith('/api/tasks/picks'))!.url).toContain('status=OPEN%2CASSIGNED%2CIN_PROGRESS');
     expect(screen.getByText('10 short: Damaged')).toBeInTheDocument();
 
     await userEvent.click(within(screen.getByLabelText('Picker for task 11')).getByRole('combobox'));
     await userEvent.click(await screen.findByRole('option', { name: 'Ann Picker' }));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith('Task 11 given to Ann Picker'));
+    expect(await screen.findByText('Task 11 given to Ann Picker')).toBeInTheDocument();
     expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ url: '/api/tasks/11/assign', body: { userId: 3 } });
   });
 

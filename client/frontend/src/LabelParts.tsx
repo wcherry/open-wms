@@ -3,15 +3,14 @@
  * the dialog that labels a pallet at the dock, and printing several LPN labels at once.
  */
 import React, { useEffect, useState } from 'react';
-import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Typography,
-} from '@mui/material';
+import { Alert, Box, Button, Checkbox, FormControlLabel, Stack, Typography } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
 import DownloadIcon from '@mui/icons-material/Download';
 import { useBarcode } from '@createnextapp/react-barcode';
 import { api, errorMessage } from './service';
 import { download } from './ReportsPage';
 import type { LabelBarcode, PalletLabel } from './api-types';
+import { DetailDialog, ErrorAlert, Loading } from './ui';
 
 /** JsBarcode writes FNC1 as character 207; the server sends the GS1 group separator (0x1D). */
 export const toJsBarcode = (b: Pick<LabelBarcode, 'data' | 'gs1'>) => (b.gs1 ? b.data.replace(/\u001d/g, String.fromCharCode(207)) : b.data);
@@ -96,9 +95,8 @@ export function LabelDialog({ loadId, pallet, onClose, onLabelled }: {
     }
   };
   return (
-    <Dialog open onClose={onClose} maxWidth="sm">
-      <DialogTitle>Label pallet {pallet.scanCode || `#${pallet.id}`}</DialogTitle>
-      <DialogContent dividers>
+    <DetailDialog open onClose={onClose} maxWidth="sm" title={`Label pallet ${pallet.scanCode || `#${pallet.id}`}`}
+      actions={label ? <PrintButtons palletId={label.palletId} onError={setError} /> : <Button variant="outlined" onClick={make}>{hasCode && !replace ? 'Print its label' : 'Make label'}</Button>}>
         <Stack spacing={2}>
           {!label && (
             hasCode ? (
@@ -108,16 +106,11 @@ export function LabelDialog({ loadId, pallet, onClose, onLabelled }: {
               <Typography>This pallet has no bar code. It gets a new LPN that scans at once.</Typography>
             )
           )}
-          {error && <Alert severity="error">{error}</Alert>}
+          <ErrorAlert error={error || null} onClose={() => setError('')} />
           {label && <Alert severity="success">{label.message}{label.replacedCode ? ` (the old code is kept in the pallet's history)` : ''}</Alert>}
           {label && <Box className="print-area"><PalletLabelView label={label} /></Box>}
         </Stack>
-      </DialogContent>
-      <DialogActions className="no-print">
-        <Button onClick={onClose}>Close</Button>
-        {label ? <PrintButtons palletId={label.palletId} onError={setError} /> : <Button variant="contained" onClick={make}>{hasCode && !replace ? 'Print its label' : 'Make label'}</Button>}
-      </DialogActions>
-    </Dialog>
+    </DetailDialog>
   );
 }
 
@@ -129,18 +122,13 @@ export function PrintLabelsDialog({ ids, onClose }: { ids: number[], onClose: ()
     Promise.all(ids.map((id) => api<PalletLabel>('GET', `/api/pallets/${id}/label`))).then(setLabels).catch((e) => setError(errorMessage(e)));
   }, [ids]);
   return (
-    <Dialog open onClose={onClose} maxWidth="md">
-      <DialogTitle>LPN labels ({ids.length})</DialogTitle>
-      <DialogContent dividers>
-        {error && <Alert severity="error">{error}</Alert>}
-        <Stack className="print-area label-sheet" direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          {labels.map((l) => <PalletLabelView key={l.palletId} label={l} />)}
-        </Stack>
-      </DialogContent>
-      <DialogActions className="no-print">
-        <Button onClick={onClose}>Close</Button>
-        <PrintButtons palletId={labels.length === 1 ? labels[0].palletId : undefined} onError={setError} />
-      </DialogActions>
-    </Dialog>
+    <DetailDialog open onClose={onClose} maxWidth="md" title={`LPN labels (${ids.length})`}
+      actions={<PrintButtons palletId={labels.length === 1 ? labels[0].palletId : undefined} onError={setError} />}>
+      <ErrorAlert error={error || null} onClose={() => setError('')} sx={{ mb: 1 }} />
+      {labels.length === 0 && !error && <Loading label="Loading the labels" />}
+      <Stack className="print-area label-sheet" direction="row" spacing={2} sx={{ flexWrap: 'wrap', rowGap: 2 }}>
+        {labels.map((l) => <PalletLabelView key={l.palletId} label={l} />)}
+      </Stack>
+    </DetailDialog>
   );
 }

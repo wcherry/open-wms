@@ -8,6 +8,7 @@ import { AuthProvider, Session, useAuth } from './auth';
 import { AppThemeProvider } from './theme';
 import AccountSettingsPage from './AccountSettingsPage';
 import NavBar from './NavBar';
+import { ConfirmProvider, NotificationProvider } from './ui';
 
 function respond(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
@@ -27,7 +28,7 @@ function wrap(ui: React.ReactNode) {
     <QueryClientProvider client={client}>
       <AppThemeProvider>
         <MemoryRouter>
-          <AuthProvider initial={session}>{ui}<SessionName /></AuthProvider>
+          <AuthProvider initial={session}><NotificationProvider><ConfirmProvider>{ui}<SessionName /></ConfirmProvider></NotificationProvider></AuthProvider>
         </MemoryRouter>
       </AppThemeProvider>
     </QueryClientProvider>,
@@ -51,8 +52,7 @@ describe('account settings', () => {
     const saved = { ...user, firstName: 'Jo' };
     const fetch = vi.spyOn(window, 'fetch').mockImplementation(() =>
       respond({ user: saved, permissions: ['FLOOR_WORK'], tenant: 'default', isWorker: true }));
-    const setNotification = vi.fn();
-    wrap(<AccountSettingsPage setNotification={setNotification} />);
+    wrap(<AccountSettingsPage />);
 
     const save = screen.getByRole('button', { name: 'Save profile' });
     expect(save).toBeDisabled();
@@ -61,7 +61,7 @@ describe('account settings', () => {
     await userEvent.type(first, 'Jo');
     await userEvent.click(save);
 
-    await waitFor(() => expect(setNotification).toHaveBeenCalledWith('Profile saved'));
+    expect(await screen.findByText('Profile saved')).toBeInTheDocument();
     const [url, init] = fetch.mock.calls[0];
     expect(url).toBe('/api/me');
     expect(init?.method).toBe('PUT');
@@ -71,8 +71,7 @@ describe('account settings', () => {
 
   it('changes the password only when the new one is long enough and confirmed', async () => {
     const fetch = vi.spyOn(window, 'fetch').mockImplementation(() => respond({ id: 2, message: 'Password changed' }));
-    const setNotification = vi.fn();
-    wrap(<AccountSettingsPage setNotification={setNotification} />);
+    wrap(<AccountSettingsPage />);
 
     const change = screen.getByRole('button', { name: 'Change password' });
     await userEvent.type(screen.getByLabelText(/Current password/), 'old-password');
@@ -83,14 +82,14 @@ describe('account settings', () => {
 
     await userEvent.type(screen.getByLabelText(/Confirm new password/), 'd');
     await userEvent.click(change);
-    await waitFor(() => expect(setNotification).toHaveBeenCalledWith('Password changed'));
+    expect(await screen.findByText('Password changed')).toBeInTheDocument();
     expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toEqual({ currentPassword: 'old-password', newPassword: 'new-password' });
     expect(screen.getByLabelText(/Current password/)).toHaveValue('');
   });
 
   it("shows the server's reason when the change is refused", async () => {
     vi.spyOn(window, 'fetch').mockImplementation(() => respond({ message: 'The current password is wrong' }, 400));
-    wrap(<AccountSettingsPage setNotification={vi.fn()} />);
+    wrap(<AccountSettingsPage />);
     await userEvent.type(screen.getByLabelText(/Current password/), 'wrong');
     await userEvent.type(screen.getByLabelText(/^New password/), 'new-password');
     await userEvent.type(screen.getByLabelText(/Confirm new password/), 'new-password');
@@ -100,7 +99,7 @@ describe('account settings', () => {
 
   it('includes the appearance choices', () => {
     vi.spyOn(window, 'fetch').mockImplementation(() => respond({}));
-    wrap(<AccountSettingsPage setNotification={vi.fn()} />);
+    wrap(<AccountSettingsPage />);
     expect(screen.getByRole('button', { name: 'Dark' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Compact' })).toBeInTheDocument();
   });

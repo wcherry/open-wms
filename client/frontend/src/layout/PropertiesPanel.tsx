@@ -6,6 +6,7 @@ import {
 import { Delete, RotateRight, BookmarkAdd } from '@mui/icons-material';
 import { footprint, KINDS, PlanObject, previewNames, Props, slotCount, TEMPLATE_HELP } from './shapes';
 import { fromDisplay, toDisplay, unitLabel, Units } from './units';
+import { formatNumber } from '../ui';
 
 type Option = { id: number; name: string };
 
@@ -175,7 +176,7 @@ export default function PropertiesPanel({ object: o, units, editable, docks, spa
           <NumberField label="Temperature" value={p.temperature ?? null} disabled={ro} onCommit={(v) => setProps({ temperature: v })}
             helperText="Empty: the zone it is in decides" />
           <Box aria-label="Location names">
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>{count.toLocaleString()} location{count === 1 ? '' : 's'}</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>{formatNumber(count)} location{count === 1 ? '' : 's'}</Typography>
             {preview?.error
               ? <Typography variant="body2" color="error">{preview.error}</Typography>
               : <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace' }}>

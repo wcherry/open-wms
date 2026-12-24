@@ -4,7 +4,7 @@ This roadmap adds **Storybook** to the web client and builds a **common set of U
 
 It is modelled on Neutrino's `@neutrino/ui` package: Storybook 10 with `@storybook/react-vite`, the a11y and themes addons, a toolbar to switch themes, and about 35 stories grouped as Primitives, Inputs, Feedback, Containers, Navigation and Display. The parts worth copying and the parts that don't fit are in section 2. The rules the components carry are in **[ui-ux-standards.md](../ui-ux-standards.md)**, which this group writes and its components follow.
 
-**Status (2026-12-23):** planned; not started. **Decisions (2026-12-23):** every recommendation in section 6 is accepted:
+**Status (2026-12-23):** M1–M7 built on `feat/ui-components`, not yet merged. Storybook 11.1 with 11 story files run as tests in light and dark mode with axe; 25 components in `src/ui/`; every page moved onto them, the old shared components deleted and `setNotification` gone; guard tests keep it that way. What differs from the plan is in section 8. **Decisions (2026-12-23):** every recommendation in section 6 is accepted:
 - **D1:** components live in **`client/frontend/src/ui/`**, a folder in the app, not a package.
 - **D2:** `ui/` **wraps MUI**; no primitives of our own.
 - **D3:** stories run as tests through **`composeStories` in the jsdom Vitest setup**, with an axe check; `@storybook/addon-vitest` later if jsdom limits it.
@@ -203,3 +203,29 @@ Each was proposed with a recommendation; all were accepted on 2026-12-23:
 - **A too-clever `DataTable`.** One component for 89 tables can grow every option. Mitigation: build it from the pilot pages' needs, keep a `cell` render prop for the unusual, and leave very special tables (the floor map's legend, the dock schedule grid) as they are.
 - **Stories going stale.** Mitigation: stories run as tests (D3), and M7's lint rule requires one per `ui/` component.
 - **Token gaps in themes.** New token groups (status, chart, map) must be filled for every registered theme and mode. Mitigation: the `ThemeTokens` type makes them required, and a test checks contrast for each.
+
+## 8. As built (2026-12-23)
+
+Where the build differs from the plan above:
+
+- **Storybook 11.1**, not 10: it is the version that supports Vite 8 and React 19. Its Docs tables need TypeScript 7.1, so the client moved from 7.0.2 to 7.1.2.
+- **No `@storybook/addon-themes`.** The Theme, Mode and Density toolbars are Storybook globals that feed the real `AppThemeProvider` (`.storybook/preview.tsx`), which the addon would only have wrapped.
+- **Guard rails are tests, not ESLint** (M7). `ui/hygiene.test.ts` checks, over the source: no colour literals outside `theme/`; no `toLocaleString` or `toLocaleDateString` outside `locale.ts`; no MUI `Dialog*` import outside `ui/`; no MUI `Table*` import outside `ui/` except a named list of editable grids and printables, each with a comment saying why; and a story for every component `ui/index.ts` exports. They run in the existing `web` job with no new dependencies. ESLint with `jsx-a11y` is still open (known-issues.md); the stories' axe check and Group K's axe smoke cover accessibility meanwhile.
+- **Components the plan didn't list:**
+  - `DetailDialog`, for a dialog that shows one thing (a load, an order, an exception) with its actions; `FormDialog` stays for dialogs that are forms.
+  - `PaperSheet` (was `components/PaperBox`), the light sheet a printable sits on in dark mode.
+  - `WarehouseSelect`, beside `ItemPicker` and `LocationPicker`.
+  - `DataTable` gained `isCurrent` (the open row of a master–detail page) and `rowTone`.
+- **`GET /api/items`** was added for `ItemPicker` (search by SKU or name, with what's on hand), with two backend tests.
+- **Toasts:** `useNotify()` replaces `setNotification`. A new toast replaces the one on screen instead of queueing behind it.
+- **Editable grids stay plain tables:** an item's units, the receiving count, an order's and a load's lines, dock hours, labor standards, settings and the shift schedule. Printables stay too: bills of lading, packing lists, the manifest and the valuation report. `DataTable` sorts and pages, which neither wants.
+- **Behaviour changes** that came with the components:
+  - These now ask first: cancelling a load, a pick, an order, a move task, a count, a transfer, a work order or an appointment; releasing a hold; retiring a carton type or a pick face; disabling a user; deactivating a carrier user; revoking an API key; removing a webhook, a dock, a yard spot or a dock closure; and discarding a layout draft.
+  - Empty values show an em dash (—), not an en dash.
+  - Every report's CSV control is named **Download CSV**; dock schedule appointments are named by what they show ("DEMO-PO-1 · Demo Freight Lines, appointment 10", WCAG 2.5.3) and take the keyboard; and the dashboard's exception list is a proper list.
+  - E2E specs changed to match: the em dash (inventory), the order status option "Shipped" (outbound), the slotting checkboxes "Select move of …", the CSV names (admin), and the confirmations before revoking a key and removing a webhook (integrations). The axe spec now prints each offending node's HTML.
+  - Calendar days come from the user's time zone (`localToday`), not UTC (`toISOString().slice(0, 10)`).
+  - The Workers page's **Add worker** dialog picks a user account and no longer pretends to edit an existing worker: the server has no worker update yet, so an existing worker opens read-only (known-issues.md). Its Last name field had been writing the first name.
+  - The Schedule page's Skill filter works; before, it was fixed at "All".
+  - `FormDialog` focuses the first field when it opens, unless the user has already clicked into one.
+  - The unused time-frame filter (`TimeFrameDropdown`) was deleted with the other old components; the Exceptions page keeps its time-frame filter as a `SelectField`, as the server supports it there.

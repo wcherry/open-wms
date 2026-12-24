@@ -15,6 +15,40 @@ export type ColorMode = 'light' | 'dark';
 export type ColorModePreference = ColorMode | 'system';
 export type DensityId = 'compact' | 'normal' | 'spacious';
 
+/** What a status means, whatever its words (ui-ux-standards.md §4): one status, one tone, everywhere. */
+export type StatusTone = 'neutral' | 'info' | 'progress' | 'success' | 'warning' | 'danger';
+export const STATUS_TONES: readonly StatusTone[] = ['neutral', 'info', 'progress', 'success', 'warning', 'danger'];
+
+/** A tone's colours: a solid fill (marks, blocks, dots) with its text, and a soft fill for chips with its text. */
+export interface ToneColors { fill: string; onFill: string; soft: string; onSoft: string }
+
+/** The kinds of object on a layout plan (layout/shapes.ts): each has its own fill and outline. */
+export type PlanKind = 'ZONE' | 'RACK_RUN' | 'SHELF_UNIT' | 'FLOOR_BLOCK' | 'AISLE' | 'DOCK_DOOR' | 'STAGING_LANE'
+  | 'QUARANTINE_AREA' | 'WALL' | 'COLUMN' | 'SPACE';
+
+/** Floor drawings: the floor map, the layout plan and its 3D view. */
+export interface MapTokens {
+  background: string;
+  border: string;
+  /** Text drawn on the map, and on the region fills. */
+  label: string;
+  /** A location's outline, and the outline of one that is full. */
+  outline: string;
+  /** Storage regions, in fixed order (never cycled past the end: the last repeats). */
+  regions: string[];
+  unassigned: string;
+  yard: { fill: string; stroke: string; label: string };
+  /** Dock doors with open loads, and idle ones; `onDoor` is the text on both. */
+  door: { busy: string; idle: string; onDoor: string };
+  /** The plan's guide lines (aisle centres) and flow arrows, and text on dark kinds (walls, doors). */
+  guide: string;
+  arrow: string;
+  onDark: string;
+  kinds: Record<PlanKind, { fill: string; stroke: string }>;
+  /** The 3D view's light: from the sky, from the ground. */
+  scene: { sky: string; ground: string };
+}
+
 /** The colours a theme gives for one colour mode. Components read these, never raw hex values. */
 export interface ThemeTokens {
   /** The page behind everything. */
@@ -38,9 +72,20 @@ export interface ThemeTokens {
   error: string;
   info: string;
   /** The top bar. */
-  nav: { background: string; text: string; hover: string; activeBackground: string; activeText: string };
+  nav: {
+    background: string; text: string; hover: string; hoverText: string; activeBackground: string; activeText: string;
+    /** The product name, and the account button's initials. */
+    brand: string; avatarBackground: string; avatarText: string;
+  };
   /** The strip of a section's pages under the top bar. */
   subnav: { background: string; text: string; activeText: string; indicator: string; border: string };
+  /** Status tones (ui/status.ts maps each status to one). */
+  status: Record<StatusTone, ToneColors>;
+  /** Charts: series in fixed order (ui-ux-standards.md §12), grid lines and axes. */
+  chart: { series: string[]; grid: string; axis: string };
+  map: MapTokens;
+  /** Content that stands for paper (labels, manifests): the same in both modes, as it prints. */
+  paper: { background: string; text: string; border: string; cut: string };
 }
 
 export interface ThemeDefinition {

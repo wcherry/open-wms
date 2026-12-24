@@ -1,252 +1,204 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Alert, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel, FormGroup,
-  InputLabel, MenuItem, Paper, Select, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
-} from '@mui/material';
-import { BaseProps, CycleCount, CycleCountDetail, Storage, Warehouse } from './schema';
-import { api, errorMessage, fetchAll } from './service';
-import { formatShortDateTime } from './helper';
-import PanelBar from './components/PanelBar';
+import { Button, Stack, TextField, Typography } from '@mui/material';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CycleCount, CycleCountDetail, Storage, Warehouse } from './schema';
+import { api } from './service';
 import Page from './components/Page';
 import { UnitSelect } from './ItemUnits';
+import { localeSettings } from './locale';
+import { localToday } from './zonedTime';
+import {
+  DataTable, DateField, DateTime, DetailDialog, ErrorAlert, FormDialog, Loading, PageHeader, SearchField, Section, SelectField, StatusChip,
+  WarehouseSelect, formatDay, useConfirm, useNotify, type Column, type RowKey,
+} from './ui';
 
-const STATUSES = ['PENDING', 'COUNTED', 'CANCELLED', 'ALL'];
+const STATUSES = ['PENDING', 'COUNTED', 'CANCELLED'] as const;
+const today = () => localToday(localeSettings().timeZone);
 
-function StatusChip({ count }: { count: CycleCount }) {
+function CountStatus({ count }: { count: CycleCount }) {
   if (count.status === 'COUNTED') {
-    return <Chip size="small" color={count.variances ? 'warning' : 'success'} label={count.variances ? `${count.variances} variances` : 'Matched'} />;
+    return <StatusChip status="COUNTED" kind="count" tone={count.variances ? 'warning' : 'success'} label={count.variances ? `${count.variances} variances` : 'matched'} />;
   }
-  return <Chip size="small" color={count.status === 'PENDING' ? 'info' : 'default'} label={count.status.toLowerCase()} />;
+  return <StatusChip status={count.status} kind="count" />;
 }
 
 /** Picks locations of a warehouse to count, and the day. */
-function ScheduleDialog({ show, warehouses, onClose, setNotification }: {
-  show: boolean, warehouses: Warehouse[], onClose: (changed: boolean) => void, setNotification: (m: string) => void,
-}) {
-  const [warehouseId, setWarehouseId] = useState(0);
-  const [locations, setLocations] = useState<Storage[]>([]);
-  const [chosen, setChosen] = useState<number[]>([]);
-  const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (show) {
-      setWarehouseId(warehouses[0]?.id ?? 0);
-      setChosen([]);
-      setError('');
-    }
-  }, [show, warehouses]);
-
-  useEffect(() => {
-    if (warehouseId) fetchAll(`/api/warehouses/${warehouseId}/storage`).then(setLocations);
-  }, [warehouseId]);
+function ScheduleDialog({ show, onClose }: { show: boolean, onClose: (changed: boolean) => void }) {
+  const notify = useNotify();
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  const [chosen, setChosen] = useState<Set<RowKey>>(new Set());
+  const [day, setDay] = useState<string | null>(today);
+  const [search, setSearch] = useState('');
+  const locations = useQuery({
+    queryKey: ['storage', warehouseId],
+    enabled: show && !!warehouseId,
+    queryFn: () => api<Storage[]>('GET', `/api/warehouses/${warehouseId}/storage`),
+  });
+  useEffect(() => { if (show) { setChosen(new Set()); setSearch(''); setDay(today()); } }, [show]);
+  const q = search.trim().toLowerCase();
+  const shown = locations.data?.filter((l) => !q || `${l.name} ${l.scanCode}`.toLowerCase().includes(q));
 
   const save = async () => {
-    try {
-      const result = await api<{ created: number[], skipped: number[] }>('POST', '/api/cycle-counts', { warehouseId, storageIds: chosen, scheduledFor: day });
-      setNotification(`Scheduled ${result.created.length} counts${result.skipped.length ? `; ${result.skipped.length} locations already had one` : ''}`);
-      onClose(true);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
+    const result = await api<{ created: number[], skipped: number[] }>('POST', '/api/cycle-counts', { warehouseId, storageIds: [...chosen], scheduledFor: day });
+    notify(`Scheduled ${result.created.length} counts${result.skipped.length ? `; ${result.skipped.length} locations already had one` : ''}`);
+    onClose(true);
   };
 
   return (
-    <Dialog open={show} maxWidth="sm" fullWidth onClose={() => onClose(false)}>
-      <DialogTitle>Schedule cycle counts</DialogTitle>
-      <DialogContent dividers>
-        <Stack spacing={2} sx={{ mt: 1 }}>
-          <Stack direction="row" spacing={2}>
-            <FormControl fullWidth>
-              <InputLabel id="count-warehouse">Warehouse</InputLabel>
-              <Select labelId="count-warehouse" label="Warehouse" value={warehouseId || ''} onChange={(e) => { setWarehouseId(Number(e.target.value)); setChosen([]); }}>
-                {warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-              </Select>
-            </FormControl>
-            <TextField type="date" label="Count on" value={day} onChange={(e) => setDay(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-          </Stack>
-          <Stack direction="row" spacing={1}>
-            <Button size="small" onClick={() => setChosen(locations.map((l) => l.id!))}>All</Button>
-            <Button size="small" onClick={() => setChosen([])}>None</Button>
-          </Stack>
-          <FormGroup>
-            {locations.map((l) => (
-              <FormControlLabel key={l.id} label={`${l.name} (${l.scanCode})`} control={
-                <Checkbox checked={chosen.includes(l.id!)} onChange={(e) => setChosen(e.target.checked ? [...chosen, l.id!] : chosen.filter((id) => id !== l.id))} />
-              } />
-            ))}
-          </FormGroup>
-          {error && <Alert severity="error">{error}</Alert>}
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={() => onClose(false)}>Cancel</Button>
-        <Button variant="contained" disabled={chosen.length === 0} onClick={save}>Schedule {chosen.length || ''}</Button>
-      </DialogActions>
-    </Dialog>
+    <FormDialog open={show} onClose={() => onClose(false)} title="Schedule cycle counts" submitLabel={`Schedule ${chosen.size || ''} counts`.replace('  ', ' ')}
+      onSubmit={save} submitDisabled={chosen.size === 0 || !day} closeOnSuccess={false}>
+      <Stack direction="row" spacing={2}>
+        <WarehouseSelect value={warehouseId} onChange={(id) => { setWarehouseId(id); setChosen(new Set()); }} pickFirst required size="medium" fullWidth />
+        <DateField label="Count on" value={day} onChange={setDay} min={today()} required size="medium" />
+      </Stack>
+      <SearchField value={search} onChange={setSearch} label="Find a location" />
+      <DataTable label="Locations to count" rows={shown} rowKey={(l) => l.id!} loading={!!warehouseId && locations.isPending} error={locations.error}
+        rowLabel={(l) => l.name ?? l.scanCode ?? ''} maxHeight={320} empty="No locations match."
+        selection={{ selected: chosen, onChange: setChosen }}
+        columns={[
+          { id: 'name', header: 'Location', sortable: true },
+          { id: 'scanCode', header: 'Scan code' },
+          { id: 'storageRegion', header: 'Region', cell: (l) => l.storageRegion ?? '' },
+        ]} />
+    </FormDialog>
   );
 }
 
 /** Enters the counted quantities for a pending count, or shows a finished one. */
-function CountDialog({ countId, onClose, setNotification }: { countId: number | null, onClose: (changed: boolean) => void, setNotification: (m: string) => void }) {
-  const [detail, setDetail] = useState<CycleCountDetail | null>(null);
+function CountDialog({ countId, onClose }: { countId: number | null, onClose: (changed: boolean) => void, }) {
+  const notify = useNotify();
+  const confirm = useConfirm();
   const [counted, setCounted] = useState<Record<number, string>>({});
   const [units, setUnits] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
+  const detail = useQuery({
+    queryKey: ['cycle-count', countId],
+    enabled: !!countId,
+    queryFn: () => api<CycleCountDetail>('GET', `/api/cycle-counts/${countId}`),
+  });
 
-  useEffect(() => {
-    setDetail(null);
-    setCounted({});
-    setUnits({});
-    setNotes('');
-    setError('');
-    if (countId) api<CycleCountDetail>('GET', `/api/cycle-counts/${countId}`).then(setDetail).catch((e) => setError(errorMessage(e)));
-  }, [countId]);
+  useEffect(() => { setCounted({}); setUnits({}); setNotes(''); setError(null); }, [countId]);
 
   if (!countId) return null;
-  const pending = detail?.status === 'PENDING';
-  const complete = !!detail && detail.lines.every((l) => /^\d+$/.test(counted[l.lotId] ?? ''));
+  const d = detail.data;
+  const pending = d?.status === 'PENDING';
+  const complete = !!d && d.lines.every((l) => /^\d+$/.test(counted[l.lotId] ?? ''));
 
   const submit = async () => {
-    if (!detail) return;
-    try {
-      const result = await api<CycleCountDetail>('PUT', `/api/cycle-counts/${detail.id}`, {
-        lines: detail.lines.map((l) => ({ lotId: l.lotId, countedQty: Number(counted[l.lotId]), uom: units[l.lotId] || undefined })),
-        notes: notes.trim() || undefined,
-      });
-      setNotification(result.variances ? `Counted; ${result.variances} variances raised as an exception` : 'Counted; everything matched');
-      onClose(true);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
+    if (!d) return;
+    const result = await api<CycleCountDetail>('PUT', `/api/cycle-counts/${d.id}`, {
+      lines: d.lines.map((l) => ({ lotId: l.lotId, countedQty: Number(counted[l.lotId]), uom: units[l.lotId] || undefined })),
+      notes: notes.trim() || undefined,
+    });
+    notify(result.variances ? `Counted; ${result.variances} variances raised as an exception` : 'Counted; everything matched');
+    onClose(true);
   };
 
   const cancel = async () => {
+    if (!(await confirm({ title: `Cancel the count of ${d?.storageName ?? 'this location'}?`, confirmLabel: 'Cancel count', cancelLabel: 'Keep count',
+      body: 'Nothing is recorded; schedule it again to count it later.' }))) return;
     try {
       await api('DELETE', `/api/cycle-counts/${countId}`);
-      setNotification('Count cancelled');
+      notify('Count cancelled');
       onClose(true);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(e);
     }
   };
 
-  return (
-    <Dialog open maxWidth="md" fullWidth onClose={() => onClose(false)}>
-      <DialogTitle>Count {detail?.storageName ?? ''} {detail && <StatusChip count={detail} />}</DialogTitle>
-      <DialogContent dividers>
-        {detail && (
-          <>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-              Scheduled for {detail.scheduledFor}
-              {detail.countedByName ? ` · counted by ${detail.countedByName}` : ''}
-              {detail.countedAt ? ` on ${formatShortDateTime(new Date(detail.countedAt))}` : ''}
-              {pending ? ' · count what is on the shelf; the expected quantities show once the count is submitted' : ''}
-            </Typography>
-            <Table size="small">
-              <TableHead><TableRow><TableCell>Pallet</TableCell><TableCell>SKU</TableCell><TableCell>Item</TableCell><TableCell>Expected</TableCell><TableCell>Counted</TableCell></TableRow></TableHead>
-              <TableBody>
-                {detail.lines.length === 0 && <TableRow><TableCell colSpan={5}>No stock is recorded here; submit an empty count to confirm.</TableCell></TableRow>}
-                {detail.lines.map((l) => {
-                  const off = l.countedQty != null && l.countedQty !== l.expectedQty;
-                  return (
-                    <TableRow key={l.lotId}>
-                      <TableCell>{l.palletScanCode ?? '–'}</TableCell>
-                      <TableCell>{l.sku}</TableCell>
-                      <TableCell>{l.name}</TableCell>
-                      <TableCell>{pending ? '–' : l.expectedQty}</TableCell>
-                      <TableCell>
-                        {pending ? (
-                          <Stack direction="row" spacing={1}>
-                            <TextField size="small" sx={{ width: 100 }} slotProps={{ htmlInput: { inputMode: 'numeric', 'aria-label': `Counted for lot ${l.lotId}` } }}
-                              value={counted[l.lotId] ?? ''} onChange={(e) => setCounted({ ...counted, [l.lotId]: e.target.value.replace(/\D/g, '') })} />
-                            <UnitSelect sku={l.sku} value={units[l.lotId] ?? ''} onChange={(code) => setUnits({ ...units, [l.lotId]: code })} />
-                          </Stack>
-                        ) : <Typography sx={{ color: off ? 'warning.main' : undefined, fontWeight: off ? 700 : 400 }}>{l.countedQty ?? '–'}</Typography>}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-            {pending ? <TextField fullWidth size="small" sx={{ mt: 2 }} label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
-              : detail.notes && <Typography sx={{ mt: 2 }}>Notes: {detail.notes}</Typography>}
-          </>
-        )}
-        {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
-      </DialogContent>
-      <DialogActions>
-        {pending && <Button color="error" onClick={cancel}>Cancel count</Button>}
-        <Button onClick={() => onClose(false)}>Close</Button>
-        {pending && <Button variant="contained" disabled={!complete} onClick={submit}>Submit count</Button>}
-      </DialogActions>
-    </Dialog>
+  type Line = CycleCountDetail['lines'][number];
+  const columns: Column<Line>[] = [
+    { id: 'palletScanCode', header: 'Pallet', cell: (l) => l.palletScanCode ?? '—' },
+    { id: 'sku', header: 'SKU' },
+    { id: 'name', header: 'Item' },
+    { id: 'expectedQty', header: 'Expected', numeric: true, cell: (l) => (pending ? '—' : l.expectedQty) },
+    { id: 'countedQty', header: 'Counted', cell: (l) => (pending ? (
+      <Stack direction="row" spacing={1}>
+        <TextField size="small" sx={{ width: 100 }} slotProps={{ htmlInput: { inputMode: 'numeric', 'aria-label': `Counted for lot ${l.lotId}` } }}
+          value={counted[l.lotId] ?? ''} onChange={(e) => setCounted({ ...counted, [l.lotId]: e.target.value.replace(/\D/g, '') })} />
+        <UnitSelect sku={l.sku} value={units[l.lotId] ?? ''} onChange={(code) => setUnits({ ...units, [l.lotId]: code })} />
+      </Stack>
+    ) : (
+      <Typography component="span" sx={{ fontWeight: l.countedQty != null && l.countedQty !== l.expectedQty ? 700 : 400 }}>{l.countedQty ?? '—'}</Typography>
+    )) },
+  ];
+
+  const body = (
+    <>
+      {detail.isPending && <Loading label="Loading the count" />}
+      <ErrorAlert error={error ?? detail.error} onRetry={detail.error ? () => detail.refetch() : undefined} sx={{ mb: 2 }} />
+      {d && (
+        <Stack spacing={2}>
+          <Typography variant="body2" color="text.secondary">
+            Scheduled for {formatDay(d.scheduledFor)}
+            {d.countedByName ? ` · counted by ${d.countedByName}` : ''}
+            {d.countedAt ? <> on <DateTime value={d.countedAt as unknown as string} /></> : ''}
+            {pending ? ' · count what is on the shelf; the expected quantities show once the count is submitted' : ''}
+          </Typography>
+          <DataTable label="Lots in the location" columns={columns} rows={d.lines} rowKey={(l) => l.lotId}
+            rowTone={(l) => (!pending && l.countedQty != null && l.countedQty !== l.expectedQty ? 'warning' : undefined)}
+            empty="No stock is recorded here; submit an empty count to confirm." />
+          {pending ? <TextField fullWidth size="small" label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            : d.notes && <Typography>Notes: {d.notes}</Typography>}
+        </Stack>
+      )}
+    </>
+  );
+  const title = <>Count {d?.storageName ?? ''} {d && <CountStatus count={d} />}</>;
+
+  return pending ? (
+    <FormDialog open onClose={() => onClose(false)} maxWidth="md" title={title} submitLabel="Submit count" onSubmit={submit} submitDisabled={!complete}
+      closeOnSuccess={false} destructive={<Button color="error" onClick={cancel}>Cancel count</Button>}>
+      {body}
+    </FormDialog>
+  ) : (
+    <DetailDialog open onClose={() => onClose(false)} maxWidth="md" title={`Count ${d?.storageName ?? ''}`} status={d && <CountStatus count={d} />}>
+      {body}
+    </DetailDialog>
   );
 }
 
 /** Cycle counts: scheduled per location; variances become exceptions (design.md §14.6). */
-export default function CycleCountsPage(props: BaseProps) {
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [warehouseId, setWarehouseId] = useState(0);
-  const [status, setStatus] = useState('PENDING');
-  const [counts, setCounts] = useState<CycleCount[]>([]);
+export default function CycleCountsPage() {
+  const queryClient = useQueryClient();
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  const [status, setStatus] = useState<string | null>('PENDING');
   const [scheduling, setScheduling] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
-  const [error, setError] = useState('');
+  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => api<Warehouse[]>('GET', '/api/warehouses') });
+  const counts = useQuery({
+    queryKey: ['cycle-counts', warehouseId, status],
+    queryFn: () => api<CycleCount[]>('GET', `/api/cycle-counts?warehouseId=${warehouseId ?? 0}${status ? `&status=${status}` : ''}`),
+  });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['cycle-counts'] });
 
-  const refresh = () => api<CycleCount[]>('GET', `/api/cycle-counts?warehouseId=${warehouseId}${status === 'ALL' ? '' : `&status=${status}`}`)
-    .then(setCounts)
-    .catch((e) => setError(errorMessage(e)));
-
-  useEffect(() => { fetchAll('/api/warehouses').then(setWarehouses); }, []);
-  useEffect(() => { refresh(); }, [warehouseId, status]);
-
-  const today = new Date().toISOString().slice(0, 10);
-  const warehouseName = (id: number) => warehouses.find((w) => w.id === id)?.name ?? `Warehouse ${id}`;
+  const now = today();
+  const warehouseName = (id: number) => warehouses.data?.find((w) => w.id === id)?.name ?? `Warehouse ${id}`;
+  const columns: Column<CycleCount>[] = [
+    { id: 'storageName', header: 'Location', sortable: true, cell: (c) => <>{c.storageName} <Typography component="span" variant="caption" color="text.secondary">{c.storageScanCode}</Typography></> },
+    { id: 'warehouse', header: 'Warehouse', cell: (c) => warehouseName(c.warehouseId) },
+    { id: 'scheduledFor', header: 'Scheduled', sortable: true, cell: (c) => formatDay(c.scheduledFor) },
+    { id: 'status', header: 'Status', cell: (c) => <CountStatus count={c} /> },
+    { id: 'countedByName', header: 'Counted by', cell: (c) => c.countedByName ?? '—' },
+  ];
 
   return (
     <Page>
-      <PanelBar title="Cycle Counts">
-        <FormControl size="small" sx={{ minWidth: 180, mr: 2 }}>
-          <InputLabel id="cc-warehouse">Warehouse</InputLabel>
-          <Select labelId="cc-warehouse" label="Warehouse" value={warehouseId} onChange={(e) => setWarehouseId(Number(e.target.value))}>
-            <MenuItem value={0}>All</MenuItem>
-            {warehouses.map((w) => <MenuItem key={w.id} value={w.id}>{w.name}</MenuItem>)}
-          </Select>
-        </FormControl>
-        <FormControl size="small" sx={{ minWidth: 140, mr: 2 }}>
-          <InputLabel id="cc-status">Status</InputLabel>
-          <Select labelId="cc-status" label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-            {STATUSES.map((s) => <MenuItem key={s} value={s}>{s.toLowerCase()}</MenuItem>)}
-          </Select>
-        </FormControl>
-        <Button variant="contained" onClick={() => setScheduling(true)}>Schedule counts</Button>
-      </PanelBar>
-      {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
-      <Paper sx={{ p: 2 }}>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-          Locations holding stock are scheduled automatically every <i>cycle_count_interval_days</i> (a setting; 0 turns it off).
-        </Typography>
-        <Table size="small">
-          <TableHead><TableRow><TableCell>Location</TableCell><TableCell>Warehouse</TableCell><TableCell>Scheduled</TableCell><TableCell>Status</TableCell><TableCell>Counted by</TableCell></TableRow></TableHead>
-          <TableBody>
-            {counts.length === 0 && <TableRow><TableCell colSpan={5}>No counts.</TableCell></TableRow>}
-            {counts.map((c) => (
-              <TableRow key={c.id} hover sx={{ cursor: 'pointer' }} onClick={() => setOpen(c.id)}>
-                <TableCell>{c.storageName} <Typography component="span" variant="caption" color="text.secondary">{c.storageScanCode}</Typography></TableCell>
-                <TableCell>{warehouseName(c.warehouseId)}</TableCell>
-                <TableCell sx={{ color: c.status === 'PENDING' && c.scheduledFor <= today ? 'warning.main' : undefined }}>{c.scheduledFor}</TableCell>
-                <TableCell><StatusChip count={c} /></TableCell>
-                <TableCell>{c.countedByName ?? '–'}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Paper>
-      <ScheduleDialog show={scheduling} warehouses={warehouses} setNotification={props.setNotification}
-        onClose={(changed) => { setScheduling(false); if (changed) refresh(); }} />
-      <CountDialog countId={open} setNotification={props.setNotification} onClose={(changed) => { setOpen(null); if (changed) refresh(); }} />
+      <PageHeader title="Cycle counts"
+        subtitle={<>Locations holding stock are scheduled automatically every <i>cycle_count_interval_days</i> (a setting; 0 turns it off).</>}
+        actions={<Button variant="contained" onClick={() => setScheduling(true)}>Schedule counts</Button>}>
+        <WarehouseSelect value={warehouseId} onChange={setWarehouseId} all="All warehouses" />
+        <SelectField label="Status" value={status} onChange={setStatus} options={STATUSES} none="Any status" minWidth={140} />
+      </PageHeader>
+      <Section>
+        <DataTable label="Cycle counts" columns={columns} rows={counts.data} rowKey={(c) => c.id} loading={counts.isPending} error={counts.error}
+          onRetry={() => counts.refetch()} onRowClick={(c) => setOpen(c.id)} rowLabel={(c) => `count of ${c.storageName}`}
+          rowTone={(c) => (c.status === 'PENDING' && c.scheduledFor <= now ? 'warning' : undefined)} pageSize={50}
+          empty={{ title: 'No counts.', children: 'Schedule counts for the locations to check.' }} />
+      </Section>
+      <ScheduleDialog show={scheduling} onClose={(changed) => { setScheduling(false); if (changed) refresh(); }} />
+      <CountDialog countId={open} onClose={(changed) => { setOpen(null); if (changed) { refresh(); queryClient.removeQueries({ queryKey: ['cycle-count'] }); } }} />
     </Page>
   );
 }

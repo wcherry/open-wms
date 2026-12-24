@@ -10,6 +10,9 @@ import CarrierPortal, { freeTimes } from './CarrierPortal';
 import InvitePage from './InvitePage';
 import CarrierUsersDialog from './CarrierUsersDialog';
 import { addDays, localHHMM, localParts, zonedToUtc } from './zonedTime';
+import { ConfirmProvider, NotificationProvider } from './ui';
+import { LocalizationProvider } from '@mui/x-date-pickers';
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 
 type Call = { url: string; method: string; body?: any };
 
@@ -69,9 +72,11 @@ function mockApi(overrides: Record<string, { status: number; body: unknown }> = 
 function show(element: React.ReactNode, who: object = user, permissions = ['MANAGE_OPERATIONS', 'MANAGE_SETTINGS', 'MANAGE_USERS'], path = '/') {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuthProvider initial={{ user: who, permissions, tenant: 'default' } as any}>
-        <MemoryRouter initialEntries={[path]}><Routes><Route path="/invite/:token" element={element} /><Route path="*" element={element} /></Routes></MemoryRouter>
-      </AuthProvider>
+      <AuthProvider initial={{ user: who, permissions, tenant: 'default' } as any}><NotificationProvider><ConfirmProvider>
+        <LocalizationProvider dateAdapter={AdapterDayjs}>
+          <MemoryRouter initialEntries={[path]}><Routes><Route path="/invite/:token" element={element} /><Route path="*" element={element} /></Routes></MemoryRouter>
+        </LocalizationProvider>
+      </ConfirmProvider></NotificationProvider></AuthProvider>
     </QueryClientProvider>,
   );
 }
@@ -111,45 +116,43 @@ describe('zoned times', () => {
 describe('dock schedule', () => {
   it('shows the day by dock, opens an appointment and moves it', async () => {
     const calls = mockApi();
-    show(<DockSchedulePage setNotification={vi.fn()} />);
-    const day1 = await screen.findByLabelText('Day');
-    await userEvent.clear(day1);
-    await userEvent.type(day1, day);
-    expect(await screen.findByLabelText('Appointment 1')).toBeInTheDocument();
+    show(<DockSchedulePage />);
+    // The mock serves the same appointments whatever the day.
+    expect(await screen.findByLabelText(/, appointment 1$/)).toBeInTheDocument();
     expect(screen.getByText(/2 appointments · 1 booked · 1 arrived/)).toBeInTheDocument();
-    await userEvent.click(screen.getByLabelText('Appointment 2'));
+    await userEvent.click(screen.getByLabelText(/, appointment 2$/));
     expect(await screen.findByText(/arrived 09:12 \(12 min late\)/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
-    await userEvent.click(screen.getByLabelText('Appointment 1'));
+    await userEvent.click(screen.getByLabelText(/, appointment 1$/));
     const start = await screen.findByLabelText('Start');
     expect(start).toHaveValue('08:00');
     await userEvent.clear(start);
     await userEvent.type(start, '10:30');
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save appointment' }));
     await waitFor(() => expect(calls.find((c) => c.method === 'PUT' && c.url === '/api/dock-appointments/1')?.body).toMatchObject({ startsAt: `${day}T18:30:00Z`, dockId: 1 }));
   });
 
   it('books chosen loads, showing why a time doesn\'t fit', async () => {
     const calls = mockApi({ 'POST /api/dock-appointments': { status: 409, body: { message: 'Dock #1 is booked then (appointment 1)' } } });
-    show(<DockSchedulePage setNotification={vi.fn()} />);
+    show(<DockSchedulePage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Book' }));
-    await userEvent.click(await screen.findByLabelText('Load PO-2'));
-    await userEvent.click(screen.getAllByRole('button', { name: 'Book' }).at(-1)!);
+    await userEvent.click(await screen.findByLabelText('Select load PO-2'));
+    await userEvent.click(screen.getByRole('button', { name: 'Book appointment' }));
     expect(await screen.findByText('Dock #1 is booked then (appointment 1)')).toBeInTheDocument();
     expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ warehouseId: 1, loadIds: [102], dockId: null, minutes: null });
   });
 
   it('a worker sees the schedule but cannot book', async () => {
     mockApi();
-    show(<DockSchedulePage setNotification={vi.fn()} />, user, []);
+    show(<DockSchedulePage />, user, []);
     expect(await screen.findByRole('tab', { name: 'Schedule' })).toBeInTheDocument();
-    await screen.findByLabelText('Day');
+    expect(await screen.findByLabelText(/, appointment 1$/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Book' })).not.toBeInTheDocument();
   });
 
   it('saves a dock\'s direction and hours', async () => {
     const calls = mockApi();
-    show(<DockSchedulePage setNotification={vi.fn()} />);
+    show(<DockSchedulePage />);
     await userEvent.click(await screen.findByRole('tab', { name: 'Docks and hours' }));
     const closes = await screen.findByLabelText('#1 Mon closes');
     await userEvent.clear(closes);
@@ -183,6 +186,7 @@ describe('carrier portal', () => {
     show(<CarrierPortal />, carrierUser, ['BOOK_APPOINTMENTS']);
     await userEvent.click(await screen.findByRole('tab', { name: 'My appointments' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel appointment' }));
     expect(await screen.findByText(/at least 2 hours ahead/)).toBeInTheDocument();
   });
 });

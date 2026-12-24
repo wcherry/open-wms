@@ -83,7 +83,7 @@ test('order → wave → pick → pack → ship', async ({ page, api, apiAs }) =
     await api.put(`/api/loads/${loadId}/status`, { status: 'COMPLETED' });
     await page.goto('/orders');
     // Shipped orders aren't open: pick them in the status filter.
-    await choose(page, 'Status', 'shipped');
+    await choose(page, 'Status', 'Shipped');
     await page.getByLabel('Search').fill(orderNumber);
     await expect(page.getByRole('row', { name: new RegExp(orderNumber) })).toContainText('shipped');
     expect(await f.onHand(api, item.sku, wh.id)).toBe(28);

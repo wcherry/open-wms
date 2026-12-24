@@ -291,8 +291,9 @@ function PlanShape({ tokens, o, font, mmPerPx, selected, flagged, shade, onPoint
   onPointerDown: (e: React.PointerEvent) => void; editable: boolean;
 }) {
   const info = KINDS[o.kind] ?? KINDS.SPACE;
+  const colors = tokens.map.kinds[o.kind] ?? tokens.map.kinds.SPACE;
   const r = footprint(o);
-  const stroke = flagged ? tokens.error : selected ? tokens.primary : info.stroke;
+  const stroke = flagged ? tokens.error : selected ? tokens.primary : colors.stroke;
   const strokeWidth = (selected || flagged ? 3 : 1.5) * mmPerPx;
   const label = o.name || info.label;
   const p = o.props;
@@ -303,17 +304,17 @@ function PlanShape({ tokens, o, font, mmPerPx, selected, flagged, shade, onPoint
     for (let i = 1; i < bays; i++) {
       const [x1, y1] = toFloor(o, (o.width / bays) * i, 0);
       const [x2, y2] = toFloor(o, (o.width / bays) * i, o.depth);
-      lines.push(<line key={`b${i}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={info.stroke} strokeWidth={mmPerPx} />);
+      lines.push(<line key={`b${i}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={colors.stroke} strokeWidth={mmPerPx} />);
     }
     if (p.backToBack) {
       const [x1, y1] = toFloor(o, 0, o.depth / 2);
       const [x2, y2] = toFloor(o, o.width, o.depth / 2);
-      lines.push(<line key="spine" x1={x1} y1={y1} x2={x2} y2={y2} stroke={info.stroke} strokeWidth={2 * mmPerPx} />);
+      lines.push(<line key="spine" x1={x1} y1={y1} x2={x2} y2={y2} stroke={colors.stroke} strokeWidth={2 * mmPerPx} />);
     }
     // The front face, where the locations are reached from
     const [fx1, fy1] = toFloor(o, 0, o.depth);
     const [fx2, fy2] = toFloor(o, o.width, o.depth);
-    lines.push(<line key="front" x1={fx1} y1={fy1} x2={fx2} y2={fy2} stroke={info.stroke} strokeWidth={4 * mmPerPx} />);
+    lines.push(<line key="front" x1={fx1} y1={fy1} x2={fx2} y2={fy2} stroke={colors.stroke} strokeWidth={4 * mmPerPx} />);
   }
   if (o.kind === 'FLOOR_BLOCK') {
     const rows = Math.max(1, p.rows ?? 1);
@@ -321,19 +322,19 @@ function PlanShape({ tokens, o, font, mmPerPx, selected, flagged, shade, onPoint
     for (let i = 1; i < cols && cols <= 200; i++) {
       const [x1, y1] = toFloor(o, (o.width / cols) * i, 0);
       const [x2, y2] = toFloor(o, (o.width / cols) * i, o.depth);
-      lines.push(<line key={`c${i}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={info.stroke} strokeWidth={mmPerPx} />);
+      lines.push(<line key={`c${i}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={colors.stroke} strokeWidth={mmPerPx} />);
     }
     for (let i = 1; i < rows && rows <= 200; i++) {
       const [x1, y1] = toFloor(o, 0, (o.depth / rows) * i);
       const [x2, y2] = toFloor(o, o.width, (o.depth / rows) * i);
-      lines.push(<line key={`r${i}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={info.stroke} strokeWidth={mmPerPx} />);
+      lines.push(<line key={`r${i}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={colors.stroke} strokeWidth={mmPerPx} />);
     }
   }
   if (o.kind === 'AISLE') {
     const along = r.w >= r.h;
     lines.push(along
-      ? <line key="c" x1={r.x} y1={r.y + r.h / 2} x2={r.x + r.w} y2={r.y + r.h / 2} stroke="#9e9e9e" strokeDasharray={`${8 * mmPerPx} ${6 * mmPerPx}`} strokeWidth={mmPerPx} />
-      : <line key="c" x1={r.x + r.w / 2} y1={r.y} x2={r.x + r.w / 2} y2={r.y + r.h} stroke="#9e9e9e" strokeDasharray={`${8 * mmPerPx} ${6 * mmPerPx}`} strokeWidth={mmPerPx} />);
+      ? <line key="c" x1={r.x} y1={r.y + r.h / 2} x2={r.x + r.w} y2={r.y + r.h / 2} stroke={tokens.map.guide} strokeDasharray={`${8 * mmPerPx} ${6 * mmPerPx}`} strokeWidth={mmPerPx} />
+      : <line key="c" x1={r.x + r.w / 2} y1={r.y} x2={r.x + r.w / 2} y2={r.y + r.h} stroke={tokens.map.guide} strokeDasharray={`${8 * mmPerPx} ${6 * mmPerPx}`} strokeWidth={mmPerPx} />);
     if (p.oneWay) {
       // One way runs along the centre line: along the width from 0 when wider than deep, else along the depth
       const lengthwise = o.width >= o.depth;
@@ -341,8 +342,8 @@ function PlanShape({ tokens, o, font, mmPerPx, selected, flagged, shade, onPoint
       const [bx, by] = lengthwise
         ? toFloor(o, o.width / 2 + Math.min(o.width / 4, 3000), o.depth / 2)
         : toFloor(o, o.width / 2, o.depth / 2 + Math.min(o.depth / 4, 3000));
-      lines.push(<line key="arrow" x1={ax} y1={ay} x2={bx} y2={by} stroke="#616161" strokeWidth={3 * mmPerPx} />);
-      lines.push(<circle key="tip" cx={bx} cy={by} r={4 * mmPerPx} fill="#616161" />);
+      lines.push(<line key="arrow" x1={ax} y1={ay} x2={bx} y2={by} stroke={tokens.map.arrow} strokeWidth={3 * mmPerPx} />);
+      lines.push(<circle key="tip" cx={bx} cy={by} r={4 * mmPerPx} fill={tokens.map.arrow} />);
     }
   }
 
@@ -350,7 +351,7 @@ function PlanShape({ tokens, o, font, mmPerPx, selected, flagged, shade, onPoint
   return (
     <g data-testid={`object-${o.objectKey}`} onPointerDown={onPointerDown} style={{ cursor: editable ? 'move' : 'pointer' }}>
       <title>{`${info.label}${o.name ? `: ${o.name}` : ''}${shade ? ` · ${shade.label}` : ''}`}</title>
-      <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={info.fill} fillOpacity={opacity} stroke={stroke} strokeWidth={strokeWidth}
+      <rect x={r.x} y={r.y} width={r.w} height={r.h} fill={colors.fill} fillOpacity={opacity} stroke={stroke} strokeWidth={strokeWidth}
         strokeDasharray={o.kind === 'ZONE' ? `${10 * mmPerPx} ${6 * mmPerPx}` : undefined} />
       {shade && shade.ratio !== undefined && shade.ratio > 0 && (
         <rect data-testid={`shade-${o.objectKey}`} x={r.x} y={r.y + r.h * (1 - Math.min(1, shade.ratio))} width={r.w} height={r.h * Math.min(1, shade.ratio)}
@@ -362,7 +363,7 @@ function PlanShape({ tokens, o, font, mmPerPx, selected, flagged, shade, onPoint
       )}
       {lines}
       {(r.w > font * 3 && r.h > font * 1.2) && (
-        <text x={r.x + font * 0.4} y={r.y + font * 1.1} fontSize={font} fontWeight={600} fill={o.kind === 'WALL' || o.kind === 'DOCK_DOOR' ? '#ffffff' : tokens.text} pointerEvents="none">
+        <text x={r.x + font * 0.4} y={r.y + font * 1.1} fontSize={font} fontWeight={600} fill={o.kind === 'WALL' || o.kind === 'DOCK_DOOR' ? tokens.map.onDark : tokens.text} pointerEvents="none">
           {label}
         </text>
       )}

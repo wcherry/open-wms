@@ -50,7 +50,16 @@ jobs:
       - name: Type check and build
         run: yarn build
       - name: Tests
+        # Includes every Storybook story, rendered in light and dark mode and checked with axe.
         run: yarn vitest run
+      - name: Build Storybook
+        run: yarn build-storybook --quiet
+      # The component library as this PR has it: download, unzip, open index.html (Group M, D5).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: storybook
+          path: client/frontend/storybook-static
+          retention-days: 14
 
   mobile:
     runs-on: ubuntu-latest

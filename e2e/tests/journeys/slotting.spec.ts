@@ -30,7 +30,7 @@ test('ABC analysis → slotting run → apply → move tasks → faces follow', 
     // Wait for the new run: until then the list may still show an earlier draft.
     await expect(page.getByText(/Proposed \d+ moves saving/)).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Run' })).toContainText('draft');
-    const boxes = page.getByRole('checkbox', { name: /^Accept / });
+    const boxes = page.getByRole('checkbox', { name: /^Select move of / });
     await expect(boxes.first()).toBeVisible();
     const proposed = await boxes.count();
     // On the fresh demo aisle there are three swaps; one is left out to check a rejection.

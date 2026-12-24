@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
 import { AuthProvider } from './auth';
 import SlottingPage from './Slotting';
+import { ConfirmProvider, NotificationProvider } from './ui';
 import ReplenishmentPage from './Replenishment';
 import { AbcReportView, SpaceReportView } from './SpaceParts';
 
@@ -27,7 +28,7 @@ function mock(answer: (c: Call) => unknown) {
 function show(ui: React.ReactElement, permissions: string[] = ['MANAGE_OPERATIONS']) {
   const session = { user: { id: 1, username: 'sup', role: 'supervisor' } as any, permissions: permissions as any, tenant: 'default' };
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter>
-    <AuthProvider initial={session}>{ui}</AuthProvider></MemoryRouter></QueryClientProvider>);
+    <AuthProvider initial={session}><NotificationProvider><ConfirmProvider>{ui}</ConfirmProvider></NotificationProvider></AuthProvider></MemoryRouter></QueryClientProvider>);
 }
 
 const move = (over: object) => ({
@@ -55,18 +56,17 @@ test('slotting proposes moves, shows the swap and applies the chosen ones', asyn
     if (c.url === '/api/slotting/runs/7') return run({ status: applied ? 'APPLIED' : 'DRAFT' });
     return undefined;
   });
-  const notify = vi.fn();
-  show(<SlottingPage setNotification={notify} />);
+  show(<SlottingPage />);
   expect(await screen.findByText(/pick sequence, plus 2 per unit of height/)).toBeInTheDocument();
   expect(await screen.findByText('swaps with S2')).toBeInTheDocument();
   expect(screen.getByText(/travel per pick 6.9 → 1.9/)).toBeInTheDocument();
   // Only the lead of the pair is listed; propose selects it
   await userEvent.click(screen.getByRole('button', { name: 'Propose moves' }));
-  await waitFor(() => expect(notify).toHaveBeenCalledWith('Proposed 2 moves saving 81'));
+  expect(await screen.findByText('Proposed 2 moves saving 81')).toBeInTheDocument();
   expect(calls.find((c) => c.method === 'POST')).toMatchObject({ body: { warehouseId: 1, scope: 'PICK_FACES' } });
   await userEvent.click(await screen.findByRole('button', { name: 'Apply 1 move' }));
   await waitFor(() => expect(calls.find((c) => c.url === '/api/slotting/runs/7/apply')).toMatchObject({ method: 'PUT', body: { moveIds: [1] } }));
-  expect(notify).toHaveBeenCalledWith('Applied: the moves are on the Moves page');
+  expect(await screen.findByText('Applied: the moves are on the Moves page')).toBeInTheDocument();
 });
 
 test('the ABC report runs, shows the classes and locks one', async () => {
@@ -121,11 +121,10 @@ test('replenishment suggests min and max from demand and applies the chosen face
     if (c.url.startsWith('/api/velocity/face-suggestions')) return [{ faceId: 3, storageId: 9, storageName: 'F1', sku: 'V1', abcClass: 'A', avgDailyUnits: 4, minQty: 1, maxQty: 2, suggestedMin: 4, suggestedMax: 8, fitsUnits: 8, capped: true }];
     return undefined;
   });
-  const notify = vi.fn();
-  show(<ReplenishmentPage setNotification={notify} />);
+  show(<ReplenishmentPage />);
   await userEvent.click(await screen.findByRole('button', { name: 'Suggest min/max' }));
   expect(await screen.findByText('capped: 8 fit')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Apply 1' }));
-  await waitFor(() => expect(notify).toHaveBeenCalledWith('Updated 1 pick face'));
+  expect(await screen.findByText('Updated 1 pick face')).toBeInTheDocument();
   expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ url: '/api/pick-faces/3', body: { storageId: 9, sku: 'V1', minQty: 4, maxQty: 8 } });
 });

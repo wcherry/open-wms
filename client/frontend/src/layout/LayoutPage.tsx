@@ -3,9 +3,10 @@
  * MANAGE_SETTINGS the draft editor. Edit the draft, check it, see what it does to the locations,
  * and publish it as the next version. Older versions are rolled back to through a new draft.
  */
+import { useAppTheme } from '../theme';
 import React from 'react';
 import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Divider, List, ListItemButton,
+  Alert, Box, Button, Divider, List, ListItemButton,
   ListItemText, MenuItem, Paper, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import { Check, CloudUpload, Download, Edit, Publish, Redo, Save, Undo, Upload, DeleteOutlined, ContentCopy } from '@mui/icons-material';
@@ -13,12 +14,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink, useParams } from 'react-router';
 import type { LayoutCheck, LayoutDetail, Overlay, LayoutExport, LayoutTemplate, LayoutVersion, PublishResult, Route, Wave } from '../api-types';
 import { OPEN_WAVES, RoutePanel, RoutePicker } from './route';
-import type { BaseProps, Dock, WarehouseLayout } from '../schema';
+import type { Dock, WarehouseLayout } from '../schema';
 import { api, errorMessage } from '../service';
 import { useAuth } from '../auth';
 import { formatDateTime } from '../locale';
 import Page from '../components/Page';
-import PanelBar from '../components/PanelBar';
 import PlanCanvas from './PlanCanvas';
 import type { PickedSlot } from './View3D';
 
@@ -31,6 +31,7 @@ import {
   BUILT_IN, fromServer, KINDS, newKey, place, PlanObject, rotate, ShapeTemplate, slotCount, toServer,
 } from './shapes';
 import { fromDisplay, snap, snapStep, toDisplay, unitLabel, Units } from './units';
+import { DetailDialog, FormDialog, formatNumber, useConfirm, useNotify, PageHeader, StatusChip, humanize } from '../ui';
 
 type Plan = { units: Units; floorWidth: number; floorDepth: number; clearHeight: number; note: string; objects: PlanObject[] };
 
@@ -43,17 +44,19 @@ const planOf = (d: LayoutDetail): Plan => ({
   objects: d.objects.map(fromServer),
 });
 
-const STATUS_COLOR: Record<string, 'success' | 'warning' | 'default'> = { PUBLISHED: 'success', DRAFT: 'warning', ARCHIVED: 'default' };
 
 function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable || el.getAttribute('role') === 'combobox');
 }
 
-export default function LayoutPage({ setNotification }: BaseProps) {
+export default function LayoutPage() {
+  const notify = useNotify();
+  const ask = useConfirm();
   const { warehouseId } = useParams();
   const wid = Number(warehouseId);
   const { can } = useAuth();
+  const { tokens } = useAppTheme();
   const mayEdit = can('MANAGE_SETTINGS');
   const queryClient = useQueryClient();
   const namingKey = `layout-naming-${wid}`;
@@ -88,7 +91,7 @@ export default function LayoutPage({ setNotification }: BaseProps) {
   const [check, setCheck] = React.useState<LayoutCheck | null>(null);
   const [error, setError] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  const [confirm, setConfirm] = React.useState<'publish' | 'discard' | null>(null);
+  const [confirm, setConfirm] = React.useState<'publish' | null>(null);
   const [templateName, setTemplateName] = React.useState<string | null>(null);
   const clipboard = React.useRef<PlanObject[]>([]);
   const fileInput = React.useRef<HTMLInputElement>(null);
@@ -125,7 +128,7 @@ export default function LayoutPage({ setNotification }: BaseProps) {
     setBusy(true);
     try {
       const result = await work();
-      if (message) setNotification(message);
+      if (message) notify(message);
       setError('');
       return result;
     } catch (e) {
@@ -172,7 +175,7 @@ export default function LayoutPage({ setNotification }: BaseProps) {
     const result = await run(() => api<PublishResult>('POST', `/api/layouts/${shown.id}/publish`));
     setConfirm(null);
     if (result) {
-      setNotification(`Published version ${result.version.version}: ${result.added} locations added, ${result.changed} changed, ${result.removed} removed`);
+      notify(`Published version ${result.version.version}: ${result.added} locations added, ${result.changed} changed, ${result.removed} removed`);
       setChosen(null);
       await reloadVersions();
     }
@@ -180,8 +183,8 @@ export default function LayoutPage({ setNotification }: BaseProps) {
 
   const discard = async () => {
     if (!shown) return;
+    if (!(await ask({ title: 'Discard the draft?', body: 'Its changes are lost. The published layout stays as it is.', confirmLabel: 'Discard', cancelLabel: 'Keep the draft' }))) return;
     const ok = await run(() => api('DELETE', `/api/layouts/${shown.id}`), 'Discarded the draft');
-    setConfirm(null);
     if (ok) {
       setChosen(null);
       await reloadVersions();
@@ -310,15 +313,14 @@ export default function LayoutPage({ setNotification }: BaseProps) {
   const spaces = (floorMap.data?.storage ?? []).filter((st) => !st.layoutObjectKey).map((st) => ({ id: st.id, name: st.name }));
   const dockOptions = (docks.data ?? []).map((d) => ({ id: d.id, name: d.name }));
 
+  // In the template dialog: an error throws, and the dialog shows it.
   const saveTemplate = async () => {
     if (!one || !templateName?.trim()) return;
-    const ok = await run(() => api('POST', `/api/warehouses/${wid}/layout-templates`, {
+    await api('POST', `/api/warehouses/${wid}/layout-templates`, {
       name: templateName.trim(), kind: one.kind, width: one.width, depth: one.depth, height: one.height, props: one.props,
-    }), `Saved the template ${templateName.trim()}`);
-    if (ok) {
-      setTemplateName(null);
-      queryClient.invalidateQueries({ queryKey: ['layout-templates', wid] });
-    }
+    });
+    notify(`Saved the template ${templateName.trim()}`);
+    queryClient.invalidateQueries({ queryKey: ['layout-templates', wid] });
   };
 
   const deleteTemplate = async (t: ShapeTemplate) => {
@@ -332,11 +334,15 @@ export default function LayoutPage({ setNotification }: BaseProps) {
 
   return (
     <Page>
-      <PanelBar title={title}>
+      <PageHeader title={title}>
         <Button component={RouterLink} to={`/warehouse/${wid}`}>Back to the warehouse</Button>
         {versions.data && versions.data.length > 0 && (
           <TextField select size="small" label="Version" value={shownId ?? ''} sx={{ minWidth: 220 }}
-            onChange={(e) => { if (dirty && !window.confirm('Leave the draft without saving its changes?')) return; setChosen(Number(e.target.value)); }}>
+            onChange={async (e) => {
+              const id = Number(e.target.value);
+              if (dirty && !(await ask({ title: 'Leave the draft?', body: 'Its changes since the last save are lost.', confirmLabel: 'Leave without saving', cancelLabel: 'Keep editing' }))) return;
+              setChosen(id);
+            }}>
             {versions.data.map((v) => (
               <MenuItem key={v.id} value={v.id}>Version {v.version} · {v.status.toLowerCase()}{v.publishedAt ? ` · ${formatDateTime(v.publishedAt)}` : ''}</MenuItem>
             ))}
@@ -347,7 +353,7 @@ export default function LayoutPage({ setNotification }: BaseProps) {
         {mayEdit && !draft && shown?.status === 'ARCHIVED' && (
           <Button startIcon={<ContentCopy />} disabled={busy} onClick={() => openDraft(shown.id)}>Copy into a new draft</Button>
         )}
-      </PanelBar>
+      </PageHeader>
       {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError('')}>{error}</Alert>}
 
       {noLayout && (
@@ -365,9 +371,9 @@ export default function LayoutPage({ setNotification }: BaseProps) {
       {plan && shown && (
         <Paper sx={{ overflow: 'hidden' }}>
           <Stack direction="row" sx={{ alignItems: 'center', gap: 1, px: 2, py: 1, flexWrap: 'wrap', borderBottom: 1, borderColor: 'divider' }}>
-            <Chip size="small" color={STATUS_COLOR[shown.status] ?? 'default'} label={`Version ${shown.version} · ${shown.status.toLowerCase()}`} />
+            <StatusChip status={shown.status} kind="layout" label={`Version ${shown.version} · ${humanize(shown.status)}`} />
             <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
-              {plan.objects.length} objects · {totalLocations.toLocaleString()} generated locations
+              {plan.objects.length} objects · {formatNumber(totalLocations)} generated locations
               {editing && dirty ? ' · unsaved changes' : ''}
             </Typography>
             <ToggleButtonGroup size="small" exclusive value={view} aria-label="View"
@@ -389,7 +395,7 @@ export default function LayoutPage({ setNotification }: BaseProps) {
                 <Button size="small" startIcon={<Check />} disabled={busy} onClick={runCheck}>Check</Button>
                 <Button size="small" variant="contained" startIcon={<Publish />} disabled={busy}
                   onClick={async () => { const c = await runCheck(); if (c) setConfirm('publish'); }}>Publish</Button>
-                <Button size="small" color="error" startIcon={<DeleteOutlined />} disabled={busy} onClick={() => setConfirm('discard')}>Discard</Button>
+                <Button size="small" color="error" startIcon={<DeleteOutlined />} disabled={busy} onClick={discard}>Discard</Button>
               </>
             )}
             {mayEdit && <Button size="small" startIcon={<Download />} onClick={exportLayout}>Export</Button>}
@@ -413,7 +419,7 @@ export default function LayoutPage({ setNotification }: BaseProps) {
                     <ListItemButton key={t.id} selected={placing?.id === t.id} draggable
                       onDragStart={(e) => e.dataTransfer.setData('application/x-layout-template', t.id)}
                       onClick={() => setPlacing(placing?.id === t.id ? null : t)}>
-                      <Box sx={{ width: 14, height: 14, mr: 1, borderRadius: 0.5, bgcolor: KINDS[t.kind]?.fill, border: 1, borderColor: KINDS[t.kind]?.stroke, flexShrink: 0 }} />
+                      <Box sx={{ width: 14, height: 14, mr: 1, borderRadius: 0.5, bgcolor: tokens.map.kinds[t.kind]?.fill, border: 1, borderColor: tokens.map.kinds[t.kind]?.stroke, flexShrink: 0 }} />
                       <ListItemText primary={t.label} secondary={t.saved ? 'Saved template' : undefined} />
                       {t.saved && (
                         <Button size="small" aria-label={`Remove the template ${t.label}`} onClick={(e) => { e.stopPropagation(); deleteTemplate(t); }}>Remove</Button>
@@ -500,44 +506,20 @@ export default function LayoutPage({ setNotification }: BaseProps) {
         </Paper>
       )}
 
-      <Dialog open={confirm === 'publish'} onClose={() => setConfirm(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>Publish version {shown?.version}?</DialogTitle>
-        <DialogContent>
-          {check && <DiffSummary check={check} />}
-          {check && !check.canPublish && (
-            <Alert severity="error" sx={{ mt: 2 }}>
-              Fix the problems first{check.diff.removed.some((r) => r.inUse.length) ? ', and keep the locations that are still in use' : ''}.
-            </Alert>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirm(null)}>Cancel</Button>
-          <Button variant="contained" startIcon={<CloudUpload />} disabled={!check?.canPublish || busy} onClick={publish}>Publish</Button>
-        </DialogActions>
-      </Dialog>
-
-      <Dialog open={confirm === 'discard'} onClose={() => setConfirm(null)} maxWidth="xs">
-        <DialogTitle>Discard the draft?</DialogTitle>
-        <DialogContent><DialogContentText>Its changes are lost. The published layout stays as it is.</DialogContentText></DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirm(null)}>Cancel</Button>
-          <Button color="error" variant="contained" disabled={busy} onClick={discard}>Discard</Button>
-        </DialogActions>
-      </Dialog>
-
-      <Dialog open={templateName !== null} onClose={() => setTemplateName(null)} maxWidth="xs" fullWidth>
-        <Box component="form" onSubmit={(e) => { e.preventDefault(); saveTemplate(); }}>
-          <DialogTitle>Save as a template</DialogTitle>
-          <DialogContent>
-            <TextField autoFocus fullWidth label="Template name" value={templateName ?? ''} onChange={(e) => setTemplateName(e.target.value)} sx={{ mt: 1 }}
-              helperText="It appears in the shapes list for this warehouse" />
-          </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setTemplateName(null)}>Cancel</Button>
-            <Button type="submit" variant="contained" disabled={!templateName?.trim() || busy}>Save</Button>
-          </DialogActions>
-        </Box>
-      </Dialog>
+      <DetailDialog open={confirm === 'publish'} onClose={() => setConfirm(null)} maxWidth="sm" closeLabel="Cancel" title={`Publish version ${shown?.version}?`}
+        actions={<Button variant="contained" startIcon={<CloudUpload />} disabled={!check?.canPublish || busy} onClick={publish}>Publish</Button>}>
+        {check && <DiffSummary check={check} />}
+        {check && !check.canPublish && (
+          <Alert severity="error" sx={{ mt: 2 }}>
+            Fix the problems first{check.diff.removed.some((r) => r.inUse.length) ? ', and keep the locations that are still in use' : ''}.
+          </Alert>
+        )}
+      </DetailDialog>
+      <FormDialog open={templateName !== null} onClose={() => setTemplateName(null)} maxWidth="xs" title="Save as a template" submitLabel="Save template"
+        onSubmit={saveTemplate} submitDisabled={!templateName?.trim()}>
+        <TextField fullWidth required label="Template name" value={templateName ?? ''} onChange={(e) => setTemplateName(e.target.value)}
+          helperText="It appears in the shapes list for this warehouse" />
+      </FormDialog>
     </Page>
   );
 }
@@ -638,10 +620,10 @@ function DiffSummary({ check }: { check: LayoutCheck }) {
   return (
     <Stack spacing={0.75} sx={{ mt: 1 }} aria-label="Location changes">
       <Typography variant="body2" sx={{ fontWeight: 600 }}>What publishing does to the locations</Typography>
-      <Typography variant="body2">Added: {added.length.toLocaleString()}{added.length ? ` (${names(added)})` : ''}</Typography>
-      <Typography variant="body2">Changed: {changed.length.toLocaleString()}{changed.length ? ` (${names(changed)})` : ''}</Typography>
-      <Typography variant="body2">Removed: {removed.length.toLocaleString()}{removed.length ? ` (${names(removed)})` : ''}</Typography>
-      <Typography variant="body2" color="text.secondary">Unchanged: {unchanged.toLocaleString()}</Typography>
+      <Typography variant="body2">Added: {formatNumber(added.length)}{added.length ? ` (${names(added)})` : ''}</Typography>
+      <Typography variant="body2">Changed: {formatNumber(changed.length)}{changed.length ? ` (${names(changed)})` : ''}</Typography>
+      <Typography variant="body2">Removed: {formatNumber(removed.length)}{removed.length ? ` (${names(removed)})` : ''}</Typography>
+      <Typography variant="body2" color="text.secondary">Unchanged: {formatNumber(unchanged)}</Typography>
       {blocked.length > 0 && (
         <Alert severity="error">
           Still in use, so they can't be removed: {blocked.slice(0, 10).map((r) => `${r.name} (${r.inUse.join(', ')})`).join('; ')}

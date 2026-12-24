@@ -56,8 +56,13 @@ export function useAppTheme(): AppThemeExtras {
   return theme.app ?? fallbackAppTheme.app;
 }
 
-export function AppThemeProvider({ children }: { children: React.ReactNode }) {
-  const [settings, setSettings] = React.useState<AppearanceSettings>(loadAppearance);
+/**
+ * The app's theme. `settings` fixes the look instead of the saved one (Storybook's toolbars,
+ * tests), and nothing is saved.
+ */
+export function AppThemeProvider({ children, settings: fixed }: { children: React.ReactNode; settings?: Partial<AppearanceSettings> }) {
+  const [saved, setSettings] = React.useState<AppearanceSettings>(loadAppearance);
+  const settings = React.useMemo(() => (fixed ? { ...saved, ...fixed } : saved), [saved, fixed]);
   const prefersDark = useMediaQuery('(prefers-color-scheme: dark)', { noSsr: true });
   const mode: ColorMode = settings.colorMode === 'system' ? (prefersDark ? 'dark' : 'light') : settings.colorMode;
 
@@ -69,10 +74,10 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
   const update = React.useCallback((change: Partial<AppearanceSettings>) => {
     setSettings((current) => {
       const next = { ...current, ...change };
-      localStorage.setItem(APPEARANCE_KEY, JSON.stringify(next));
+      if (!fixed) localStorage.setItem(APPEARANCE_KEY, JSON.stringify(next));
       return next;
     });
-  }, []);
+  }, [fixed]);
 
   const value = React.useMemo(() => ({ settings, mode, update }), [settings, mode, update]);
 

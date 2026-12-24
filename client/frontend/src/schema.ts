@@ -1,6 +1,3 @@
-export interface BaseProps {
-  setNotification: (notification: string) => void; 
-}
 
 export type AuthUser = {
     id: number,
