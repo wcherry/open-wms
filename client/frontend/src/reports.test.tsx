@@ -30,7 +30,7 @@ test('report tabs the server would refuse are not offered', () => {
     expect(screen.queryByRole('tab', { name })).not.toBeInTheDocument();
   }
   // A link to a refused tab opens the first one instead.
-  expect(screen.getByRole('tab', { name: 'Labels & badges' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: 'Report library' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('the tabs are offered with their permissions', () => {

@@ -399,6 +399,49 @@ erDiagram
         timestamp decided_at
     }
 
+    kpi_targets {
+        bigint warehouse_id PK "0 = every warehouse"
+        varchar kpi PK
+        real target
+        real warning
+    }
+
+    report_views {
+        int id PK
+        varchar report_id "a registered report"
+        varchar name
+        text params "JSON"
+        text columns "JSON"
+        bigint owner_id FK
+        bool shared
+    }
+
+    report_schedules {
+        int id PK
+        bigint view_id FK
+        varchar format "CSV, XLSX"
+        varchar frequency "DAILY, WEEKLY, MONTHLY"
+        varchar run_time "HH:MM local"
+        text recipients "JSON user ids"
+        bigint owner_id FK
+        timestamp next_run_at
+        timestamp retry_at
+    }
+
+    report_runs {
+        int id PK
+        bigint schedule_id FK
+        int attempt
+        varchar status "SENT, PARTIAL, FAILED, EMPTY"
+    }
+
+    report_downloads {
+        varchar token PK
+        bigint run_id FK
+        blob data
+        timestamp expires_at
+    }
+
     vendor_returns {
         int id PK
         bigint warehouse_id FK
@@ -977,4 +1020,12 @@ erDiagram
     storage_space ||--o{ slotting_moves : "from, to, via"
     pick_faces ||--o{ slotting_moves : "follows"
     slotting_moves ||--o{ work_tasks : "SLOTTING_MOVE"
+
+    %% Analytics and reporting (design.md §22)
+    warehouses ||--o{ kpi_targets : "targets"
+    users ||--o{ report_views : "owns"
+    report_views ||--o{ report_schedules : "sent by"
+    users ||--o{ report_schedules : "owns"
+    report_schedules ||--o{ report_runs : "ran"
+    report_runs ||--o{ report_downloads : "kept"
 ```

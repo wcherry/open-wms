@@ -32,7 +32,7 @@ for (const role of ROLES) {
           await expect(page.getByRole('main').getByRole('heading').first(), `${entry.to} has a heading`).toBeVisible();
         } else if (entry.to.includes('?tab=')) {
           // A tab of a page everyone may open: the refused tab isn't offered, the first one opens.
-          await expect(page.getByRole('tab', { selected: true }), `${role} gets the first tab of ${entry.to}`).toHaveText('Labels & badges');
+          await expect(page.getByRole('tab', { selected: true }), `${role} gets the first tab of ${entry.to}`).toHaveText('Report library');
         } else {
           await expect(refused, `${role} is refused ${entry.to}`).toBeVisible();
         }

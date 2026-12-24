@@ -13,8 +13,9 @@ export function pointAt(e: React.MouseEvent<SVGSVGElement>, n: number): number {
   return Math.max(0, Math.min(n - 1, Math.round(((x - PAD.l) / (W - PAD.l - PAD.r)) * (n - 1))));
 }
 
-/** A 0–100% axis with a quiet grid, and three labels along the bottom. */
-export function PercentAxes({ n, label }: { n: number; label: (i: number) => string }) {
+/** A 0–100% axis with a quiet grid, and three labels along the bottom. `tick` names the grid
+ *  lines (0, 50 and 100 of the plot) for a chart that isn't in percent. */
+export function PercentAxes({ n, label, tick = (p) => `${p}%` }: { n: number; label: (i: number) => string; tick?: (p: number) => string }) {
   const { chart } = useAppTheme().tokens;
   const ticks = n <= 1 ? [0] : [...new Set([0, Math.floor((n - 1) / 2), n - 1])];
   return (
@@ -22,7 +23,7 @@ export function PercentAxes({ n, label }: { n: number; label: (i: number) => str
       {[0, 50, 100].map((p) => (
         <g key={p}>
           <line x1={PAD.l} x2={W - PAD.r} y1={py(p)} y2={py(p)} stroke={chart.grid} />
-          <text x={PAD.l - 6} y={py(p) + 4} textAnchor="end">{p}%</text>
+          <text x={PAD.l - 6} y={py(p) + 4} textAnchor="end">{tick(p)}</text>
         </g>
       ))}
       {ticks.map((i) => <text key={i} x={px(i, n)} y={H - 8} textAnchor="middle">{label(i)}</text>)}

@@ -5894,6 +5894,324 @@ class KitWorkOrderDto {
       };
 }
 
+/// A KPI's definition, as the app shows it next to the number.
+class KpiDefinition {
+  /// ratio or median
+  final String aggregate;
+  final String formula;
+  final bool higherIsBetter;
+  final String id;
+  final String name;
+  /// What the drill-down lists
+  final String records;
+  final String source;
+  /// percent, hours or per_hour
+  final String unit;
+
+  const KpiDefinition({
+    required this.aggregate,
+    required this.formula,
+    required this.higherIsBetter,
+    required this.id,
+    required this.name,
+    required this.records,
+    required this.source,
+    required this.unit,
+  });
+
+  factory KpiDefinition.fromJson(Map<String, dynamic> json) => KpiDefinition(
+        aggregate: json['aggregate'] as String,
+        formula: json['formula'] as String,
+        higherIsBetter: json['higherIsBetter'] as bool,
+        id: json['id'] as String,
+        name: json['name'] as String,
+        records: json['records'] as String,
+        source: json['source'] as String,
+        unit: json['unit'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'aggregate': aggregate,
+        'formula': formula,
+        'higherIsBetter': higherIsBetter,
+        'id': id,
+        'name': name,
+        'records': records,
+        'source': source,
+        'unit': unit,
+      };
+}
+
+/// The records behind one day's value.
+class KpiDrill {
+  final String day;
+  final KpiDefinition kpi;
+  final KpiPoint point;
+  final List<KpiRecord> records;
+
+  const KpiDrill({
+    required this.day,
+    required this.kpi,
+    required this.point,
+    required this.records,
+  });
+
+  factory KpiDrill.fromJson(Map<String, dynamic> json) => KpiDrill(
+        day: json['day'] as String,
+        kpi: KpiDefinition.fromJson(json['kpi'] as Map<String, dynamic>),
+        point: KpiPoint.fromJson(json['point'] as Map<String, dynamic>),
+        records: (json['records'] as List<dynamic>).map((e) => KpiRecord.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'day': day,
+        'kpi': kpi.toJson(),
+        'point': point.toJson(),
+        'records': records.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// A KPI's value for one bucket (a day, a week from its Monday, or a month from its first day).
+class KpiPoint {
+  /// The bucket's first day, in the warehouse's time zone
+  final String bucket;
+  /// Records behind it
+  final int count;
+  final double denominator;
+  final double numerator;
+  /// None when the bucket has no records (no value, not zero)
+  final double? value;
+
+  const KpiPoint({
+    required this.bucket,
+    required this.count,
+    required this.denominator,
+    required this.numerator,
+    this.value,
+  });
+
+  factory KpiPoint.fromJson(Map<String, dynamic> json) => KpiPoint(
+        bucket: json['bucket'] as String,
+        count: (json['count'] as num).toInt(),
+        denominator: (json['denominator'] as num).toDouble(),
+        numerator: (json['numerator'] as num).toDouble(),
+        value: json['value'] == null ? null : (json['value'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bucket': bucket,
+        'count': count,
+        'denominator': denominator,
+        'numerator': numerator,
+        'value': value,
+      };
+}
+
+/// A record behind a KPI value (the drill-down).
+class KpiRecord {
+  /// When it counts (UTC), or the local day for snapshots
+  final String at;
+  final double denominator;
+  /// On-time shipment: the requested ship date
+  final String? due;
+  final String? label;
+  final double numerator;
+  final int refId;
+  /// ORDER, ORDER_LINE, PALLET, LOAD, WORK_TASK, CYCLE_COUNT, APPOINTMENT or WAREHOUSE
+  final String refType;
+
+  const KpiRecord({
+    required this.at,
+    required this.denominator,
+    this.due,
+    this.label,
+    required this.numerator,
+    required this.refId,
+    required this.refType,
+  });
+
+  factory KpiRecord.fromJson(Map<String, dynamic> json) => KpiRecord(
+        at: json['at'] as String,
+        denominator: (json['denominator'] as num).toDouble(),
+        due: json['due'] == null ? null : json['due'] as String,
+        label: json['label'] == null ? null : json['label'] as String,
+        numerator: (json['numerator'] as num).toDouble(),
+        refId: (json['refId'] as num).toInt(),
+        refType: json['refType'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'at': at,
+        'denominator': denominator,
+        'due': due,
+        'label': label,
+        'numerator': numerator,
+        'refId': refId,
+        'refType': refType,
+      };
+}
+
+/// Every KPI for a warehouse and range (`GET /kpis`).
+class KpiReport {
+  final String from;
+  /// day, week or month
+  final String grain;
+  final List<KpiSeries> kpis;
+  final String timeZone;
+  final String to;
+  final int warehouseId;
+
+  const KpiReport({
+    required this.from,
+    required this.grain,
+    required this.kpis,
+    required this.timeZone,
+    required this.to,
+    required this.warehouseId,
+  });
+
+  factory KpiReport.fromJson(Map<String, dynamic> json) => KpiReport(
+        from: json['from'] as String,
+        grain: json['grain'] as String,
+        kpis: (json['kpis'] as List<dynamic>).map((e) => KpiSeries.fromJson(e as Map<String, dynamic>)).toList(),
+        timeZone: json['timeZone'] as String,
+        to: json['to'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'from': from,
+        'grain': grain,
+        'kpis': kpis.map((e) => e.toJson()).toList(),
+        'timeZone': timeZone,
+        'to': to,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// One KPI over a range.
+class KpiSeries {
+  final bool higherIsBetter;
+  final String kpi;
+  final String name;
+  final List<KpiPoint> points;
+  /// good, warning or bad: the total against the target and warning level (None without a target)
+  final String? status;
+  final double? target;
+  /// The whole range, from its records
+  final KpiPoint total;
+  final String unit;
+  final double? warning;
+
+  const KpiSeries({
+    required this.higherIsBetter,
+    required this.kpi,
+    required this.name,
+    required this.points,
+    this.status,
+    this.target,
+    required this.total,
+    required this.unit,
+    this.warning,
+  });
+
+  factory KpiSeries.fromJson(Map<String, dynamic> json) => KpiSeries(
+        higherIsBetter: json['higherIsBetter'] as bool,
+        kpi: json['kpi'] as String,
+        name: json['name'] as String,
+        points: (json['points'] as List<dynamic>).map((e) => KpiPoint.fromJson(e as Map<String, dynamic>)).toList(),
+        status: json['status'] == null ? null : json['status'] as String,
+        target: json['target'] == null ? null : (json['target'] as num).toDouble(),
+        total: KpiPoint.fromJson(json['total'] as Map<String, dynamic>),
+        unit: json['unit'] as String,
+        warning: json['warning'] == null ? null : (json['warning'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'higherIsBetter': higherIsBetter,
+        'kpi': kpi,
+        'name': name,
+        'points': points.map((e) => e.toJson()).toList(),
+        'status': status,
+        'target': target,
+        'total': total.toJson(),
+        'unit': unit,
+        'warning': warning,
+      };
+}
+
+/// A KPI's target and warning level for a warehouse.
+class KpiTarget {
+  final bool higherIsBetter;
+  final String kpi;
+  final String name;
+  /// The warehouse it is set for (0 = the default for every warehouse)
+  final int? setFor;
+  final double? target;
+  final String unit;
+  final double? warning;
+
+  const KpiTarget({
+    required this.higherIsBetter,
+    required this.kpi,
+    required this.name,
+    this.setFor,
+    this.target,
+    required this.unit,
+    this.warning,
+  });
+
+  factory KpiTarget.fromJson(Map<String, dynamic> json) => KpiTarget(
+        higherIsBetter: json['higherIsBetter'] as bool,
+        kpi: json['kpi'] as String,
+        name: json['name'] as String,
+        setFor: json['setFor'] == null ? null : (json['setFor'] as num).toInt(),
+        target: json['target'] == null ? null : (json['target'] as num).toDouble(),
+        unit: json['unit'] as String,
+        warning: json['warning'] == null ? null : (json['warning'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'higherIsBetter': higherIsBetter,
+        'kpi': kpi,
+        'name': name,
+        'setFor': setFor,
+        'target': target,
+        'unit': unit,
+        'warning': warning,
+      };
+}
+
+class KpiTargetDto {
+  final String kpi;
+  /// Both empty removes the warehouse's target
+  final double? target;
+  /// 0 = the default for every warehouse
+  final int? warehouseId;
+  final double? warning;
+
+  const KpiTargetDto({
+    required this.kpi,
+    this.target,
+    this.warehouseId,
+    this.warning,
+  });
+
+  factory KpiTargetDto.fromJson(Map<String, dynamic> json) => KpiTargetDto(
+        kpi: json['kpi'] as String,
+        target: json['target'] == null ? null : (json['target'] as num).toDouble(),
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+        warning: json['warning'] == null ? null : (json['warning'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'kpi': kpi,
+        'target': target,
+        'warehouseId': warehouseId,
+        'warning': warning,
+      };
+}
+
 /// One bar code on the label.
 class LabelBarcode {
   /// What the bar code holds. A GS1-128 bar code starts with FNC1 (implied) and has an ASCII
@@ -11814,6 +12132,31 @@ class ReplenishmentRun {
       };
 }
 
+class ReportColumn {
+  final String key;
+  /// text, int, number, money, percent (0–100), fraction (0–1), date, datetime or bool
+  final String kind;
+  final String label;
+
+  const ReportColumn({
+    required this.key,
+    required this.kind,
+    required this.label,
+  });
+
+  factory ReportColumn.fromJson(Map<String, dynamic> json) => ReportColumn(
+        key: json['key'] as String,
+        kind: json['kind'] as String,
+        label: json['label'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+        'kind': kind,
+        'label': label,
+      };
+}
+
 class ReportEmailDto {
   /// Where the vendor wants receipt reports, or null to use its contact email
   final String? receivingReportEmail;
@@ -11877,6 +12220,47 @@ class ReportExtra {
         'palletScanCode': palletScanCode,
         'qty': qty,
         'sku': sku,
+      };
+}
+
+/// A registered report, as the report library lists it.
+class ReportInfo {
+  final String category;
+  final List<ReportColumn> columns;
+  final String description;
+  final String id;
+  final String name;
+  final List<ReportParam> params;
+  final String? permission;
+
+  const ReportInfo({
+    required this.category,
+    required this.columns,
+    required this.description,
+    required this.id,
+    required this.name,
+    required this.params,
+    this.permission,
+  });
+
+  factory ReportInfo.fromJson(Map<String, dynamic> json) => ReportInfo(
+        category: json['category'] as String,
+        columns: (json['columns'] as List<dynamic>).map((e) => ReportColumn.fromJson(e as Map<String, dynamic>)).toList(),
+        description: json['description'] as String,
+        id: json['id'] as String,
+        name: json['name'] as String,
+        params: (json['params'] as List<dynamic>).map((e) => ReportParam.fromJson(e as Map<String, dynamic>)).toList(),
+        permission: json['permission'] == null ? null : json['permission'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'category': category,
+        'columns': columns.map((e) => e.toJson()).toList(),
+        'description': description,
+        'id': id,
+        'name': name,
+        'params': params.map((e) => e.toJson()).toList(),
+        'permission': permission,
       };
 }
 
@@ -11960,6 +12344,44 @@ class ReportLine {
       };
 }
 
+class ReportParam {
+  /// A date, or a relative day such as today-29 or month_start
+  final String default_;
+  final String key;
+  /// date, warehouse, select, bool or text
+  final String kind;
+  final String label;
+  final List<String> options;
+  final bool required;
+
+  const ReportParam({
+    required this.default_,
+    required this.key,
+    required this.kind,
+    required this.label,
+    required this.options,
+    required this.required,
+  });
+
+  factory ReportParam.fromJson(Map<String, dynamic> json) => ReportParam(
+        default_: json['default'] as String,
+        key: json['key'] as String,
+        kind: json['kind'] as String,
+        label: json['label'] as String,
+        options: (json['options'] as List<dynamic>).map((e) => e as String).toList(),
+        required: json['required'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'default': default_,
+        'key': key,
+        'kind': kind,
+        'label': label,
+        'options': options,
+        'required': required,
+      };
+}
+
 /// A pallet's photo: `GET /api/loads/{loadId}/receive/{palletId}/photo`.
 class ReportPhoto {
   final int palletId;
@@ -11981,6 +12403,266 @@ class ReportPhoto {
       };
 }
 
+/// Someone a schedule can be sent to: names only, never their email address.
+class ReportRecipient {
+  /// They may run the report (when one was asked about); otherwise they would be skipped
+  final bool allowed;
+  /// They have an email address to send to
+  final bool hasEmail;
+  final int id;
+  final String name;
+
+  const ReportRecipient({
+    required this.allowed,
+    required this.hasEmail,
+    required this.id,
+    required this.name,
+  });
+
+  factory ReportRecipient.fromJson(Map<String, dynamic> json) => ReportRecipient(
+        allowed: json['allowed'] as bool,
+        hasEmail: json['hasEmail'] as bool,
+        id: (json['id'] as num).toInt(),
+        name: json['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'allowed': allowed,
+        'hasEmail': hasEmail,
+        'id': id,
+        'name': name,
+      };
+}
+
+/// A report's rows (`GET /reports/{id}/run`).
+class ReportResult {
+  /// The columns shown, in order
+  final List<ReportColumn> columns;
+  final String name;
+  /// The parameters it ran with, relative days worked out
+  final dynamic params;
+  final String report;
+  /// Objects keyed by the column keys
+  final List<dynamic> rows;
+  final int total;
+
+  const ReportResult({
+    required this.columns,
+    required this.name,
+    this.params,
+    required this.report,
+    required this.rows,
+    required this.total,
+  });
+
+  factory ReportResult.fromJson(Map<String, dynamic> json) => ReportResult(
+        columns: (json['columns'] as List<dynamic>).map((e) => ReportColumn.fromJson(e as Map<String, dynamic>)).toList(),
+        name: json['name'] as String,
+        params: json['params'],
+        report: json['report'] as String,
+        rows: (json['rows'] as List<dynamic>).map((e) => e).toList(),
+        total: (json['total'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'columns': columns.map((e) => e.toJson()).toList(),
+        'name': name,
+        'params': params,
+        'report': report,
+        'rows': rows,
+        'total': total,
+      };
+}
+
+/// One run of a schedule.
+class ReportRun {
+  final int attempt;
+  final String? error;
+  final int id;
+  final String? ranAt;
+  final int rowsCount;
+  final int scheduleId;
+  /// JSON array of user ids
+  final String sentTo;
+  /// JSON array of user ids not allowed to see the report, inactive or without an email
+  final String skipped;
+  final String status;
+
+  const ReportRun({
+    required this.attempt,
+    this.error,
+    required this.id,
+    this.ranAt,
+    required this.rowsCount,
+    required this.scheduleId,
+    required this.sentTo,
+    required this.skipped,
+    required this.status,
+  });
+
+  factory ReportRun.fromJson(Map<String, dynamic> json) => ReportRun(
+        attempt: (json['attempt'] as num).toInt(),
+        error: json['error'] == null ? null : json['error'] as String,
+        id: (json['id'] as num).toInt(),
+        ranAt: json['ranAt'] == null ? null : json['ranAt'] as String,
+        rowsCount: (json['rowsCount'] as num).toInt(),
+        scheduleId: (json['scheduleId'] as num).toInt(),
+        sentTo: json['sentTo'] as String,
+        skipped: json['skipped'] as String,
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'attempt': attempt,
+        'error': error,
+        'id': id,
+        'ranAt': ranAt,
+        'rowsCount': rowsCount,
+        'scheduleId': scheduleId,
+        'sentTo': sentTo,
+        'skipped': skipped,
+        'status': status,
+      };
+}
+
+class ReportSchedule {
+  final bool active;
+  /// CSV or XLSX
+  final String format;
+  /// DAILY, WEEKLY or MONTHLY
+  final String frequency;
+  final int id;
+  final String? lastRunAt;
+  /// SENT, PARTIAL, FAILED or EMPTY
+  final String? lastStatus;
+  /// MONTHLY: 1–28
+  final int? monthDay;
+  final String? nextRunAt;
+  final int ownerId;
+  /// User ids
+  final List<int> recipients;
+  final String reportId;
+  /// HH:MM in the warehouse's time zone
+  final String runTime;
+  final String timeZone;
+  final int viewId;
+  final String viewName;
+  final int warehouseId;
+  /// WEEKLY: 1 = Monday … 7 = Sunday
+  final int? weekday;
+
+  const ReportSchedule({
+    required this.active,
+    required this.format,
+    required this.frequency,
+    required this.id,
+    this.lastRunAt,
+    this.lastStatus,
+    this.monthDay,
+    this.nextRunAt,
+    required this.ownerId,
+    required this.recipients,
+    required this.reportId,
+    required this.runTime,
+    required this.timeZone,
+    required this.viewId,
+    required this.viewName,
+    required this.warehouseId,
+    this.weekday,
+  });
+
+  factory ReportSchedule.fromJson(Map<String, dynamic> json) => ReportSchedule(
+        active: json['active'] as bool,
+        format: json['format'] as String,
+        frequency: json['frequency'] as String,
+        id: (json['id'] as num).toInt(),
+        lastRunAt: json['lastRunAt'] == null ? null : json['lastRunAt'] as String,
+        lastStatus: json['lastStatus'] == null ? null : json['lastStatus'] as String,
+        monthDay: json['monthDay'] == null ? null : (json['monthDay'] as num).toInt(),
+        nextRunAt: json['nextRunAt'] == null ? null : json['nextRunAt'] as String,
+        ownerId: (json['ownerId'] as num).toInt(),
+        recipients: (json['recipients'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        reportId: json['reportId'] as String,
+        runTime: json['runTime'] as String,
+        timeZone: json['timeZone'] as String,
+        viewId: (json['viewId'] as num).toInt(),
+        viewName: json['viewName'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+        weekday: json['weekday'] == null ? null : (json['weekday'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'format': format,
+        'frequency': frequency,
+        'id': id,
+        'lastRunAt': lastRunAt,
+        'lastStatus': lastStatus,
+        'monthDay': monthDay,
+        'nextRunAt': nextRunAt,
+        'ownerId': ownerId,
+        'recipients': recipients,
+        'reportId': reportId,
+        'runTime': runTime,
+        'timeZone': timeZone,
+        'viewId': viewId,
+        'viewName': viewName,
+        'warehouseId': warehouseId,
+        'weekday': weekday,
+      };
+}
+
+class ReportScheduleDto {
+  final bool? active;
+  /// CSV (default) or XLSX
+  final String? format;
+  final String frequency;
+  final int? monthDay;
+  final List<int> recipients;
+  /// HH:MM (default 07:00)
+  final String? runTime;
+  final int viewId;
+  /// Whose time zone (0 = the global one)
+  final int? warehouseId;
+  final int? weekday;
+
+  const ReportScheduleDto({
+    this.active,
+    this.format,
+    required this.frequency,
+    this.monthDay,
+    required this.recipients,
+    this.runTime,
+    required this.viewId,
+    this.warehouseId,
+    this.weekday,
+  });
+
+  factory ReportScheduleDto.fromJson(Map<String, dynamic> json) => ReportScheduleDto(
+        active: json['active'] == null ? null : json['active'] as bool,
+        format: json['format'] == null ? null : json['format'] as String,
+        frequency: json['frequency'] as String,
+        monthDay: json['monthDay'] == null ? null : (json['monthDay'] as num).toInt(),
+        recipients: (json['recipients'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        runTime: json['runTime'] == null ? null : json['runTime'] as String,
+        viewId: (json['viewId'] as num).toInt(),
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+        weekday: json['weekday'] == null ? null : (json['weekday'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'format': format,
+        'frequency': frequency,
+        'monthDay': monthDay,
+        'recipients': recipients,
+        'runTime': runTime,
+        'viewId': viewId,
+        'warehouseId': warehouseId,
+        'weekday': weekday,
+      };
+}
+
 class ReportStatusDto {
   final String? note;
   /// OPEN, SENT or ACKNOWLEDGED (the vendor accepted it)
@@ -11999,6 +12681,231 @@ class ReportStatusDto {
   Map<String, dynamic> toJson() => {
         'note': note,
         'status': status,
+      };
+}
+
+class ReportView {
+  /// Column keys in order (empty = every column)
+  final List<String> columns;
+  final int id;
+  /// The caller owns it
+  final bool mine;
+  final String name;
+  final int ownerId;
+  final String? ownerName;
+  final dynamic params;
+  final String reportId;
+  final String reportName;
+  final bool shared;
+  final String? sortColumn;
+  final bool sortDesc;
+  final String? updatedAt;
+
+  const ReportView({
+    required this.columns,
+    required this.id,
+    required this.mine,
+    required this.name,
+    required this.ownerId,
+    this.ownerName,
+    this.params,
+    required this.reportId,
+    required this.reportName,
+    required this.shared,
+    this.sortColumn,
+    required this.sortDesc,
+    this.updatedAt,
+  });
+
+  factory ReportView.fromJson(Map<String, dynamic> json) => ReportView(
+        columns: (json['columns'] as List<dynamic>).map((e) => e as String).toList(),
+        id: (json['id'] as num).toInt(),
+        mine: json['mine'] as bool,
+        name: json['name'] as String,
+        ownerId: (json['ownerId'] as num).toInt(),
+        ownerName: json['ownerName'] == null ? null : json['ownerName'] as String,
+        params: json['params'],
+        reportId: json['reportId'] as String,
+        reportName: json['reportName'] as String,
+        shared: json['shared'] as bool,
+        sortColumn: json['sortColumn'] == null ? null : json['sortColumn'] as String,
+        sortDesc: json['sortDesc'] as bool,
+        updatedAt: json['updatedAt'] == null ? null : json['updatedAt'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'columns': columns,
+        'id': id,
+        'mine': mine,
+        'name': name,
+        'ownerId': ownerId,
+        'ownerName': ownerName,
+        'params': params,
+        'reportId': reportId,
+        'reportName': reportName,
+        'shared': shared,
+        'sortColumn': sortColumn,
+        'sortDesc': sortDesc,
+        'updatedAt': updatedAt,
+      };
+}
+
+class ReportViewDto {
+  final List<String>? columns;
+  final String name;
+  final dynamic params;
+  final String reportId;
+  final bool? shared;
+  final String? sortColumn;
+  final bool? sortDesc;
+
+  const ReportViewDto({
+    this.columns,
+    required this.name,
+    this.params,
+    required this.reportId,
+    this.shared,
+    this.sortColumn,
+    this.sortDesc,
+  });
+
+  factory ReportViewDto.fromJson(Map<String, dynamic> json) => ReportViewDto(
+        columns: json['columns'] == null ? null : (json['columns'] as List<dynamic>).map((e) => e as String).toList(),
+        name: json['name'] as String,
+        params: json['params'],
+        reportId: json['reportId'] as String,
+        shared: json['shared'] == null ? null : json['shared'] as bool,
+        sortColumn: json['sortColumn'] == null ? null : json['sortColumn'] as String,
+        sortDesc: json['sortDesc'] == null ? null : json['sortDesc'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'columns': columns,
+        'name': name,
+        'params': params,
+        'reportId': reportId,
+        'shared': shared,
+        'sortColumn': sortColumn,
+        'sortDesc': sortDesc,
+      };
+}
+
+class ReportingColumn {
+  /// The SQLite declared type (may be empty for computed columns)
+  final String dataType;
+  final String name;
+
+  const ReportingColumn({
+    required this.dataType,
+    required this.name,
+  });
+
+  factory ReportingColumn.fromJson(Map<String, dynamic> json) => ReportingColumn(
+        dataType: json['dataType'] as String,
+        name: json['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'dataType': dataType,
+        'name': name,
+      };
+}
+
+/// What a BI tool can read (`GET /reporting/$metadata`).
+class ReportingMetadata {
+  /// The live KPIs: GET /api/reporting/kpis
+  final List<KpiDefinition> kpis;
+  final int pageSize;
+  final List<ReportingView> views;
+
+  const ReportingMetadata({
+    required this.kpis,
+    required this.pageSize,
+    required this.views,
+  });
+
+  factory ReportingMetadata.fromJson(Map<String, dynamic> json) => ReportingMetadata(
+        kpis: (json['kpis'] as List<dynamic>).map((e) => KpiDefinition.fromJson(e as Map<String, dynamic>)).toList(),
+        pageSize: (json['pageSize'] as num).toInt(),
+        views: (json['views'] as List<dynamic>).map((e) => ReportingView.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'kpis': kpis.map((e) => e.toJson()).toList(),
+        'pageSize': pageSize,
+        'views': views.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// One page of a view.
+class ReportingPage {
+  /// The next page, when this one is full
+  final int? nextPage;
+  final int page;
+  final int pageSize;
+  final List<dynamic> rows;
+  final String view;
+
+  const ReportingPage({
+    this.nextPage,
+    required this.page,
+    required this.pageSize,
+    required this.rows,
+    required this.view,
+  });
+
+  factory ReportingPage.fromJson(Map<String, dynamic> json) => ReportingPage(
+        nextPage: json['nextPage'] == null ? null : (json['nextPage'] as num).toInt(),
+        page: (json['page'] as num).toInt(),
+        pageSize: (json['pageSize'] as num).toInt(),
+        rows: (json['rows'] as List<dynamic>).map((e) => e).toList(),
+        view: json['view'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'nextPage': nextPage,
+        'page': page,
+        'pageSize': pageSize,
+        'rows': rows,
+        'view': view,
+      };
+}
+
+class ReportingView {
+  final bool byWarehouse;
+  final List<ReportingColumn> columns;
+  final String description;
+  /// Rows come in this column's order
+  final String key;
+  final String name;
+  /// `since` reads this column
+  final String sinceColumn;
+
+  const ReportingView({
+    required this.byWarehouse,
+    required this.columns,
+    required this.description,
+    required this.key,
+    required this.name,
+    required this.sinceColumn,
+  });
+
+  factory ReportingView.fromJson(Map<String, dynamic> json) => ReportingView(
+        byWarehouse: json['byWarehouse'] as bool,
+        columns: (json['columns'] as List<dynamic>).map((e) => ReportingColumn.fromJson(e as Map<String, dynamic>)).toList(),
+        description: json['description'] as String,
+        key: json['key'] as String,
+        name: json['name'] as String,
+        sinceColumn: json['sinceColumn'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'byWarehouse': byWarehouse,
+        'columns': columns.map((e) => e.toJson()).toList(),
+        'description': description,
+        'key': key,
+        'name': name,
+        'sinceColumn': sinceColumn,
       };
 }
 

@@ -45,11 +45,12 @@ function ApiKeys() {
 
   return (
     <Section title="API keys"
-      subtitle={<>Systems send the key in the <code>X-Api-Key</code> header (and <code>X-Tenant</code> for another organization). A key acts with its role.</>}>
+      subtitle={<>Systems send the key in the <code>X-Api-Key</code> header (and <code>X-Tenant</code> for another organization). A key acts with its role. A <b>reporting</b> key is for BI tools: it reads the documented reporting views and the KPIs at <code>/api/reporting</code>, and nothing else.</>}>
       <Stack direction="row" spacing={2} sx={{ mb: 2 }}>
         <TextField size="small" label="Name" value={name} onChange={(e) => setName(e.target.value)} />
         <SelectField label="Role" value={role} onChange={(v) => setRole(v ?? 'supervisor')} minWidth={180}
-          options={(roles.data ?? []).filter((r) => r.role !== 'admin').map((r) => ({ value: r.role, label: r.role }))} />
+          helperText={role === 'reporting' ? 'For BI tools: reads /api/reporting only' : undefined}
+          options={(roles.data ?? []).filter((r) => r.role !== 'admin' && r.role !== 'carrier').map((r) => ({ value: r.role, label: r.role }))} />
         <Button variant="contained" disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>Create key</Button>
       </Stack>
       <ErrorAlert error={create.error} sx={{ mb: 2 }} />

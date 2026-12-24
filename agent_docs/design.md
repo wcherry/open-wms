@@ -1155,6 +1155,52 @@ For each shift of the coming days, the hours the known work needs against the ho
 - **Scheduled:** the workers assigned to the shift (§12) × its length less `shift_break_minutes` (30); per kind, how many of them may do it (their task kinds, §21.1). **People needed** = needed hours ÷ hours per worker, rounded up; the gap in hours and in people.
 - **Web:** People → Labor → **Plan**: per day and shift the work by kind, known, usual and needed hours, workers with + and − for the what-if (worked out on the page), scheduled hours, people needed and the gap (short in red); a utilization field asks the server again. People → Shift schedule: a "Scheduled / needed" row with workers and people needed per shift each day.
 
+## 22. Analytics and reporting (Group H)
+
+The plan and decisions are in `roadmaps/group-h-analytics-reporting.md`. Built in the order H1 → H3, in one PR.
+
+### 22.1 Standard KPIs (H1)
+
+Each KPI is defined once, in `src/kpis/service.rs` (`DEFS`, decision D1), and **computed live** from its source records on every request (D2): one query returns the records in the range, each with a numerator and a denominator (for a median, its value), and they are put into the warehouse's local days, weeks (from Monday) or months in Rust. A week or a month is computed from its records, never by averaging days. Nothing is stored per day; an answer is kept in memory for `kpi_cache_seconds` (60; 0 = off), keyed by tenant, warehouse, range, grain and KPI, and cleared when a target changes.
+
+| # | KPI | Value | Records |
+|---|---|---|---|
+| 1 | `dock_to_stock` | median hours from a receiving load's `actual_delivery` to each pallet's first PUTAWAY ledger row | pallets put away |
+| 2 | `receipt_accuracy` | Σ lines as expected ÷ Σ lines, from receipt reports (§19.2) | receipts completed |
+| 3 | `order_cycle_time` | median hours from order creation to ship confirmation: the latest `completed_at` of the completed SHIPPING loads its picked stock left on | orders SHIPPED |
+| 4 | `on_time_shipment` | orders whose local ship day is on or before the requested ship date ÷ orders shipped with one | orders shipped |
+| 5 | `fill_rate_line` | order lines whose **first** shipment carried all of `qty_ordered` ÷ lines shipped | lines, by first shipment |
+| 6 | `fill_rate_unit` | units on each line's first shipment (capped at what was ordered) ÷ units ordered | the same |
+| 7 | `order_accuracy` | orders shipped with no short pick task and no non-cancelled WRONG_ITEM RMA line ÷ orders shipped. A wrong item scan is refused at picking, so mispicks reach this only as returns. | orders shipped |
+| 8–9 | `pick_rate_lines`, `pick_rate_units` | lines (units) on DONE PICK tasks ÷ their timed hours (`actual_seconds`, §21.2) | pick tasks finished |
+| 10 | `inventory_accuracy_locations` | COUNTED cycle counts with no variance ÷ counts | counts submitted |
+| 11 | `inventory_accuracy_units` | 1 − Σ |counted − expected| ÷ Σ counted | the same |
+| 12 | `appointment_on_time` | arrivals within ±`appointment_grace_min` of the appointment ÷ arrivals (§19.1) | appointments arrived |
+| 13 | `space_utilization` | positions used ÷ positions, from each day's snapshot (§20.2) | snapshots |
+
+- **Days** are the warehouse's (`time_zone`): the range's local midnights are turned into UTC bounds, and each record's time back into its local day. Warehouse 0 is every warehouse, in the global zone. A range is at most 13 months; a bucket with no records has no value (not zero).
+- **Targets:** `kpi_targets (warehouse_id, kpi, target, warning)`; a warehouse's row wins over warehouse 0's. Each series says `good`, `warning` (worse than the target, not the warning level) or `bad`, by the KPI's direction.
+- **KPI_BELOW_TARGET (34):** once a day per warehouse, after its local midnight (job `KPI_TARGETS:{warehouse}` in `job_runs`, keyed on the day checked), each KPI with a target whose day was worse than its warning level (else its target) raises a Warning, `ref_id` = yyyymmdd × 100 + the KPI's number, so once per KPI and day.
+- **API:** `GET /kpis?warehouseId&from&to&grain&kpi` (series with points, total, target and status), `GET /kpis/definitions`, `GET /kpis/{kpi}/definition`, `GET /kpis/{kpi}/records?warehouseId&day` (the drill-down), `GET/PUT /kpis/targets` (PUT: MANAGE_SETTINGS).
+- **Web:** Reports → **KPIs** (`/kpis`): a tile per KPI for 7, 30 or 90 days with its status against the target; a tile opens its trend by day, week or month with the target line, its definition, and the records behind a day. **Targets** (MANAGE_SETTINGS) per warehouse or default. The dashboard shows four of them for the last 7 days.
+
+### 22.2 Report library, saved views and schedules (H2)
+
+- **Registry** (`src/reports/registry.rs`, D3): each report once, with its parameters (date, warehouse, select, bool, text, each with a default), its columns (`key`, label, kind: text, int, number, money, percent, fraction, date, datetime, bool) and the permission it needs. It runs the same function as its own endpoint; rows come back as objects keyed by column, so one engine chooses columns, sorts and exports. 15 reports: inventory valuation, the ledger (≤ 50,000 rows), adjustments, cost of goods shipped, returns, vendor returns, vendor accuracy, appointment on-time, dock utilization, yard dwell, labor performance, timesheets, velocity, space utilization and KPIs by day. The old report endpoints stay.
+- **Relative dates:** a date parameter takes a date or `today`, `yesterday`, `today-N`, `week_start`, `month_start`, `last_month_start`, `last_month_end`, worked out in the warehouse's zone when the report runs. That is what makes a saved view worth scheduling.
+- **API:** `GET /reports` (the ones the caller may run), `GET /reports/{id}/run?…params&columns&sort&desc&format=json|csv|xlsx` (XLSX through `rust_xlsxwriter`). Unknown parameters or columns are 400.
+- **Views:** `report_views` (report, name, params, columns, sort, owner, shared). The owner changes or deletes one (deleting stops its schedules); a shared view is seen only by people who may run its report. `GET/POST /report-views`, `GET/PUT/DELETE /report-views/{id}`, `GET /report-views/{id}/run`.
+- **Schedules** (D4): `report_schedules`: a view, CSV or XLSX, DAILY / WEEKLY (weekday) / MONTHLY (day 1–28) at a wall-clock time in a warehouse's zone, recipients as user ids. `next_run_at` is that time in UTC. The rules loop (every `polling_interval_min`) runs what is due, claiming each by moving `next_run_at` on first, so no run is sent twice. A run is made **as the owner**; each recipient is checked at every run and skipped when inactive, without an email address, or not allowed to run the report. Each run is a `report_runs` row (SENT, PARTIAL, FAILED or EMPTY; sent to; skipped); a FAILED first attempt is retried once 15 minutes later. `GET/POST /report-schedules` (`all=true`: MANAGE_SETTINGS), `PUT/DELETE /report-schedules/{id}`, `GET /report-schedules/{id}/runs`, `POST /report-schedules/{id}/send` (now), `GET /report-schedules/recipients?reportId` (names and whether each may see it; no email addresses).
+- **Big files:** above `report_attachment_max_mb` (10) the file isn't attached: it is kept in `report_downloads` for 7 days and the email links to `/reports/downloads/{token}` on the first `ALLOWED_ORIGINS` origin. `GET /report-downloads/{token}` gives it once, to a signed-in recipient of that run.
+- **Web:** Reports → **Report library**: reports by category and saved views; parameters (dates as a day or relative), columns, sort; Run, CSV, Excel, Save as view (private or shared), Email on a schedule. **My schedules**: when each goes, last status, Send now, Change, Stop, and its runs.
+
+### 22.3 Access for BI tools (H3)
+
+- **Views** (D5, migration 0043): `rpt_inventory`, `rpt_ledger`, `rpt_orders`, `rpt_order_lines`, `rpt_shipments`, `rpt_receipts`, `rpt_tasks`, `rpt_items`, `rpt_locations`. Their columns are documented in `reporting-views.md` and checked against the views by a test; columns are only added, never renamed or removed without a new view name.
+- **Reporting key:** role `reporting` (keys only: users can't be given it). The auth extractor refuses it on every path outside `/api/reporting`, as it does for carriers outside the portal. Other API keys may not read `/api/reporting`; a signed-in user may with MANAGE_INTEGRATIONS.
+- **API:** `GET /reporting/$metadata` (views, columns, keys, KPI definitions), `GET /reporting/{view}?warehouseId&since&page&format=csv` (10,000 rows a page in key order; `nextPage`, or `X-Next-Page` for CSV; `since` on each view's change column), `GET /reporting/kpis`. Each key may make `reporting_requests_per_minute` (60; 0 = no limit) requests a minute, else 429. Pages are read whole, not streamed (KI-129).
+- **Web:** Admin → Integrations: a key with role reporting, and what it may do.
+
 ## 25. Warehouse layout (L1 + L2)
 
 The visual layout tool designed in [visual_warehouse_layout_tool.md](visual_warehouse_layout_tool.md), roadmap [roadmaps/layout-tool.md](roadmaps/layout-tool.md). §18–§24 are kept for Groups C–J. Built here: L1 (the plan editor) and L2 (locations generated from the plan), in one change. Code: `src/layout/` (model, generate, check, service, migrate) and `client/frontend/src/layout/`.

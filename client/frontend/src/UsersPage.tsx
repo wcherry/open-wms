@@ -136,7 +136,7 @@ export default function UsersPage() {
           <span>
             <Select size="small" value={u.role} disabled={self || action.isPending}
               onChange={(e) => setRole(u, e.target.value)} inputProps={{ 'aria-label': `Role of ${u.username}` }}>
-              {(roles.data ?? []).map((r) => <MenuItem key={r.role} value={r.role}>{r.role}</MenuItem>)}
+              {(roles.data ?? []).filter((r) => r.role !== 'reporting').map((r) => <MenuItem key={r.role} value={r.role}>{r.role}</MenuItem>)}
             </Select>
           </span>
         </Tooltip>

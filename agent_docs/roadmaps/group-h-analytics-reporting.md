@@ -6,7 +6,7 @@ This roadmap covers the two Group H features of [features-proposed.md](../featur
 
 It sets the build order, what each step adds to the schema, API, web and mobile apps, how each is tested, and what "done" means. It follows the Group [A](group-a-outbound.md) to [F](group-f-labor-tasks.md) roadmaps. Group G (3PL) is not planned.
 
-**Status and decisions (2026-12-14):** not started. Every decision in section 6 is made:
+**Status (2026-12-24): Group H done**: H1–H3 built in one PR (design.md §22; known issues KI-129 to KI-133). See [As built](#as-built) for where it differs. **Decisions (2026-12-14):** every decision in section 6 is made:
 - **D1:** KPI definitions as proposed in H1.
 - **D2:** KPIs are **computed live** from the records on every request; nothing is stored per day.
 - **D3:** the report builder is **saved views** of registered reports.
@@ -183,3 +183,18 @@ All made on 2026-12-14.
 - **Data leaving by email.** A schedule can keep sending after someone changes role. Check permission at each run, not when the schedule is made.
 - **BI load on SQLite.** A BI tool polling large views can slow the app. Paging, per-key limits and `since` keep reads small; direct access waits for Postgres.
 - **View stability.** BI dashboards break when columns change. The documentation test and the "add, never rename" rule protect them.
+
+## As built
+
+Built 2026-12-24 in the order H1 → H3, in one PR (D6). design.md §22 describes it; this section lists where it differs from the plan above.
+
+- **Numbers:** migrations `0041_kpis.sql` (targets, indexes, `kpi_cache_seconds`), `0042_report_views.sql` (views, schedules, runs, downloads, `report_attachment_max_mb`), `0043_reporting_views.sql` (the nine `rpt_` views, `reporting_requests_per_minute`). Exception **34 KPI_BELOW_TARGET** (33 was taken by Group C's recall notice). Role **reporting**, for API keys only.
+- **KPIs:** 13, with receipt accuracy and appointment on-time added to the plan's list, and fill rate and inventory accuracy each by lines/locations and by units. Order accuracy is short picks and WRONG_ITEM returns (KI-132). The cache is in memory per process (KI-130).
+- **Relative dates** in report parameters (`today-N`, `month_start`, …) were added so a saved view can be scheduled.
+- **XLSX** through the `rust_xlsxwriter` crate (no default features).
+- **Recipients** are picked from `GET /report-schedules/recipients`, which gives names and whether each may see the report, never email addresses, so the schedule dialog works without MANAGE_USERS.
+- **Not built:** streaming of reporting pages (KI-129); a 90-day KPI demo seed (KI-131).
+- **Charts:** `TrendChart` takes a unit, a maximum and a target line, for hours and rates as well as percentages.
+- **Tests:** `src/tests/kpis.rs` (every KPI from fixed records, days and weeks, the time zone, targets and exception 34), `src/tests/report_library.rs` (every report runs and exports; views, schedules, skipped recipients, downloads, due runs, the retry), `src/tests/reporting.rs` (the key's reach, other keys, the rate limit, and the views against `reporting-views.md`); web `analytics.test.tsx`; e2e `journeys/analytics.spec.ts` (a target set on the KPI page, a library report saved, scheduled and emailed through Mailpit, a reporting key's reach).
+- **Reports page:** the report library is now its first tab, so a link to a tab the user may not open lands there.
+

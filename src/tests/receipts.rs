@@ -374,7 +374,7 @@ async fn full_serial_items_keep_only_the_serials_that_arrived() {
 // ------------------------------------------------------------------------------ email
 
 /// A fake SMTP server: every message's recipients and data.
-async fn fake_smtp() -> (String, Arc<Mutex<Vec<(Vec<String>, String)>>>) {
+pub(super) async fn fake_smtp() -> (String, Arc<Mutex<Vec<(Vec<String>, String)>>>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("smtp://{}", listener.local_addr().unwrap());
     let got: Arc<Mutex<Vec<(Vec<String>, String)>>> = Arc::default();
@@ -423,7 +423,7 @@ async fn fake_smtp() -> (String, Arc<Mutex<Vec<(Vec<String>, String)>>>) {
     (url, got)
 }
 
-async fn state_with_smtp(url: &str) -> AppState {
+pub(super) async fn state_with_smtp(url: &str) -> AppState {
     let pool = test_pool().await;
     let settings = crate::common::load_settings(&pool).await.unwrap();
     let mut config = test_config();

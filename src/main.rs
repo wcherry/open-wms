@@ -59,6 +59,8 @@ mod quality;
 mod moves;
 mod transfers;
 mod returns;
+mod kpis;
+mod reporting;
 mod replenishment;
 mod containers;
 mod serials;
@@ -205,6 +207,8 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(moves::configure)
             .configure(transfers::configure)
             .configure(returns::configure)
+            .configure(kpis::configure)
+            .configure(reporting::configure)
             .configure(replenishment::configure)
             .configure(containers::configure)
             .configure(serials::configure)
@@ -236,6 +240,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(notifications::configure)
             .configure(dashboard::configure)
             .configure(reports::configure)
+            .configure(reports::library::configure)
             .configure(history::configure)
             .configure(settings::configure)
             .configure(storage::configure)

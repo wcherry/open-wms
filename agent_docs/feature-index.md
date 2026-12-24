@@ -492,6 +492,38 @@ Carrier users may call only these, `/me`, `/me/password` and `/logout`; everythi
 |---|---|---|---|---|---|
 | GET | `/workers/timeclocks?startWeek` | `get_all_timeclocks` | MANAGE_WORKFORCE | ✅ | Closed punches for the week, with daily normal time (up to 8h) and overtime |
 
+### KPIs (`src/kpis/`, design.md §22.1)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/kpis?warehouseId&from&to&grain&kpi` | `get_kpis` | any | ✅ | The 13 KPIs computed live by local day, week or month (≤ 13 months), each with points, total, target and status; cached `kpi_cache_seconds` |
+| GET | `/kpis/definitions` | `get_definitions` | any | ✅ | Every KPI's formula, unit, direction and source |
+| GET | `/kpis/{kpi}/definition` | `get_definition` | any | ✅ | One KPI's definition |
+| GET | `/kpis/{kpi}/records?warehouseId&day` | `get_records` | any | ✅ | The records behind one local day's value |
+| GET | `/kpis/targets?warehouseId` | `get_targets` | any | ✅ | Targets in force (the warehouse's, else the default) |
+| PUT | `/kpis/targets` | `put_target` | MANAGE_SETTINGS | ✅ | `{warehouseId, kpi, target, warning}`; both empty removes it. A day past the warning level raises exception 34 |
+
+### Report library (`src/reports/library.rs`, `registry.rs`, `schedules.rs`, design.md §22.2)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/reports` | `get_reports` | any | ✅ | The registered reports the caller may run, with parameters and columns |
+| GET | `/reports/{id}/run?…&columns&sort&desc&format` | `get_report_run` | the report's | ✅ | JSON, `csv` or `xlsx`; dates may be relative (`today-6`, `month_start`, …) |
+| GET/POST | `/report-views` | `get_views`, `post_view` | any | ✅ | Own and shared views of reports the caller may run |
+| GET/PUT/DELETE | `/report-views/{id}` | `get_view`, `put_view`, `delete_view` | any (change: owner) | ✅ | Deleting stops its schedules |
+| GET | `/report-views/{id}/run?format` | `get_view_run` | any | ✅ | Runs the view |
+| GET/POST | `/report-schedules` | `get_schedules`, `post_schedule` | any (`all=true`: MANAGE_SETTINGS) | ✅ | DAILY/WEEKLY/MONTHLY at a local time, CSV or XLSX, to users |
+| GET | `/report-schedules/recipients?reportId` | `get_recipients` | any | ✅ | Active users by name, whether each has an email and may see the report |
+| PUT/DELETE | `/report-schedules/{id}` | `put_schedule`, `delete_schedule` | owner or MANAGE_SETTINGS | ✅ | |
+| GET | `/report-schedules/{id}/runs` | `get_runs` | owner or MANAGE_SETTINGS | ✅ | Last 100 runs: status, sent to, skipped |
+| POST | `/report-schedules/{id}/send` | `post_send` | owner or MANAGE_SETTINGS | ✅ | Runs and sends it now |
+| GET | `/report-downloads/{token}` | `get_download` | a recipient of the run | ✅ | A file too big to email: once, within 7 days; 409 after |
+
+### Reporting API for BI tools (`src/reporting/`, design.md §22.3, reporting-views.md)
+| Method | Path | Handler | Auth | Status | Notes |
+|---|---|---|---|---|---|
+| GET | `/reporting/$metadata` | `get_metadata` | reporting key, or MANAGE_INTEGRATIONS | ✅ | Views, columns, keys, `since` columns, KPI definitions |
+| GET | `/reporting/{view}?warehouseId&since&page&format` | `get_view` | the same | ✅ | 10,000 rows a page of an `rpt_` view; CSV with `X-Next-Page`; 429 past `reporting_requests_per_minute` |
+| GET | `/reporting/kpis?warehouseId&from&to&grain` | `get_kpis` | the same | ✅ | As `GET /kpis` |
+
 ### Settings (`src/settings.rs`)
 | Method | Path | Handler | Status |
 |---|---|---|---|
@@ -612,6 +644,8 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `worker_idle` (also settles finished tasks and refreshes historical standards) | `operations_rules.rs` | 32 | `worker_idle_minutes` (default 15; 0 = off), `labor_history_days` (default 30; design.md §21.2) |
 | `return_not_dispositioned` (also expires RMAs) | `operations_rules.rs` | 23 | `return_disposition_overdue_hours` (48), `rma_valid_days` (30; design.md §18). Action 230 restock as is |
 | `rtv_pending_stale` | `operations_rules.rs` | 24 | `rtv_pending_days` (14). Action 240 start a vendor return |
+| `kpis::check_targets` (in the daily jobs, per warehouse after its local midnight) | `kpis/service.rs` | 34 | `kpi_targets` per KPI and warehouse; job `KPI_TARGETS:{warehouse}` remembers the day checked (design.md §22.1) |
+| `reports::schedules::run_due` (every pass; no exception) | `reports/schedules.rs` | – | scheduled reports due, and retries of failed runs (design.md §22.2) |
 | (inline) return without an RMA | `returns/rma.rs` | 22 | – (§18.1). Action 220 confirm the RMA made at the dock |
 | (inline) recalled stock moved out of quarantine | `moves/service.rs` → `recalls::guard_moved` | 25 | – (§18.4) |
 | (inline) recall activated | `returns/recalls.rs::after_activated` | 33 | – (§18.4), Error level, one per warehouse; resolved when the recall closes |
@@ -650,6 +684,9 @@ App shell (design.md §15.10): `NavBar` (collapses to icons, entries filtered by
 | `cycle_count_interval_days_a`, `_b`, `_c` | 30, 60, 90 (migration 0034) | ✅ count intervals by class; 0 leaves the class out |
 | `face_min_days`, `face_max_days` | 1, 3 (migration 0034) | ✅ pick face min/max suggestions |
 | `space_alert_pct`, `space_snapshot_days`, `space_snapshot_hour` | 90, 730, 1 (migration 0036) | ✅ REGION_NEARLY_FULL, snapshot retention, the SPACE job's hour (§20.2) |
+| `kpi_cache_seconds` | 60 (migration 0041) | ✅ how long a KPI answer is kept in memory; 0 recomputes every time (§22.1) |
+| `report_attachment_max_mb` | 10 (migration 0042) | ✅ a scheduled report bigger than this is sent as a one-time download link (§22.2) |
+| `reporting_requests_per_minute` | 60 (migration 0043) | ✅ requests each reporting key may make a minute; 0 = no limit (§22.3) |
 | `golden_zone_min`, `golden_zone_max`, `golden_zone_weight` | 24, 60, 2 (migration 0035) | ✅ slotting's golden zone and its travel-cost penalty (§20.3) |
 | `slotting_max_moves`, `slotting_min_saving`, `heavy_item_weight`, `slotting_min_coverage_pct` | 50, 1, 50, 50 (migration 0035) | ✅ slotting run limits and fit |
 | `shift_{1,2,3}_{start,end}_time` | 08:00 / 16:00 / 24:00 | ✅ when a shift is created by schedule editing |

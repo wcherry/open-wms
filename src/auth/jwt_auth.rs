@@ -2,7 +2,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use super::dto::TokenClaims;
-use super::rbac::CARRIER;
+use super::rbac::{CARRIER, REPORTING};
 use crate::common::{AppState, ServiceError};
 use actix_web::{dev::Payload, Error as ActixWebError};
 use actix_web::{http, web, FromRequest, HttpMessage, HttpRequest};
@@ -82,6 +82,10 @@ impl FromRequest for AuthenticatedUser {
                 log::info!("Carrier user {} refused {}", user.user_id, req.path());
                 return Err(ServiceError::Forbidden("Carrier accounts may only use the carrier portal".to_string()).into());
             }
+            if user.role == REPORTING && !reporting_may_call(req.path()) {
+                log::info!("Reporting key {:?} refused {}", user.api_key_id, req.path());
+                return Err(ServiceError::Forbidden("A reporting key may only read /api/reporting".to_string()).into());
+            }
             req.extensions_mut().insert::<i64>(user.user_id);
             Ok(user)
         })
@@ -93,6 +97,11 @@ impl FromRequest for AuthenticatedUser {
 /// endpoint that only asks for a signed-in user can't leak to them.
 pub fn carrier_may_call(path: &str) -> bool {
     path.starts_with("/api/carrier/") || matches!(path, "/api/me" | "/api/me/password" | "/api/logout")
+}
+
+/// The only paths a reporting key may call (design.md §22.3).
+pub fn reporting_may_call(path: &str) -> bool {
+    path == "/api/reporting" || path.starts_with("/api/reporting/")
 }
 
 fn from_token(token: &str, state: &AppState) -> Result<AuthenticatedUser, ActixWebError> {

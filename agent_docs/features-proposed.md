@@ -130,12 +130,12 @@ Planned: `roadmaps/group-f-labor-tasks.md` (decisions made 2026-12-14). Group F 
 
 ## H. Analytics and reporting
 
-Planned: `roadmaps/group-h-analytics-reporting.md` (decisions made 2026-12-14; one PR).
+Built: `roadmaps/group-h-analytics-reporting.md` (2026-12-24; design.md §22).
 
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
-| **Standard warehouse KPIs** | 🟡 | P2 | The dashboard shows counts. Add the standard measures: dock-to-stock time, order cycle time, on-time shipment, pick rate, order and inventory accuracy (from counts), and fill rate, with trends over time per warehouse. |
-| **Report builder and exports** | 🟡 | P3 | CSV exists for some reports. Add scheduled reports by email, and a read-only reporting database or view for BI tools. |
+| **Standard warehouse KPIs** | ✅ | P2 | The dashboard shows counts. Add the standard measures: dock-to-stock time, order cycle time, on-time shipment, pick rate, order and inventory accuracy (from counts), and fill rate, with trends over time per warehouse. |
+| **Report builder and exports** | ✅ | P3 | CSV exists for some reports. Add scheduled reports by email, and a read-only reporting database or view for BI tools. |
 
 ## I. Hardware and automation
 

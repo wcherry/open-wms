@@ -63,5 +63,9 @@ pub async fn daily_jobs(app: &AppState) -> Result<(), sqlx::Error> {
             }
         }
     }
+    // Each warehouse's day just ended, against the KPI targets (claimed per warehouse inside).
+    if let Err(e) = crate::kpis::service::check_targets(app).await {
+        warn!("KPI target check failed: {e:?}");
+    }
     Ok(())
 }

@@ -67,7 +67,10 @@ pub struct RoleInfo {
 /// endpoints, never the staff ones (see `jwt_auth`).
 pub const CARRIER: &str = "carrier";
 
-pub const ROLES: [(&str, &str, &[Permission]); 8] = [
+/// The role of an API key for BI tools: it may read `/api/reporting` and nothing else (design.md §22.3).
+pub const REPORTING: &str = "reporting";
+
+pub const ROLES: [(&str, &str, &[Permission]); 9] = [
     ("admin", "Everything", &Permission::ALL),
     (
         "supervisor",
@@ -83,6 +86,7 @@ pub const ROLES: [(&str, &str, &[Permission]); 8] = [
     ("hr", "Workers, badges, schedules and timesheets", &[ManageWorkforce]),
     ("user", "Read only; an active worker record adds floor work", &[]),
     (CARRIER, "A carrier company's user: books dock appointments for its loads in the carrier portal, nothing else", &[BookAppointments]),
+    (REPORTING, "An API key for BI tools: reads the reporting views and KPIs, nothing else; keys only", &[]),
 ];
 
 pub fn is_role(role: &str) -> bool {

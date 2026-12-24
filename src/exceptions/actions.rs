@@ -366,7 +366,7 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
             }
             Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | Some(ExceptionCode::LedgerMismatch) | Some(ExceptionCode::CrossDockStale)
             | Some(ExceptionCode::QcOverdue) | Some(ExceptionCode::TransferOverdue) | Some(ExceptionCode::RegionNearlyFull)
-            | Some(ExceptionCode::RecallStockMoved) | Some(ExceptionCode::RecallActivated) | None => {}
+            | Some(ExceptionCode::RecallStockMoved) | Some(ExceptionCode::RecallActivated) | Some(ExceptionCode::KpiBelowTarget) | None => {}
         }
     }
     actions.push(ResolveAction::new(action::MANUAL, 0, "Resolved manually, no further action required"));

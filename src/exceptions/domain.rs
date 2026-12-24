@@ -73,10 +73,12 @@ pub enum ExceptionCode {
     WorkerIdle = 32,
     /// A recall was activated: stock in the warehouse is held (`ref_id` = recall id; §18.4).
     RecallActivated = 33,
+    /// A KPI was worse than its warning level (else its target) for a day; `ref_id` is yyyymmdd × 100 + the KPI's number
+    KpiBelowTarget = 34,
 }
 
 impl ExceptionCode {
-    pub const ALL: [ExceptionCode; 33] = [
+    pub const ALL: [ExceptionCode; 34] = [
         Self::LotExpiry,
         Self::LoadOverdue,
         Self::NoDockAvailable,
@@ -110,6 +112,7 @@ impl ExceptionCode {
         Self::TaskStalled,
         Self::WorkerIdle,
         Self::RecallActivated,
+        Self::KpiBelowTarget,
     ];
 
     pub fn from_i32(code: i32) -> Option<Self> {
@@ -145,6 +148,7 @@ impl ExceptionCode {
             Self::RtvPendingStale => "RTV_PENDING_STALE",
             Self::RecallStockMoved => "RECALL_STOCK_MOVED",
             Self::RecallActivated => "RECALL_ACTIVATED",
+            Self::KpiBelowTarget => "KPI_BELOW_TARGET",
             Self::AppointmentNoShow => "APPOINTMENT_NO_SHOW",
             Self::ReceiptDiscrepancy => "RECEIPT_DISCREPANCY",
             Self::DamagedOnReceipt => "DAMAGED_ON_RECEIPT",
@@ -184,6 +188,7 @@ impl ExceptionCode {
             Self::RtvPendingStale => "Stock to go back to its vendor is waiting too long",
             Self::RecallStockMoved => "Recalled stock was moved somewhere other than quarantine",
             Self::RecallActivated => "A recall was activated: stock is held",
+            Self::KpiBelowTarget => "A KPI was worse than its target for a day",
             Self::AppointmentNoShow => "A booked truck didn't arrive for its dock appointment",
             Self::ReceiptDiscrepancy => "A receipt differed from what the ASN said",
             Self::DamagedOnReceipt => "Stock arrived damaged",
@@ -207,6 +212,7 @@ impl ExceptionCode {
             | Self::RecallStockMoved => "LOT",
             Self::UnauthorizedReturn => "RETURN_ARRIVAL",
             Self::RecallActivated => "RECALL",
+            Self::KpiBelowTarget => "KPI",
             Self::LoadOverdue | Self::NoDockAvailable | Self::DockIdle | Self::EmptyLoad | Self::ReceiptDiscrepancy => "LOAD",
             Self::NoStorageAvailable | Self::NotPutAway => "PALLET",
             Self::LowStock => "ITEM",

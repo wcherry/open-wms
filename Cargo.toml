@@ -40,6 +40,7 @@ url = "2"
 # Warehouse time zones (design.md §15.9)
 chrono-tz = "0.10"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-native-tls"] }
+rust_xlsxwriter = { version = "0.107.0", default-features = false }
 
 
 [dev-dependencies]

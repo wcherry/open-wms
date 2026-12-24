@@ -47,3 +47,6 @@ mod labor_plan;
 mod e2e_hooks;
 mod item_search;
 mod returns;
+mod kpis;
+mod report_library;
+mod reporting;
