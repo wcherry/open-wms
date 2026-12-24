@@ -18,6 +18,7 @@ import Page from './components/Page';
 import { BolView, LoadPackingLists } from './FreightDocs';
 import type { BillOfLading, CostOfGoodsShipped, ReturnsReportRow, VendorReturnsReport } from './api-types';
 import { AdjustmentsReport } from './Adjustments';
+import { ReportLibrary, ReportSchedules } from './ReportLibrary';
 import { VendorAccuracyReport } from './ReceiptParts';
 import { AbcReportView, SpaceReportView } from './SpaceParts';
 import {
@@ -26,7 +27,7 @@ import {
 import { localeSettings } from './locale';
 import { addDays, localToday } from './zonedTime';
 
-const TABS = ['labels', 'valuation', 'cogs', 'returns', 'timesheets', 'manifest', 'packing', 'adjustments', 'vendors', 'abc', 'space'] as const;
+const TABS = ['library', 'schedules', 'labels', 'valuation', 'cogs', 'returns', 'timesheets', 'manifest', 'packing', 'adjustments', 'vendors', 'abc', 'space'] as const;
 type TabId = typeof TABS[number];
 /** Tabs whose report the server keeps to one permission (the rest are open to everyone). */
 const TAB_NEEDS: Partial<Record<TabId, Permission>> = { valuation: 'VIEW_FINANCIALS', cogs: 'VIEW_FINANCIALS', returns: 'VIEW_FINANCIALS', timesheets: 'MANAGE_WORKFORCE' };
@@ -40,9 +41,10 @@ export async function download(url: string, fileName: string) {
     throw new Error(body?.message ?? response.statusText);
   }
   const blob = await response.blob();
+  const named = /filename="([^"]+)"/.exec(response.headers?.get?.('content-disposition') ?? '')?.[1];
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = fileName;
+  link.download = named ?? fileName;
   link.click();
   URL.revokeObjectURL(link.href);
 }
@@ -447,7 +449,7 @@ export default function ReportsPage() {
   const { can } = useAuth();
   const allowed = (t: TabId) => !TAB_NEEDS[t] || can(TAB_NEEDS[t]!);
   const asked = params.get('tab') ?? '';
-  const tab: TabId = (TABS as readonly string[]).includes(asked) && allowed(asked as TabId) ? asked as TabId : 'labels';
+  const tab: TabId = (TABS as readonly string[]).includes(asked) && allowed(asked as TabId) ? asked as TabId : 'library';
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [loads, setLoads] = useState<Load[]>([]);
 
@@ -461,6 +463,8 @@ export default function ReportsPage() {
       <Box className="no-print">
         <PageHeader title="Reports & printables">
           <Tabs value={tab} onChange={(_, t) => setParams({ tab: t })}>
+            <Tab value="library" label="Report library" />
+            <Tab value="schedules" label="My schedules" />
             <Tab value="labels" label="Labels & badges" />
             {allowed('valuation') && <Tab value="valuation" label="Inventory valuation" />}
             {allowed('cogs') && <Tab value="cogs" label="Cost of goods shipped" />}
@@ -476,6 +480,8 @@ export default function ReportsPage() {
         </PageHeader>
       </Box>
       <Paper sx={{ p: 2 }}>
+        {tab === 'library' && <ReportLibrary />}
+        {tab === 'schedules' && <ReportSchedules />}
         {tab === 'labels' && <Labels warehouses={warehouses} loads={loads} />}
         {tab === 'valuation' && <ValuationReport />}
         {tab === 'cogs' && <CogsReport />}

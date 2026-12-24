@@ -9,6 +9,7 @@ import {
   DataTable, DateTime, EmptyState, ErrorAlert, Loading, PageHeader, Section, StatTile, StatusChip, WarehouseSelect,
   formatNumber, humanizeTitle, type Column,
 } from './ui';
+import { DashboardKpis } from './KpisPage';
 
 const REFRESH_MS = 60_000;
 
@@ -85,6 +86,7 @@ export default function LandingPage({ user }: { user: AuthUser | null }) {
             <Grid size={tile(4)}><StatTile label="Open tasks" value={openTasks(d)} tone={d.tasks.some((t) => t.late) ? 'warning' : undefined}
               hint={taskDetail(d)} onClick={() => nav('/tasks')} /></Grid>
           </Grid>
+          <DashboardKpis warehouseId={warehouseId} />
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, md: 7 }}>
               <Section title="Next loads">

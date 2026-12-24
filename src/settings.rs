@@ -10,7 +10,10 @@ use sqlx::{query, query_as, query_scalar};
 use utoipa::ToSchema;
 
 /// Settings whose value is a whole number of minutes, days or attempts.
-const NUMBER_SETTINGS: [&str; 18] = [
+const NUMBER_SETTINGS: [&str; 21] = [
+    "kpi_cache_seconds",
+    "report_attachment_max_mb",
+    "reporting_requests_per_minute",
     "return_disposition_overdue_hours",
     "transfer_overdue_grace_hours",
     "pick_from_reserve_threshold",

@@ -125,6 +125,9 @@ pub async fn create_user(dto: &NewUserDto, by: i64, pool: &SqlitePool) -> FlowRe
     if !rbac::is_role(&role) {
         return Err(FlowError::Invalid(format!("Unknown role {role}")));
     }
+    if role == rbac::REPORTING {
+        return Err(FlowError::Invalid("The reporting role is for API keys only".to_string()));
+    }
     if role == rbac::CARRIER {
         return Err(FlowError::Invalid("Carrier users are invited from their carrier company's page".to_string()));
     }

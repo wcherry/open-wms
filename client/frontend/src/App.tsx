@@ -14,6 +14,8 @@ import ShipRecvPage from './ShipRecvPage';
 import LoginPage from './LoginPage';
 import LandingPage from './LandingPage';
 import ReportsPage from './ReportsPage';
+import KpisPage from './KpisPage';
+import { ReportDownloadPage } from './ReportLibrary';
 import NotificationsPage from './NotificationsPage';
 import CycleCountsPage from './CycleCountsPage';
 import OrdersPage from './OrdersPage';
@@ -96,6 +98,8 @@ function Shell() {
           <Route path="/login" element={<LoginPage setUser={setAuthUser} />} />
           <Route path="/logout" element={<LoginPage setUser={setAuthUser} logout={true} />} />
           <Route path="/reports" element={page(<ReportsPage />)} />
+          <Route path="/reports/downloads/:token" element={page(<ReportDownloadPage />)} />
+          <Route path="/kpis" element={page(<KpisPage />)} />
           <Route path="/notifications" element={page(<NotificationsPage />)} />
           <Route path="/cycle-counts" element={page(<CycleCountsPage />)} />
           <Route path="/maintenance" element={page(<MaintenancePage />)} />

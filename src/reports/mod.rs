@@ -2,6 +2,10 @@
 //! export and the load manifest / bill of lading. Labels and badges are drawn by the web app
 //! from existing endpoints. Tabular reports answer JSON, or CSV with `format=csv`.
 
+pub mod library;
+pub mod registry;
+pub mod schedules;
+
 use std::collections::HashMap;
 
 use actix_web::{get, http::header, web, Error, HttpResponse};

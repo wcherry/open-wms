@@ -210,3 +210,14 @@ LOT holds, so part of a held lot could be moved or picked; putaway could suggest
 | 126 | P3 | Returns receiving into a RETURNS location skips the location fit and temperature checks that putaway applies: a chilled return can be put in an ambient returns cage. |
 | 127 | P3 | The RMA label is printed from the web dialog (the browser's print); there is no ZPL label for the label printer, and the handheld can't print one. |
 | 128 | P3 | No dashboard tile for returns: open RMAs, the disposition queue and recalls in force are on their own pages and in exceptions 22–25 and 33. |
+
+## Found while building Group H (analytics and reporting)
+
+| # | Sev | Problem |
+|---|---|---|
+| 129 | P3 | The reporting API reads each page whole (10,000 rows) into memory before sending it; nothing is streamed. Fine for the views' sizes today; a very large ledger read is many pages. |
+| 130 | P3 | Schedules run from the rules loop, so a report goes out up to `polling_interval_min` after its time; the KPI cache and the reporting rate limit are per server process, so with several servers each keeps its own. |
+| 131 | P3 | The demo data has no history, so most KPI tiles are empty on a fresh demo until orders ship and counts are made; there is no demo seed of 90 days of records. |
+| 132 | P3 | Order accuracy can't see a mispick that was shipped, because the handheld refuses a wrong scan: it counts short picks and WRONG_ITEM returns only. |
+| 133 | P3 | A big report's download link uses the first `ALLOWED_ORIGINS` origin; with none set the email has a path without a host. |
+

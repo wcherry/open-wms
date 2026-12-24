@@ -67,7 +67,7 @@ export const SECTIONS: Section[] = [
     ],
   },
   { label: 'Reports', children: [
-    { to: '/reports', label: 'Reports & printables' }, { to: '/reports?tab=abc', label: 'ABC analysis' }, { to: '/reports?tab=space', label: 'Space utilization' },
+    { to: '/kpis', label: 'KPIs' }, { to: '/reports', label: 'Reports & printables' }, { to: '/reports?tab=schedules', label: 'My report schedules' }, { to: '/reports?tab=abc', label: 'ABC analysis' }, { to: '/reports?tab=space', label: 'Space utilization' },
   ] },
   {
     label: 'Admin', children: [

@@ -23,11 +23,11 @@ const TONES: Record<string, StatusTone> = {
   // Finished as intended
   DONE: 'success', SHIPPED: 'success', RECEIVED: 'success', APPLIED: 'success', COMPLETED: 'success', PUBLISHED: 'success',
   RESOLVED: 'success', POSTED: 'success', STORED: 'success', SENT: 'success', ACTIVE: 'success', IN_STOCK: 'success',
-  LOADED: 'success', RECOVERED: 'success',
+  LOADED: 'success', RECOVERED: 'success', GOOD: 'success',
   // Needs attention, not yet wrong
-  SHORT: 'warning', SKIPPED: 'warning', EXPIRING: 'warning', TO_NOTIFY: 'warning',
+  SHORT: 'warning', SKIPPED: 'warning', EXPIRING: 'warning', TO_NOTIFY: 'warning', WARNING: 'warning',
   // Failed, blocked or wrong
-  PASS: 'success', FAIL: 'danger', FAILED: 'danger', ON_HOLD: 'danger', HELD: 'danger', NO_SHOW: 'danger', OVERDUE: 'danger', DISCREPANCY: 'danger',
+  PASS: 'success', FAIL: 'danger', BAD: 'danger', FAILED: 'danger', ON_HOLD: 'danger', HELD: 'danger', NO_SHOW: 'danger', OVERDUE: 'danger', DISCREPANCY: 'danger',
 };
 
 /** Where a status means something else in one domain: an open exception needs attention, an open task is just ready. */

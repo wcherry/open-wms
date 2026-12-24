@@ -1752,6 +1752,102 @@ export interface KitWorkOrderDto {
   warehouseId: number;
 }
 
+// A KPI's definition, as the app shows it next to the number.
+export interface KpiDefinition {
+  // ratio or median
+  aggregate: string;
+  formula: string;
+  higherIsBetter: boolean;
+  id: string;
+  name: string;
+  // What the drill-down lists
+  records: string;
+  source: string;
+  // percent, hours or per_hour
+  unit: string;
+}
+
+// The records behind one day's value.
+export interface KpiDrill {
+  day: string;
+  kpi: KpiDefinition;
+  point: KpiPoint;
+  records: KpiRecord[];
+}
+
+// A KPI's value for one bucket (a day, a week from its Monday, or a month from its first day).
+export interface KpiPoint {
+  // The bucket's first day, in the warehouse's time zone
+  bucket: string;
+  // Records behind it
+  count: number;
+  denominator: number;
+  numerator: number;
+  // None when the bucket has no records (no value, not zero)
+  value?: number | null;
+}
+
+// A record behind a KPI value (the drill-down).
+export interface KpiRecord {
+  // When it counts (UTC), or the local day for snapshots
+  at: string;
+  denominator: number;
+  // On-time shipment: the requested ship date
+  due?: string | null;
+  label?: string | null;
+  numerator: number;
+  refId: number;
+  // ORDER, ORDER_LINE, PALLET, LOAD, WORK_TASK, CYCLE_COUNT, APPOINTMENT or WAREHOUSE
+  refType: string;
+}
+
+// Every KPI for a warehouse and range (`GET /kpis`).
+export interface KpiReport {
+  from: string;
+  // day, week or month
+  grain: string;
+  kpis: KpiSeries[];
+  timeZone: string;
+  to: string;
+  warehouseId: number;
+}
+
+// One KPI over a range.
+export interface KpiSeries {
+  higherIsBetter: boolean;
+  kpi: string;
+  name: string;
+  points: KpiPoint[];
+  // good, warning or bad: the total against the target and warning level (None without a target)
+  status?: string | null;
+  target?: number | null;
+  // The whole range, from its records
+  total: KpiPoint;
+  unit: string;
+  warning?: number | null;
+}
+
+// A KPI's target and warning level for a warehouse.
+export interface KpiTarget {
+  higherIsBetter: boolean;
+  kpi: string;
+  name: string;
+  // The warehouse it is set for (0 = the default for every warehouse)
+  setFor?: number | null;
+  target?: number | null;
+  unit: string;
+  warning?: number | null;
+}
+
+export interface KpiTargetDto {
+  kpi: string;
+  // Both empty removes the warehouse's target
+  target?: number | null;
+  // 0 = the default for every warehouse
+  warehouseId?: number;
+  warning?: number | null;
+}
+
 // One bar code on the label.
 export interface LabelBarcode {
   // What the bar code holds. A GS1-128 bar code starts with FNC1 (implied) and has an ASCII
@@ -3528,6 +3624,13 @@ export interface ReplenishmentRun {
   noReserve: PickFace[];
 }
 
+export interface ReportColumn {
+  key: string;
+  // text, int, number, money, percent (0–100), fraction (0–1), date, datetime or bool
+  kind: string;
+  label: string;
+}
+
 export interface ReportEmailDto {
   // Where the vendor wants receipt reports, or null to use its contact email
   receivingReportEmail?: string | null;
@@ -3544,6 +3647,17 @@ export interface ReportExtra {
   palletScanCode: string;
   qty: number;
   sku: string;
+}
+
+// A registered report, as the report library lists it.
+export interface ReportInfo {
+  category: string;
+  columns: ReportColumn[];
+  description: string;
+  id: string;
+  name: string;
+  params: ReportParam[];
+  permission?: Permission | null;
 }
 
 // One expected lot in the report.
@@ -3569,16 +3683,170 @@ export interface ReportLine {
   sku: string;
 }
 
+export interface ReportParam {
+  // A date, or a relative day such as today-29 or month_start
+  default: string;
+  key: string;
+  // date, warehouse, select, bool or text
+  kind: string;
+  label: string;
+  options: string[];
+  required: boolean;
+}
+
 // A pallet's photo: `GET /api/loads/{loadId}/receive/{palletId}/photo`.
 export interface ReportPhoto {
   palletId: number;
   palletScanCode: string;
 }
 
+// Someone a schedule can be sent to: names only, never their email address.
+export interface ReportRecipient {
+  // They may run the report (when one was asked about); otherwise they would be skipped
+  allowed: boolean;
+  // They have an email address to send to
+  hasEmail: boolean;
+  id: number;
+  name: string;
+}
+
+// A report's rows (`GET /reports/{id}/run`).
+export interface ReportResult {
+  // The columns shown, in order
+  columns: ReportColumn[];
+  name: string;
+  // The parameters it ran with, relative days worked out
+  params: Record<string, unknown>;
+  report: string;
+  // Objects keyed by the column keys
+  rows: (Record<string, unknown>)[];
+  total: number;
+}
+
+// One run of a schedule.
+export interface ReportRun {
+  attempt: number;
+  error?: string | null;
+  id: number;
+  ranAt?: string | null;
+  rowsCount: number;
+  scheduleId: number;
+  // JSON array of user ids
+  sentTo: string;
+  // JSON array of user ids not allowed to see the report, inactive or without an email
+  skipped: string;
+  status: string;
+}
+
+export interface ReportSchedule {
+  active: boolean;
+  // CSV or XLSX
+  format: string;
+  // DAILY, WEEKLY or MONTHLY
+  frequency: string;
+  id: number;
+  lastRunAt?: string | null;
+  // SENT, PARTIAL, FAILED or EMPTY
+  lastStatus?: string | null;
+  // MONTHLY: 1–28
+  monthDay?: number | null;
+  nextRunAt?: string | null;
+  ownerId: number;
+  // User ids
+  recipients: number[];
+  reportId: string;
+  // HH:MM in the warehouse's time zone
+  runTime: string;
+  timeZone: string;
+  viewId: number;
+  viewName: string;
+  warehouseId: number;
+  // WEEKLY: 1 = Monday … 7 = Sunday
+  weekday?: number | null;
+}
+
+export interface ReportScheduleDto {
+  active?: boolean;
+  // CSV (default) or XLSX
+  format?: string | null;
+  frequency: string;
+  monthDay?: number | null;
+  recipients: number[];
+  // HH:MM (default 07:00)
+  runTime?: string | null;
+  viewId: number;
+  // Whose time zone (0 = the global one)
+  warehouseId?: number;
+  weekday?: number | null;
+}
+
 export interface ReportStatusDto {
   note?: string | null;
   // OPEN, SENT or ACKNOWLEDGED (the vendor accepted it)
   status: string;
+}
+
+export interface ReportView {
+  // Column keys in order (empty = every column)
+  columns: string[];
+  id: number;
+  // The caller owns it
+  mine: boolean;
+  name: string;
+  ownerId: number;
+  ownerName?: string | null;
+  params: Record<string, unknown>;
+  reportId: string;
+  reportName: string;
+  shared: boolean;
+  sortColumn?: string | null;
+  sortDesc: boolean;
+  updatedAt?: string | null;
+}
+
+export interface ReportViewDto {
+  columns?: string[];
+  name: string;
+  params?: Record<string, unknown>;
+  reportId: string;
+  shared?: boolean;
+  sortColumn?: string | null;
+  sortDesc?: boolean;
+}
+
+export interface ReportingColumn {
+  // The SQLite declared type (may be empty for computed columns)
+  dataType: string;
+  name: string;
+}
+
+// What a BI tool can read (`GET /reporting/$metadata`).
+export interface ReportingMetadata {
+  // The live KPIs: GET /api/reporting/kpis
+  kpis: KpiDefinition[];
+  pageSize: number;
+  views: ReportingView[];
+}
+
+// One page of a view.
+export interface ReportingPage {
+  // The next page, when this one is full
+  nextPage?: number | null;
+  page: number;
+  pageSize: number;
+  rows: (Record<string, unknown>)[];
+  view: string;
+}
+
+export interface ReportingView {
+  byWarehouse: boolean;
+  columns: ReportingColumn[];
+  description: string;
+  // Rows come in this column's order
+  key: string;
+  name: string;
+  // `since` reads this column
+  sinceColumn: string;
 }
 
 // A change: another time, dock or length, or other details.

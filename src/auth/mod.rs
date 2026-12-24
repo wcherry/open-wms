@@ -432,6 +432,9 @@ pub async fn put_user_role(
     if id == auth_user.user_id {
         return Err(ServiceError::BadRequest("You can't change your own role".to_string()).into());
     }
+    if role == rbac::REPORTING {
+        return Err(ServiceError::BadRequest("The reporting role is for API keys only".to_string()).into());
+    }
     if role == rbac::CARRIER {
         return Err(ServiceError::BadRequest("Carrier users are invited from their carrier company's page".to_string()).into());
     }
