@@ -58,5 +58,12 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: './src/setupTests.ts',
+    // `yarn coverage`: the app's own code, not tests, stories or generated types
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.test.*', 'src/**/*.stories.*', 'src/api-types.ts'],
+      reporter: ['text-summary', 'html'],
+    },
   },
 });
