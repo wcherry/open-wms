@@ -379,6 +379,68 @@ async fn transfer_overdue(app_state: &AppState) -> Result<usize, DbError> {
     raise(app_state, exceptions).await
 }
 
+/// Returned lots waiting for their disposition longer than `return_disposition_overdue_hours`
+/// (design.md §18.2), and RMAs past their expiry with nothing received (housekeeping, no
+/// exception).
+async fn return_not_dispositioned(app_state: &AppState) -> Result<usize, DbError> {
+    if let Err(e) = crate::returns::rma::expire(app_state).await {
+        log::warn!("Couldn't expire RMAs: {e:?}");
+    }
+    let waiting: Vec<(i64, i64, String, i64, String, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+        "SELECT l.id, COALESCE(l.warehouse_id, 0), l.sku, l.item_qty, r.rma_number, x.received_at
+         FROM inventory_holds h JOIN lots l ON l.id = h.scope_id JOIN rma_receipts x ON x.id = l.rma_receipt_id JOIN rma_lines rl ON rl.id = x.rma_line_id
+         JOIN rmas r ON r.id = rl.rma_id
+         WHERE h.scope_type = 'LOT' AND h.reason = 'RETURN_PENDING' AND h.status = 'ACTIVE' AND h.active AND l.active AND l.status IN ('RECEIVED', 'STORED')",
+    )
+    .fetch_all(&app_state.pool)
+    .await?;
+    let now = chrono::Utc::now();
+    let exceptions = waiting
+        .into_iter()
+        .filter(|(_, wh, _, _, _, since)| *since < now - chrono::Duration::hours(app_state.get_setting_as_i64_or_default(*wh, "return_disposition_overdue_hours", 48)))
+        .map(|(lot, wh, sku, qty, rma, since)| {
+            ExceptionDto::new(
+                format!("{qty} {sku} returned on {rma} (lot {lot}) have waited for a disposition since {}", since.format("%Y-%m-%d %H:%M")),
+                wh,
+                ExceptionLevel::Warning,
+                ExceptionCode::ReturnNotDispositioned,
+                lot,
+            )
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
+/// Stock on an RTV_PENDING hold, not on a vendor return, for longer than `rtv_pending_days`
+/// (design.md §18.3).
+async fn rtv_pending_stale(app_state: &AppState) -> Result<usize, DbError> {
+    let waiting: Vec<(i64, i64, String, i64, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+        "SELECT l.id, COALESCE(l.warehouse_id, 0), l.sku, l.item_qty, h.updated_at
+         FROM inventory_holds h JOIN lots l ON l.id = h.scope_id
+         WHERE h.scope_type = 'LOT' AND h.reason = 'RTV_PENDING' AND h.status = 'ACTIVE' AND h.active AND l.active AND l.status IN ('RECEIVED', 'STORED')
+           AND h.updated_at IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM vendor_return_lines vl JOIN vendor_returns v ON v.id = vl.vendor_return_id
+                           WHERE vl.lot_id = l.id AND v.status IN ('DRAFT', 'PICKING') AND v.active)",
+    )
+    .fetch_all(&app_state.pool)
+    .await?;
+    let now = chrono::Utc::now();
+    let exceptions = waiting
+        .into_iter()
+        .filter(|(_, wh, _, _, since)| *since < now - chrono::Duration::days(app_state.get_setting_as_i64_or_default(*wh, "rtv_pending_days", 14)))
+        .map(|(lot, wh, sku, qty, since)| {
+            ExceptionDto::new(
+                format!("{qty} {sku} (lot {lot}) have waited to go back to the vendor since {}", since.format("%Y-%m-%d")),
+                wh,
+                ExceptionLevel::Warning,
+                ExceptionCode::RtvPendingStale,
+                lot,
+            )
+        })
+        .collect();
+    raise(app_state, exceptions).await
+}
+
 /// Tasks in progress longer than `task_stalled_minutes` since they were started or resumed
 /// (design.md §21.1). Raised once per task.
 async fn task_stalled(app_state: &AppState) -> Result<usize, DbError> {
@@ -448,6 +510,8 @@ pub async fn operations_rules(app_state: &AppState) -> Result<(), DbError> {
         + cross_dock_stale(app_state).await?
         + qc_overdue(app_state).await?
         + transfer_overdue(app_state).await?
+        + return_not_dispositioned(app_state).await?
+        + rtv_pending_stale(app_state).await?
         + task_stalled(app_state).await?
         + worker_idle(app_state).await?;
     let (replenished, no_reserve) = crate::replenishment::replenish_all(app_state).await?;

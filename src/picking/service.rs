@@ -198,6 +198,9 @@ pub async fn allocate_in(
     user: &AuthenticatedUser,
 ) -> FlowResult<Allocation> {
     let load = open_shipping_load(load_id, &mut *conn).await?;
+    if crate::returns::vendor::of_load(&mut *conn, load_id).await?.is_some() {
+        return Err(FlowError::Invalid(format!("Load {load_id} ships a vendor return: it picks only the lots the vendor return names")));
+    }
     let excluded = format!(",{},", exclude_lots.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(","));
     let lines = find_lines(load_id, &mut *conn).await?;
     // Lines this large come from reserve first; smaller ones from pick faces (design.md §16.6).
@@ -381,7 +384,8 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
         .bind(pick.lot_id)
         .fetch_one(&mut *conn)
         .await?;
-    crate::quality::service::refuse_held(&mut *conn, &[pick.lot_id], "picked").await?;
+    // Held stock is picked only for a vendor return that names it (design.md §18.3).
+    crate::returns::vendor::refuse_held_on(&mut *conn, load_id, &[pick.lot_id], "picked").await?;
     if lot_qty < pick.qty || (lot_status_now != lot_status::STORED && lot_status_now != lot_status::RECEIVED) {
         return Err(FlowError::Invalid(format!(
             "Lot {} no longer has {} to pick ({} {}); cancel the pick and allocate again",

@@ -16,7 +16,7 @@ pub const METHODS: [&str; 3] = [STANDARD, FIFO, AVERAGE];
 
 /// Ledger types that bring new value in: valued at what the stock cost, and they move the
 /// running average.
-pub const RECEIPTS: [&str; 4] = [txn_type::RECEIVE, txn_type::TRANSFER_IN, txn_type::KIT_BUILD, txn_type::KIT_BREAK];
+pub const RECEIPTS: [&str; 5] = [txn_type::RECEIVE, txn_type::TRANSFER_IN, txn_type::KIT_BUILD, txn_type::KIT_BREAK, txn_type::RETURN];
 
 /// A warehouse's costing method.
 pub async fn method(conn: &mut SqliteConnection, warehouse_id: i64) -> FlowResult<String> {

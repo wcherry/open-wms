@@ -186,7 +186,7 @@ async fn counts_and_disposals_are_adjustments_and_the_report_adds_them_up() {
     // Reasons: admins add them; one that needs approval makes even 1 unit wait. The count and
     // disposal reasons can't be retired.
     let reasons = call(&app, test::TestRequest::get().uri("/api/adjustment-reasons"), &picker, StatusCode::OK).await;
-    assert_eq!(reasons.as_array().unwrap().len(), 8);
+    assert_eq!(reasons.as_array().unwrap().len(), 9);
     let spoiled = json!({ "code": "x", "description": "Spoiled in storage", "direction": "OUT", "requiresApproval": true });
     call(&app, test::TestRequest::put().uri("/api/adjustment-reasons/SPOILED").set_json(&spoiled), &picker, StatusCode::FORBIDDEN).await;
     let saved = call(&app, test::TestRequest::put().uri("/api/adjustment-reasons/spoiled").set_json(&spoiled), &admin, StatusCode::OK).await;

@@ -7,7 +7,7 @@ This roadmap covers the three Group C features of [features-proposed.md](../feat
 
 It sets the build order, what each step adds to the schema, API, web and mobile apps, how each is tested, and what "done" means. It follows the [Group A](group-a-outbound.md) and [Group B](group-b-inventory-control.md) roadmaps, which are both complete. Group C is built almost entirely from their parts: the ledger, holds and QC, adjustments, serials, transfers, freight documents and lot costing.
 
-**Status and decisions (2026-12-14):** not started. Every decision in section 6 is made:
+**Status (2026-12-23): Group C done**: C1–C4 built in one PR (design.md §18; known issues KI-124 to KI-128). See [As built](#as-built) for where it differs. **Decisions (2026-12-14):** every decision in section 6 is made:
 - **D1:** returns are received directly against the RMA, or on a receiving load linked to it for bulk returns.
 - **D2:** an RMA is required. A return without one can still arrive at the dock, but it raises an exception, and the operator either refuses it or makes the RMA there and then.
 - **D3:** graded returns are re-SKU'd to a separate graded item.
@@ -367,3 +367,17 @@ All made on 2026-12-14.
 - **Recall performance.** Activation walks lots, kits and shipments across warehouses. Index `lots(sku, scan_code)`, `inventory_transactions(ref_type, ref_id)` (already there) and picks by lot. Time activation on a large generated data set before release.
 - **Ledger balance.** RETURN and RTV are new ways in and out. Add both to the balance check and to every report that sums the ledger by type (valuation, cost of goods shipped, adjustments), and test a full ship → return → RTV loop.
 - **Mobile scope.** C1 and C2 add two handheld screens, and C4 adds a scan message. Each needs MockClient widget tests and offline replay tests; test on a device before release.
+
+## As built
+
+Built 2026-12-23 in the order C1 → C4, in one PR (D6). design.md §18 describes it; this section lists where it differs from the plan above.
+
+- **Numbers:** migrations `0037_returns.sql`, `0038_return_dispositions.sql`, `0039_vendor_returns.sql`, `0040_recalls.sql`; demo data `9012_demo_returns.sql`. Exceptions 22–25 as planned, but the recall notification is **33 RECALL_ACTIVATED** (26–32 were taken by Groups D, E and F). Permission **MANAGE_RETURNS** (supervisor). Actions 220, 230, 240, and 281 (Group D's waiting vendor return, KI-104).
+- **Holds** are rebuilt once, in 0037, with every Group C reason (RETURN_PENDING, REFURBISH, RTV_PENDING) and the SKU_DATE_RANGE scope, so later migrations don't copy the table again.
+- **Splits keep holds:** `moves::split_lot` copies a lot's LOT holds to the new lot. Without that, splitting a returned lot across dispositions (or any partial move) escaped the hold.
+- **Recall preview** is a POST (`/recalls/preview`) that runs the activation's matching in a rolled-back transaction, so the preview and the activation can't disagree.
+- **Recall notification** is exception 33 at Error level, one per warehouse reached, so every subscriber hears whatever level they chose; it resolves when the recall closes. Exception 25 is written inside the move's transaction and doesn't notify (KI-125).
+- **RTV holds** are released when the vendor return ships, not at picking; held stock may be picked only for its own RTV load, and an RTV load can't be allocated or completed directly.
+- **Returns areas:** putaway never suggests RETURNS or REFURBISH spaces; receiving a return into one skips the fit and temperature checks (KI-126).
+- **Not built:** a dashboard tile (KI-128) and a ZPL RMA label (KI-127). The RMA label prints from the web.
+- **Tests:** `src/tests/returns.rs` (7 flows), the damaged-receipt test now covers 281; web `returns.test.tsx`; handheld `returns_test.dart` (widgets and offline replay); e2e `journeys/returns.spec.ts`.

@@ -52,8 +52,17 @@ pub mod txn_type {
     pub const KIT_BUILD: &str = "KIT_BUILD";
     /// Kits were broken back into their components.
     pub const KIT_BREAK: &str = "KIT_BREAK";
+    /// A customer return was received against an RMA (design.md §18.1), valued at what it
+    /// shipped at.
+    pub const RETURN: &str = "RETURN";
+    /// A returned lot was restocked as a graded item: one row out of the original SKU and one
+    /// into the graded SKU, on the same lot (decision D3).
+    pub const RETURN_REGRADE: &str = "RETURN_REGRADE";
+    /// Stock left for its vendor on a vendor return (design.md §18.3); not a SHIP.
+    pub const RTV: &str = "RTV";
 
-    pub const ALL: [&str; 14] = [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE, ADJUST, HOLD, RELEASE, TRANSFER_OUT, TRANSFER_IN, KIT_BUILD, KIT_BREAK];
+    pub const ALL: [&str; 17] =
+        [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE, ADJUST, HOLD, RELEASE, TRANSFER_OUT, TRANSFER_IN, KIT_BUILD, KIT_BREAK, RETURN, RETURN_REGRADE, RTV];
 }
 
 /// What a transaction points at (`ref_type`).
@@ -72,6 +81,8 @@ pub mod ref_type {
     /// A container nested into another (`ref_id` = the outer container)
     pub const CONTAINER: &str = "CONTAINER";
     pub const KIT_WORK_ORDER: &str = "KIT_WORK_ORDER";
+    pub const RMA: &str = "RMA";
+    pub const VENDOR_RETURN: &str = "VENDOR_RETURN";
 }
 
 /// The reason given to opening balances.
@@ -273,6 +284,42 @@ pub async fn mark(conn: &mut SqliteConnection, cause: &Cause<'_>, lots: &[LotSna
         .await?;
     }
     Ok(lots.len())
+}
+
+/// A lot changed SKU in place (`before` and `after` are the same lot): a row taking its on-hand
+/// quantity out of the old SKU and one putting it into the new one, at the same unit cost, so
+/// each SKU's ledger and the lot's both balance.
+pub async fn regrade(conn: &mut SqliteConnection, cause: &Cause<'_>, before: &LotSnapshot, after: &LotSnapshot) -> Result<usize, DbError> {
+    let qty = before.on_hand();
+    let (unit_cost, _) = crate::costing::lot_cost(&mut *conn, before.id).await.map_err(flow_to_db)?;
+    for (sku, delta) in [(&before.sku, -qty), (&after.sku, qty)] {
+        query(
+            "INSERT INTO inventory_transactions
+                (warehouse_id, txn_type, sku, lot_id, qty, qty_delta, from_storage_id, to_storage_id, from_status, to_status,
+                 reason_code, ref_type, ref_id, note, created_by, unit_cost, extended_cost)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(after.warehouse_id.unwrap_or_default())
+        .bind(cause.txn_type)
+        .bind(sku)
+        .bind(after.id)
+        .bind(qty)
+        .bind(delta)
+        .bind(before.storage_id)
+        .bind(after.storage_id)
+        .bind(&before.status)
+        .bind(&after.status)
+        .bind(cause.reason_code)
+        .bind(cause.ref_type)
+        .bind(cause.ref_id)
+        .bind(&cause.note)
+        .bind(cause.user_id)
+        .bind(unit_cost)
+        .bind(unit_cost.map(|c| ((delta as f64 * c) * 100.0).round() / 100.0))
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(2)
 }
 
 /// Gives every on-hand lot with no ledger rows an opening balance (a RECEIVE row with reason

@@ -27,6 +27,9 @@ import TasksPage from './TasksPage';
 import LaborPage from './LaborPage';
 import MovesPage from './Moves';
 import TransfersPage from './Transfers';
+import ReturnsPage from './Returns';
+import VendorReturnsPage from './VendorReturns';
+import RecallsPage from './Recalls';
 import ReplenishmentPage from './Replenishment';
 import SlottingPage from './Slotting';
 import ContainersPage from './Containers';
@@ -112,6 +115,9 @@ function Shell() {
           <Route path="/labor" element={page(<LaborPage />)} />
           <Route path="/moves" element={page(<MovesPage />)} />
           <Route path="/transfers" element={page(<TransfersPage />)} />
+          <Route path="/returns" element={page(<ReturnsPage />)} />
+          <Route path="/vendor-returns" element={page(<VendorReturnsPage />)} />
+          <Route path="/recalls" element={page(<RecallsPage />)} />
           <Route path="/replenishment" element={page(<ReplenishmentPage />)} />
           <Route path="/slotting" element={page(<SlottingPage />)} />
           <Route path="/containers" element={page(<ContainersPage />)} />

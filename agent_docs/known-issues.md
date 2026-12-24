@@ -152,7 +152,7 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 101 | P3 | Dock appointments (D1): vendor and customer aren't set on appointments yet (the columns exist), so the on-time report by vendor puts everything under "No vendor"; they come with D2's receipts. **Fixed (D2)** for the vendor: the on-time report takes it from the appointment's loads; customer is still unset. Emails to the carrier need SMTP_URL; without it nothing is sent and invitation links are shown to the admin to pass on. | Fill vendor and customer from the loads in D2 |
 | 102 | P3 | Dock appointments (D1): opening hours are checked from the start day's hours only, so an appointment crossing midnight into a closed day is allowed; the dock-use report doesn't take closures off the open minutes; the schedule grid doesn't shade closed hours or closures; a load without pallets holds a dock for the 4-hour maximum. | |
 | 103 | P2 | Carrier accounts (D1) are the first logins from outside the company. Scope is enforced at the token check (carriers are refused on every non-portal path, tested over every route), but the design asks for its own security review before release: rate limits on `/invitations/accept`, invitation emails, and the portal's queries. | Security review before release |
-| 104 | P3 | Receiving with discrepancies (D2): action 281 (return damaged stock to the vendor) isn't built: it needs Group C's vendor returns (C3). Damaged lots can be released (280) or scrapped (282). | Add 281 with C3 |
+| 104 | ✅ | Fixed with Group C: action 281 sends damaged stock back to its vendor on a DRAFT vendor return (design.md §18.3), beside release (280) and scrap (282). | |
 | 105 | P3 | Receiving with discrepancies (D2): the vendor email attaches the CSV but doesn't link the photos (they are behind the login); the printable page and the web report show them. Email goes out from the 30-second loop in the server, not a separate outbox, so a restart between attempts only delays the next try. A photo taken offline on the handheld isn't queued: the receipt is, and the screen says to add the photo from the web. | |
 | 106 | P3 | Receiving with discrepancies (D2): counts are refused on transfer loads (a transfer's lots move as a whole); a short transfer is handled at the sending warehouse. Tolerance is per line, not per load or per vendor. The receipt report is built once, at completion: counts can't be corrected afterwards except by an inventory adjustment, which the report doesn't show. | |
 | 107 | P3 | Yard management (D3): a trailer placed at its appointment's dock at check-in doesn't move its loads AT_DOCK (the D1 behaviour is kept: staff or the dock schedule do that); only a yard move to a dock does. Placement takes the first free spot of the best type, not the nearest one, and there is no map-distance suggestion. A trailer can't be in two warehouses' yards, but a trailer number is only unique while on site, so history may repeat numbers. | |
@@ -196,3 +196,17 @@ helpers, which swallow errors, moved to `api()`.
 |---|---|---|
 | 122 | P3 | The M7 guard rails are tests (`ui/hygiene.test.ts`), not ESLint: there is no `jsx-a11y` lint. The stories' axe check and the E2E axe smoke cover accessibility meanwhile. Adding ESLint (flat config, `jsx-a11y` recommended, the same import rules) is open. |
 | 123 | P3 | A worker can't be edited: the server has no update route for workers (`POST /api/workers` always inserts), so the web dialog shows an existing worker read-only. Their name and email are the user account's (Admin → Users). |
+
+## Found while building Group C (returns)
+
+Fixed in the same change: a lot split from a held lot (`moves::split_lot`) didn't carry the lot's
+LOT holds, so part of a held lot could be moved or picked; putaway could suggest a returns area
+(RETURNS and REFURBISH spaces are now never suggested); and KI-104 (action 281).
+
+| # | Sev | Problem |
+|---|---|---|
+| 124 | P3 | A recall scoped by RECEIVED date matches a lot by its own received time, so a lot split off after receipt (a move of part of it, a return's split) carries its split time and can fall outside the range. Lot-code and best-by scopes are not affected. |
+| 125 | P3 | Exception 25 (recalled stock moved out of quarantine) is written inside the move's transaction and doesn't notify subscribers; it shows on the exceptions page and the dashboard only. |
+| 126 | P3 | Returns receiving into a RETURNS location skips the location fit and temperature checks that putaway applies: a chilled return can be put in an ambient returns cage. |
+| 127 | P3 | The RMA label is printed from the web dialog (the browser's print); there is no ZPL label for the label printer, and the handheld can't print one. |
+| 128 | P3 | No dashboard tile for returns: open RMAs, the disposition queue and recalls in force are on their own pages and in exceptions 22–25 and 33. |

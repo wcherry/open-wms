@@ -58,6 +58,7 @@ mod adjustments;
 mod quality;
 mod moves;
 mod transfers;
+mod returns;
 mod replenishment;
 mod containers;
 mod serials;
@@ -203,6 +204,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(quality::configure)
             .configure(moves::configure)
             .configure(transfers::configure)
+            .configure(returns::configure)
             .configure(replenishment::configure)
             .configure(containers::configure)
             .configure(serials::configure)

@@ -16,6 +16,8 @@ import 'package:mobile/screens/my_day_screen.dart';
 import 'package:mobile/screens/move_screen.dart';
 import 'package:mobile/screens/build_pallet_screen.dart';
 import 'package:mobile/screens/kit_build_screen.dart';
+import 'package:mobile/screens/return_receive_screen.dart';
+import 'package:mobile/screens/return_disposition_screen.dart';
 import 'package:mobile/service.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/token_store.dart';
@@ -82,6 +84,8 @@ class _OpenWmsState extends State<OpenWmsApp> {
           "/reportIssue": (context) => ReportIssueScreen(service: service),
           "/adjust": (context) => AdjustScreen(service: service),
           "/inspect": (context) => InspectScreen(service: service),
+          "/returnReceive": (context) => ReturnReceiveScreen(service: service, warehouseId: (ModalRoute.of(context)?.settings.arguments as int?) ?? 1),
+          "/returnDisposition": (context) => ReturnDispositionScreen(service: service),
           "/move": (context) => MoveScreen(service: service),
           "/buildPallet": (context) => BuildPalletScreen(service: service),
           "/kitBuilds": (context) => KitBuildScreen(service: service, warehouseId: (ModalRoute.of(context)?.settings.arguments as int?) ?? 1),

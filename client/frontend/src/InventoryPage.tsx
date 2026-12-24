@@ -4,6 +4,7 @@ import InventoryDetailsModal from './InventoryDetailsModal';
 import { Inventory } from './schema';
 import { api } from './service';
 import Page from './components/Page';
+import { RecallBanner } from './Recalls';
 import { DataTable, PageHeader, SearchField, WarehouseSelect, formatDate, type Column } from './ui';
 
 type Row = Inventory & { qtyDisplay?: string | null; heldQty?: number };
@@ -34,6 +35,7 @@ export default function InventoryPage() {
   return (
     <Page>
       <InventoryDetailsModal value={selected} show={selected !== null} onCancel={() => setSelected(null)} />
+      <RecallBanner />
       <PageHeader title="Inventory">
         <WarehouseSelect value={warehouseId} onChange={setWarehouseId} all="All warehouses" />
         <SearchField value={search} onChange={setSearch} placeholder="SKU or name" />

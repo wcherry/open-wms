@@ -16,20 +16,20 @@ import BarCode from './components/BarCode';
 import QRCode from './components/QRCode';
 import Page from './components/Page';
 import { BolView, LoadPackingLists } from './FreightDocs';
-import type { BillOfLading, CostOfGoodsShipped } from './api-types';
+import type { BillOfLading, CostOfGoodsShipped, ReturnsReportRow, VendorReturnsReport } from './api-types';
 import { AdjustmentsReport } from './Adjustments';
 import { VendorAccuracyReport } from './ReceiptParts';
 import { AbcReportView, SpaceReportView } from './SpaceParts';
 import {
-  DataTable, DateField, ErrorAlert, PageHeader, PaperSheet, SelectField, WarehouseSelect, formatDate, formatMoney, type Column,
+  DataTable, DateField, ErrorAlert, PageHeader, PaperSheet, SelectField, WarehouseSelect, formatDate, formatMoney, formatPercent, humanizeTitle, type Column,
 } from './ui';
 import { localeSettings } from './locale';
 import { addDays, localToday } from './zonedTime';
 
-const TABS = ['labels', 'valuation', 'cogs', 'timesheets', 'manifest', 'packing', 'adjustments', 'vendors', 'abc', 'space'] as const;
+const TABS = ['labels', 'valuation', 'cogs', 'returns', 'timesheets', 'manifest', 'packing', 'adjustments', 'vendors', 'abc', 'space'] as const;
 type TabId = typeof TABS[number];
 /** Tabs whose report the server keeps to one permission (the rest are open to everyone). */
-const TAB_NEEDS: Partial<Record<TabId, Permission>> = { valuation: 'VIEW_FINANCIALS', cogs: 'VIEW_FINANCIALS', timesheets: 'MANAGE_WORKFORCE' };
+const TAB_NEEDS: Partial<Record<TabId, Permission>> = { valuation: 'VIEW_FINANCIALS', cogs: 'VIEW_FINANCIALS', returns: 'VIEW_FINANCIALS', timesheets: 'MANAGE_WORKFORCE' };
 const money = (n?: number | null) => formatMoney(n);
 
 /** Downloads a file from the API (the session cookie goes along). */
@@ -186,6 +186,65 @@ function ValuationReport() {
   );
 }
 
+// ---------------------------------------------------------------- Returns
+
+const RETURN_GROUPS = [
+  { value: 'reason', label: 'Reason' }, { value: 'customer', label: 'Customer' }, { value: 'sku', label: 'SKU' }, { value: 'disposition', label: 'Disposition' },
+];
+
+/** Returns by reason, customer, SKU or disposition, and what went back to vendors (design.md §18). */
+export function ReturnsReport() {
+  const [{ first, today }] = useState(thisMonth);
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  const [start, setStart] = useState(first);
+  const [end, setEnd] = useState(today);
+  const [groupBy, setGroupBy] = useState<string>('reason');
+  const [rows, setRows] = useState<ReturnsReportRow[] | undefined>(undefined);
+  const [vendors, setVendors] = useState<VendorReturnsReport | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const query = `warehouseId=${warehouseId ?? 0}&from=${start}&to=${end}`;
+  useEffect(() => {
+    setRows(undefined);
+    Promise.all([
+      api<ReturnsReportRow[]>('GET', `/api/reports/returns?${query}&groupBy=${groupBy}`),
+      api<VendorReturnsReport>('GET', `/api/reports/vendor-returns?${query}`),
+    ]).then(([r, v]) => { setRows(r); setVendors(v); setError(null); }).catch(setError);
+  }, [query, groupBy]);
+  return (
+    <>
+      <Stack direction="row" spacing={2} className="no-print" sx={{ mb: 2, flexWrap: 'wrap', rowGap: 1 }}>
+        <WarehouseSelect value={warehouseId} onChange={setWarehouseId} all="All warehouses" />
+        <DateField label="From" value={start} onChange={(d) => d && setStart(d)} max={end} />
+        <DateField label="To" value={end} onChange={(d) => d && setEnd(d)} min={start} />
+        <SelectField label="By" value={groupBy} onChange={(v) => v && setGroupBy(v)} options={RETURN_GROUPS} />
+        <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/reports/returns?${query}&groupBy=${groupBy}&format=csv`, `returns-${start}-to-${end}.csv`).catch(setError)}>CSV</Button>
+      </Stack>
+      <ErrorAlert error={error} onClose={() => setError(null)} sx={{ mb: 2 }} />
+      <DataTable label="Returns" rows={rows} rowKey={(r) => r.key} loading={!rows && !error} empty="Nothing came back in this period."
+        columns={[
+          { id: 'label', header: RETURN_GROUPS.find((g) => g.value === groupBy)!.label, cell: (r) => r.label ?? r.key },
+          { id: 'units', header: 'Units', numeric: true, cell: (r) => r.units },
+          { id: 'value', header: 'Value', numeric: true, cell: (r) => money(r.value) },
+          ...(groupBy === 'sku' ? [
+            { id: 'shipped', header: 'Shipped', numeric: true, cell: (r: ReturnsReportRow) => r.shipped ?? '—' },
+            { id: 'rate', header: 'Return rate', numeric: true, cell: (r: ReturnsReportRow) => (r.returnRate == null ? '—' : formatPercent(r.returnRate * 100)) },
+          ] : []),
+        ]} />
+      <Typography variant="h6" component="h2" sx={{ mt: 3, mb: 1 }}>Vendor returns</Typography>
+      {vendors && <Typography color="text.secondary" sx={{ mb: 1 }}>Waiting to go back: {vendors.waitingUnits} units, {money(vendors.waitingValue)}.</Typography>}
+      <DataTable label="Vendor returns" rows={vendors?.rows} rowKey={(r) => `${r.vendorId}-${r.reason}`} loading={!vendors && !error} empty="Nothing went back to a vendor in this period."
+        columns={[
+          { id: 'vendor', header: 'Vendor', cell: (r) => r.vendorName ?? `#${r.vendorId}` },
+          { id: 'reason', header: 'Reason', cell: (r) => humanizeTitle(r.reason) },
+          { id: 'returns', header: 'Returns', numeric: true, cell: (r) => r.returns },
+          { id: 'units', header: 'Units', numeric: true, cell: (r) => r.units },
+          { id: 'sent', header: 'Value sent', numeric: true, cell: (r) => money(r.valueShipped) },
+          { id: 'credit', header: 'Credited', numeric: true, cell: (r) => money(r.creditReceived) },
+        ]} />
+    </>
+  );
+}
+
 // ---------------------------------------------------------------- Cost of goods shipped
 
 type CogsRow = CostOfGoodsShipped['rows'][number] & { total?: boolean };
@@ -207,7 +266,8 @@ export function CogsReport() {
 
   // The total goes last, in bold; the columns don't sort so it stays there.
   const rows: CogsRow[] | undefined = report ? (report.rows.length > 0
-    ? [...report.rows, { warehouseId: -1, warehouse: '', sku: '', name: '', qty: report.totalQty, cost: report.totalCost, qtyWithoutCost: 0, total: true }]
+    ? [...report.rows, { warehouseId: -1, warehouse: '', sku: '', name: '', qty: report.totalQty, cost: report.totalCost, qtyWithoutCost: 0,
+      qtyReturned: report.totalReturnedQty, returnedCost: report.totalReturnedCost, total: true }]
     : []) : undefined;
   const bold = (r: CogsRow, v: React.ReactNode) => (r.total ? <strong>{v}</strong> : v);
   const columns: Column<CogsRow>[] = [
@@ -216,6 +276,8 @@ export function CogsReport() {
     { id: 'name', header: 'Item' },
     { id: 'qty', header: 'Shipped', numeric: true, cell: (r) => bold(r, r.qty) },
     { id: 'cost', header: 'Cost', numeric: true, cell: (r) => bold(r, `${money(r.cost)}${r.qtyWithoutCost > 0 ? ` (${r.qtyWithoutCost} without a cost)` : ''}`) },
+    { id: 'qtyReturned', header: 'Returned', numeric: true, cell: (r) => bold(r, r.qtyReturned) },
+    { id: 'returnedCost', header: 'Returned cost', numeric: true, cell: (r) => bold(r, money(r.returnedCost)) },
   ];
 
   return (
@@ -402,6 +464,7 @@ export default function ReportsPage() {
             <Tab value="labels" label="Labels & badges" />
             {allowed('valuation') && <Tab value="valuation" label="Inventory valuation" />}
             {allowed('cogs') && <Tab value="cogs" label="Cost of goods shipped" />}
+            {allowed('returns') && <Tab value="returns" label="Returns" />}
             {allowed('timesheets') && <Tab value="timesheets" label="Timesheets" />}
             <Tab value="manifest" label="Manifest / BOL" />
             <Tab value="packing" label="Packing lists" />
@@ -416,6 +479,7 @@ export default function ReportsPage() {
         {tab === 'labels' && <Labels warehouses={warehouses} loads={loads} />}
         {tab === 'valuation' && <ValuationReport />}
         {tab === 'cogs' && <CogsReport />}
+        {tab === 'returns' && <ReturnsReport />}
         {tab === 'timesheets' && <TimesheetExport />}
         {tab === 'manifest' && <ManifestReport loads={loads} initialLoadId={Number(params.get('loadId') ?? 0)} initialFormat={params.get('format') ?? ''} />}
         {tab === 'adjustments' && <AdjustmentsReport />}

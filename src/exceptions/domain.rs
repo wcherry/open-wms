@@ -49,6 +49,14 @@ pub enum ExceptionCode {
     QcOverdue = 20,
     /// A transfer is still in transit past its expected date plus `transfer_overdue_grace_hours` (`ref_id` = transfer id).
     TransferOverdue = 21,
+    /// A return arrived without an RMA: refused, or an RMA made at the dock (`ref_id` = return arrival id; design.md §18.1).
+    UnauthorizedReturn = 22,
+    /// A returned lot has waited for its disposition longer than `return_disposition_overdue_hours` (`ref_id` = lot id; §18.2).
+    ReturnNotDispositioned = 23,
+    /// Stock to go back to its vendor has waited longer than `rtv_pending_days` (`ref_id` = lot id; §18.3).
+    RtvPendingStale = 24,
+    /// Recalled stock was moved somewhere other than quarantine (`ref_id` = lot id; §18.4). A guard.
+    RecallStockMoved = 25,
     /// A booked truck hasn't arrived `appointment_no_show_min` after its appointment (`ref_id` = appointment id; design.md §19.1).
     AppointmentNoShow = 26,
     /// A completed receiving load's receipt differed from its ASN beyond tolerance (`ref_id` = load id; design.md §19.2).
@@ -63,10 +71,12 @@ pub enum ExceptionCode {
     TaskStalled = 31,
     /// A worker is clocked in with nothing going on for `worker_idle_minutes` (`ref_id` = user id; design.md §21.2).
     WorkerIdle = 32,
+    /// A recall was activated: stock in the warehouse is held (`ref_id` = recall id; §18.4).
+    RecallActivated = 33,
 }
 
 impl ExceptionCode {
-    pub const ALL: [ExceptionCode; 28] = [
+    pub const ALL: [ExceptionCode; 33] = [
         Self::LotExpiry,
         Self::LoadOverdue,
         Self::NoDockAvailable,
@@ -88,6 +98,10 @@ impl ExceptionCode {
         Self::PickOnHeldStock,
         Self::QcOverdue,
         Self::TransferOverdue,
+        Self::UnauthorizedReturn,
+        Self::ReturnNotDispositioned,
+        Self::RtvPendingStale,
+        Self::RecallStockMoved,
         Self::AppointmentNoShow,
         Self::ReceiptDiscrepancy,
         Self::DamagedOnReceipt,
@@ -95,6 +109,7 @@ impl ExceptionCode {
         Self::RegionNearlyFull,
         Self::TaskStalled,
         Self::WorkerIdle,
+        Self::RecallActivated,
     ];
 
     pub fn from_i32(code: i32) -> Option<Self> {
@@ -125,6 +140,11 @@ impl ExceptionCode {
             Self::PickOnHeldStock => "PICK_ON_HELD_STOCK",
             Self::QcOverdue => "QC_OVERDUE",
             Self::TransferOverdue => "TRANSFER_OVERDUE",
+            Self::UnauthorizedReturn => "UNAUTHORIZED_RETURN",
+            Self::ReturnNotDispositioned => "RETURN_NOT_DISPOSITIONED",
+            Self::RtvPendingStale => "RTV_PENDING_STALE",
+            Self::RecallStockMoved => "RECALL_STOCK_MOVED",
+            Self::RecallActivated => "RECALL_ACTIVATED",
             Self::AppointmentNoShow => "APPOINTMENT_NO_SHOW",
             Self::ReceiptDiscrepancy => "RECEIPT_DISCREPANCY",
             Self::DamagedOnReceipt => "DAMAGED_ON_RECEIPT",
@@ -159,6 +179,11 @@ impl ExceptionCode {
             Self::PickOnHeldStock => "A pending pick is on stock that is on hold",
             Self::QcOverdue => "A lot has waited too long for its QC inspection",
             Self::TransferOverdue => "A transfer between warehouses is late",
+            Self::UnauthorizedReturn => "A return arrived without an RMA",
+            Self::ReturnNotDispositioned => "A returned lot is waiting too long for its disposition",
+            Self::RtvPendingStale => "Stock to go back to its vendor is waiting too long",
+            Self::RecallStockMoved => "Recalled stock was moved somewhere other than quarantine",
+            Self::RecallActivated => "A recall was activated: stock is held",
             Self::AppointmentNoShow => "A booked truck didn't arrive for its dock appointment",
             Self::ReceiptDiscrepancy => "A receipt differed from what the ASN said",
             Self::DamagedOnReceipt => "Stock arrived damaged",
@@ -172,7 +197,16 @@ impl ExceptionCode {
     /// What `ref_id` points at.
     pub fn ref_kind(self) -> &'static str {
         match self {
-            Self::LotExpiry | Self::TemperatureMismatch | Self::LedgerMismatch | Self::CrossDockStale | Self::DamagedOnReceipt => "LOT",
+            Self::LotExpiry
+            | Self::TemperatureMismatch
+            | Self::LedgerMismatch
+            | Self::CrossDockStale
+            | Self::DamagedOnReceipt
+            | Self::ReturnNotDispositioned
+            | Self::RtvPendingStale
+            | Self::RecallStockMoved => "LOT",
+            Self::UnauthorizedReturn => "RETURN_ARRIVAL",
+            Self::RecallActivated => "RECALL",
             Self::LoadOverdue | Self::NoDockAvailable | Self::DockIdle | Self::EmptyLoad | Self::ReceiptDiscrepancy => "LOAD",
             Self::NoStorageAvailable | Self::NotPutAway => "PALLET",
             Self::LowStock => "ITEM",
@@ -202,7 +236,7 @@ pub struct ExceptionCodeInfo {
     pub code: i32,
     pub name: &'static str,
     pub description: &'static str,
-    /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD, TRANSFER, APPOINTMENT, TRAILER, TASK or USER
+    /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD, TRANSFER, APPOINTMENT, TRAILER, TASK, USER, RETURN_ARRIVAL or RECALL
     pub ref_kind: &'static str,
 }
 

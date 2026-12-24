@@ -230,6 +230,41 @@ export interface Arrival {
   startsAt?: string | null;
 }
 
+// A return that came to the dock without an RMA (`POST /returns/unauthorized`). Floor work.
+export interface ArrivalDto {
+  customerId?: number | null;
+  // REFUSE (nothing is received) or CREATE_RMA (an RMA is made now and received)
+  decision: string;
+  // For CREATE_RMA
+  lines?: ArrivalLineDto[];
+  note: string;
+  // Finds the order, to authorize against its lines
+  orderNumber?: string | null;
+  trackingNumber?: string | null;
+  warehouseId: number;
+}
+
+// A line of a return that came without an RMA, made into one and received at once.
+export interface ArrivalLineDto {
+  // SEALED, OPENED or DAMAGED
+  condition: string;
+  gtin?: string | null;
+  lotCode?: string | null;
+  orderLineId?: number | null;
+  qty: number;
+  returnReason: string;
+  serials?: string[] | null;
+  sku?: string | null;
+  toStorageScanCode?: string | null;
+  uom?: string | null;
+}
+
+// What recording an unauthorized return did.
+export interface ArrivalResult {
+  arrival: ReturnArrival;
+  rma?: Rma | null;
+}
+
 // An advance ship notice: an inbound shipment, its pallets (SSCC / license plates) and what is
 // on each. Imported as a receiving load.
 export interface AsnDto {
@@ -675,7 +710,11 @@ export interface CogsRow {
   cost: number;
   name?: string | null;
   qty: number;
+  // Returned by customers in the same days (RETURN rows; design.md §18.2)
+  qtyReturned: number;
   qtyWithoutCost: number;
+  // What the returns came back at
+  returnedCost: number;
   sku: string;
   warehouse: string;
   warehouseId: number;
@@ -838,6 +877,8 @@ export interface CostOfGoodsShipped {
   rows: CogsRow[];
   totalCost: number;
   totalQty: number;
+  totalReturnedCost: number;
+  totalReturnedQty: number;
 }
 
 // One counted lot.
@@ -1063,6 +1104,41 @@ export interface DiffRemoved {
   name: string;
 }
 
+// A disposition of a returned lot (`POST /returns/dispositions`). Floor work.
+export interface DispositionDto {
+  // Answers to the return rule's checklist, one per item, when a rule applies
+  checklist?: CheckResult[];
+  lines: DispositionLineDto[];
+  lotId: number;
+  note?: string | null;
+}
+
+// One part of a lot's quantity and what happens to it.
+export interface DispositionLineDto {
+  // RESTOCK, QUARANTINE, REFURBISH, RETURN_TO_VENDOR or DISPOSE
+  disposition: string;
+  // RESTOCK: re-SKU to this graded item (one whose gradedFromSku is the lot's SKU)
+  gradedSku?: string | null;
+  // QUARANTINE: DAMAGE (the default) or INVESTIGATION
+  holdReason?: string | null;
+  note?: string | null;
+  // Base units
+  qty: number;
+  // For serial-tracked items: the serials of this part (else taken in order)
+  serials?: string[] | null;
+  // RETURN_TO_VENDOR: the vendor (the item's preferred vendor when left out)
+  vendorId?: number | null;
+}
+
+// What deciding did.
+export interface DispositionResult {
+  dispositions: ReturnDisposition[];
+  // For restocked parts: where they could be put away (best first)
+  putaway: PutawaySuggestion[];
+  // The RMA closed because every unit has its disposition
+  rmaClosed: boolean;
+}
+
 export interface DockClosure {
   // 0: every dock
   dockId: number;
@@ -1192,7 +1268,7 @@ export interface ExceptionCodeInfo {
   code: number;
   description: string;
   name: string;
-  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD, TRANSFER, APPOINTMENT, TRAILER, TASK or USER
+  // What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD, TRANSFER, APPOINTMENT, TRAILER, TASK, USER, RETURN_ARRIVAL or RECALL
   refKind: string;
 }
 
@@ -1351,6 +1427,10 @@ export interface HistoryEntry {
 }
 
 export interface Hold {
+  // SKU_DATE_RANGE: BEST_BY or RECEIVED, from and to inclusive
+  dateField?: string | null;
+  dateFrom?: string | null;
+  dateTo?: string | null;
   id: number;
   lotCode?: string | null;
   // Lots of stock it covers now (0 once released)
@@ -1362,6 +1442,8 @@ export interface Hold {
   // The QC rule that placed it on receipt
   qcRuleId?: number | null;
   reason: string;
+  // The recall that placed it
+  recallId?: number | null;
   releaseNote?: string | null;
   releasedAt?: string | null;
   releasedByName?: string | null;
@@ -1369,7 +1451,7 @@ export interface Hold {
   scopeId?: number | null;
   // What it covers, for people: "Lot L-1", "Location A-01", "SKU 1000 lot 24A"
   scopeLabel: string;
-  // LOT, PALLET, LOCATION, SKU or SKU_LOT_CODE
+  // LOT, PALLET, LOCATION, SKU, SKU_LOT_CODE or SKU_DATE_RANGE
   scopeType: string;
   sku?: string | null;
   // ACTIVE or RELEASED
@@ -1381,18 +1463,24 @@ export interface Hold {
 }
 
 export interface HoldDto {
+  // For SKU_DATE_RANGE: BEST_BY or RECEIVED
+  dateField?: string | null;
+  // For SKU_DATE_RANGE: YYYY-MM-DD, both included
+  dateFrom?: string | null;
+  dateTo?: string | null;
   // For SKU_LOT_CODE: the lot code (a lot's scan code), e.g. a recalled batch
   lotCode?: string | null;
   note?: string | null;
-  // QC_PENDING, QC_FAILED, DAMAGE, RECALL, CUSTOMER, INVESTIGATION or TEMPERATURE
+  // QC_PENDING, QC_FAILED, DAMAGE, RECALL, CUSTOMER, INVESTIGATION, TEMPERATURE, RETURN_PENDING,
+  // RTV_PENDING or REFURBISH
   reason: string;
   // For LOT, PALLET and LOCATION: the lot, pallet or storage location id
   scopeId?: number | null;
-  // LOT, PALLET, LOCATION, SKU or SKU_LOT_CODE
+  // LOT, PALLET, LOCATION, SKU, SKU_LOT_CODE or SKU_DATE_RANGE
   scopeType: string;
   // For SKU and SKU_LOT_CODE
   sku?: string | null;
-  // For SKU and SKU_LOT_CODE: one warehouse, or 0 / absent for every warehouse
+  // For SKU, SKU_LOT_CODE and SKU_DATE_RANGE: one warehouse, or 0 / absent for every warehouse
   warehouseId?: number | null;
 }
 
@@ -2862,7 +2950,7 @@ export interface PerformanceRow {
   utilization?: number | null;
 }
 
-export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIONS' | 'MANAGE_OPERATIONS' | 'RESOLVE_EXCEPTIONS' | 'MANAGE_COUNTS' | 'MANAGE_MAINTENANCE' | 'MANAGE_WORKFORCE' | 'VIEW_FINANCIALS' | 'FLOOR_WORK' | 'APPROVE_ADJUSTMENTS' | 'MANAGE_QUALITY' | 'BOOK_APPOINTMENTS';
+export type Permission = 'MANAGE_USERS' | 'MANAGE_SETTINGS' | 'MANAGE_INTEGRATIONS' | 'MANAGE_OPERATIONS' | 'RESOLVE_EXCEPTIONS' | 'MANAGE_COUNTS' | 'MANAGE_MAINTENANCE' | 'MANAGE_WORKFORCE' | 'VIEW_FINANCIALS' | 'FLOOR_WORK' | 'APPROVE_ADJUSTMENTS' | 'MANAGE_QUALITY' | 'BOOK_APPOINTMENTS' | 'MANAGE_RETURNS';
 
 export interface Pick {
   // Who has the task
@@ -3052,6 +3140,20 @@ export interface ProfileUpdateDto {
   lastName: string;
 }
 
+// Where a recall stands, in base units.
+export interface Progress {
+  // Everything the ledger says came in under the recalled lots
+  affected: number;
+  disposed: number;
+  inTransit: number;
+  onHand: number;
+  recovered: number;
+  sentToVendor: number;
+  shipped: number;
+  // Shipped, not recovered and not written off
+  withCustomers: number;
+}
+
 // What publishing did.
 export interface PublishResult {
   added: number;
@@ -3074,6 +3176,13 @@ export interface PutawayResult {
   lots: number;
   palletId: number;
   storage: StorageLocation;
+}
+
+export interface PutawaySuggestion {
+  lotId: number;
+  scanCode: string;
+  storageId: number;
+  storageName: string;
 }
 
 export interface QcInspection {
@@ -3125,6 +3234,9 @@ export interface QcRule {
   active?: boolean;
   // What the inspector checks, one line each
   checklist?: string[];
+  // RECEIPT (inspect on receipt, the default) or RETURN (the checklist of a return's
+  // disposition, design.md §18.2)
+  context?: string;
   id?: number;
   name: string;
   // HOLD: a failed lot stays held (QC_FAILED). REJECT: it is removed with a QUALITY_REJECT adjustment.
@@ -3186,6 +3298,119 @@ export interface RateQuote {
   serviceLevel?: string | null;
 }
 
+export interface Recall {
+  closeNote?: string | null;
+  closedAt?: string | null;
+  closedByName?: string | null;
+  createdAt?: string | null;
+  customers: RecallCustomer[];
+  // What recalled stock becomes: QUARANTINE, RETURN_TO_VENDOR or DISPOSE
+  disposition: string;
+  externalRef?: string | null;
+  id: number;
+  itemName?: string | null;
+  note?: string | null;
+  openedAt?: string | null;
+  openedByName?: string | null;
+  progress?: Progress | null;
+  reason: string;
+  // RCL-00001
+  recallNumber: string;
+  scopes: RecallScope[];
+  // CLASS_I, CLASS_II, CLASS_III or WITHDRAWAL
+  severity: string;
+  sku: string;
+  // VENDOR, REGULATOR or INTERNAL
+  source: string;
+  // DRAFT, ACTIVE, RECOVERING or CLOSED
+  status: string;
+  // 0 = every warehouse
+  warehouseId: number;
+}
+
+// A customer line of a recall: what an order line received, and what came back.
+export interface RecallCustomer {
+  customerId?: number | null;
+  customerName?: string | null;
+  id: number;
+  note?: string | null;
+  notifiedAt?: string | null;
+  orderId?: number | null;
+  orderLineId?: number | null;
+  orderNumber?: string | null;
+  qtyRecovered: number;
+  qtyShipped: number;
+  rmaId?: number | null;
+  rmaNumber?: string | null;
+  // TO_NOTIFY, NOTIFIED, RECOVERED or WRITTEN_OFF
+  status: string;
+}
+
+// A customer line's follow-up (`PUT /recalls/{id}/customers/{lineId}`).
+export interface RecallCustomerDto {
+  note?: string | null;
+  // They were told
+  notified?: boolean | null;
+  // What's left with them won't come back
+  writtenOff?: boolean | null;
+}
+
+// A new or changed recall (`POST /recalls`, `PUT /recalls/{id}` while DRAFT).
+export interface RecallDto {
+  // QUARANTINE (the default), RETURN_TO_VENDOR or DISPOSE
+  disposition?: string | null;
+  externalRef?: string | null;
+  note?: string | null;
+  reason: string;
+  scopes: RecallScope[];
+  severity: string;
+  sku: string;
+  source: string;
+  // One warehouse, or 0 / absent for every warehouse
+  warehouseId?: number | null;
+}
+
+// One part of what a recall covers.
+export interface RecallScope {
+  // BEST_BY and RECEIVED: YYYY-MM-DD, both included
+  dateFrom?: string | null;
+  dateTo?: string | null;
+  id?: number;
+  // LOT_CODES, BEST_BY, RECEIVED or SERIALS
+  scopeType: string;
+  // LOT_CODES and SERIALS: the codes
+  values?: string[];
+}
+
+// A status change (`PUT /recalls/{id}/status`): ACTIVE (activates a draft) or CLOSED.
+export interface RecallStatusDto {
+  // CLOSED with customer lines still open: close anyway (needs a note)
+  force?: boolean;
+  note?: string | null;
+  status: string;
+}
+
+// A return receipt (`POST /rmas/{id}/receipts`). Floor work.
+export interface ReceiptDto {
+  lines: ReceiptLineDto[];
+}
+
+// One line of a return receipt.
+export interface ReceiptLineDto {
+  // SEALED, OPENED or DAMAGED
+  condition: string;
+  // The lot code on the units: chooses the lot they shipped from when several did
+  lotCode?: string | null;
+  qty: number;
+  rmaLineId: number;
+  // One per unit, for serial-tracked items
+  serials?: string[] | null;
+  // A RETURNS or QUARANTINE location to put it in now (else it waits on its pallet)
+  toStorageScanCode?: string | null;
+  // The unit `qty` is in (the base unit when left out)
+  uom?: string | null;
+}
+
 // A receiving load's receipt report.
 export interface ReceiptReport {
   acknowledgedAt?: string | null;
@@ -3238,6 +3463,13 @@ export interface ReceiptReportSummary {
   warehouseId: number;
 }
 
+// What a receipt did.
+export interface ReceiptResult {
+  // The receipts made now
+  receiptIds: number[];
+  rma: Rma;
+}
+
 // What a pallet's receipt counted, lot by lot. Lots left out are received as expected.
 export interface ReceiveDto {
   lots?: LotCountDto[] | null;
@@ -3250,6 +3482,14 @@ export interface RecentException {
   level: number;
   message: string;
   warehouseId: number;
+}
+
+// Finishing a refurbish (`PUT /returns/refurbish/{lotId}/complete`).
+export interface RefurbishDoneDto {
+  note?: string | null;
+  // RESTOCK, DISPOSE or RETURN_TO_VENDOR
+  outcome: string;
+  vendorId?: number | null;
 }
 
 // Registering serials on a FULL item's lot: EXPECTED on an incoming lot, else IN_STOCK.
@@ -3369,6 +3609,260 @@ export interface ResolveMantainanceIssueDto {
   resolver: number;
 }
 
+export interface ReturnArrival {
+  customerId?: number | null;
+  customerName?: string | null;
+  // REFUSED or RMA_CREATED
+  decision: string;
+  // Its exception 22, while open
+  exceptionId?: number | null;
+  hasPhoto: boolean;
+  id: number;
+  note?: string | null;
+  orderNumber?: string | null;
+  recordedAt: string;
+  recordedByName?: string | null;
+  rmaId?: number | null;
+  rmaNumber?: string | null;
+  trackingNumber?: string | null;
+  warehouseId: number;
+}
+
+// A decision recorded.
+export interface ReturnDisposition {
+  adjustmentId?: number | null;
+  // PENDING_APPROVAL, POSTED or REJECTED
+  adjustmentStatus?: string | null;
+  checklist: CheckResult[];
+  decidedAt: string;
+  decidedByName?: string | null;
+  disposition: string;
+  // The outcome of a refurbish
+  followup: boolean;
+  gradedSku?: string | null;
+  hasPhoto: boolean;
+  // The hold the units are on now (none once restocked)
+  holdReason?: string | null;
+  id: number;
+  lotCode?: string | null;
+  lotId: number;
+  moveTaskId?: number | null;
+  note?: string | null;
+  palletScanCode?: string | null;
+  qty: number;
+  rmaId: number;
+  rmaNumber: string;
+  rmaReceiptId: number;
+  sku: string;
+  value?: number | null;
+  vendorId?: number | null;
+  vendorName?: string | null;
+}
+
+// A returned lot waiting for its disposition.
+export interface ReturnPending {
+  // Can it be restocked? (not a recall's return, nor under a recall hold)
+  canRestock: boolean;
+  checklist: string[];
+  // SEALED, OPENED or DAMAGED
+  condition: string;
+  customerName?: string | null;
+  // Graded items it may be restocked as
+  gradedSkus: string[];
+  holdId: number;
+  itemName?: string | null;
+  lineNumber: number;
+  lotCode?: string | null;
+  lotId: number;
+  // The lot it shipped from isn't known
+  originUnknown: boolean;
+  // Waiting longer than `return_disposition_overdue_hours`
+  overdue: boolean;
+  palletId?: number | null;
+  palletScanCode?: string | null;
+  qty: number;
+  receiptId: number;
+  receivedAt: string;
+  returnReason: string;
+  rmaId: number;
+  rmaNumber: string;
+  // CUSTOMER or RECALL: a recall's returns are never restocked
+  rmaType: string;
+  // The return-context QC rule that applies, if any: its checklist must be answered
+  ruleName?: string | null;
+  // The serials in the lot
+  serials: string[];
+  sku: string;
+  storageName?: string | null;
+  // The item's preferred vendor, the default for RETURN_TO_VENDOR
+  vendorId?: number | null;
+  vendorName?: string | null;
+  warehouseId: number;
+}
+
+export interface ReturnReason {
+  active?: boolean;
+  code: string;
+  description: string;
+  // On an RMA line: it can't be retired
+  inUse?: boolean;
+}
+
+// What an order shipped and can still be returned, by line, with the lots that shipped.
+export interface ReturnableLine {
+  itemName?: string | null;
+  lineNumber: number;
+  lots: ReturnableLot[];
+  orderLineId: number;
+  // On other RMAs
+  qtyAuthorized: number;
+  qtyReturnable: number;
+  qtyShipped: number;
+  sku: string;
+}
+
+export interface ReturnableLot {
+  bestBy?: string | null;
+  loadId: number;
+  lotCode?: string | null;
+  // The lot that left on the load
+  lotId: number;
+  qty: number;
+}
+
+// A row of the returns report (`GET /reports/returns`).
+export interface ReturnsReportRow {
+  // The reason code, disposition, customer, or SKU
+  key: string;
+  label?: string | null;
+  returnRate?: number | null;
+  // For `groupBy=sku`: units shipped in the same period, and returned ÷ shipped
+  shipped?: number | null;
+  units: number;
+  // At the cost the units came back at
+  value: number;
+}
+
+// A return authorization.
+export interface Rma {
+  closedAt?: string | null;
+  createdAt?: string | null;
+  createdByName?: string | null;
+  customerId?: number | null;
+  customerName?: string | null;
+  customerPo?: string | null;
+  customerReference?: string | null;
+  expiresAt?: string | null;
+  id: number;
+  lines: RmaLine[];
+  // The receiving load a bulk return arrives on
+  loadId?: number | null;
+  note?: string | null;
+  orderId?: number | null;
+  orderNumber?: string | null;
+  // Base units, all lines
+  qtyAuthorized: number;
+  // Given a disposition (§18.2)
+  qtyDecided: number;
+  // Units received whose original lot isn't known: a recall by lot code won't cover them
+  qtyOriginUnknown: number;
+  qtyReceived: number;
+  recallId?: number | null;
+  receipts: RmaReceipt[];
+  // RMA-00012: the label's barcode
+  rmaNumber: string;
+  // CUSTOMER or RECALL
+  rmaType: string;
+  // OPEN, PARTIALLY_RECEIVED, RECEIVED, CLOSED, CANCELLED or EXPIRED
+  status: string;
+  // Made at the dock for a return that came without one (exception 22)
+  unauthorized: boolean;
+  warehouseId: number;
+}
+
+// A new RMA (`POST /rmas`).
+export interface RmaDto {
+  // A company that is a customer; the order's when left out
+  customerId?: number | null;
+  customerReference?: string | null;
+  lines: RmaLineDto[];
+  note?: string | null;
+  // The order returned from; without one, any SKU of the warehouse may be authorized
+  orderId?: number | null;
+  warehouseId: number;
+}
+
+export interface RmaLine {
+  expectedLotCode?: string | null;
+  id: number;
+  itemName?: string | null;
+  lineNumber: number;
+  orderLineId?: number | null;
+  // Base units
+  qtyAuthorized: number;
+  qtyDecided: number;
+  qtyReceived: number;
+  returnReason: string;
+  // The serial tracking of the item: NONE, OUTBOUND or FULL
+  serialTracking: string;
+  serials: string[];
+  sku: string;
+}
+
+// A line of a new RMA: an order line (its SKU), or a SKU of the warehouse.
+export interface RmaLineDto {
+  expectedLotCode?: string | null;
+  // For a SKU scanned as a GTIN
+  gtin?: string | null;
+  // The order line returned; its SKU is the line's
+  orderLineId?: number | null;
+  qty: number;
+  // A return reason code, e.g. DEFECTIVE
+  returnReason: string;
+  // For serial-tracked items: the serials expected back
+  serials?: string[] | null;
+  sku?: string | null;
+  // The unit `qty` is in (the base unit when left out)
+  uom?: string | null;
+}
+
+// Attaching an RMA to a receiving load (`PUT /rmas/{id}/load`).
+export interface RmaLoadDto {
+  loadId: number;
+}
+
+export interface RmaReceipt {
+  // SEALED, OPENED or DAMAGED
+  condition: string;
+  hasPhoto: boolean;
+  id: number;
+  lineNumber: number;
+  lotCode?: string | null;
+  // The new lot the units became
+  lotId: number;
+  // The lot they shipped from, when known
+  originalLotId?: number | null;
+  // More than the line authorized (allowed by `returns_allow_over_receipt`)
+  overReceipt: boolean;
+  palletScanCode?: string | null;
+  qty: number;
+  // Units given a disposition
+  qtyDecided: number;
+  // Units still waiting for one (on the RETURN_PENDING hold)
+  qtyPending: number;
+  receivedAt: string;
+  receivedByName?: string | null;
+  rmaLineId: number;
+  sku: string;
+  storageName?: string | null;
+}
+
+// A status change (`PUT /rmas/{id}/status`): CANCELLED (nothing received) or CLOSED.
+export interface RmaStatusDto {
+  note?: string | null;
+  status: string;
+}
+
 export interface RoleChangeDto {
   role: string;
 }
@@ -3409,6 +3903,29 @@ export interface RouteStop {
   // Where it is reached from, in floor millimetres (none when it isn't on the plan)
   x?: number | null;
   y?: number | null;
+}
+
+// Stock that could go back to a vendor.
+export interface RtvCandidate {
+  // On an RTV_PENDING hold since
+  heldSince: string;
+  // What it is held for: RTV_PENDING, QC_FAILED, DAMAGE or RECALL
+  holdReason: string;
+  itemName?: string | null;
+  lotCode?: string | null;
+  lotId: number;
+  palletScanCode?: string | null;
+  qty: number;
+  // The line reason it would take
+  reason: string;
+  sku: string;
+  sourceRef?: string | null;
+  storageName?: string | null;
+  unitCost?: number | null;
+  value?: number | null;
+  // Who it would go back to: the disposition's vendor, else the item's preferred vendor
+  vendorId?: number | null;
+  vendorName?: string | null;
 }
 
 // What a rules run did.
@@ -4090,6 +4607,63 @@ export interface Totals {
   unitsShort: number;
 }
 
+export interface Trace {
+  handled: TraceHandled[];
+  inTransit: TraceLot[];
+  // Kit lots on hand built from recalled lots (shipped kits are under shipped)
+  kits: TraceLot[];
+  onHand: TraceLot[];
+  progress: Progress;
+  shipped: TraceShipment[];
+}
+
+export interface TraceHandled {
+  at?: string | null;
+  // RETURNED, SENT_TO_VENDOR or DISPOSED
+  kind: string;
+  lotCode?: string | null;
+  lotId: number;
+  qty: number;
+  // The RMA, vendor return or adjustment
+  reference?: string | null;
+}
+
+export interface TraceLot {
+  bestBy?: string | null;
+  // Under a hold of this recall
+  held: boolean;
+  // A kit built from a recalled lot
+  kit: boolean;
+  lotCode?: string | null;
+  lotId: number;
+  palletScanCode?: string | null;
+  qty: number;
+  sku: string;
+  status: string;
+  storageName?: string | null;
+  // In transit: the transfer or load
+  transferId?: number | null;
+  value?: number | null;
+  warehouse?: string | null;
+  warehouseId?: number | null;
+}
+
+export interface TraceShipment {
+  customerId?: number | null;
+  customerName?: string | null;
+  kit: boolean;
+  loadId: number;
+  lotCode?: string | null;
+  lotId: number;
+  orderId?: number | null;
+  orderLineId?: number | null;
+  orderNumber?: string | null;
+  qty: number;
+  serials: string[];
+  shipDate?: string | null;
+  sku: string;
+}
+
 // Changes what is known about a trailer.
 export interface TrailerDto {
   note?: string | null;
@@ -4352,6 +4926,110 @@ export interface VendorAccuracy {
   unitsShort: number;
   vendorCompanyId?: number | null;
   vendorName: string;
+}
+
+// The packing list of a vendor return: what goes back, by lot, with the vendor's RMA number.
+export interface VendorPackingList {
+  shipFrom?: ManifestAddress | null;
+  shipTo?: ManifestAddress | null;
+  vendorReturn: VendorReturn;
+}
+
+export interface VendorReturn {
+  carrierId?: number | null;
+  carrierName?: string | null;
+  closedAt?: string | null;
+  createdAt?: string | null;
+  // The credit the vendor gave, entered on close
+  creditAmount?: number | null;
+  id: number;
+  lines: VendorReturnLine[];
+  // The shipping load it is picked onto
+  loadId?: number | null;
+  note?: string | null;
+  qty: number;
+  // RTV-00004
+  rtvNumber: string;
+  shipDate?: string | null;
+  shippedAt?: string | null;
+  // DRAFT, PICKING, SHIPPED, CLOSED or CANCELLED
+  status: string;
+  // At the lots' cost
+  value: number;
+  vendorId: number;
+  vendorName?: string | null;
+  // The vendor's own authorization
+  vendorRmaNumber?: string | null;
+  warehouseId: number;
+}
+
+// A new vendor return (`POST /vendor-returns`).
+export interface VendorReturnDto {
+  carrierId?: number | null;
+  lines: VendorReturnLineDto[];
+  note?: string | null;
+  shipDate?: string | null;
+  // A company that is a vendor
+  vendorId: number;
+  vendorRmaNumber?: string | null;
+  warehouseId: number;
+}
+
+export interface VendorReturnLine {
+  id: number;
+  itemName?: string | null;
+  lotCode?: string | null;
+  lotId: number;
+  note?: string | null;
+  pickId?: number | null;
+  // PENDING, PICKED or CANCELLED
+  pickStatus?: string | null;
+  qty: number;
+  // RETURN, QC_FAILED, RECALL, DAMAGE, EXPIRED or OTHER
+  reason: string;
+  // The serials shipped, once it left
+  serials: string[];
+  sku: string;
+  sourceRef?: string | null;
+  storageName?: string | null;
+  unitCost?: number | null;
+}
+
+export interface VendorReturnLineDto {
+  lotId: number;
+  // Why stock that isn't held goes back (overstock), required for it
+  note?: string | null;
+  // Base units (the whole lot when left out)
+  qty?: number | null;
+  // RETURN, QC_FAILED, RECALL, DAMAGE, EXPIRED or OTHER (from the lot's hold when left out)
+  reason?: string | null;
+}
+
+// A status change (`PUT /vendor-returns/{id}/status`): PICKING, SHIPPED, CLOSED or CANCELLED.
+export interface VendorReturnStatusDto {
+  // On CLOSED: the credit the vendor gave (the WMS posts nothing for it)
+  creditAmount?: number | null;
+  status: string;
+}
+
+export interface VendorReturnsReport {
+  rows: VendorReturnsReportRow[];
+  // Stock waiting on an RTV_PENDING hold, not yet on a vendor return
+  waitingUnits: number;
+  waitingValue: number;
+}
+
+// A row of the vendor returns report (`GET /reports/vendor-returns`).
+export interface VendorReturnsReportRow {
+  // Credits confirmed on the closed returns
+  creditReceived: number;
+  reason: string;
+  returns: number;
+  units: number;
+  // What was sent, at its cost (the RTV rows)
+  valueShipped: number;
+  vendorId: number;
+  vendorName?: string | null;
 }
 
 export interface WarehouseDockSettings {

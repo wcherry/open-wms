@@ -46,12 +46,20 @@ pub mod action {
     pub const RESEND_RECEIPT: i32 = 270;
     pub const ACKNOWLEDGE_RECEIPT: i32 = 271;
     pub const RELEASE_DAMAGE: i32 = 280;
+    /// Exception 28: send the damaged lot back to its vendor on a vendor return (§18.3)
+    pub const RETURN_DAMAGED: i32 = 281;
     pub const SCRAP_DAMAGED: i32 = 282;
     pub const MOVE_TO_DOCK: i32 = 290;
     pub const TASK_TO_QUEUE: i32 = 310;
     pub const REASSIGN_TASK: i32 = 311;
     pub const ASSIGN_NEXT_TASK: i32 = 320;
     pub const RECORD_INDIRECT: i32 = 321;
+    /// Exception 22: the RMA made at the dock is right (design.md §18.1)
+    pub const CONFIRM_DOCK_RMA: i32 = 220;
+    /// Exception 23: restock the returned lot as it is, without the checklist (§18.2)
+    pub const RESTOCK_AS_IS: i32 = 230;
+    /// Exception 24: start a vendor return for the lot (§18.3)
+    pub const START_VENDOR_RETURN: i32 = 240;
 }
 
 /// A short pick task's location, lot, load and load line, if the load is still open.
@@ -292,6 +300,17 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                     .bind(ref_id)
                     .fetch_optional(pool)
                     .await?;
+                if held {
+                    let mut conn = pool.acquire().await?;
+                    let wh: Option<i64> = query_scalar("SELECT warehouse_id FROM lots WHERE id = ?").bind(ref_id).fetch_optional(&mut *conn).await?.flatten();
+                    if let Some(wh) = wh
+                        && let Some(c) = crate::returns::vendor::candidates(&mut conn, wh, None).await?.into_iter().find(|c| c.lot_id == ref_id)
+                        && let Some(vendor) = c.vendor_id
+                    {
+                        let name = c.vendor_name.unwrap_or_else(|| format!("vendor {vendor}"));
+                        actions.push(ResolveAction::new(action::RETURN_DAMAGED, vendor, format!("Send lot {ref_id} back to {name} on a vendor return")));
+                    }
+                }
                 if let Some((qty, sku)) = lot {
                     actions.push(ResolveAction::new(action::SCRAP_DAMAGED, ref_id, format!("Scrap the {qty} {sku} with a QUALITY_REJECT adjustment (it may wait for approval)")));
                 }
@@ -317,8 +336,37 @@ pub async fn compute_resolve_actions(ex: &Exception, app_state: &AppState) -> Fl
                     }
                 }
             }
+            Some(ExceptionCode::UnauthorizedReturn) => {
+                let mut conn = pool.acquire().await?;
+                if let Ok(a) = crate::returns::rma::find_arrival(&mut conn, ref_id).await
+                    && let Some(number) = a.rma_number
+                {
+                    actions.push(ResolveAction::new(action::CONFIRM_DOCK_RMA, ref_id, format!("Confirm {number}, made at the dock")));
+                }
+            }
+            Some(ExceptionCode::ReturnNotDispositioned) => {
+                let mut conn = pool.acquire().await?;
+                let f = crate::returns::disposition::PendingFilter { lot_id: Some(ref_id), ..Default::default() };
+                if let Some(p) = crate::returns::disposition::pending(app_state, &mut conn, &f).await?.into_iter().next()
+                    && p.can_restock
+                {
+                    actions.push(ResolveAction::new(action::RESTOCK_AS_IS, ref_id, format!("Restock lot {ref_id} as it is ({} {})", p.qty, p.sku)));
+                }
+            }
+            Some(ExceptionCode::RtvPendingStale) => {
+                let mut conn = pool.acquire().await?;
+                let wh: Option<i64> = query_scalar("SELECT warehouse_id FROM lots WHERE id = ?").bind(ref_id).fetch_optional(&mut *conn).await?.flatten();
+                if let Some(wh) = wh
+                    && let Some(c) = crate::returns::vendor::candidates(&mut conn, wh, None).await?.into_iter().find(|c| c.lot_id == ref_id)
+                    && let Some(vendor) = c.vendor_id
+                {
+                    let name = c.vendor_name.unwrap_or_else(|| format!("vendor {vendor}"));
+                    actions.push(ResolveAction::new(action::START_VENDOR_RETURN, vendor, format!("Start a vendor return of lot {ref_id} to {name}")));
+                }
+            }
             Some(ExceptionCode::LowStock) | Some(ExceptionCode::DockOverCapacity) | Some(ExceptionCode::LedgerMismatch) | Some(ExceptionCode::CrossDockStale)
-            | Some(ExceptionCode::QcOverdue) | Some(ExceptionCode::TransferOverdue) | Some(ExceptionCode::RegionNearlyFull) | None => {}
+            | Some(ExceptionCode::QcOverdue) | Some(ExceptionCode::TransferOverdue) | Some(ExceptionCode::RegionNearlyFull)
+            | Some(ExceptionCode::RecallStockMoved) | Some(ExceptionCode::RecallActivated) | None => {}
         }
     }
     actions.push(ResolveAction::new(action::MANUAL, 0, "Resolved manually, no further action required"));
@@ -524,6 +572,38 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
         action::ACKNOWLEDGE_RECEIPT => {
             crate::receipts::service::set_status(app_state, ref_id, crate::receipts::service::status::ACKNOWLEDGED, None, user.user_id).await?;
             format!("Marked the receipt report of load {ref_id} acknowledged")
+        }
+        action::CONFIRM_DOCK_RMA => format!("Confirmed the RMA made at the dock for arrival {ref_id}"),
+        action::RESTOCK_AS_IS => {
+            crate::auth::rbac::require(user, crate::auth::rbac::Permission::ManageReturns).map_err(|_| FlowError::Invalid(format!("Your role ({}) may not restock returns", user.role)))?;
+            let qty: i64 = query_scalar("SELECT item_qty FROM lots WHERE id = ?").bind(ref_id).fetch_one(pool).await?;
+            let dto = crate::returns::disposition::DispositionDto {
+                lot_id: ref_id,
+                lines: vec![crate::returns::disposition::DispositionLineDto { qty, disposition: crate::returns::disposition::RESTOCK.to_string(), ..Default::default() }],
+                note: Some(format!("Restocked as it is (exception {})", ex.id.unwrap_or_default())),
+                ..Default::default()
+            };
+            let mut trans = crate::db::begin_write(pool).await?;
+            let decided = crate::returns::disposition::decide_in(app_state, &mut trans, &dto, true, user).await?;
+            trans.commit().await?;
+            crate::returns::disposition::after_decided(app_state, &decided, user.user_id).await?;
+            format!("Restocked lot {ref_id}")
+        }
+        action::START_VENDOR_RETURN | action::RETURN_DAMAGED => {
+            crate::auth::rbac::require(user, crate::auth::rbac::Permission::ManageReturns).map_err(|_| FlowError::Invalid(format!("Your role ({}) may not start vendor returns", user.role)))?;
+            let mut trans = crate::db::begin_write(pool).await?;
+            let wh: i64 = query_scalar("SELECT COALESCE(warehouse_id, 0) FROM lots WHERE id = ?").bind(ref_id).fetch_one(&mut *trans).await?;
+            let dto = crate::returns::vendor::VendorReturnDto {
+                warehouse_id: wh,
+                vendor_id: chosen.ref_id,
+                note: Some(format!("From exception {}", ex.id.unwrap_or_default())),
+                lines: vec![crate::returns::vendor::VendorReturnLineDto { lot_id: ref_id, ..Default::default() }],
+                ..Default::default()
+            };
+            let id = crate::returns::vendor::create(&mut trans, &dto, user.user_id).await?;
+            let number: String = query_scalar("SELECT rtv_number FROM vendor_returns WHERE id = ?").bind(id).fetch_one(&mut *trans).await?;
+            trans.commit().await?;
+            format!("Started vendor return {number} for lot {ref_id}")
         }
         action::RELEASE_DAMAGE | action::SCRAP_DAMAGED => {
             if !crate::auth::rbac::has(user, crate::auth::rbac::Permission::ManageQuality) {

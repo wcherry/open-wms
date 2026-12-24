@@ -436,6 +436,9 @@ pub async fn change_load_status(load_id: i64, to: &str, user: &AuthenticatedUser
     }
 
     if to == LoadStatus::Completed && load.load_type == SHIPPING {
+        if let Some(rtv) = crate::returns::vendor::of_load(&mut trans, load_id).await? {
+            return Err(FlowError::Invalid(format!("Load {load_id} ships vendor return {rtv}: ship it from the vendor return")));
+        }
         let pending: i64 = query_scalar("SELECT COUNT(*) FROM picks WHERE load_id = ? AND status = 'PENDING' AND active")
             .bind(load_id)
             .fetch_one(&mut *trans)

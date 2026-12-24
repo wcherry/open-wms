@@ -800,6 +800,125 @@ class Arrival {
       };
 }
 
+/// A return that came to the dock without an RMA (`POST /returns/unauthorized`). Floor work.
+class ArrivalDto {
+  final int? customerId;
+  /// REFUSE (nothing is received) or CREATE_RMA (an RMA is made now and received)
+  final String decision;
+  /// For CREATE_RMA
+  final List<ArrivalLineDto>? lines;
+  final String note;
+  /// Finds the order, to authorize against its lines
+  final String? orderNumber;
+  final String? trackingNumber;
+  final int warehouseId;
+
+  const ArrivalDto({
+    this.customerId,
+    required this.decision,
+    this.lines,
+    required this.note,
+    this.orderNumber,
+    this.trackingNumber,
+    required this.warehouseId,
+  });
+
+  factory ArrivalDto.fromJson(Map<String, dynamic> json) => ArrivalDto(
+        customerId: json['customerId'] == null ? null : (json['customerId'] as num).toInt(),
+        decision: json['decision'] as String,
+        lines: json['lines'] == null ? null : (json['lines'] as List<dynamic>).map((e) => ArrivalLineDto.fromJson(e as Map<String, dynamic>)).toList(),
+        note: json['note'] as String,
+        orderNumber: json['orderNumber'] == null ? null : json['orderNumber'] as String,
+        trackingNumber: json['trackingNumber'] == null ? null : json['trackingNumber'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'customerId': customerId,
+        'decision': decision,
+        'lines': lines?.map((e) => e.toJson()).toList(),
+        'note': note,
+        'orderNumber': orderNumber,
+        'trackingNumber': trackingNumber,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A line of a return that came without an RMA, made into one and received at once.
+class ArrivalLineDto {
+  /// SEALED, OPENED or DAMAGED
+  final String condition;
+  final String? gtin;
+  final String? lotCode;
+  final int? orderLineId;
+  final int qty;
+  final String returnReason;
+  final List<String>? serials;
+  final String? sku;
+  final String? toStorageScanCode;
+  final String? uom;
+
+  const ArrivalLineDto({
+    required this.condition,
+    this.gtin,
+    this.lotCode,
+    this.orderLineId,
+    required this.qty,
+    required this.returnReason,
+    this.serials,
+    this.sku,
+    this.toStorageScanCode,
+    this.uom,
+  });
+
+  factory ArrivalLineDto.fromJson(Map<String, dynamic> json) => ArrivalLineDto(
+        condition: json['condition'] as String,
+        gtin: json['gtin'] == null ? null : json['gtin'] as String,
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        orderLineId: json['orderLineId'] == null ? null : (json['orderLineId'] as num).toInt(),
+        qty: (json['qty'] as num).toInt(),
+        returnReason: json['returnReason'] as String,
+        serials: json['serials'] == null ? null : (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
+        sku: json['sku'] == null ? null : json['sku'] as String,
+        toStorageScanCode: json['toStorageScanCode'] == null ? null : json['toStorageScanCode'] as String,
+        uom: json['uom'] == null ? null : json['uom'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'condition': condition,
+        'gtin': gtin,
+        'lotCode': lotCode,
+        'orderLineId': orderLineId,
+        'qty': qty,
+        'returnReason': returnReason,
+        'serials': serials,
+        'sku': sku,
+        'toStorageScanCode': toStorageScanCode,
+        'uom': uom,
+      };
+}
+
+/// What recording an unauthorized return did.
+class ArrivalResult {
+  final ReturnArrival arrival;
+  final Rma? rma;
+
+  const ArrivalResult({
+    required this.arrival,
+    this.rma,
+  });
+
+  factory ArrivalResult.fromJson(Map<String, dynamic> json) => ArrivalResult(
+        arrival: ReturnArrival.fromJson(json['arrival'] as Map<String, dynamic>),
+        rma: json['rma'] == null ? null : Rma.fromJson(json['rma'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'arrival': arrival.toJson(),
+        'rma': rma?.toJson(),
+      };
+}
+
 /// An advance ship notice: an inbound shipment, its pallets (SSCC / license plates) and what is
 /// on each. Imported as a receiving load.
 class AsnDto {
@@ -2322,7 +2441,11 @@ class CogsRow {
   final double cost;
   final String? name;
   final int qty;
+  /// Returned by customers in the same days (RETURN rows; design.md §18.2)
+  final int qtyReturned;
   final int qtyWithoutCost;
+  /// What the returns came back at
+  final double returnedCost;
   final String sku;
   final String warehouse;
   final int warehouseId;
@@ -2331,7 +2454,9 @@ class CogsRow {
     required this.cost,
     this.name,
     required this.qty,
+    required this.qtyReturned,
     required this.qtyWithoutCost,
+    required this.returnedCost,
     required this.sku,
     required this.warehouse,
     required this.warehouseId,
@@ -2341,7 +2466,9 @@ class CogsRow {
         cost: (json['cost'] as num).toDouble(),
         name: json['name'] == null ? null : json['name'] as String,
         qty: (json['qty'] as num).toInt(),
+        qtyReturned: (json['qtyReturned'] as num).toInt(),
         qtyWithoutCost: (json['qtyWithoutCost'] as num).toInt(),
+        returnedCost: (json['returnedCost'] as num).toDouble(),
         sku: json['sku'] as String,
         warehouse: json['warehouse'] as String,
         warehouseId: (json['warehouseId'] as num).toInt(),
@@ -2351,7 +2478,9 @@ class CogsRow {
         'cost': cost,
         'name': name,
         'qty': qty,
+        'qtyReturned': qtyReturned,
         'qtyWithoutCost': qtyWithoutCost,
+        'returnedCost': returnedCost,
         'sku': sku,
         'warehouse': warehouse,
         'warehouseId': warehouseId,
@@ -2812,23 +2941,31 @@ class CostOfGoodsShipped {
   final List<CogsRow> rows;
   final double totalCost;
   final int totalQty;
+  final double totalReturnedCost;
+  final int totalReturnedQty;
 
   const CostOfGoodsShipped({
     required this.rows,
     required this.totalCost,
     required this.totalQty,
+    required this.totalReturnedCost,
+    required this.totalReturnedQty,
   });
 
   factory CostOfGoodsShipped.fromJson(Map<String, dynamic> json) => CostOfGoodsShipped(
         rows: (json['rows'] as List<dynamic>).map((e) => CogsRow.fromJson(e as Map<String, dynamic>)).toList(),
         totalCost: (json['totalCost'] as num).toDouble(),
         totalQty: (json['totalQty'] as num).toInt(),
+        totalReturnedCost: (json['totalReturnedCost'] as num).toDouble(),
+        totalReturnedQty: (json['totalReturnedQty'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
         'rows': rows.map((e) => e.toJson()).toList(),
         'totalCost': totalCost,
         'totalQty': totalQty,
+        'totalReturnedCost': totalReturnedCost,
+        'totalReturnedQty': totalReturnedQty,
       };
 }
 
@@ -3597,6 +3734,110 @@ class DiffRemoved {
       };
 }
 
+/// A disposition of a returned lot (`POST /returns/dispositions`). Floor work.
+class DispositionDto {
+  /// Answers to the return rule's checklist, one per item, when a rule applies
+  final List<CheckResult>? checklist;
+  final List<DispositionLineDto> lines;
+  final int lotId;
+  final String? note;
+
+  const DispositionDto({
+    this.checklist,
+    required this.lines,
+    required this.lotId,
+    this.note,
+  });
+
+  factory DispositionDto.fromJson(Map<String, dynamic> json) => DispositionDto(
+        checklist: json['checklist'] == null ? null : (json['checklist'] as List<dynamic>).map((e) => CheckResult.fromJson(e as Map<String, dynamic>)).toList(),
+        lines: (json['lines'] as List<dynamic>).map((e) => DispositionLineDto.fromJson(e as Map<String, dynamic>)).toList(),
+        lotId: (json['lotId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'checklist': checklist?.map((e) => e.toJson()).toList(),
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'lotId': lotId,
+        'note': note,
+      };
+}
+
+/// One part of a lot's quantity and what happens to it.
+class DispositionLineDto {
+  /// RESTOCK, QUARANTINE, REFURBISH, RETURN_TO_VENDOR or DISPOSE
+  final String disposition;
+  /// RESTOCK: re-SKU to this graded item (one whose gradedFromSku is the lot's SKU)
+  final String? gradedSku;
+  /// QUARANTINE: DAMAGE (the default) or INVESTIGATION
+  final String? holdReason;
+  final String? note;
+  /// Base units
+  final int qty;
+  /// For serial-tracked items: the serials of this part (else taken in order)
+  final List<String>? serials;
+  /// RETURN_TO_VENDOR: the vendor (the item's preferred vendor when left out)
+  final int? vendorId;
+
+  const DispositionLineDto({
+    required this.disposition,
+    this.gradedSku,
+    this.holdReason,
+    this.note,
+    required this.qty,
+    this.serials,
+    this.vendorId,
+  });
+
+  factory DispositionLineDto.fromJson(Map<String, dynamic> json) => DispositionLineDto(
+        disposition: json['disposition'] as String,
+        gradedSku: json['gradedSku'] == null ? null : json['gradedSku'] as String,
+        holdReason: json['holdReason'] == null ? null : json['holdReason'] as String,
+        note: json['note'] == null ? null : json['note'] as String,
+        qty: (json['qty'] as num).toInt(),
+        serials: json['serials'] == null ? null : (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
+        vendorId: json['vendorId'] == null ? null : (json['vendorId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'disposition': disposition,
+        'gradedSku': gradedSku,
+        'holdReason': holdReason,
+        'note': note,
+        'qty': qty,
+        'serials': serials,
+        'vendorId': vendorId,
+      };
+}
+
+/// What deciding did.
+class DispositionResult {
+  final List<ReturnDisposition> dispositions;
+  /// For restocked parts: where they could be put away (best first)
+  final List<PutawaySuggestion> putaway;
+  /// The RMA closed because every unit has its disposition
+  final bool rmaClosed;
+
+  const DispositionResult({
+    required this.dispositions,
+    required this.putaway,
+    required this.rmaClosed,
+  });
+
+  factory DispositionResult.fromJson(Map<String, dynamic> json) => DispositionResult(
+        dispositions: (json['dispositions'] as List<dynamic>).map((e) => ReturnDisposition.fromJson(e as Map<String, dynamic>)).toList(),
+        putaway: (json['putaway'] as List<dynamic>).map((e) => PutawaySuggestion.fromJson(e as Map<String, dynamic>)).toList(),
+        rmaClosed: json['rmaClosed'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'dispositions': dispositions.map((e) => e.toJson()).toList(),
+        'putaway': putaway.map((e) => e.toJson()).toList(),
+        'rmaClosed': rmaClosed,
+      };
+}
+
 class DockClosure {
   /// 0: every dock
   final int dockId;
@@ -4023,7 +4264,7 @@ class ExceptionCodeInfo {
   final int code;
   final String description;
   final String name;
-  /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD, TRANSFER, APPOINTMENT, TRAILER, TASK or USER
+  /// What `refId` points at: LOT, LOAD, PALLET, ITEM, SHIFT_ASSIGNMENT, DOCK, CYCLE_COUNT, ORDER, WORK_TASK, WAVE, ADJUSTMENT, PICK, HOLD, TRANSFER, APPOINTMENT, TRAILER, TASK, USER, RETURN_ARRIVAL or RECALL
   final String refKind;
 
   const ExceptionCodeInfo({
@@ -4566,6 +4807,10 @@ class HistoryEntry {
 }
 
 class Hold {
+  /// SKU_DATE_RANGE: BEST_BY or RECEIVED, from and to inclusive
+  final String? dateField;
+  final String? dateFrom;
+  final String? dateTo;
   final int id;
   final String? lotCode;
   /// Lots of stock it covers now (0 once released)
@@ -4577,6 +4822,8 @@ class Hold {
   /// The QC rule that placed it on receipt
   final int? qcRuleId;
   final String reason;
+  /// The recall that placed it
+  final int? recallId;
   final String? releaseNote;
   final DateTime? releasedAt;
   final String? releasedByName;
@@ -4584,7 +4831,7 @@ class Hold {
   final int? scopeId;
   /// What it covers, for people: "Lot L-1", "Location A-01", "SKU 1000 lot 24A"
   final String scopeLabel;
-  /// LOT, PALLET, LOCATION, SKU or SKU_LOT_CODE
+  /// LOT, PALLET, LOCATION, SKU, SKU_LOT_CODE or SKU_DATE_RANGE
   final String scopeType;
   final String? sku;
   /// ACTIVE or RELEASED
@@ -4595,6 +4842,9 @@ class Hold {
   final int warehouseId;
 
   const Hold({
+    this.dateField,
+    this.dateFrom,
+    this.dateTo,
     required this.id,
     this.lotCode,
     required this.lots,
@@ -4604,6 +4854,7 @@ class Hold {
     this.placedByName,
     this.qcRuleId,
     required this.reason,
+    this.recallId,
     this.releaseNote,
     this.releasedAt,
     this.releasedByName,
@@ -4617,6 +4868,9 @@ class Hold {
   });
 
   factory Hold.fromJson(Map<String, dynamic> json) => Hold(
+        dateField: json['dateField'] == null ? null : json['dateField'] as String,
+        dateFrom: json['dateFrom'] == null ? null : json['dateFrom'] as String,
+        dateTo: json['dateTo'] == null ? null : json['dateTo'] as String,
         id: (json['id'] as num).toInt(),
         lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
         lots: (json['lots'] as num).toInt(),
@@ -4626,6 +4880,7 @@ class Hold {
         placedByName: json['placedByName'] == null ? null : json['placedByName'] as String,
         qcRuleId: json['qcRuleId'] == null ? null : (json['qcRuleId'] as num).toInt(),
         reason: json['reason'] as String,
+        recallId: json['recallId'] == null ? null : (json['recallId'] as num).toInt(),
         releaseNote: json['releaseNote'] == null ? null : json['releaseNote'] as String,
         releasedAt: json['releasedAt'] == null ? null : DateTime.parse(json['releasedAt'] as String),
         releasedByName: json['releasedByName'] == null ? null : json['releasedByName'] as String,
@@ -4639,6 +4894,9 @@ class Hold {
       );
 
   Map<String, dynamic> toJson() => {
+        'dateField': dateField,
+        'dateFrom': dateFrom,
+        'dateTo': dateTo,
         'id': id,
         'lotCode': lotCode,
         'lots': lots,
@@ -4648,6 +4906,7 @@ class Hold {
         'placedByName': placedByName,
         'qcRuleId': qcRuleId,
         'reason': reason,
+        'recallId': recallId,
         'releaseNote': releaseNote,
         'releasedAt': releasedAt?.toUtc().toIso8601String(),
         'releasedByName': releasedByName,
@@ -4662,21 +4921,30 @@ class Hold {
 }
 
 class HoldDto {
+  /// For SKU_DATE_RANGE: BEST_BY or RECEIVED
+  final String? dateField;
+  /// For SKU_DATE_RANGE: YYYY-MM-DD, both included
+  final String? dateFrom;
+  final String? dateTo;
   /// For SKU_LOT_CODE: the lot code (a lot's scan code), e.g. a recalled batch
   final String? lotCode;
   final String? note;
-  /// QC_PENDING, QC_FAILED, DAMAGE, RECALL, CUSTOMER, INVESTIGATION or TEMPERATURE
+  /// QC_PENDING, QC_FAILED, DAMAGE, RECALL, CUSTOMER, INVESTIGATION, TEMPERATURE, RETURN_PENDING,
+  /// RTV_PENDING or REFURBISH
   final String reason;
   /// For LOT, PALLET and LOCATION: the lot, pallet or storage location id
   final int? scopeId;
-  /// LOT, PALLET, LOCATION, SKU or SKU_LOT_CODE
+  /// LOT, PALLET, LOCATION, SKU, SKU_LOT_CODE or SKU_DATE_RANGE
   final String scopeType;
   /// For SKU and SKU_LOT_CODE
   final String? sku;
-  /// For SKU and SKU_LOT_CODE: one warehouse, or 0 / absent for every warehouse
+  /// For SKU, SKU_LOT_CODE and SKU_DATE_RANGE: one warehouse, or 0 / absent for every warehouse
   final int? warehouseId;
 
   const HoldDto({
+    this.dateField,
+    this.dateFrom,
+    this.dateTo,
     this.lotCode,
     this.note,
     required this.reason,
@@ -4687,6 +4955,9 @@ class HoldDto {
   });
 
   factory HoldDto.fromJson(Map<String, dynamic> json) => HoldDto(
+        dateField: json['dateField'] == null ? null : json['dateField'] as String,
+        dateFrom: json['dateFrom'] == null ? null : json['dateFrom'] as String,
+        dateTo: json['dateTo'] == null ? null : json['dateTo'] as String,
         lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
         note: json['note'] == null ? null : json['note'] as String,
         reason: json['reason'] as String,
@@ -4697,6 +4968,9 @@ class HoldDto {
       );
 
   Map<String, dynamic> toJson() => {
+        'dateField': dateField,
+        'dateFrom': dateFrom,
+        'dateTo': dateTo,
         'lotCode': lotCode,
         'note': note,
         'reason': reason,
@@ -9616,7 +9890,8 @@ abstract final class Permission {
   static const approveAdjustments = 'APPROVE_ADJUSTMENTS';
   static const manageQuality = 'MANAGE_QUALITY';
   static const bookAppointments = 'BOOK_APPOINTMENTS';
-  static const values = <String>[manageUsers, manageSettings, manageIntegrations, manageOperations, resolveExceptions, manageCounts, manageMaintenance, manageWorkforce, viewFinancials, floorWork, approveAdjustments, manageQuality, bookAppointments];
+  static const manageReturns = 'MANAGE_RETURNS';
+  static const values = <String>[manageUsers, manageSettings, manageIntegrations, manageOperations, resolveExceptions, manageCounts, manageMaintenance, manageWorkforce, viewFinancials, floorWork, approveAdjustments, manageQuality, bookAppointments, manageReturns];
 }
 
 class Pick {
@@ -10215,6 +10490,53 @@ class ProfileUpdateDto {
       };
 }
 
+/// Where a recall stands, in base units.
+class Progress {
+  /// Everything the ledger says came in under the recalled lots
+  final int affected;
+  final int disposed;
+  final int inTransit;
+  final int onHand;
+  final int recovered;
+  final int sentToVendor;
+  final int shipped;
+  /// Shipped, not recovered and not written off
+  final int withCustomers;
+
+  const Progress({
+    required this.affected,
+    required this.disposed,
+    required this.inTransit,
+    required this.onHand,
+    required this.recovered,
+    required this.sentToVendor,
+    required this.shipped,
+    required this.withCustomers,
+  });
+
+  factory Progress.fromJson(Map<String, dynamic> json) => Progress(
+        affected: (json['affected'] as num).toInt(),
+        disposed: (json['disposed'] as num).toInt(),
+        inTransit: (json['inTransit'] as num).toInt(),
+        onHand: (json['onHand'] as num).toInt(),
+        recovered: (json['recovered'] as num).toInt(),
+        sentToVendor: (json['sentToVendor'] as num).toInt(),
+        shipped: (json['shipped'] as num).toInt(),
+        withCustomers: (json['withCustomers'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'affected': affected,
+        'disposed': disposed,
+        'inTransit': inTransit,
+        'onHand': onHand,
+        'recovered': recovered,
+        'sentToVendor': sentToVendor,
+        'shipped': shipped,
+        'withCustomers': withCustomers,
+      };
+}
+
 /// What publishing did.
 class PublishResult {
   final int added;
@@ -10290,6 +10612,34 @@ class PutawayResult {
         'lots': lots,
         'palletId': palletId,
         'storage': storage.toJson(),
+      };
+}
+
+class PutawaySuggestion {
+  final int lotId;
+  final String scanCode;
+  final int storageId;
+  final String storageName;
+
+  const PutawaySuggestion({
+    required this.lotId,
+    required this.scanCode,
+    required this.storageId,
+    required this.storageName,
+  });
+
+  factory PutawaySuggestion.fromJson(Map<String, dynamic> json) => PutawaySuggestion(
+        lotId: (json['lotId'] as num).toInt(),
+        scanCode: json['scanCode'] as String,
+        storageId: (json['storageId'] as num).toInt(),
+        storageName: json['storageName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lotId': lotId,
+        'scanCode': scanCode,
+        'storageId': storageId,
+        'storageName': storageName,
       };
 }
 
@@ -10459,6 +10809,9 @@ class QcRule {
   final bool? active;
   /// What the inspector checks, one line each
   final List<String>? checklist;
+  /// RECEIPT (inspect on receipt, the default) or RETURN (the checklist of a return's
+  /// disposition, design.md §18.2)
+  final String? context;
   final int? id;
   final String name;
   /// HOLD: a failed lot stays held (QC_FAILED). REJECT: it is removed with a QUALITY_REJECT adjustment.
@@ -10479,6 +10832,7 @@ class QcRule {
   const QcRule({
     this.active,
     this.checklist,
+    this.context,
     this.id,
     required this.name,
     this.onFail,
@@ -10494,6 +10848,7 @@ class QcRule {
   factory QcRule.fromJson(Map<String, dynamic> json) => QcRule(
         active: json['active'] == null ? null : json['active'] as bool,
         checklist: json['checklist'] == null ? null : (json['checklist'] as List<dynamic>).map((e) => e as String).toList(),
+        context: json['context'] == null ? null : json['context'] as String,
         id: json['id'] == null ? null : (json['id'] as num).toInt(),
         name: json['name'] as String,
         onFail: json['onFail'] == null ? null : json['onFail'] as String,
@@ -10509,6 +10864,7 @@ class QcRule {
   Map<String, dynamic> toJson() => {
         'active': active,
         'checklist': checklist,
+        'context': context,
         'id': id,
         'name': name,
         'onFail': onFail,
@@ -10661,6 +11017,377 @@ class RateQuote {
         'recommendedRateId': recommendedRateId,
         'requestedDeliveryDate': requestedDeliveryDate?.toUtc().toIso8601String(),
         'serviceLevel': serviceLevel,
+      };
+}
+
+class Recall {
+  final String? closeNote;
+  final DateTime? closedAt;
+  final String? closedByName;
+  final DateTime? createdAt;
+  final List<RecallCustomer> customers;
+  /// What recalled stock becomes: QUARANTINE, RETURN_TO_VENDOR or DISPOSE
+  final String disposition;
+  final String? externalRef;
+  final int id;
+  final String? itemName;
+  final String? note;
+  final DateTime? openedAt;
+  final String? openedByName;
+  final Progress? progress;
+  final String reason;
+  /// RCL-00001
+  final String recallNumber;
+  final List<RecallScope> scopes;
+  /// CLASS_I, CLASS_II, CLASS_III or WITHDRAWAL
+  final String severity;
+  final String sku;
+  /// VENDOR, REGULATOR or INTERNAL
+  final String source;
+  /// DRAFT, ACTIVE, RECOVERING or CLOSED
+  final String status;
+  /// 0 = every warehouse
+  final int warehouseId;
+
+  const Recall({
+    this.closeNote,
+    this.closedAt,
+    this.closedByName,
+    this.createdAt,
+    required this.customers,
+    required this.disposition,
+    this.externalRef,
+    required this.id,
+    this.itemName,
+    this.note,
+    this.openedAt,
+    this.openedByName,
+    this.progress,
+    required this.reason,
+    required this.recallNumber,
+    required this.scopes,
+    required this.severity,
+    required this.sku,
+    required this.source,
+    required this.status,
+    required this.warehouseId,
+  });
+
+  factory Recall.fromJson(Map<String, dynamic> json) => Recall(
+        closeNote: json['closeNote'] == null ? null : json['closeNote'] as String,
+        closedAt: json['closedAt'] == null ? null : DateTime.parse(json['closedAt'] as String),
+        closedByName: json['closedByName'] == null ? null : json['closedByName'] as String,
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        customers: (json['customers'] as List<dynamic>).map((e) => RecallCustomer.fromJson(e as Map<String, dynamic>)).toList(),
+        disposition: json['disposition'] as String,
+        externalRef: json['externalRef'] == null ? null : json['externalRef'] as String,
+        id: (json['id'] as num).toInt(),
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        note: json['note'] == null ? null : json['note'] as String,
+        openedAt: json['openedAt'] == null ? null : DateTime.parse(json['openedAt'] as String),
+        openedByName: json['openedByName'] == null ? null : json['openedByName'] as String,
+        progress: json['progress'] == null ? null : Progress.fromJson(json['progress'] as Map<String, dynamic>),
+        reason: json['reason'] as String,
+        recallNumber: json['recallNumber'] as String,
+        scopes: (json['scopes'] as List<dynamic>).map((e) => RecallScope.fromJson(e as Map<String, dynamic>)).toList(),
+        severity: json['severity'] as String,
+        sku: json['sku'] as String,
+        source: json['source'] as String,
+        status: json['status'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'closeNote': closeNote,
+        'closedAt': closedAt?.toUtc().toIso8601String(),
+        'closedByName': closedByName,
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'customers': customers.map((e) => e.toJson()).toList(),
+        'disposition': disposition,
+        'externalRef': externalRef,
+        'id': id,
+        'itemName': itemName,
+        'note': note,
+        'openedAt': openedAt?.toUtc().toIso8601String(),
+        'openedByName': openedByName,
+        'progress': progress?.toJson(),
+        'reason': reason,
+        'recallNumber': recallNumber,
+        'scopes': scopes.map((e) => e.toJson()).toList(),
+        'severity': severity,
+        'sku': sku,
+        'source': source,
+        'status': status,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A customer line of a recall: what an order line received, and what came back.
+class RecallCustomer {
+  final int? customerId;
+  final String? customerName;
+  final int id;
+  final String? note;
+  final DateTime? notifiedAt;
+  final int? orderId;
+  final int? orderLineId;
+  final String? orderNumber;
+  final int qtyRecovered;
+  final int qtyShipped;
+  final int? rmaId;
+  final String? rmaNumber;
+  /// TO_NOTIFY, NOTIFIED, RECOVERED or WRITTEN_OFF
+  final String status;
+
+  const RecallCustomer({
+    this.customerId,
+    this.customerName,
+    required this.id,
+    this.note,
+    this.notifiedAt,
+    this.orderId,
+    this.orderLineId,
+    this.orderNumber,
+    required this.qtyRecovered,
+    required this.qtyShipped,
+    this.rmaId,
+    this.rmaNumber,
+    required this.status,
+  });
+
+  factory RecallCustomer.fromJson(Map<String, dynamic> json) => RecallCustomer(
+        customerId: json['customerId'] == null ? null : (json['customerId'] as num).toInt(),
+        customerName: json['customerName'] == null ? null : json['customerName'] as String,
+        id: (json['id'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        notifiedAt: json['notifiedAt'] == null ? null : DateTime.parse(json['notifiedAt'] as String),
+        orderId: json['orderId'] == null ? null : (json['orderId'] as num).toInt(),
+        orderLineId: json['orderLineId'] == null ? null : (json['orderLineId'] as num).toInt(),
+        orderNumber: json['orderNumber'] == null ? null : json['orderNumber'] as String,
+        qtyRecovered: (json['qtyRecovered'] as num).toInt(),
+        qtyShipped: (json['qtyShipped'] as num).toInt(),
+        rmaId: json['rmaId'] == null ? null : (json['rmaId'] as num).toInt(),
+        rmaNumber: json['rmaNumber'] == null ? null : json['rmaNumber'] as String,
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'customerId': customerId,
+        'customerName': customerName,
+        'id': id,
+        'note': note,
+        'notifiedAt': notifiedAt?.toUtc().toIso8601String(),
+        'orderId': orderId,
+        'orderLineId': orderLineId,
+        'orderNumber': orderNumber,
+        'qtyRecovered': qtyRecovered,
+        'qtyShipped': qtyShipped,
+        'rmaId': rmaId,
+        'rmaNumber': rmaNumber,
+        'status': status,
+      };
+}
+
+/// A customer line's follow-up (`PUT /recalls/{id}/customers/{lineId}`).
+class RecallCustomerDto {
+  final String? note;
+  /// They were told
+  final bool? notified;
+  /// What's left with them won't come back
+  final bool? writtenOff;
+
+  const RecallCustomerDto({
+    this.note,
+    this.notified,
+    this.writtenOff,
+  });
+
+  factory RecallCustomerDto.fromJson(Map<String, dynamic> json) => RecallCustomerDto(
+        note: json['note'] == null ? null : json['note'] as String,
+        notified: json['notified'] == null ? null : json['notified'] as bool,
+        writtenOff: json['writtenOff'] == null ? null : json['writtenOff'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'note': note,
+        'notified': notified,
+        'writtenOff': writtenOff,
+      };
+}
+
+/// A new or changed recall (`POST /recalls`, `PUT /recalls/{id}` while DRAFT).
+class RecallDto {
+  /// QUARANTINE (the default), RETURN_TO_VENDOR or DISPOSE
+  final String? disposition;
+  final String? externalRef;
+  final String? note;
+  final String reason;
+  final List<RecallScope> scopes;
+  final String severity;
+  final String sku;
+  final String source;
+  /// One warehouse, or 0 / absent for every warehouse
+  final int? warehouseId;
+
+  const RecallDto({
+    this.disposition,
+    this.externalRef,
+    this.note,
+    required this.reason,
+    required this.scopes,
+    required this.severity,
+    required this.sku,
+    required this.source,
+    this.warehouseId,
+  });
+
+  factory RecallDto.fromJson(Map<String, dynamic> json) => RecallDto(
+        disposition: json['disposition'] == null ? null : json['disposition'] as String,
+        externalRef: json['externalRef'] == null ? null : json['externalRef'] as String,
+        note: json['note'] == null ? null : json['note'] as String,
+        reason: json['reason'] as String,
+        scopes: (json['scopes'] as List<dynamic>).map((e) => RecallScope.fromJson(e as Map<String, dynamic>)).toList(),
+        severity: json['severity'] as String,
+        sku: json['sku'] as String,
+        source: json['source'] as String,
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'disposition': disposition,
+        'externalRef': externalRef,
+        'note': note,
+        'reason': reason,
+        'scopes': scopes.map((e) => e.toJson()).toList(),
+        'severity': severity,
+        'sku': sku,
+        'source': source,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// One part of what a recall covers.
+class RecallScope {
+  /// BEST_BY and RECEIVED: YYYY-MM-DD, both included
+  final String? dateFrom;
+  final String? dateTo;
+  final int? id;
+  /// LOT_CODES, BEST_BY, RECEIVED or SERIALS
+  final String scopeType;
+  /// LOT_CODES and SERIALS: the codes
+  final List<String>? values;
+
+  const RecallScope({
+    this.dateFrom,
+    this.dateTo,
+    this.id,
+    required this.scopeType,
+    this.values,
+  });
+
+  factory RecallScope.fromJson(Map<String, dynamic> json) => RecallScope(
+        dateFrom: json['dateFrom'] == null ? null : json['dateFrom'] as String,
+        dateTo: json['dateTo'] == null ? null : json['dateTo'] as String,
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        scopeType: json['scopeType'] as String,
+        values: json['values'] == null ? null : (json['values'] as List<dynamic>).map((e) => e as String).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'dateFrom': dateFrom,
+        'dateTo': dateTo,
+        'id': id,
+        'scopeType': scopeType,
+        'values': values,
+      };
+}
+
+/// A status change (`PUT /recalls/{id}/status`): ACTIVE (activates a draft) or CLOSED.
+class RecallStatusDto {
+  /// CLOSED with customer lines still open: close anyway (needs a note)
+  final bool? force;
+  final String? note;
+  final String status;
+
+  const RecallStatusDto({
+    this.force,
+    this.note,
+    required this.status,
+  });
+
+  factory RecallStatusDto.fromJson(Map<String, dynamic> json) => RecallStatusDto(
+        force: json['force'] == null ? null : json['force'] as bool,
+        note: json['note'] == null ? null : json['note'] as String,
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'force': force,
+        'note': note,
+        'status': status,
+      };
+}
+
+/// A return receipt (`POST /rmas/{id}/receipts`). Floor work.
+class ReceiptDto {
+  final List<ReceiptLineDto> lines;
+
+  const ReceiptDto({
+    required this.lines,
+  });
+
+  factory ReceiptDto.fromJson(Map<String, dynamic> json) => ReceiptDto(
+        lines: (json['lines'] as List<dynamic>).map((e) => ReceiptLineDto.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lines': lines.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// One line of a return receipt.
+class ReceiptLineDto {
+  /// SEALED, OPENED or DAMAGED
+  final String condition;
+  /// The lot code on the units: chooses the lot they shipped from when several did
+  final String? lotCode;
+  final int qty;
+  final int rmaLineId;
+  /// One per unit, for serial-tracked items
+  final List<String>? serials;
+  /// A RETURNS or QUARANTINE location to put it in now (else it waits on its pallet)
+  final String? toStorageScanCode;
+  /// The unit `qty` is in (the base unit when left out)
+  final String? uom;
+
+  const ReceiptLineDto({
+    required this.condition,
+    this.lotCode,
+    required this.qty,
+    required this.rmaLineId,
+    this.serials,
+    this.toStorageScanCode,
+    this.uom,
+  });
+
+  factory ReceiptLineDto.fromJson(Map<String, dynamic> json) => ReceiptLineDto(
+        condition: json['condition'] as String,
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        qty: (json['qty'] as num).toInt(),
+        rmaLineId: (json['rmaLineId'] as num).toInt(),
+        serials: json['serials'] == null ? null : (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
+        toStorageScanCode: json['toStorageScanCode'] == null ? null : json['toStorageScanCode'] as String,
+        uom: json['uom'] == null ? null : json['uom'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'condition': condition,
+        'lotCode': lotCode,
+        'qty': qty,
+        'rmaLineId': rmaLineId,
+        'serials': serials,
+        'toStorageScanCode': toStorageScanCode,
+        'uom': uom,
       };
 }
 
@@ -10857,6 +11584,28 @@ class ReceiptReportSummary {
       };
 }
 
+/// What a receipt did.
+class ReceiptResult {
+  /// The receipts made now
+  final List<int> receiptIds;
+  final Rma rma;
+
+  const ReceiptResult({
+    required this.receiptIds,
+    required this.rma,
+  });
+
+  factory ReceiptResult.fromJson(Map<String, dynamic> json) => ReceiptResult(
+        receiptIds: (json['receiptIds'] as List<dynamic>).map((e) => (e as num).toInt()).toList(),
+        rma: Rma.fromJson(json['rma'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'receiptIds': receiptIds,
+        'rma': rma.toJson(),
+      };
+}
+
 /// What a pallet's receipt counted, lot by lot. Lots left out are received as expected.
 class ReceiveDto {
   final List<LotCountDto>? lots;
@@ -10907,6 +11656,32 @@ class RecentException {
         'level': level,
         'message': message,
         'warehouseId': warehouseId,
+      };
+}
+
+/// Finishing a refurbish (`PUT /returns/refurbish/{lotId}/complete`).
+class RefurbishDoneDto {
+  final String? note;
+  /// RESTOCK, DISPOSE or RETURN_TO_VENDOR
+  final String outcome;
+  final int? vendorId;
+
+  const RefurbishDoneDto({
+    this.note,
+    required this.outcome,
+    this.vendorId,
+  });
+
+  factory RefurbishDoneDto.fromJson(Map<String, dynamic> json) => RefurbishDoneDto(
+        note: json['note'] == null ? null : json['note'] as String,
+        outcome: json['outcome'] as String,
+        vendorId: json['vendorId'] == null ? null : (json['vendorId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'note': note,
+        'outcome': outcome,
+        'vendorId': vendorId,
       };
 }
 
@@ -11333,6 +12108,866 @@ class ResolveMantainanceIssueDto {
       };
 }
 
+class ReturnArrival {
+  final int? customerId;
+  final String? customerName;
+  /// REFUSED or RMA_CREATED
+  final String decision;
+  /// Its exception 22, while open
+  final int? exceptionId;
+  final bool hasPhoto;
+  final int id;
+  final String? note;
+  final String? orderNumber;
+  final DateTime recordedAt;
+  final String? recordedByName;
+  final int? rmaId;
+  final String? rmaNumber;
+  final String? trackingNumber;
+  final int warehouseId;
+
+  const ReturnArrival({
+    this.customerId,
+    this.customerName,
+    required this.decision,
+    this.exceptionId,
+    required this.hasPhoto,
+    required this.id,
+    this.note,
+    this.orderNumber,
+    required this.recordedAt,
+    this.recordedByName,
+    this.rmaId,
+    this.rmaNumber,
+    this.trackingNumber,
+    required this.warehouseId,
+  });
+
+  factory ReturnArrival.fromJson(Map<String, dynamic> json) => ReturnArrival(
+        customerId: json['customerId'] == null ? null : (json['customerId'] as num).toInt(),
+        customerName: json['customerName'] == null ? null : json['customerName'] as String,
+        decision: json['decision'] as String,
+        exceptionId: json['exceptionId'] == null ? null : (json['exceptionId'] as num).toInt(),
+        hasPhoto: json['hasPhoto'] as bool,
+        id: (json['id'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        orderNumber: json['orderNumber'] == null ? null : json['orderNumber'] as String,
+        recordedAt: DateTime.parse(json['recordedAt'] as String),
+        recordedByName: json['recordedByName'] == null ? null : json['recordedByName'] as String,
+        rmaId: json['rmaId'] == null ? null : (json['rmaId'] as num).toInt(),
+        rmaNumber: json['rmaNumber'] == null ? null : json['rmaNumber'] as String,
+        trackingNumber: json['trackingNumber'] == null ? null : json['trackingNumber'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'customerId': customerId,
+        'customerName': customerName,
+        'decision': decision,
+        'exceptionId': exceptionId,
+        'hasPhoto': hasPhoto,
+        'id': id,
+        'note': note,
+        'orderNumber': orderNumber,
+        'recordedAt': recordedAt.toUtc().toIso8601String(),
+        'recordedByName': recordedByName,
+        'rmaId': rmaId,
+        'rmaNumber': rmaNumber,
+        'trackingNumber': trackingNumber,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A decision recorded.
+class ReturnDisposition {
+  final int? adjustmentId;
+  /// PENDING_APPROVAL, POSTED or REJECTED
+  final String? adjustmentStatus;
+  final List<CheckResult> checklist;
+  final DateTime decidedAt;
+  final String? decidedByName;
+  final String disposition;
+  /// The outcome of a refurbish
+  final bool followup;
+  final String? gradedSku;
+  final bool hasPhoto;
+  /// The hold the units are on now (none once restocked)
+  final String? holdReason;
+  final int id;
+  final String? lotCode;
+  final int lotId;
+  final int? moveTaskId;
+  final String? note;
+  final String? palletScanCode;
+  final int qty;
+  final int rmaId;
+  final String rmaNumber;
+  final int rmaReceiptId;
+  final String sku;
+  final double? value;
+  final int? vendorId;
+  final String? vendorName;
+
+  const ReturnDisposition({
+    this.adjustmentId,
+    this.adjustmentStatus,
+    required this.checklist,
+    required this.decidedAt,
+    this.decidedByName,
+    required this.disposition,
+    required this.followup,
+    this.gradedSku,
+    required this.hasPhoto,
+    this.holdReason,
+    required this.id,
+    this.lotCode,
+    required this.lotId,
+    this.moveTaskId,
+    this.note,
+    this.palletScanCode,
+    required this.qty,
+    required this.rmaId,
+    required this.rmaNumber,
+    required this.rmaReceiptId,
+    required this.sku,
+    this.value,
+    this.vendorId,
+    this.vendorName,
+  });
+
+  factory ReturnDisposition.fromJson(Map<String, dynamic> json) => ReturnDisposition(
+        adjustmentId: json['adjustmentId'] == null ? null : (json['adjustmentId'] as num).toInt(),
+        adjustmentStatus: json['adjustmentStatus'] == null ? null : json['adjustmentStatus'] as String,
+        checklist: (json['checklist'] as List<dynamic>).map((e) => CheckResult.fromJson(e as Map<String, dynamic>)).toList(),
+        decidedAt: DateTime.parse(json['decidedAt'] as String),
+        decidedByName: json['decidedByName'] == null ? null : json['decidedByName'] as String,
+        disposition: json['disposition'] as String,
+        followup: json['followup'] as bool,
+        gradedSku: json['gradedSku'] == null ? null : json['gradedSku'] as String,
+        hasPhoto: json['hasPhoto'] as bool,
+        holdReason: json['holdReason'] == null ? null : json['holdReason'] as String,
+        id: (json['id'] as num).toInt(),
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        moveTaskId: json['moveTaskId'] == null ? null : (json['moveTaskId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        palletScanCode: json['palletScanCode'] == null ? null : json['palletScanCode'] as String,
+        qty: (json['qty'] as num).toInt(),
+        rmaId: (json['rmaId'] as num).toInt(),
+        rmaNumber: json['rmaNumber'] as String,
+        rmaReceiptId: (json['rmaReceiptId'] as num).toInt(),
+        sku: json['sku'] as String,
+        value: json['value'] == null ? null : (json['value'] as num).toDouble(),
+        vendorId: json['vendorId'] == null ? null : (json['vendorId'] as num).toInt(),
+        vendorName: json['vendorName'] == null ? null : json['vendorName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'adjustmentId': adjustmentId,
+        'adjustmentStatus': adjustmentStatus,
+        'checklist': checklist.map((e) => e.toJson()).toList(),
+        'decidedAt': decidedAt.toUtc().toIso8601String(),
+        'decidedByName': decidedByName,
+        'disposition': disposition,
+        'followup': followup,
+        'gradedSku': gradedSku,
+        'hasPhoto': hasPhoto,
+        'holdReason': holdReason,
+        'id': id,
+        'lotCode': lotCode,
+        'lotId': lotId,
+        'moveTaskId': moveTaskId,
+        'note': note,
+        'palletScanCode': palletScanCode,
+        'qty': qty,
+        'rmaId': rmaId,
+        'rmaNumber': rmaNumber,
+        'rmaReceiptId': rmaReceiptId,
+        'sku': sku,
+        'value': value,
+        'vendorId': vendorId,
+        'vendorName': vendorName,
+      };
+}
+
+/// A returned lot waiting for its disposition.
+class ReturnPending {
+  /// Can it be restocked? (not a recall's return, nor under a recall hold)
+  final bool canRestock;
+  final List<String> checklist;
+  /// SEALED, OPENED or DAMAGED
+  final String condition;
+  final String? customerName;
+  /// Graded items it may be restocked as
+  final List<String> gradedSkus;
+  final int holdId;
+  final String? itemName;
+  final int lineNumber;
+  final String? lotCode;
+  final int lotId;
+  /// The lot it shipped from isn't known
+  final bool originUnknown;
+  /// Waiting longer than `return_disposition_overdue_hours`
+  final bool overdue;
+  final int? palletId;
+  final String? palletScanCode;
+  final int qty;
+  final int receiptId;
+  final DateTime receivedAt;
+  final String returnReason;
+  final int rmaId;
+  final String rmaNumber;
+  /// CUSTOMER or RECALL: a recall's returns are never restocked
+  final String rmaType;
+  /// The return-context QC rule that applies, if any: its checklist must be answered
+  final String? ruleName;
+  /// The serials in the lot
+  final List<String> serials;
+  final String sku;
+  final String? storageName;
+  /// The item's preferred vendor, the default for RETURN_TO_VENDOR
+  final int? vendorId;
+  final String? vendorName;
+  final int warehouseId;
+
+  const ReturnPending({
+    required this.canRestock,
+    required this.checklist,
+    required this.condition,
+    this.customerName,
+    required this.gradedSkus,
+    required this.holdId,
+    this.itemName,
+    required this.lineNumber,
+    this.lotCode,
+    required this.lotId,
+    required this.originUnknown,
+    required this.overdue,
+    this.palletId,
+    this.palletScanCode,
+    required this.qty,
+    required this.receiptId,
+    required this.receivedAt,
+    required this.returnReason,
+    required this.rmaId,
+    required this.rmaNumber,
+    required this.rmaType,
+    this.ruleName,
+    required this.serials,
+    required this.sku,
+    this.storageName,
+    this.vendorId,
+    this.vendorName,
+    required this.warehouseId,
+  });
+
+  factory ReturnPending.fromJson(Map<String, dynamic> json) => ReturnPending(
+        canRestock: json['canRestock'] as bool,
+        checklist: (json['checklist'] as List<dynamic>).map((e) => e as String).toList(),
+        condition: json['condition'] as String,
+        customerName: json['customerName'] == null ? null : json['customerName'] as String,
+        gradedSkus: (json['gradedSkus'] as List<dynamic>).map((e) => e as String).toList(),
+        holdId: (json['holdId'] as num).toInt(),
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        lineNumber: (json['lineNumber'] as num).toInt(),
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        originUnknown: json['originUnknown'] as bool,
+        overdue: json['overdue'] as bool,
+        palletId: json['palletId'] == null ? null : (json['palletId'] as num).toInt(),
+        palletScanCode: json['palletScanCode'] == null ? null : json['palletScanCode'] as String,
+        qty: (json['qty'] as num).toInt(),
+        receiptId: (json['receiptId'] as num).toInt(),
+        receivedAt: DateTime.parse(json['receivedAt'] as String),
+        returnReason: json['returnReason'] as String,
+        rmaId: (json['rmaId'] as num).toInt(),
+        rmaNumber: json['rmaNumber'] as String,
+        rmaType: json['rmaType'] as String,
+        ruleName: json['ruleName'] == null ? null : json['ruleName'] as String,
+        serials: (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
+        sku: json['sku'] as String,
+        storageName: json['storageName'] == null ? null : json['storageName'] as String,
+        vendorId: json['vendorId'] == null ? null : (json['vendorId'] as num).toInt(),
+        vendorName: json['vendorName'] == null ? null : json['vendorName'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'canRestock': canRestock,
+        'checklist': checklist,
+        'condition': condition,
+        'customerName': customerName,
+        'gradedSkus': gradedSkus,
+        'holdId': holdId,
+        'itemName': itemName,
+        'lineNumber': lineNumber,
+        'lotCode': lotCode,
+        'lotId': lotId,
+        'originUnknown': originUnknown,
+        'overdue': overdue,
+        'palletId': palletId,
+        'palletScanCode': palletScanCode,
+        'qty': qty,
+        'receiptId': receiptId,
+        'receivedAt': receivedAt.toUtc().toIso8601String(),
+        'returnReason': returnReason,
+        'rmaId': rmaId,
+        'rmaNumber': rmaNumber,
+        'rmaType': rmaType,
+        'ruleName': ruleName,
+        'serials': serials,
+        'sku': sku,
+        'storageName': storageName,
+        'vendorId': vendorId,
+        'vendorName': vendorName,
+        'warehouseId': warehouseId,
+      };
+}
+
+class ReturnReason {
+  final bool? active;
+  final String code;
+  final String description;
+  /// On an RMA line: it can't be retired
+  final bool? inUse;
+
+  const ReturnReason({
+    this.active,
+    required this.code,
+    required this.description,
+    this.inUse,
+  });
+
+  factory ReturnReason.fromJson(Map<String, dynamic> json) => ReturnReason(
+        active: json['active'] == null ? null : json['active'] as bool,
+        code: json['code'] as String,
+        description: json['description'] as String,
+        inUse: json['inUse'] == null ? null : json['inUse'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'code': code,
+        'description': description,
+        'inUse': inUse,
+      };
+}
+
+/// What an order shipped and can still be returned, by line, with the lots that shipped.
+class ReturnableLine {
+  final String? itemName;
+  final int lineNumber;
+  final List<ReturnableLot> lots;
+  final int orderLineId;
+  /// On other RMAs
+  final int qtyAuthorized;
+  final int qtyReturnable;
+  final int qtyShipped;
+  final String sku;
+
+  const ReturnableLine({
+    this.itemName,
+    required this.lineNumber,
+    required this.lots,
+    required this.orderLineId,
+    required this.qtyAuthorized,
+    required this.qtyReturnable,
+    required this.qtyShipped,
+    required this.sku,
+  });
+
+  factory ReturnableLine.fromJson(Map<String, dynamic> json) => ReturnableLine(
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        lineNumber: (json['lineNumber'] as num).toInt(),
+        lots: (json['lots'] as List<dynamic>).map((e) => ReturnableLot.fromJson(e as Map<String, dynamic>)).toList(),
+        orderLineId: (json['orderLineId'] as num).toInt(),
+        qtyAuthorized: (json['qtyAuthorized'] as num).toInt(),
+        qtyReturnable: (json['qtyReturnable'] as num).toInt(),
+        qtyShipped: (json['qtyShipped'] as num).toInt(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'itemName': itemName,
+        'lineNumber': lineNumber,
+        'lots': lots.map((e) => e.toJson()).toList(),
+        'orderLineId': orderLineId,
+        'qtyAuthorized': qtyAuthorized,
+        'qtyReturnable': qtyReturnable,
+        'qtyShipped': qtyShipped,
+        'sku': sku,
+      };
+}
+
+class ReturnableLot {
+  final DateTime? bestBy;
+  final int loadId;
+  final String? lotCode;
+  /// The lot that left on the load
+  final int lotId;
+  final int qty;
+
+  const ReturnableLot({
+    this.bestBy,
+    required this.loadId,
+    this.lotCode,
+    required this.lotId,
+    required this.qty,
+  });
+
+  factory ReturnableLot.fromJson(Map<String, dynamic> json) => ReturnableLot(
+        bestBy: json['bestBy'] == null ? null : DateTime.parse(json['bestBy'] as String),
+        loadId: (json['loadId'] as num).toInt(),
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        qty: (json['qty'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bestBy': bestBy?.toUtc().toIso8601String(),
+        'loadId': loadId,
+        'lotCode': lotCode,
+        'lotId': lotId,
+        'qty': qty,
+      };
+}
+
+/// A row of the returns report (`GET /reports/returns`).
+class ReturnsReportRow {
+  /// The reason code, disposition, customer, or SKU
+  final String key;
+  final String? label;
+  final double? returnRate;
+  /// For `groupBy=sku`: units shipped in the same period, and returned ÷ shipped
+  final int? shipped;
+  final int units;
+  /// At the cost the units came back at
+  final double value;
+
+  const ReturnsReportRow({
+    required this.key,
+    this.label,
+    this.returnRate,
+    this.shipped,
+    required this.units,
+    required this.value,
+  });
+
+  factory ReturnsReportRow.fromJson(Map<String, dynamic> json) => ReturnsReportRow(
+        key: json['key'] as String,
+        label: json['label'] == null ? null : json['label'] as String,
+        returnRate: json['returnRate'] == null ? null : (json['returnRate'] as num).toDouble(),
+        shipped: json['shipped'] == null ? null : (json['shipped'] as num).toInt(),
+        units: (json['units'] as num).toInt(),
+        value: (json['value'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'key': key,
+        'label': label,
+        'returnRate': returnRate,
+        'shipped': shipped,
+        'units': units,
+        'value': value,
+      };
+}
+
+/// A return authorization.
+class Rma {
+  final DateTime? closedAt;
+  final DateTime? createdAt;
+  final String? createdByName;
+  final int? customerId;
+  final String? customerName;
+  final String? customerPo;
+  final String? customerReference;
+  final DateTime? expiresAt;
+  final int id;
+  final List<RmaLine> lines;
+  /// The receiving load a bulk return arrives on
+  final int? loadId;
+  final String? note;
+  final int? orderId;
+  final String? orderNumber;
+  /// Base units, all lines
+  final int qtyAuthorized;
+  /// Given a disposition (§18.2)
+  final int qtyDecided;
+  /// Units received whose original lot isn't known: a recall by lot code won't cover them
+  final int qtyOriginUnknown;
+  final int qtyReceived;
+  final int? recallId;
+  final List<RmaReceipt> receipts;
+  /// RMA-00012: the label's barcode
+  final String rmaNumber;
+  /// CUSTOMER or RECALL
+  final String rmaType;
+  /// OPEN, PARTIALLY_RECEIVED, RECEIVED, CLOSED, CANCELLED or EXPIRED
+  final String status;
+  /// Made at the dock for a return that came without one (exception 22)
+  final bool unauthorized;
+  final int warehouseId;
+
+  const Rma({
+    this.closedAt,
+    this.createdAt,
+    this.createdByName,
+    this.customerId,
+    this.customerName,
+    this.customerPo,
+    this.customerReference,
+    this.expiresAt,
+    required this.id,
+    required this.lines,
+    this.loadId,
+    this.note,
+    this.orderId,
+    this.orderNumber,
+    required this.qtyAuthorized,
+    required this.qtyDecided,
+    required this.qtyOriginUnknown,
+    required this.qtyReceived,
+    this.recallId,
+    required this.receipts,
+    required this.rmaNumber,
+    required this.rmaType,
+    required this.status,
+    required this.unauthorized,
+    required this.warehouseId,
+  });
+
+  factory Rma.fromJson(Map<String, dynamic> json) => Rma(
+        closedAt: json['closedAt'] == null ? null : DateTime.parse(json['closedAt'] as String),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdByName: json['createdByName'] == null ? null : json['createdByName'] as String,
+        customerId: json['customerId'] == null ? null : (json['customerId'] as num).toInt(),
+        customerName: json['customerName'] == null ? null : json['customerName'] as String,
+        customerPo: json['customerPo'] == null ? null : json['customerPo'] as String,
+        customerReference: json['customerReference'] == null ? null : json['customerReference'] as String,
+        expiresAt: json['expiresAt'] == null ? null : DateTime.parse(json['expiresAt'] as String),
+        id: (json['id'] as num).toInt(),
+        lines: (json['lines'] as List<dynamic>).map((e) => RmaLine.fromJson(e as Map<String, dynamic>)).toList(),
+        loadId: json['loadId'] == null ? null : (json['loadId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        orderId: json['orderId'] == null ? null : (json['orderId'] as num).toInt(),
+        orderNumber: json['orderNumber'] == null ? null : json['orderNumber'] as String,
+        qtyAuthorized: (json['qtyAuthorized'] as num).toInt(),
+        qtyDecided: (json['qtyDecided'] as num).toInt(),
+        qtyOriginUnknown: (json['qtyOriginUnknown'] as num).toInt(),
+        qtyReceived: (json['qtyReceived'] as num).toInt(),
+        recallId: json['recallId'] == null ? null : (json['recallId'] as num).toInt(),
+        receipts: (json['receipts'] as List<dynamic>).map((e) => RmaReceipt.fromJson(e as Map<String, dynamic>)).toList(),
+        rmaNumber: json['rmaNumber'] as String,
+        rmaType: json['rmaType'] as String,
+        status: json['status'] as String,
+        unauthorized: json['unauthorized'] as bool,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'closedAt': closedAt?.toUtc().toIso8601String(),
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'createdByName': createdByName,
+        'customerId': customerId,
+        'customerName': customerName,
+        'customerPo': customerPo,
+        'customerReference': customerReference,
+        'expiresAt': expiresAt?.toUtc().toIso8601String(),
+        'id': id,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'loadId': loadId,
+        'note': note,
+        'orderId': orderId,
+        'orderNumber': orderNumber,
+        'qtyAuthorized': qtyAuthorized,
+        'qtyDecided': qtyDecided,
+        'qtyOriginUnknown': qtyOriginUnknown,
+        'qtyReceived': qtyReceived,
+        'recallId': recallId,
+        'receipts': receipts.map((e) => e.toJson()).toList(),
+        'rmaNumber': rmaNumber,
+        'rmaType': rmaType,
+        'status': status,
+        'unauthorized': unauthorized,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A new RMA (`POST /rmas`).
+class RmaDto {
+  /// A company that is a customer; the order's when left out
+  final int? customerId;
+  final String? customerReference;
+  final List<RmaLineDto> lines;
+  final String? note;
+  /// The order returned from; without one, any SKU of the warehouse may be authorized
+  final int? orderId;
+  final int warehouseId;
+
+  const RmaDto({
+    this.customerId,
+    this.customerReference,
+    required this.lines,
+    this.note,
+    this.orderId,
+    required this.warehouseId,
+  });
+
+  factory RmaDto.fromJson(Map<String, dynamic> json) => RmaDto(
+        customerId: json['customerId'] == null ? null : (json['customerId'] as num).toInt(),
+        customerReference: json['customerReference'] == null ? null : json['customerReference'] as String,
+        lines: (json['lines'] as List<dynamic>).map((e) => RmaLineDto.fromJson(e as Map<String, dynamic>)).toList(),
+        note: json['note'] == null ? null : json['note'] as String,
+        orderId: json['orderId'] == null ? null : (json['orderId'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'customerId': customerId,
+        'customerReference': customerReference,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'note': note,
+        'orderId': orderId,
+        'warehouseId': warehouseId,
+      };
+}
+
+class RmaLine {
+  final String? expectedLotCode;
+  final int id;
+  final String? itemName;
+  final int lineNumber;
+  final int? orderLineId;
+  /// Base units
+  final int qtyAuthorized;
+  final int qtyDecided;
+  final int qtyReceived;
+  final String returnReason;
+  /// The serial tracking of the item: NONE, OUTBOUND or FULL
+  final String serialTracking;
+  final List<String> serials;
+  final String sku;
+
+  const RmaLine({
+    this.expectedLotCode,
+    required this.id,
+    this.itemName,
+    required this.lineNumber,
+    this.orderLineId,
+    required this.qtyAuthorized,
+    required this.qtyDecided,
+    required this.qtyReceived,
+    required this.returnReason,
+    required this.serialTracking,
+    required this.serials,
+    required this.sku,
+  });
+
+  factory RmaLine.fromJson(Map<String, dynamic> json) => RmaLine(
+        expectedLotCode: json['expectedLotCode'] == null ? null : json['expectedLotCode'] as String,
+        id: (json['id'] as num).toInt(),
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        lineNumber: (json['lineNumber'] as num).toInt(),
+        orderLineId: json['orderLineId'] == null ? null : (json['orderLineId'] as num).toInt(),
+        qtyAuthorized: (json['qtyAuthorized'] as num).toInt(),
+        qtyDecided: (json['qtyDecided'] as num).toInt(),
+        qtyReceived: (json['qtyReceived'] as num).toInt(),
+        returnReason: json['returnReason'] as String,
+        serialTracking: json['serialTracking'] as String,
+        serials: (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'expectedLotCode': expectedLotCode,
+        'id': id,
+        'itemName': itemName,
+        'lineNumber': lineNumber,
+        'orderLineId': orderLineId,
+        'qtyAuthorized': qtyAuthorized,
+        'qtyDecided': qtyDecided,
+        'qtyReceived': qtyReceived,
+        'returnReason': returnReason,
+        'serialTracking': serialTracking,
+        'serials': serials,
+        'sku': sku,
+      };
+}
+
+/// A line of a new RMA: an order line (its SKU), or a SKU of the warehouse.
+class RmaLineDto {
+  final String? expectedLotCode;
+  /// For a SKU scanned as a GTIN
+  final String? gtin;
+  /// The order line returned; its SKU is the line's
+  final int? orderLineId;
+  final int qty;
+  /// A return reason code, e.g. DEFECTIVE
+  final String returnReason;
+  /// For serial-tracked items: the serials expected back
+  final List<String>? serials;
+  final String? sku;
+  /// The unit `qty` is in (the base unit when left out)
+  final String? uom;
+
+  const RmaLineDto({
+    this.expectedLotCode,
+    this.gtin,
+    this.orderLineId,
+    required this.qty,
+    required this.returnReason,
+    this.serials,
+    this.sku,
+    this.uom,
+  });
+
+  factory RmaLineDto.fromJson(Map<String, dynamic> json) => RmaLineDto(
+        expectedLotCode: json['expectedLotCode'] == null ? null : json['expectedLotCode'] as String,
+        gtin: json['gtin'] == null ? null : json['gtin'] as String,
+        orderLineId: json['orderLineId'] == null ? null : (json['orderLineId'] as num).toInt(),
+        qty: (json['qty'] as num).toInt(),
+        returnReason: json['returnReason'] as String,
+        serials: json['serials'] == null ? null : (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
+        sku: json['sku'] == null ? null : json['sku'] as String,
+        uom: json['uom'] == null ? null : json['uom'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'expectedLotCode': expectedLotCode,
+        'gtin': gtin,
+        'orderLineId': orderLineId,
+        'qty': qty,
+        'returnReason': returnReason,
+        'serials': serials,
+        'sku': sku,
+        'uom': uom,
+      };
+}
+
+/// Attaching an RMA to a receiving load (`PUT /rmas/{id}/load`).
+class RmaLoadDto {
+  final int loadId;
+
+  const RmaLoadDto({
+    required this.loadId,
+  });
+
+  factory RmaLoadDto.fromJson(Map<String, dynamic> json) => RmaLoadDto(
+        loadId: (json['loadId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'loadId': loadId,
+      };
+}
+
+class RmaReceipt {
+  /// SEALED, OPENED or DAMAGED
+  final String condition;
+  final bool hasPhoto;
+  final int id;
+  final int lineNumber;
+  final String? lotCode;
+  /// The new lot the units became
+  final int lotId;
+  /// The lot they shipped from, when known
+  final int? originalLotId;
+  /// More than the line authorized (allowed by `returns_allow_over_receipt`)
+  final bool overReceipt;
+  final String? palletScanCode;
+  final int qty;
+  /// Units given a disposition
+  final int qtyDecided;
+  /// Units still waiting for one (on the RETURN_PENDING hold)
+  final int qtyPending;
+  final DateTime receivedAt;
+  final String? receivedByName;
+  final int rmaLineId;
+  final String sku;
+  final String? storageName;
+
+  const RmaReceipt({
+    required this.condition,
+    required this.hasPhoto,
+    required this.id,
+    required this.lineNumber,
+    this.lotCode,
+    required this.lotId,
+    this.originalLotId,
+    required this.overReceipt,
+    this.palletScanCode,
+    required this.qty,
+    required this.qtyDecided,
+    required this.qtyPending,
+    required this.receivedAt,
+    this.receivedByName,
+    required this.rmaLineId,
+    required this.sku,
+    this.storageName,
+  });
+
+  factory RmaReceipt.fromJson(Map<String, dynamic> json) => RmaReceipt(
+        condition: json['condition'] as String,
+        hasPhoto: json['hasPhoto'] as bool,
+        id: (json['id'] as num).toInt(),
+        lineNumber: (json['lineNumber'] as num).toInt(),
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        originalLotId: json['originalLotId'] == null ? null : (json['originalLotId'] as num).toInt(),
+        overReceipt: json['overReceipt'] as bool,
+        palletScanCode: json['palletScanCode'] == null ? null : json['palletScanCode'] as String,
+        qty: (json['qty'] as num).toInt(),
+        qtyDecided: (json['qtyDecided'] as num).toInt(),
+        qtyPending: (json['qtyPending'] as num).toInt(),
+        receivedAt: DateTime.parse(json['receivedAt'] as String),
+        receivedByName: json['receivedByName'] == null ? null : json['receivedByName'] as String,
+        rmaLineId: (json['rmaLineId'] as num).toInt(),
+        sku: json['sku'] as String,
+        storageName: json['storageName'] == null ? null : json['storageName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'condition': condition,
+        'hasPhoto': hasPhoto,
+        'id': id,
+        'lineNumber': lineNumber,
+        'lotCode': lotCode,
+        'lotId': lotId,
+        'originalLotId': originalLotId,
+        'overReceipt': overReceipt,
+        'palletScanCode': palletScanCode,
+        'qty': qty,
+        'qtyDecided': qtyDecided,
+        'qtyPending': qtyPending,
+        'receivedAt': receivedAt.toUtc().toIso8601String(),
+        'receivedByName': receivedByName,
+        'rmaLineId': rmaLineId,
+        'sku': sku,
+        'storageName': storageName,
+      };
+}
+
+/// A status change (`PUT /rmas/{id}/status`): CANCELLED (nothing received) or CLOSED.
+class RmaStatusDto {
+  final String? note;
+  final String status;
+
+  const RmaStatusDto({
+    this.note,
+    required this.status,
+  });
+
+  factory RmaStatusDto.fromJson(Map<String, dynamic> json) => RmaStatusDto(
+        note: json['note'] == null ? null : json['note'] as String,
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'note': note,
+        'status': status,
+      };
+}
+
 class RoleChangeDto {
   final String role;
 
@@ -11468,6 +13103,83 @@ class RouteStop {
         'taskIds': taskIds,
         'x': x,
         'y': y,
+      };
+}
+
+/// Stock that could go back to a vendor.
+class RtvCandidate {
+  /// On an RTV_PENDING hold since
+  final DateTime heldSince;
+  /// What it is held for: RTV_PENDING, QC_FAILED, DAMAGE or RECALL
+  final String holdReason;
+  final String? itemName;
+  final String? lotCode;
+  final int lotId;
+  final String? palletScanCode;
+  final int qty;
+  /// The line reason it would take
+  final String reason;
+  final String sku;
+  final String? sourceRef;
+  final String? storageName;
+  final double? unitCost;
+  final double? value;
+  /// Who it would go back to: the disposition's vendor, else the item's preferred vendor
+  final int? vendorId;
+  final String? vendorName;
+
+  const RtvCandidate({
+    required this.heldSince,
+    required this.holdReason,
+    this.itemName,
+    this.lotCode,
+    required this.lotId,
+    this.palletScanCode,
+    required this.qty,
+    required this.reason,
+    required this.sku,
+    this.sourceRef,
+    this.storageName,
+    this.unitCost,
+    this.value,
+    this.vendorId,
+    this.vendorName,
+  });
+
+  factory RtvCandidate.fromJson(Map<String, dynamic> json) => RtvCandidate(
+        heldSince: DateTime.parse(json['heldSince'] as String),
+        holdReason: json['holdReason'] as String,
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        palletScanCode: json['palletScanCode'] == null ? null : json['palletScanCode'] as String,
+        qty: (json['qty'] as num).toInt(),
+        reason: json['reason'] as String,
+        sku: json['sku'] as String,
+        sourceRef: json['sourceRef'] == null ? null : json['sourceRef'] as String,
+        storageName: json['storageName'] == null ? null : json['storageName'] as String,
+        unitCost: json['unitCost'] == null ? null : (json['unitCost'] as num).toDouble(),
+        value: json['value'] == null ? null : (json['value'] as num).toDouble(),
+        vendorId: json['vendorId'] == null ? null : (json['vendorId'] as num).toInt(),
+        vendorName: json['vendorName'] == null ? null : json['vendorName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'heldSince': heldSince.toUtc().toIso8601String(),
+        'holdReason': holdReason,
+        'itemName': itemName,
+        'lotCode': lotCode,
+        'lotId': lotId,
+        'palletScanCode': palletScanCode,
+        'qty': qty,
+        'reason': reason,
+        'sku': sku,
+        'sourceRef': sourceRef,
+        'storageName': storageName,
+        'unitCost': unitCost,
+        'value': value,
+        'vendorId': vendorId,
+        'vendorName': vendorName,
       };
 }
 
@@ -13709,6 +15421,216 @@ class Totals {
       };
 }
 
+class Trace {
+  final List<TraceHandled> handled;
+  final List<TraceLot> inTransit;
+  /// Kit lots on hand built from recalled lots (shipped kits are under shipped)
+  final List<TraceLot> kits;
+  final List<TraceLot> onHand;
+  final Progress progress;
+  final List<TraceShipment> shipped;
+
+  const Trace({
+    required this.handled,
+    required this.inTransit,
+    required this.kits,
+    required this.onHand,
+    required this.progress,
+    required this.shipped,
+  });
+
+  factory Trace.fromJson(Map<String, dynamic> json) => Trace(
+        handled: (json['handled'] as List<dynamic>).map((e) => TraceHandled.fromJson(e as Map<String, dynamic>)).toList(),
+        inTransit: (json['inTransit'] as List<dynamic>).map((e) => TraceLot.fromJson(e as Map<String, dynamic>)).toList(),
+        kits: (json['kits'] as List<dynamic>).map((e) => TraceLot.fromJson(e as Map<String, dynamic>)).toList(),
+        onHand: (json['onHand'] as List<dynamic>).map((e) => TraceLot.fromJson(e as Map<String, dynamic>)).toList(),
+        progress: Progress.fromJson(json['progress'] as Map<String, dynamic>),
+        shipped: (json['shipped'] as List<dynamic>).map((e) => TraceShipment.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'handled': handled.map((e) => e.toJson()).toList(),
+        'inTransit': inTransit.map((e) => e.toJson()).toList(),
+        'kits': kits.map((e) => e.toJson()).toList(),
+        'onHand': onHand.map((e) => e.toJson()).toList(),
+        'progress': progress.toJson(),
+        'shipped': shipped.map((e) => e.toJson()).toList(),
+      };
+}
+
+class TraceHandled {
+  final DateTime? at;
+  /// RETURNED, SENT_TO_VENDOR or DISPOSED
+  final String kind;
+  final String? lotCode;
+  final int lotId;
+  final int qty;
+  /// The RMA, vendor return or adjustment
+  final String? reference;
+
+  const TraceHandled({
+    this.at,
+    required this.kind,
+    this.lotCode,
+    required this.lotId,
+    required this.qty,
+    this.reference,
+  });
+
+  factory TraceHandled.fromJson(Map<String, dynamic> json) => TraceHandled(
+        at: json['at'] == null ? null : DateTime.parse(json['at'] as String),
+        kind: json['kind'] as String,
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        qty: (json['qty'] as num).toInt(),
+        reference: json['reference'] == null ? null : json['reference'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'at': at?.toUtc().toIso8601String(),
+        'kind': kind,
+        'lotCode': lotCode,
+        'lotId': lotId,
+        'qty': qty,
+        'reference': reference,
+      };
+}
+
+class TraceLot {
+  final DateTime? bestBy;
+  /// Under a hold of this recall
+  final bool held;
+  /// A kit built from a recalled lot
+  final bool kit;
+  final String? lotCode;
+  final int lotId;
+  final String? palletScanCode;
+  final int qty;
+  final String sku;
+  final String status;
+  final String? storageName;
+  /// In transit: the transfer or load
+  final int? transferId;
+  final double? value;
+  final String? warehouse;
+  final int? warehouseId;
+
+  const TraceLot({
+    this.bestBy,
+    required this.held,
+    required this.kit,
+    this.lotCode,
+    required this.lotId,
+    this.palletScanCode,
+    required this.qty,
+    required this.sku,
+    required this.status,
+    this.storageName,
+    this.transferId,
+    this.value,
+    this.warehouse,
+    this.warehouseId,
+  });
+
+  factory TraceLot.fromJson(Map<String, dynamic> json) => TraceLot(
+        bestBy: json['bestBy'] == null ? null : DateTime.parse(json['bestBy'] as String),
+        held: json['held'] as bool,
+        kit: json['kit'] as bool,
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        palletScanCode: json['palletScanCode'] == null ? null : json['palletScanCode'] as String,
+        qty: (json['qty'] as num).toInt(),
+        sku: json['sku'] as String,
+        status: json['status'] as String,
+        storageName: json['storageName'] == null ? null : json['storageName'] as String,
+        transferId: json['transferId'] == null ? null : (json['transferId'] as num).toInt(),
+        value: json['value'] == null ? null : (json['value'] as num).toDouble(),
+        warehouse: json['warehouse'] == null ? null : json['warehouse'] as String,
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bestBy': bestBy?.toUtc().toIso8601String(),
+        'held': held,
+        'kit': kit,
+        'lotCode': lotCode,
+        'lotId': lotId,
+        'palletScanCode': palletScanCode,
+        'qty': qty,
+        'sku': sku,
+        'status': status,
+        'storageName': storageName,
+        'transferId': transferId,
+        'value': value,
+        'warehouse': warehouse,
+        'warehouseId': warehouseId,
+      };
+}
+
+class TraceShipment {
+  final int? customerId;
+  final String? customerName;
+  final bool kit;
+  final int loadId;
+  final String? lotCode;
+  final int lotId;
+  final int? orderId;
+  final int? orderLineId;
+  final String? orderNumber;
+  final int qty;
+  final List<String> serials;
+  final DateTime? shipDate;
+  final String sku;
+
+  const TraceShipment({
+    this.customerId,
+    this.customerName,
+    required this.kit,
+    required this.loadId,
+    this.lotCode,
+    required this.lotId,
+    this.orderId,
+    this.orderLineId,
+    this.orderNumber,
+    required this.qty,
+    required this.serials,
+    this.shipDate,
+    required this.sku,
+  });
+
+  factory TraceShipment.fromJson(Map<String, dynamic> json) => TraceShipment(
+        customerId: json['customerId'] == null ? null : (json['customerId'] as num).toInt(),
+        customerName: json['customerName'] == null ? null : json['customerName'] as String,
+        kit: json['kit'] as bool,
+        loadId: (json['loadId'] as num).toInt(),
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        orderId: json['orderId'] == null ? null : (json['orderId'] as num).toInt(),
+        orderLineId: json['orderLineId'] == null ? null : (json['orderLineId'] as num).toInt(),
+        orderNumber: json['orderNumber'] == null ? null : json['orderNumber'] as String,
+        qty: (json['qty'] as num).toInt(),
+        serials: (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
+        shipDate: json['shipDate'] == null ? null : DateTime.parse(json['shipDate'] as String),
+        sku: json['sku'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'customerId': customerId,
+        'customerName': customerName,
+        'kit': kit,
+        'loadId': loadId,
+        'lotCode': lotCode,
+        'lotId': lotId,
+        'orderId': orderId,
+        'orderLineId': orderLineId,
+        'orderNumber': orderNumber,
+        'qty': qty,
+        'serials': serials,
+        'shipDate': shipDate?.toUtc().toIso8601String(),
+        'sku': sku,
+      };
+}
+
 /// Changes what is known about a trailer.
 class TrailerDto {
   final String? note;
@@ -14614,6 +16536,359 @@ class VendorAccuracy {
         'unitsReceived': unitsReceived,
         'unitsShort': unitsShort,
         'vendorCompanyId': vendorCompanyId,
+        'vendorName': vendorName,
+      };
+}
+
+/// The packing list of a vendor return: what goes back, by lot, with the vendor's RMA number.
+class VendorPackingList {
+  final ManifestAddress? shipFrom;
+  final ManifestAddress? shipTo;
+  final VendorReturn vendorReturn;
+
+  const VendorPackingList({
+    this.shipFrom,
+    this.shipTo,
+    required this.vendorReturn,
+  });
+
+  factory VendorPackingList.fromJson(Map<String, dynamic> json) => VendorPackingList(
+        shipFrom: json['shipFrom'] == null ? null : ManifestAddress.fromJson(json['shipFrom'] as Map<String, dynamic>),
+        shipTo: json['shipTo'] == null ? null : ManifestAddress.fromJson(json['shipTo'] as Map<String, dynamic>),
+        vendorReturn: VendorReturn.fromJson(json['vendorReturn'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'shipFrom': shipFrom?.toJson(),
+        'shipTo': shipTo?.toJson(),
+        'vendorReturn': vendorReturn.toJson(),
+      };
+}
+
+class VendorReturn {
+  final int? carrierId;
+  final String? carrierName;
+  final DateTime? closedAt;
+  final DateTime? createdAt;
+  /// The credit the vendor gave, entered on close
+  final double? creditAmount;
+  final int id;
+  final List<VendorReturnLine> lines;
+  /// The shipping load it is picked onto
+  final int? loadId;
+  final String? note;
+  final int qty;
+  /// RTV-00004
+  final String rtvNumber;
+  final DateTime? shipDate;
+  final DateTime? shippedAt;
+  /// DRAFT, PICKING, SHIPPED, CLOSED or CANCELLED
+  final String status;
+  /// At the lots' cost
+  final double value;
+  final int vendorId;
+  final String? vendorName;
+  /// The vendor's own authorization
+  final String? vendorRmaNumber;
+  final int warehouseId;
+
+  const VendorReturn({
+    this.carrierId,
+    this.carrierName,
+    this.closedAt,
+    this.createdAt,
+    this.creditAmount,
+    required this.id,
+    required this.lines,
+    this.loadId,
+    this.note,
+    required this.qty,
+    required this.rtvNumber,
+    this.shipDate,
+    this.shippedAt,
+    required this.status,
+    required this.value,
+    required this.vendorId,
+    this.vendorName,
+    this.vendorRmaNumber,
+    required this.warehouseId,
+  });
+
+  factory VendorReturn.fromJson(Map<String, dynamic> json) => VendorReturn(
+        carrierId: json['carrierId'] == null ? null : (json['carrierId'] as num).toInt(),
+        carrierName: json['carrierName'] == null ? null : json['carrierName'] as String,
+        closedAt: json['closedAt'] == null ? null : DateTime.parse(json['closedAt'] as String),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        creditAmount: json['creditAmount'] == null ? null : (json['creditAmount'] as num).toDouble(),
+        id: (json['id'] as num).toInt(),
+        lines: (json['lines'] as List<dynamic>).map((e) => VendorReturnLine.fromJson(e as Map<String, dynamic>)).toList(),
+        loadId: json['loadId'] == null ? null : (json['loadId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        qty: (json['qty'] as num).toInt(),
+        rtvNumber: json['rtvNumber'] as String,
+        shipDate: json['shipDate'] == null ? null : DateTime.parse(json['shipDate'] as String),
+        shippedAt: json['shippedAt'] == null ? null : DateTime.parse(json['shippedAt'] as String),
+        status: json['status'] as String,
+        value: (json['value'] as num).toDouble(),
+        vendorId: (json['vendorId'] as num).toInt(),
+        vendorName: json['vendorName'] == null ? null : json['vendorName'] as String,
+        vendorRmaNumber: json['vendorRmaNumber'] == null ? null : json['vendorRmaNumber'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrierId': carrierId,
+        'carrierName': carrierName,
+        'closedAt': closedAt?.toUtc().toIso8601String(),
+        'createdAt': createdAt?.toUtc().toIso8601String(),
+        'creditAmount': creditAmount,
+        'id': id,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'loadId': loadId,
+        'note': note,
+        'qty': qty,
+        'rtvNumber': rtvNumber,
+        'shipDate': shipDate?.toUtc().toIso8601String(),
+        'shippedAt': shippedAt?.toUtc().toIso8601String(),
+        'status': status,
+        'value': value,
+        'vendorId': vendorId,
+        'vendorName': vendorName,
+        'vendorRmaNumber': vendorRmaNumber,
+        'warehouseId': warehouseId,
+      };
+}
+
+/// A new vendor return (`POST /vendor-returns`).
+class VendorReturnDto {
+  final int? carrierId;
+  final List<VendorReturnLineDto> lines;
+  final String? note;
+  final DateTime? shipDate;
+  /// A company that is a vendor
+  final int vendorId;
+  final String? vendorRmaNumber;
+  final int warehouseId;
+
+  const VendorReturnDto({
+    this.carrierId,
+    required this.lines,
+    this.note,
+    this.shipDate,
+    required this.vendorId,
+    this.vendorRmaNumber,
+    required this.warehouseId,
+  });
+
+  factory VendorReturnDto.fromJson(Map<String, dynamic> json) => VendorReturnDto(
+        carrierId: json['carrierId'] == null ? null : (json['carrierId'] as num).toInt(),
+        lines: (json['lines'] as List<dynamic>).map((e) => VendorReturnLineDto.fromJson(e as Map<String, dynamic>)).toList(),
+        note: json['note'] == null ? null : json['note'] as String,
+        shipDate: json['shipDate'] == null ? null : DateTime.parse(json['shipDate'] as String),
+        vendorId: (json['vendorId'] as num).toInt(),
+        vendorRmaNumber: json['vendorRmaNumber'] == null ? null : json['vendorRmaNumber'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'carrierId': carrierId,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        'note': note,
+        'shipDate': shipDate?.toUtc().toIso8601String(),
+        'vendorId': vendorId,
+        'vendorRmaNumber': vendorRmaNumber,
+        'warehouseId': warehouseId,
+      };
+}
+
+class VendorReturnLine {
+  final int id;
+  final String? itemName;
+  final String? lotCode;
+  final int lotId;
+  final String? note;
+  final int? pickId;
+  /// PENDING, PICKED or CANCELLED
+  final String? pickStatus;
+  final int qty;
+  /// RETURN, QC_FAILED, RECALL, DAMAGE, EXPIRED or OTHER
+  final String reason;
+  /// The serials shipped, once it left
+  final List<String> serials;
+  final String sku;
+  final String? sourceRef;
+  final String? storageName;
+  final double? unitCost;
+
+  const VendorReturnLine({
+    required this.id,
+    this.itemName,
+    this.lotCode,
+    required this.lotId,
+    this.note,
+    this.pickId,
+    this.pickStatus,
+    required this.qty,
+    required this.reason,
+    required this.serials,
+    required this.sku,
+    this.sourceRef,
+    this.storageName,
+    this.unitCost,
+  });
+
+  factory VendorReturnLine.fromJson(Map<String, dynamic> json) => VendorReturnLine(
+        id: (json['id'] as num).toInt(),
+        itemName: json['itemName'] == null ? null : json['itemName'] as String,
+        lotCode: json['lotCode'] == null ? null : json['lotCode'] as String,
+        lotId: (json['lotId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        pickId: json['pickId'] == null ? null : (json['pickId'] as num).toInt(),
+        pickStatus: json['pickStatus'] == null ? null : json['pickStatus'] as String,
+        qty: (json['qty'] as num).toInt(),
+        reason: json['reason'] as String,
+        serials: (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
+        sku: json['sku'] as String,
+        sourceRef: json['sourceRef'] == null ? null : json['sourceRef'] as String,
+        storageName: json['storageName'] == null ? null : json['storageName'] as String,
+        unitCost: json['unitCost'] == null ? null : (json['unitCost'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'itemName': itemName,
+        'lotCode': lotCode,
+        'lotId': lotId,
+        'note': note,
+        'pickId': pickId,
+        'pickStatus': pickStatus,
+        'qty': qty,
+        'reason': reason,
+        'serials': serials,
+        'sku': sku,
+        'sourceRef': sourceRef,
+        'storageName': storageName,
+        'unitCost': unitCost,
+      };
+}
+
+class VendorReturnLineDto {
+  final int lotId;
+  /// Why stock that isn't held goes back (overstock), required for it
+  final String? note;
+  /// Base units (the whole lot when left out)
+  final int? qty;
+  /// RETURN, QC_FAILED, RECALL, DAMAGE, EXPIRED or OTHER (from the lot's hold when left out)
+  final String? reason;
+
+  const VendorReturnLineDto({
+    required this.lotId,
+    this.note,
+    this.qty,
+    this.reason,
+  });
+
+  factory VendorReturnLineDto.fromJson(Map<String, dynamic> json) => VendorReturnLineDto(
+        lotId: (json['lotId'] as num).toInt(),
+        note: json['note'] == null ? null : json['note'] as String,
+        qty: json['qty'] == null ? null : (json['qty'] as num).toInt(),
+        reason: json['reason'] == null ? null : json['reason'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'lotId': lotId,
+        'note': note,
+        'qty': qty,
+        'reason': reason,
+      };
+}
+
+/// A status change (`PUT /vendor-returns/{id}/status`): PICKING, SHIPPED, CLOSED or CANCELLED.
+class VendorReturnStatusDto {
+  /// On CLOSED: the credit the vendor gave (the WMS posts nothing for it)
+  final double? creditAmount;
+  final String status;
+
+  const VendorReturnStatusDto({
+    this.creditAmount,
+    required this.status,
+  });
+
+  factory VendorReturnStatusDto.fromJson(Map<String, dynamic> json) => VendorReturnStatusDto(
+        creditAmount: json['creditAmount'] == null ? null : (json['creditAmount'] as num).toDouble(),
+        status: json['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'creditAmount': creditAmount,
+        'status': status,
+      };
+}
+
+class VendorReturnsReport {
+  final List<VendorReturnsReportRow> rows;
+  /// Stock waiting on an RTV_PENDING hold, not yet on a vendor return
+  final int waitingUnits;
+  final double waitingValue;
+
+  const VendorReturnsReport({
+    required this.rows,
+    required this.waitingUnits,
+    required this.waitingValue,
+  });
+
+  factory VendorReturnsReport.fromJson(Map<String, dynamic> json) => VendorReturnsReport(
+        rows: (json['rows'] as List<dynamic>).map((e) => VendorReturnsReportRow.fromJson(e as Map<String, dynamic>)).toList(),
+        waitingUnits: (json['waitingUnits'] as num).toInt(),
+        waitingValue: (json['waitingValue'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'rows': rows.map((e) => e.toJson()).toList(),
+        'waitingUnits': waitingUnits,
+        'waitingValue': waitingValue,
+      };
+}
+
+/// A row of the vendor returns report (`GET /reports/vendor-returns`).
+class VendorReturnsReportRow {
+  /// Credits confirmed on the closed returns
+  final double creditReceived;
+  final String reason;
+  final int returns;
+  final int units;
+  /// What was sent, at its cost (the RTV rows)
+  final double valueShipped;
+  final int vendorId;
+  final String? vendorName;
+
+  const VendorReturnsReportRow({
+    required this.creditReceived,
+    required this.reason,
+    required this.returns,
+    required this.units,
+    required this.valueShipped,
+    required this.vendorId,
+    this.vendorName,
+  });
+
+  factory VendorReturnsReportRow.fromJson(Map<String, dynamic> json) => VendorReturnsReportRow(
+        creditReceived: (json['creditReceived'] as num).toDouble(),
+        reason: json['reason'] as String,
+        returns: (json['returns'] as num).toInt(),
+        units: (json['units'] as num).toInt(),
+        valueShipped: (json['valueShipped'] as num).toDouble(),
+        vendorId: (json['vendorId'] as num).toInt(),
+        vendorName: json['vendorName'] == null ? null : json['vendorName'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'creditReceived': creditReceived,
+        'reason': reason,
+        'returns': returns,
+        'units': units,
+        'valueShipped': valueShipped,
+        'vendorId': vendorId,
         'vendorName': vendorName,
       };
 }

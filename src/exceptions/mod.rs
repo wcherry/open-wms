@@ -14,7 +14,7 @@ use service::*;
 use domain::*;
 pub use dto::*;
 
-pub use service::add_unique_exception;
+pub use service::{add_unique_exception, add_unique_in};
 pub use domain::{Exception, ExceptionCode, ExceptionCodeInfo, ExceptionLevel, ResolveAction};
 
 ///

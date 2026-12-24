@@ -239,6 +239,7 @@ function RulesTab() {
           { id: 'scope', header: 'Applies to', cell: (r) => `${r.scopeType === 'SKU' ? `SKU ${r.sku}` : r.scopeType === 'VENDOR' ? `Vendor ${r.vendorName ?? r.vendorId}` : 'Everything'}${r.warehouseId ? ` (warehouse ${r.warehouseId})` : ''}` },
           { id: 'sample', header: 'Sample', cell: (r) => (r.sampleQty != null ? `${r.sampleQty} units` : `${r.samplePct}%`) },
           { id: 'checklist', header: 'Checklist', cell: (r) => (r.checklist ?? []).join('; ') },
+          { id: 'context', header: 'Checks', cell: (r) => (r.context === 'RETURN' ? 'customer returns' : 'receipts') },
           { id: 'onFail', header: 'On fail', cell: (r) => (r.onFail === 'REJECT' ? 'reject the stock' : 'keep on hold') },
           { id: 'active', header: 'Active', cell: (r) => (r.active ? 'yes' : 'no') },
         ]} />
@@ -259,6 +260,8 @@ function RulesTab() {
               onChange={(n) => setForm(byPct ? { ...form, samplePct: n } : { ...form, sampleQty: n })} />
             <SelectField label="On fail" value={form.onFail ?? 'HOLD'} onChange={(v) => v && setForm({ ...form, onFail: v })} minWidth={140}
               options={[{ value: 'HOLD', label: 'Keep on hold' }, { value: 'REJECT', label: 'Reject the stock' }]} />
+            <SelectField label="Checks" value={form.context ?? 'RECEIPT'} onChange={(v) => v && setForm({ ...form, context: v })} minWidth={140}
+              options={[{ value: 'RECEIPT', label: 'Receipts' }, { value: 'RETURN', label: 'Customer returns' }]} />
             <FormControlLabel control={<Checkbox checked={form.active !== false} onChange={(e) => setForm({ ...form, active: e.target.checked })} />} label="Active" />
           </Stack>
           <TextField label="Checklist (one item a line)" value={checklist} onChange={(e) => setChecklist(e.target.value)} multiline minRows={3} fullWidth />

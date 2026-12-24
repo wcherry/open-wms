@@ -200,7 +200,7 @@ Each was proposed with a recommendation; all were accepted on 2026-12-23:
 Where the build differs from the plan above:
 
 - **`INITIAL_ADMIN_PASSWORD`** was added beside `DEMO_PASSWORD`: the `beta` tenant has no demo data and so no users, and the tenant specs need an admin there. It creates `admin` only in a database with no users.
-- **No returns journey.** Group C (returns) isn't built; `journeys/returns.spec.ts` waits for it. The journeys are inbound, outbound, inventory control, slotting (Group E) and labor (Group F).
+- **Returns journey added with Group C** (`journeys/returns.spec.ts`): ship, authorize, receive on the handheld API, restock from the queue, then a recall that holds the stock. The journeys are inbound, outbound, inventory control, slotting (Group E), labor (Group F) and returns (Group C).
 - **The rules run** reloads the settings and runs one rules pass. Velocity and space keep their own run routes, which the slotting journey uses.
 - **Clocking in** isn't in the labor journey: it needs a shift that starts near the test's time, which the demo schedule doesn't have. The backend tests cover it.
 - **Handheld sign-in:** the badge login needs the camera (KI-116), so the Flutter tests sign in with the same service call the login screen makes, then drive the screens with typed scans, as a wedge scanner does. They run on macOS locally and on a Linux desktop build in CI (`e2e/scripts/run-handheld.sh`).

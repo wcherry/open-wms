@@ -11,20 +11,21 @@ const TONES: Record<string, StatusTone> = {
   // Not started, inactive, or stopped on purpose
   NEW: 'neutral', DRAFT: 'neutral', PLANNED: 'neutral', PROPOSED: 'neutral', SCHEDULED: 'neutral', EXPECTED: 'neutral',
   NONE: 'neutral', EMPTY: 'neutral', CANCELLED: 'neutral', REJECTED: 'neutral', ARCHIVED: 'neutral', DISCARDED: 'neutral',
-  VOIDED: 'neutral', CLOSED: 'neutral', INACTIVE: 'neutral', SCRAPPED: 'neutral', RETURNED: 'neutral',
+  VOIDED: 'neutral', CLOSED: 'neutral', INACTIVE: 'neutral', SCRAPPED: 'neutral', RETURNED: 'neutral', EXPIRED: 'neutral',
+  RETURNED_TO_VENDOR: 'neutral', WRITTEN_OFF: 'neutral',
   // Ready, or waiting on someone
   RELEASED: 'info', ACCEPTED: 'info', BOOKED: 'info', ALLOCATED: 'info', OPEN: 'info', ASSIGNED: 'info', PENDING: 'info',
-  PENDING_APPROVAL: 'info', IN_TRANSIT: 'info', INCOMING: 'info', ACKNOWLEDGED: 'info', LABELED: 'info', COUNTED: 'info',
+  PENDING_APPROVAL: 'info', IN_TRANSIT: 'info', INCOMING: 'info', ACKNOWLEDGED: 'info', LABELED: 'info', COUNTED: 'info', NOTIFIED: 'info',
   // Being worked now
   PICKING: 'progress', PICKED: 'progress', PACKED: 'progress', PARTIALLY_SHIPPED: 'progress', IN_PROGRESS: 'progress',
   TASKED: 'progress', CHECKED_IN: 'progress', ARRIVED: 'progress', AT_DOCK: 'progress', UNLOADING: 'progress',
-  LOADING: 'progress', BUILDING: 'progress', PARTIAL: 'progress',
+  LOADING: 'progress', BUILDING: 'progress', PARTIAL: 'progress', PARTIALLY_RECEIVED: 'progress', RECOVERING: 'progress',
   // Finished as intended
   DONE: 'success', SHIPPED: 'success', RECEIVED: 'success', APPLIED: 'success', COMPLETED: 'success', PUBLISHED: 'success',
   RESOLVED: 'success', POSTED: 'success', STORED: 'success', SENT: 'success', ACTIVE: 'success', IN_STOCK: 'success',
-  LOADED: 'success',
+  LOADED: 'success', RECOVERED: 'success',
   // Needs attention, not yet wrong
-  SHORT: 'warning', SKIPPED: 'warning', EXPIRING: 'warning',
+  SHORT: 'warning', SKIPPED: 'warning', EXPIRING: 'warning', TO_NOTIFY: 'warning',
   // Failed, blocked or wrong
   PASS: 'success', FAIL: 'danger', FAILED: 'danger', ON_HOLD: 'danger', HELD: 'danger', NO_SHOW: 'danger', OVERDUE: 'danger', DISCREPANCY: 'danger',
 };

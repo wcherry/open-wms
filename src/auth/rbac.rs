@@ -40,14 +40,16 @@ pub enum Permission {
     ManageQuality,
     /// Book, move and cancel dock appointments in the carrier portal (design.md §19.1)
     BookAppointments,
+    /// Authorize, cancel and close RMAs; start, close and cancel vendor returns (design.md §18)
+    ManageReturns,
 }
 
 use Permission::*;
 
 impl Permission {
-    pub const ALL: [Permission; 13] = [
+    pub const ALL: [Permission; 14] = [
         ManageUsers, ManageSettings, ManageIntegrations, ManageOperations, ResolveExceptions, ManageCounts, ManageMaintenance,
-        ManageWorkforce, ViewFinancials, FloorWork, ApproveAdjustments, ManageQuality, BookAppointments,
+        ManageWorkforce, ViewFinancials, FloorWork, ApproveAdjustments, ManageQuality, BookAppointments, ManageReturns,
     ];
 }
 
@@ -69,10 +71,10 @@ pub const ROLES: [(&str, &str, &[Permission]); 8] = [
     ("admin", "Everything", &Permission::ALL),
     (
         "supervisor",
-        "Runs the floor: loads, exceptions, counts, adjustments, holds and QC, maintenance, people and reports; no users, settings or integrations",
+        "Runs the floor: loads, exceptions, counts, adjustments, holds and QC, returns, maintenance, people and reports; no users, settings or integrations",
         &[
             ManageOperations, ResolveExceptions, ManageCounts, ManageMaintenance, ManageWorkforce, ViewFinancials, FloorWork, ApproveAdjustments, ManageQuality,
-            BookAppointments,
+            BookAppointments, ManageReturns,
         ],
     ),
     ("receiver", "Receives, puts away, counts and checks trucks in", &[FloorWork]),
@@ -120,6 +122,7 @@ fn describe(permission: Permission) -> &'static str {
         ApproveAdjustments => "approve stock adjustments",
         ManageQuality => "place or release holds and edit QC rules",
         BookAppointments => "book dock appointments",
+        ManageReturns => "manage returns and vendor returns",
     }
 }
 

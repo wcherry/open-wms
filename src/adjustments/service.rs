@@ -250,6 +250,10 @@ async fn post(conn: &mut SqliteConnection, id: i64, user_id: i64) -> FlowResult<
         .bind(id)
         .execute(&mut *conn)
         .await?;
+    // A scrapped return: its serials are SCRAPPED and its holds close (design.md §18.2).
+    if reason == crate::returns::disposition::RETURN_SCRAP {
+        crate::returns::disposition::on_scrapped(&mut *conn, lot_id, id, after, user_id).await?;
+    }
     Ok(())
 }
 
@@ -269,6 +273,16 @@ pub fn emit_adjusted(app: &AppState, a: &Adjustment) {
 /// Requests an adjustment: posted at once, or PENDING_APPROVAL (with exception 18) when it is
 /// large or its reason needs approval.
 pub async fn request(app: &AppState, dto: &AdjustmentDto, user_id: i64) -> FlowResult<Adjustment> {
+    let mut trans = crate::db::begin_write(&app.pool).await?;
+    let (id, pending) = request_in(app, &mut trans, dto, None, user_id).await?;
+    trans.commit().await?;
+    after_request(app, id, pending, user_id).await
+}
+
+/// [`request`] inside the caller's transaction, recording what asked for it (`reference`: a
+/// ref type and id, e.g. a return disposition). Returns the adjustment's id and whether it waits
+/// for approval; once committed, call [`after_request`].
+pub async fn request_in(app: &AppState, conn: &mut SqliteConnection, dto: &AdjustmentDto, reference: Option<(&str, i64)>, user_id: i64) -> FlowResult<(i64, bool)> {
     if dto.qty_delta == 0 {
         return Err(FlowError::Invalid("The change can't be 0".to_string()));
     }
@@ -276,15 +290,14 @@ pub async fn request(app: &AppState, dto: &AdjustmentDto, user_id: i64) -> FlowR
     if note.is_some_and(|n| n.chars().count() > 512) {
         return Err(FlowError::Invalid("The note is at most 512 characters".to_string()));
     }
-    let mut trans = crate::db::begin_write(&app.pool).await?;
-    let reason = find_reason(&mut trans, dto.reason_code.trim()).await?;
+    let reason = find_reason(&mut *conn, dto.reason_code.trim()).await?;
     if !reason.active {
         return Err(FlowError::Invalid(format!("{} is retired", reason.code)));
     }
     if (reason.direction == "IN" && dto.qty_delta < 0) || (reason.direction == "OUT" && dto.qty_delta > 0) {
         return Err(FlowError::Invalid(format!("{} only {} stock", reason.code, if reason.direction == "IN" { "adds" } else { "removes" })));
     }
-    let lot = lot_row(&mut trans, dto.lot_id).await?;
+    let lot = lot_row(&mut *conn, dto.lot_id).await?;
     let pending = needs_approval(
         reason.requires_approval,
         dto.qty_delta,
@@ -293,8 +306,9 @@ pub async fn request(app: &AppState, dto: &AdjustmentDto, user_id: i64) -> FlowR
         app.get_setting_as_i64_or_default(lot.warehouse_id, "adjustment_approval_value", 1000),
     );
     let id = query(
-        "INSERT INTO adjustments (warehouse_id, lot_id, sku, storage_id, qty_before, qty_delta, unit_cost, reason_code, note, status, requested_by, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_APPROVAL', ?, ?, ?)",
+        "INSERT INTO adjustments (warehouse_id, lot_id, sku, storage_id, qty_before, qty_delta, unit_cost, reason_code, note, status, ref_type, ref_id,
+            requested_by, created_by, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_APPROVAL', ?, ?, ?, ?, ?)",
     )
     .bind(lot.warehouse_id)
     .bind(dto.lot_id)
@@ -305,10 +319,12 @@ pub async fn request(app: &AppState, dto: &AdjustmentDto, user_id: i64) -> FlowR
     .bind(lot.unit_cost)
     .bind(&reason.code)
     .bind(note)
+    .bind(reference.map(|r| r.0))
+    .bind(reference.map(|r| r.1))
     .bind(user_id)
     .bind(user_id)
     .bind(user_id)
-    .execute(&mut *trans)
+    .execute(&mut *conn)
     .await?
     .last_insert_rowid();
     if pending {
@@ -317,10 +333,17 @@ pub async fn request(app: &AppState, dto: &AdjustmentDto, user_id: i64) -> FlowR
             return Err(FlowError::Conflict(format!("Lot {} can't go to {} ({} allocated, {})", dto.lot_id, lot.item_qty + dto.qty_delta, lot.allocated, lot.status)));
         }
     } else {
-        post(&mut trans, id, user_id).await?;
+        post(&mut *conn, id, user_id).await?;
     }
-    let a = find_adjustment(&mut trans, id).await?;
-    trans.commit().await?;
+    Ok((id, pending))
+}
+
+/// After a requested adjustment commits: exception 18 when it waits for approval, else
+/// `inventory.adjusted`.
+pub async fn after_request(app: &AppState, id: i64, pending: bool, user_id: i64) -> FlowResult<Adjustment> {
+    let mut conn = app.pool.acquire().await?;
+    let a = find_adjustment(&mut conn, id).await?;
+    drop(conn);
     if pending {
         let message = format!(
             "{} asks to adjust {} (lot {}) by {} for {}: it needs approval",
