@@ -1,13 +1,13 @@
 import React from 'react';
 import { Box, Typography } from '@mui/material';
-import { WarehouseLayout } from './schema';
+import type { WarehouseLayout } from './api-types';
 import type { Yard } from './api-types';
 import { useAppTheme, type MapTokens } from './theme';
 import { toneOf } from './ui/status';
 import { humanize } from './ui/format';
 
 /** A stable colour for each storage region, in the theme's fixed order (the last repeats past the end). */
-function regionColor(region: string | undefined, regions: string[], map: MapTokens): string {
+function regionColor(region: string | null | undefined, regions: string[], map: MapTokens): string {
   if (!region) return map.unassigned;
   return map.regions[Math.min(regions.indexOf(region), map.regions.length - 1)];
 }

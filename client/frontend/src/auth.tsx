@@ -94,7 +94,7 @@ export function AuthProvider({ children, initial }: { children: React.ReactNode;
 
 /** The login and logout pages, and the invitation page, which make no calls on behalf of a saved session. */
 export function isLoginPath(pathname: string) {
-  return pathname === '/login' || pathname === '/logout' || pathname.startsWith('/invite/');
+  return pathname === '/login' || pathname === '/logout' || pathname.startsWith('/invite/') || pathname === '/platform' || pathname.startsWith('/platform/');
 }
 
 export function useAuth() {

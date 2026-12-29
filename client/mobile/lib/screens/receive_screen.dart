@@ -6,13 +6,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile/api_models.dart' show PalletLabel;
 
 import '../components/scan_field.dart';
-import '../model.dart';
+import 'package:mobile/api_models.dart' show ScannedPallet, LotDto, LotCountDto, StorageLocation;
+import 'package:mobile/api_views.dart';
 import '../service.dart';
 import 'report_issue_screen.dart' show photoContentType;
 
 /// The counts typed for one incoming lot.
 class _CountFields {
-  _CountFields(PalletLot lot)
+  _CountFields(LotDto lot)
       : expected = lot.itemQty,
         received = TextEditingController(text: '${lot.itemQty}'),
         damaged = TextEditingController(text: '0'),
@@ -31,8 +32,8 @@ class _CountFields {
 
 /// The counts to send, or what is wrong with them: whole numbers of 0 or more, and a reason for
 /// any damage.
-(List<LotCount>?, String?) readCounts(List<PalletLot> lots, Map<int, ({String received, String damaged, String reason})> typed) {
-  final counts = <LotCount>[];
+(List<LotCountDto>?, String?) readCounts(List<LotDto> lots, Map<int, ({String received, String damaged, String reason})> typed) {
+  final counts = <LotCountDto>[];
   for (final lot in lots) {
     final t = typed[lot.id];
     if (t == null) continue;
@@ -40,7 +41,7 @@ class _CountFields {
     final damaged = int.tryParse(t.damaged.trim().isEmpty ? '0' : t.damaged.trim());
     if (received == null || damaged == null || received < 0 || damaged < 0) return (null, '${lot.sku}: counts are whole numbers, 0 or more');
     if (damaged > 0 && t.reason.trim().isEmpty) return (null, '${lot.sku}: say why $damaged are damaged');
-    counts.add(LotCount(lotId: lot.id, received: received, damaged: damaged, damageReason: t.reason));
+    counts.add(lotCount(lotId: lot.id, received: received, damaged: damaged, damageReason: t.reason));
   }
   return (counts, null);
 }
@@ -98,7 +99,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       f.dispose();
     }
     fields.clear();
-    for (final lot in p?.lots ?? const <PalletLot>[]) {
+    for (final lot in p?.lots ?? const <LotDto>[]) {
       if (lot.status == 'INCOMING') fields[lot.id] = _CountFields(lot);
     }
     differs = false;
@@ -133,7 +134,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         final scanned = await widget.service.scanPallet(code);
         StorageLocation? suggested;
         String? problem;
-        if (scanned.nextStep == PalletStep.putaway) {
+        if (scanned.step == PalletStep.putaway) {
           try {
             suggested = await widget.service.getPutaway(scanned.id);
           } on ApiException catch (e) {
@@ -141,7 +142,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           }
         }
         setState(() {
-          if (pallet?.id != scanned.id || scanned.nextStep != PalletStep.receive) _resetCounts(scanned);
+          if (pallet?.id != scanned.id || scanned.step != PalletStep.receive) _resetCounts(scanned);
           pallet = scanned;
           suggestion = suggested;
           message = null;
@@ -151,7 +152,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
 
   Future<void> _receive() => _run(() async {
         final p = pallet!;
-        List<LotCount>? counts;
+        List<LotCountDto>? counts;
         if (differs) {
           final typed = {for (final e in fields.entries) e.key: (received: e.value.received.text, damaged: e.value.damaged.text, reason: e.value.reason.text)};
           final (read, problem) = readCounts(p.lots, typed);
@@ -162,7 +163,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           counts = read;
         }
         final queued = widget.service.queue.length;
-        final result = await widget.service.receivePallet(p.loadId, p.id, counts: counts);
+        final result = await widget.service.receivePallet(p.loadId!, p.id, counts: counts);
         if (widget.service.queue.length > queued) {
           // Offline: the receipt waits in the queue; move on to the next pallet. A photo needs the network.
           setState(() {
@@ -177,7 +178,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         var done = result;
         if (photo != null) {
           try {
-            await widget.service.uploadReceiptPhoto(p.loadId, p.id, photo!, photoType);
+            await widget.service.uploadReceiptPhoto(p.loadId!, p.id, photo!, photoType);
             done = '$result, with a photo';
           } on ApiException catch (e) {
             done = '$result; the photo wasn\'t saved: ${e.message}';
@@ -194,9 +195,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           setState(() => error = 'Scan the item and enter how many');
           return;
         }
-        final made = await widget.service.receiveExtra(p.loadId, sku: extraSku.text, qty: qty, lotCode: extraLot.text);
+        final made = await widget.service.receiveExtra(p.loadId!, sku: extraSku.text, qty: qty, lotCode: extraLot.text);
         setState(() {
-          lastExtra = made == null ? null : (loadId: p.loadId, palletId: made.palletId, code: made.palletScanCode);
+          lastExtra = made == null ? null : (loadId: p.loadId!, palletId: made.palletId, code: made.palletScanCode);
           message = made == null
               ? 'Unexpected $qty × ${extraSku.text.trim()} saved offline; it will be sent when the network is back.'
               : 'Unexpected $qty × ${extraSku.text.trim()} received onto pallet ${made.palletScanCode}: label it, then scan it to put it away.';
@@ -331,10 +332,10 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           if (message != null) Card(color: Colors.green.shade50, child: Padding(padding: const EdgeInsets.all(12), child: Text(message!))),
           if (error != null) Card(color: Colors.red.shade50, child: Padding(padding: const EdgeInsets.all(12), child: Text(error!))),
           if (p != null) ...[
-            Text('Pallet ${p.scanCode} · load ${p.loadId} (${p.loadType.toLowerCase()}, ${p.loadStatus.toLowerCase().replaceAll('_', ' ')})',
+            Text('Pallet ${p.scanCode} · load ${p.loadId} (${(p.loadType ?? '').toLowerCase()}, ${(p.loadStatus ?? '').toLowerCase().replaceAll('_', ' ')})',
                 style: Theme.of(context).textTheme.titleMedium),
             for (final lot in p.lots)
-              Text('${lot.itemQty} × ${lot.sku} · ${lot.status.toLowerCase()}${lot.holds.isEmpty ? '' : ' · on hold (${lot.holds.join(', ').toLowerCase().replaceAll('_', ' ')})'}'),
+              Text('${lot.itemQty} × ${lot.sku} · ${lot.lotStatus.toLowerCase()}${lot.holdReasons.isEmpty ? '' : ' · on hold (${lot.holdReasons.join(', ').toLowerCase().replaceAll('_', ' ')})'}'),
             if (p.holdNote != null)
               Card(
                 key: const Key('holdNote'),
@@ -342,7 +343,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                 child: Padding(padding: const EdgeInsets.all(12), child: Text(p.holdNote!, style: const TextStyle(fontWeight: FontWeight.bold))),
               ),
             const SizedBox(height: 16),
-            if (p.nextStep == PalletStep.receive) ...[
+            if (p.step == PalletStep.receive) ...[
               SwitchListTile(
                 key: const Key('differs'),
                 contentPadding: EdgeInsets.zero,
@@ -383,7 +384,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
               ]),
               FilledButton(onPressed: busy ? null : _receive, child: const Text('Receive pallet')),
             ],
-            if (p.loadType == 'RECEIVING' && (p.nextStep == PalletStep.receive || p.nextStep == PalletStep.putaway) && p.loadStatus != 'COMPLETED') ...[
+            if (p.loadType == 'RECEIVING' && (p.step == PalletStep.receive || p.step == PalletStep.putaway) && p.loadStatus != 'COMPLETED') ...[
               const SizedBox(height: 8),
               if (!extra)
                 OutlinedButton(key: const Key('unexpected'), onPressed: busy ? null : () => setState(() => extra = true), child: const Text('Unexpected item'))
@@ -407,23 +408,23 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                   ),
                 ),
             ],
-            if (p.nextStep == PalletStep.putaway) ...[
+            if (p.step == PalletStep.putaway) ...[
               if (suggestion != null)
                 Text(
                   'Put away in ${suggestion!.name} (${suggestion!.scanCode})'
-                  '${suggestion!.region != null && suggestion!.region!.isNotEmpty ? ' · ${suggestion!.region}' : ''}'
-                  '${suggestion!.occupied != null ? ' · ${suggestion!.occupied} of ${suggestion!.capacity} used' : ''}',
+                  '${suggestion!.storageRegion != null && suggestion!.storageRegion!.isNotEmpty ? ' · ${suggestion!.storageRegion}' : ''}'
+                  ' · ${suggestion!.occupied} of ${suggestion!.capacity} used',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               const SizedBox(height: 8),
               ScanField(key: ValueKey('location-${p.id}'), label: 'Scan the location', enabled: !busy, onSubmitted: _putAway),
             ],
-            if (p.nextStep == PalletStep.crossDock) ...[
+            if (p.step == PalletStep.crossDock) ...[
               Text(p.crossDockSummary ?? 'Cross-dock this pallet', key: const Key('crossDockSummary'), style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
               ScanField(key: ValueKey('lane-${p.id}'), label: 'Scan the cross-dock lane (${p.crossDockLane?.scanCode ?? ''})', enabled: !busy, onSubmitted: _crossDock),
             ],
-            if (p.nextStep == PalletStep.none)
+            if (p.step == PalletStep.none)
               Text(p.storage != null ? 'Already stored in ${p.storage!.name}.' : 'Nothing to do for this pallet.'),
           ],
         ],

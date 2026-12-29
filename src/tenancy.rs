@@ -9,14 +9,12 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::{Arc, RwLock};
 
 use actix_web::body::{BoxBody, MessageBody};
 use actix_web::dev::{Extensions, ServiceRequest, ServiceResponse};
 use actix_web::middleware::Next;
 use actix_web::{http, web, Error};
-use jsonwebtoken::{decode, DecodingKey, Validation};
-
-use crate::auth::dto::TokenClaims;
 use crate::common::{AppState, ServiceError};
 
 pub const DEFAULT_TENANT: &str = "default";
@@ -55,30 +53,168 @@ pub fn parse_tenants(value: &str) -> Result<Vec<(String, String)>, String> {
         .collect()
 }
 
-/// Every tenant's state, by code.
+/// Every tenant's state, by code. Shared by all workers, and changed at runtime when a platform
+/// admin adds, suspends or resumes a tenant (design.md §24.6).
 #[derive(Clone, Default)]
 pub struct TenantRegistry {
-    tenants: HashMap<String, web::Data<AppState>>,
+    tenants: Arc<RwLock<HashMap<String, Tenant>>>,
+}
+
+#[derive(Clone)]
+struct Tenant {
+    state: web::Data<AppState>,
+    suspended: bool,
 }
 
 impl TenantRegistry {
     pub fn new(states: impl IntoIterator<Item = AppState>) -> Self {
-        Self { tenants: states.into_iter().map(|s| (s.tenant.clone(), web::Data::new(s))).collect() }
+        let registry = Self::default();
+        for state in states {
+            registry.add(state, false);
+        }
+        registry
     }
 
-    pub fn get(&self, code: &str) -> Option<&web::Data<AppState>> {
-        self.tenants.get(normalize(code))
+    /// Adds (or replaces) a tenant; returns its shared state.
+    pub fn add(&self, state: AppState, suspended: bool) -> web::Data<AppState> {
+        let data = web::Data::new(state);
+        self.write().insert(data.tenant.clone(), Tenant { state: data.clone(), suspended });
+        data
+    }
+
+    /// An active tenant's state: none for an unknown or suspended tenant.
+    pub fn get(&self, code: &str) -> Option<web::Data<AppState>> {
+        self.lookup(code).filter(|(_, suspended)| !suspended).map(|(state, _)| state)
+    }
+
+    /// A tenant's state and whether it is suspended.
+    pub fn lookup(&self, code: &str) -> Option<(web::Data<AppState>, bool)> {
+        self.read().get(normalize(code)).map(|t| (t.state.clone(), t.suspended))
+    }
+
+    pub fn contains(&self, code: &str) -> bool {
+        self.read().contains_key(normalize(code))
+    }
+
+    /// Suspends or resumes a tenant. False if there is no such tenant.
+    pub fn set_suspended(&self, code: &str, suspended: bool) -> bool {
+        match self.write().get_mut(normalize(code)) {
+            Some(t) => {
+                t.suspended = suspended;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Whether the tenant's background work (rules engine, outboxes) should run now.
+    pub fn runs(&self, code: &str) -> bool {
+        self.read().get(normalize(code)).is_some_and(|t| !t.suspended)
     }
 
     pub fn codes(&self) -> Vec<String> {
-        let mut codes: Vec<String> = self.tenants.keys().cloned().collect();
+        let mut codes: Vec<String> = self.read().keys().cloned().collect();
         codes.sort();
         codes
     }
 
-    pub fn states(&self) -> impl Iterator<Item = &web::Data<AppState>> {
-        self.tenants.values()
+    pub fn states(&self) -> Vec<web::Data<AppState>> {
+        self.read().values().map(|t| t.state.clone()).collect()
     }
+
+    fn read(&self) -> std::sync::RwLockReadGuard<'_, HashMap<String, Tenant>> {
+        self.tenants.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn write(&self) -> std::sync::RwLockWriteGuard<'_, HashMap<String, Tenant>> {
+        self.tenants.write().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Connects to a tenant's database (creating a SQLite file if needed), runs the migrations and
+/// loads its settings. Demo data goes only into the default tenant. Other tenants' idle
+/// connections close after `tenant_idle` and reopen on the next request (design.md §24.6).
+pub async fn open_tenant(code: &str, database_url: &str, config: &crate::config::Config) -> Result<AppState, String> {
+    use std::str::FromStr;
+    log::info!("Tenant {code}: connecting to database at {}", redact(database_url));
+    let connect_options = sqlx::sqlite::SqliteConnectOptions::from_str(database_url)
+        .map_err(|e| format!("Invalid database URL for tenant {code}: {e}"))?
+        .create_if_missing(true)
+        .foreign_keys(true);
+    let mut options = sqlx::sqlite::SqlitePoolOptions::new().max_connections(config.max_db_connections);
+    let in_memory = database_url.contains(":memory:") || database_url.contains("mode=memory");
+    if code != DEFAULT_TENANT && !in_memory {
+        options = options.min_connections(0).idle_timeout(config.tenant_idle);
+    }
+    let pool = options.connect_with(connect_options).await.map_err(|e| format!("Could not connect to the database of tenant {code}: {e}"))?;
+    let fresh_demo = crate::db::run_migrations(&pool, config.seed_demo_data && code == DEFAULT_TENANT)
+        .await
+        .map_err(|e| format!("Database migration failed for tenant {code}: {e}"))?;
+    // Test passwords for a new demo database, and a first admin for a tenant with no users.
+    if fresh_demo && let Some(password) = &config.demo_password {
+        let users = crate::db::set_demo_passwords(&pool, password).await.map_err(|e| format!("Could not set the demo passwords: {e}"))?;
+        log::info!("Tenant {code}: gave {users} demo users DEMO_PASSWORD");
+    }
+    if let Some(password) = &config.initial_admin_password
+        && crate::db::create_initial_admin(&pool, password).await.map_err(|e| format!("Could not create the first admin: {e}"))?
+    {
+        log::info!("Tenant {code}: created user admin from INITIAL_ADMIN_PASSWORD");
+    }
+    let settings = crate::common::load_settings(&pool).await.map_err(|e| format!("Could not load settings: {e}"))?;
+    Ok(AppState::new(pool, config.clone(), settings).for_tenant(code))
+}
+
+/// A database URL without its password, for logs and the platform console.
+pub fn redact(url: &str) -> String {
+    match (url.find("://"), url.rfind('@')) {
+        (Some(scheme), Some(at)) if at > scheme => {
+            let userinfo = &url[scheme + 3..at];
+            let user = userinfo.split(':').next().unwrap_or("");
+            format!("{}{user}:***{}", &url[..scheme + 3], &url[at..])
+        }
+        _ => url.to_string(),
+    }
+}
+
+/// A tenant's background work: retrying the outboxes every 30 seconds and the rules engine every
+/// polling interval. Both pause while the tenant is suspended and stop if it is removed.
+pub fn start_background(state: web::Data<AppState>, registry: TenantRegistry) {
+    let code = state.tenant.clone();
+    let (outbox, outbox_registry, outbox_code) = (state.clone(), registry.clone(), code.clone());
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            if !outbox_registry.contains(&outbox_code) {
+                break;
+            }
+            if !outbox_registry.runs(&outbox_code) {
+                continue;
+            }
+            // Webhook deliveries that failed are retried when due (design.md §17.5).
+            crate::integrations::deliver_due(&outbox).await;
+            // Receipt reports to vendors, the same way (design.md §19.2).
+            crate::receipts::service::deliver_due(&outbox).await;
+            // Mobile pushes, the same way (design.md §24.5).
+            crate::push::deliver_due(&outbox).await;
+        }
+    });
+    let polling = std::time::Duration::from_secs(state.config.polling_interval_min.max(1) as u64 * 60);
+    let rules_engine = crate::rules::RulesEngine { app_state: state.get_ref().clone() };
+    tokio::spawn(async move {
+        loop {
+            if !registry.contains(&code) {
+                break;
+            }
+            if registry.runs(&code) {
+                // Pick up settings changed in the database since the last run.
+                if let Err(err) = rules_engine.app_state.reload_settings().await {
+                    log::warn!("Could not reload settings for tenant {code}: {err}");
+                }
+                rules_engine.run_perodic_rules().await;
+            }
+            tokio::time::sleep(polling).await;
+        }
+    });
 }
 
 fn token(req: &ServiceRequest) -> Option<String> {
@@ -90,13 +226,18 @@ fn token(req: &ServiceRequest) -> Option<String> {
     scheme.eq_ignore_ascii_case("bearer").then(|| token.trim().to_string())
 }
 
-/// The tenant a request is for. An invalid token is ignored here: authentication rejects it.
+/// The tenant a request is for. An invalid token is ignored here: authentication rejects it. An
+/// expired one still names its tenant (it is signed), so a refresh reaches the right database; so
+/// does the web app's refresh cookie (`<tenant>~...`).
 fn tenant_of(req: &ServiceRequest, secret: &str) -> String {
     if let Some(token) = token(req) {
-        if let Ok(key) = DecodingKey::from_secret(secret.as_ref()) {
-            if let Ok(data) = decode::<TokenClaims>(&token, &key, &Validation::default()) {
-                return normalize(&data.claims.tenant_id).to_string();
-            }
+        if let Some(claims) = crate::auth::jwt_auth::claims_ignoring_expiry(&token, secret) {
+            return normalize(&claims.tenant_id).to_string();
+        }
+    }
+    if let Some(cookie) = req.cookie(crate::auth::sessions::REFRESH_COOKIE) {
+        if let Some(tenant) = crate::auth::sessions::tenant_of(cookie.value()) {
+            return normalize(tenant).to_string();
         }
     }
     req.headers()
@@ -115,7 +256,10 @@ fn select(req: &mut ServiceRequest) -> Result<(), Error> {
     if code == default.tenant {
         return Ok(());
     }
-    let state = registry.get(&code).cloned().ok_or_else(|| ServiceError::BadRequest(format!("Unknown tenant {code}")))?;
+    let (state, suspended) = registry.lookup(&code).ok_or_else(|| ServiceError::BadRequest(format!("Unknown tenant {code}")))?;
+    if suspended {
+        return Err(ServiceError::Suspended.into());
+    }
     let mut data = Extensions::new();
     data.insert(state);
     req.add_data_container(Rc::new(data));
@@ -134,6 +278,12 @@ pub async fn select_tenant(mut req: ServiceRequest, next: Next<impl MessageBody 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn database_passwords_are_hidden() {
+        assert_eq!(super::redact("postgres://wms:s3cret@db:5432/acme"), "postgres://wms:***@db:5432/acme");
+        assert_eq!(super::redact("sqlite://data/acme.db"), "sqlite://data/acme.db");
+    }
 
     #[test]
     fn tenant_lists_are_parsed_and_checked() {

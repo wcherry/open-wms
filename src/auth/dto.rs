@@ -11,7 +11,16 @@ pub struct TokenClaims {
     pub exp: usize,
     pub role: String,
     pub tenant_id: String,
+    /// "access" for an access token (design.md §24.1). Older long-lived tokens have none and are
+    /// refused.
+    #[serde(default)]
+    pub typ: String,
+    /// The sign-in (refresh token family) the token belongs to, so logging out ends it.
+    #[serde(default)]
+    pub sid: String,
 }
+
+pub const ACCESS_TOKEN: &str = "access";
 
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +58,13 @@ pub struct LoginResponseDto {
     pub permissions: Vec<super::rbac::Permission>,
     /// The tenant the token is for
     pub tenant: String,
+    /// The refresh token, for handhelds and other API clients; the web app gets it as an
+    /// HttpOnly cookie instead (design.md §24.1).
+    #[serde(rename = "refreshToken", skip_serializing_if = "Option::is_none")]
+    pub refresh_token: Option<String>,
+    /// Seconds until the access token expires: refresh before then.
+    #[serde(rename = "expiresIn")]
+    pub expires_in: i64,
 }
 
 /// The caller, with what they may do.

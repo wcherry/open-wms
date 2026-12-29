@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { useWarehouses } from './queries';
 import { Button, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField } from '@mui/material';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Setting, Warehouse } from './schema';
+import type { Setting, Warehouse } from './api-types';
 import { api } from './service';
 import type { RulesRunResult } from './api-types';
 import { AdjustmentReasonsEditor } from './Adjustments';
@@ -17,7 +18,7 @@ export default function SettingsPage() {
   const notify = useNotify();
   const queryClient = useQueryClient();
   const settingsQuery = useQuery({ queryKey: ['settings'], queryFn: () => api<Setting[]>('GET', '/api/settings') });
-  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => api<Warehouse[]>('GET', '/api/warehouses') });
+  const warehouses = useWarehouses();
   const settings = settingsQuery.data ?? [];
   const [scope, setScope] = useState(0);
   const [search, setSearch] = useState('');

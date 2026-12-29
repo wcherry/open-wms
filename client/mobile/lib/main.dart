@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile/device_settings.dart';
 import 'package:mobile/login_notification.dart';
-import 'package:mobile/model.dart';
+import 'package:mobile/api_models.dart' show User;
 import 'package:mobile/screens/yard_moves_screen.dart';
 import 'package:mobile/screens/landing_screen.dart';
 import 'package:mobile/screens/login_screen.dart';
@@ -20,6 +20,7 @@ import 'package:mobile/screens/return_receive_screen.dart';
 import 'package:mobile/screens/return_disposition_screen.dart';
 import 'package:mobile/service.dart';
 import 'package:mobile/offline_queue.dart';
+import 'package:mobile/push.dart';
 import 'package:mobile/token_store.dart';
 import 'package:mobile/settings_notification.dart';
 
@@ -33,11 +34,13 @@ Future<void> main() async {
 }
 
 class OpenWmsApp extends StatefulWidget {
-  const OpenWmsApp({super.key, required this.settings, this.service, this.loggedIn = false});
+  const OpenWmsApp({super.key, required this.settings, this.service, this.loggedIn = false, this.pushTokens = const NoPushTokens()});
 
   final DeviceSettings settings;
   final Service? service;
   final bool loggedIn;
+  /// Where this device's push token comes from (design.md §24.5).
+  final PushTokenSource pushTokens;
 
   @override
   State<OpenWmsApp> createState() => _OpenWmsState();
@@ -45,8 +48,21 @@ class OpenWmsApp extends StatefulWidget {
 
 class _OpenWmsState extends State<OpenWmsApp> {
   late final Service service = widget.service ?? Service(widget.settings);
+  late final PushRegistration push = PushRegistration(service.registerPushToken, widget.pushTokens);
   User? user;
   String? token;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.loggedIn) push.start();
+  }
+
+  @override
+  void dispose() {
+    push.stop();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +74,8 @@ class _OpenWmsState extends State<OpenWmsApp> {
             user = n.user;
             token = n.token;
           });
-          service.setToken(n.token);
+          // Once the token is saved, so the registration is sent signed in.
+          service.setToken(n.token).then((_) => push.start());
           return true;
         } else if (n is SettingsNotification) {
           service.settings.saveHostName(n.hostname);
@@ -77,7 +94,7 @@ class _OpenWmsState extends State<OpenWmsApp> {
         initialRoute: widget.loggedIn ? "/start" : "/",
         routes: {
           "/": (context) => LoginScreen(title: 'OpenWMS Mobile', service: service),
-          "/settings": (context) => SettingsPanel(settings: service.settings),
+          "/settings": (context) => SettingsPanel(settings: service.settings, service: token != null || widget.loggedIn ? service : null),
           "/start": (context) => LandingScreen(service: service),
           "/barCodeScanner": (context) => const QuickScanPanel(),
           "/receive": (context) => ReceiveScreen(service: service, warehouseId: (ModalRoute.of(context)?.settings.arguments as int?) ?? 1),

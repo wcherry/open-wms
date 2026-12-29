@@ -198,10 +198,10 @@ pub async fn check_in(dto: &CheckInDto, user: &AuthenticatedUser, app: &AppState
     load_ids.sort_unstable();
     load_ids.dedup();
 
-    let id = query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO container_details (container_type, plate_number, trailer_number, seal_number, number_of_containers, carrier_company_id, carrier_name,
             driver_name, driver_phone, driver_license, driver_license_state, warehouse_id, status, checked_in_at, notes, created_at, updated_at, created_by, updated_by)
-         VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?)",
+         VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?) RETURNING id",
     )
     .bind(&container_type)
     .bind(&plate)
@@ -218,9 +218,9 @@ pub async fn check_in(dto: &CheckInDto, user: &AuthenticatedUser, app: &AppState
     .bind(optional(&dto.notes))
     .bind(user.user_id)
     .bind(user.user_id)
-    .execute(&mut *trans)
+    .fetch_one(&mut *trans)
     .await?
-    .last_insert_rowid();
+    ;
     // The trailer comes into the yard: at its appointment's dock when free, else a spot (§19.3).
     // A truck that also hooks a trailer (a swap) brings the receiving loads and takes the rest.
     let hooking = dto.hook_trailer_number.as_deref().map(str::trim).filter(|h| !h.is_empty());

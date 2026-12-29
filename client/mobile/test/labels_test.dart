@@ -54,7 +54,7 @@ void main() {
       }
       if (path == '/api/loads/7/pallets/42/label') return json(label(42, lpn));
       if (path == '/api/pallets/scan/$lpn') return json(scanned(42, lpn, received ? 'PUTAWAY' : 'RECEIVE'));
-      if (path == '/api/pallets/42/putaway') return json({'id': 1, 'name': 'A1', 'scanCode': 'A1', 'capacity': 2, 'occupied': 0});
+      if (path == '/api/pallets/42/putaway') return json({'id': 1, 'name': 'A1', 'scanCode': 'A1', 'capacity': 2, 'occupied': 0, 'warehouseId': 1});
       if (path == '/api/loads/7/receive/42') {
         received = true;
         return json({'id': 42, 'message': 'Received 1 lots'});
@@ -98,7 +98,7 @@ void main() {
       if (path == '/api/loads/7/extras') return json({'id': 1, 'palletId': 71, 'palletScanCode': 'X-7-1', 'lotId': 703});
       if (path == '/api/loads/7/pallets/71/label') return json(label(71, lpn, replaced: 'X-7-1'));
       if (path == '/api/pallets/scan/$lpn') return json(scanned(71, lpn, 'PUTAWAY'));
-      if (path == '/api/pallets/71/putaway') return json({'id': 1, 'name': 'A1', 'scanCode': 'A1', 'capacity': 2, 'occupied': 0});
+      if (path == '/api/pallets/71/putaway') return json({'id': 1, 'name': 'A1', 'scanCode': 'A1', 'capacity': 2, 'occupied': 0, 'warehouseId': 1});
       return json({}, 404);
     });
     final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());

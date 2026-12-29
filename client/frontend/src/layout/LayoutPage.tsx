@@ -14,7 +14,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink, useParams } from 'react-router';
 import type { LayoutCheck, LayoutDetail, Overlay, LayoutExport, LayoutTemplate, LayoutVersion, PublishResult, Route, Wave } from '../api-types';
 import { OPEN_WAVES, RoutePanel, RoutePicker } from './route';
-import type { Dock, WarehouseLayout } from '../schema';
+import type { Dock, WarehouseLayout } from '../api-types';
 import { api, errorMessage } from '../service';
 import { useAuth } from '../auth';
 import { formatDateTime } from '../locale';

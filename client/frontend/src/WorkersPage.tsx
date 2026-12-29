@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Button, IconButton, Tooltip } from '@mui/material';
 import PhoneIcon from '@mui/icons-material/MobileScreenShareRounded';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { WorkerSummary } from './schema';
+import type { WorkerSummary } from './api-types';
 import { api } from './service';
 import { useAuth } from './auth';
 import WorkerDetailsModal from './WorkerDetailsModal';

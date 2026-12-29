@@ -265,9 +265,9 @@ pub async fn cross_dock(conn: &mut SqliteConnection, app: &AppState, pallet_id: 
                 .bind(lot_id)
                 .execute(&mut *conn)
                 .await?;
-            let id = query(
+            let id = sqlx::query_scalar::<_, i64>(
                 "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, storage_id, created_by, updated_by, unit_cost)
-                 SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, ?, unit_cost FROM lots WHERE id = ?",
+                 SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, ?, unit_cost FROM lots WHERE id = ? RETURNING id",
             )
             .bind(lot_status::STORED)
             .bind(taken)
@@ -276,9 +276,9 @@ pub async fn cross_dock(conn: &mut SqliteConnection, app: &AppState, pallet_id: 
             .bind(user.user_id)
             .bind(user.user_id)
             .bind(lot_id)
-            .execute(&mut *conn)
+            .fetch_one(&mut *conn)
             .await?
-            .last_insert_rowid();
+            ;
             after_ids.push(id);
             id
         };
@@ -292,9 +292,9 @@ pub async fn cross_dock(conn: &mut SqliteConnection, app: &AppState, pallet_id: 
     let mut pick_ids = Vec::new();
     for m in &plan.moves {
         let lot = lane_lot[&m.lot_id];
-        let pick = query(
+        let pick = sqlx::query_scalar::<_, i64>(
             "INSERT INTO picks (load_id, load_line_id, lot_id, qty, status, order_line_id, cross_docked, created_by, updated_by)
-             VALUES (?, ?, ?, ?, 'PENDING', ?, true, ?, ?)",
+             VALUES (?, ?, ?, ?, 'PENDING', ?, true, ?, ?) RETURNING id",
         )
         .bind(m.load_id)
         .bind(m.load_line_id)
@@ -303,9 +303,9 @@ pub async fn cross_dock(conn: &mut SqliteConnection, app: &AppState, pallet_id: 
         .bind(m.order_line_id)
         .bind(user.user_id)
         .bind(user.user_id)
-        .execute(&mut *conn)
+        .fetch_one(&mut *conn)
         .await?
-        .last_insert_rowid();
+        ;
         query("INSERT INTO cross_docks (warehouse_id, pallet_id, lot_id, storage_id, load_id, order_line_id, pick_id, qty, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
             .bind(warehouse_id)
             .bind(pallet_id)

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import Check from '@mui/icons-material/Check';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './service';
-import { Company } from './schema';
+import type { CompanyDto as Company } from './api-types';
 import Page from './components/Page';
 import CarrierUsersDialog from './CarrierUsersDialog';
 import VendorReportEmailDialog from './VendorReportEmailDialog';

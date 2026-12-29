@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import ExceptionsDetailsModal from './ExceptionDetailsModal';
-import { Exception, ExceptionCodeInfo } from './schema';
+import type { Exception, ExceptionCodeInfo } from './api-types';
 import { api } from './service';
 import Page from './components/Page';
 import { DataTable, DateTime, PageHeader, SearchField, SelectField, StatusChip, WarehouseSelect, useNotify, type Column } from './ui';

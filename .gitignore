@@ -10,6 +10,14 @@
 *.db
 *.db-shm
 *.db-wal
+# Archived history (ARCHIVE_DIR) and tenant databases (TENANT_DATA_DIR) made at run time
+/archive/
+/data/
+
+# Secrets: a Firebase service account for push (FCM_CREDENTIALS) never goes in git
+*service-account*.json
+*firebase-adminsdk*.json
+fcm-credentials.json
 
 # Build output and archives
 client.tar

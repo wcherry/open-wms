@@ -3,7 +3,7 @@ import { Button, FormControlLabel, IconButton, Link, Stack, Switch, TextField, T
 import type { Utilization, YardSpot } from './api-types';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
-import { Dock, Warehouse, WarehouseLayout } from './schema';
+import type { DockView as Dock, WarehouseDto as Warehouse, WarehouseLayout } from './api-types';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink, useNavigate, useParams } from "react-router";
 import { api } from './service';

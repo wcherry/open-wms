@@ -292,10 +292,10 @@ pub async fn place_in(conn: &mut SqliteConnection, dto: &HoldDto, qc_rule_id: Op
     if same {
         return Err(FlowError::Conflict(format!("That stock is already on a {reason} hold")));
     }
-    let id = query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO inventory_holds (scope_type, scope_id, sku, lot_code, date_field, date_from, date_to, warehouse_id, reason, note, qc_rule_id, recall_id,
             placed_by, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(&scope_type)
     .bind(scope_id)
@@ -312,9 +312,9 @@ pub async fn place_in(conn: &mut SqliteConnection, dto: &HoldDto, qc_rule_id: Op
     .bind(user_id)
     .bind(user_id)
     .bind(user_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid();
+    ;
     let lots = covered(conn, id).await?;
     let cause = ledger::Cause::new(ledger::txn_type::HOLD, ledger::ref_type::HOLD, id, user_id).reason(&reason);
     let cause = match &note {
@@ -652,9 +652,9 @@ pub async fn save_rule(conn: &mut SqliteConnection, id: Option<i64>, dto: &QcRul
             }
             id
         }
-        None => query(
+        None => sqlx::query_scalar::<_, i64>(
             "INSERT INTO qc_rules (name, scope_type, sku, vendor_id, warehouse_id, sample_qty, sample_pct, checklist, on_fail, active, context, created_by, updated_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(name)
         .bind(&scope_type)
@@ -669,9 +669,9 @@ pub async fn save_rule(conn: &mut SqliteConnection, id: Option<i64>, dto: &QcRul
         .bind(&context)
         .bind(user_id)
         .bind(user_id)
-        .execute(&mut *conn)
+        .fetch_one(&mut *conn)
         .await?
-        .last_insert_rowid(),
+        ,
     };
     find_rule(conn, id).await?.ok_or_else(|| FlowError::NotFound(format!("QC rule {id}")))
 }

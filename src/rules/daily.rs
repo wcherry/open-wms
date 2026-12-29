@@ -10,6 +10,7 @@ use crate::common::AppState;
 pub mod job {
     pub const VELOCITY: &str = "VELOCITY";
     pub const SPACE: &str = "SPACE";
+    pub const ARCHIVE: &str = "ARCHIVE";
 }
 
 /// Claims today's run of `job` when it is past `run_hour` (0–23, UTC) and it hasn't run today.
@@ -62,6 +63,14 @@ pub async fn daily_jobs(app: &AppState) -> Result<(), sqlx::Error> {
                 note(app, job::SPACE, &format!("failed: {e:?}")).await;
             }
         }
+    }
+    // Old history and ledger rows to the archive, old logs deleted (design.md §24.3).
+    if claim(app, job::ARCHIVE, app.get_setting_as_i64_or_default(0, "archive_run_hour", 3)).await? {
+        let runs = crate::retention::run(app).await;
+        let moved: i64 = runs.iter().map(|r| r.rows).sum();
+        let failed: Vec<&str> = runs.iter().filter(|r| r.error.is_some()).map(|r| r.table.as_str()).collect();
+        let text = if failed.is_empty() { format!("{moved} rows") } else { format!("{moved} rows; failed: {}", failed.join(", ")) };
+        note(app, job::ARCHIVE, &text).await;
     }
     // Each warehouse's day just ended, against the KPI targets (claimed per warehouse inside).
     if let Err(e) = crate::kpis::service::check_targets(app).await {

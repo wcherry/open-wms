@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import InventoryDetailsModal from './InventoryDetailsModal';
-import { Inventory } from './schema';
+import type { ItemSummary as Inventory } from './api-types';
 import { api } from './service';
 import Page from './components/Page';
 import { RecallBanner } from './Recalls';

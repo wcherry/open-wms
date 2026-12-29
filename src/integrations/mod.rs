@@ -177,12 +177,9 @@ fn subscribed(events: &str, event: &str) -> bool {
     event == event::TEST || events.split(',').map(str::trim).any(|e| e == "*" || e == event)
 }
 
-async fn post_event(url: &str, secret: &str, event: &str, body: &[u8]) -> Result<(), String> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(5))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())?;
+async fn post_event(url: &str, allow_private: bool, secret: &str, event: &str, body: &[u8]) -> Result<(), String> {
+    // Checked again at each delivery, and connected to the checked address (design.md §24.2).
+    let client = crate::net_guard::client_for(url, allow_private, Duration::from_secs(5)).await?;
     let response = client
         .post(url)
         .header("Content-Type", "application/json")
@@ -195,8 +192,8 @@ async fn post_event(url: &str, secret: &str, event: &str, body: &[u8]) -> Result
     if response.status().is_success() { Ok(()) } else { Err(format!("The webhook answered {}", response.status())) }
 }
 
-async fn deliver(pool: &SqlitePool, id: i64, url: &str, secret: &str, event: &str, body: &[u8]) -> Result<(), String> {
-    let result = post_event(url, secret, event, body).await;
+async fn deliver(pool: &SqlitePool, allow_private: bool, id: i64, url: &str, secret: &str, event: &str, body: &[u8]) -> Result<(), String> {
+    let result = post_event(url, allow_private, secret, event, body).await;
     let (status, detail) = match &result {
         Ok(()) => ("SENT", None),
         Err(e) => ("FAILED", Some(e.chars().take(500).collect::<String>())),
@@ -227,7 +224,7 @@ pub fn retry_delay_secs(attempts: i64) -> i64 {
 }
 
 /// One attempt at an outbox row; marks it SENT, schedules the next try, or makes it DEAD.
-async fn attempt(pool: &SqlitePool, outbox_id: i64, max_attempts: i64) -> Result<(), String> {
+async fn attempt(pool: &SqlitePool, allow_private: bool, outbox_id: i64, max_attempts: i64) -> Result<(), String> {
     let row: Option<(i64, String, String, String, String, i64)> = query_as(
         "SELECT o.webhook_id, w.url, w.secret, o.event, o.body, o.attempts FROM integration_outbox o
          JOIN integration_webhooks w ON w.id = o.webhook_id WHERE o.id = ? AND o.status = 'PENDING' AND w.active",
@@ -237,7 +234,7 @@ async fn attempt(pool: &SqlitePool, outbox_id: i64, max_attempts: i64) -> Result
     .await
     .map_err(|e| e.to_string())?;
     let Some((webhook_id, url, secret, event, body, attempts)) = row else { return Ok(()) };
-    let result = deliver(pool, webhook_id, &url, &secret, &event, body.as_bytes()).await;
+    let result = deliver(pool, allow_private, webhook_id, &url, &secret, &event, body.as_bytes()).await;
     let attempts = attempts + 1;
     let update = match &result {
         Ok(()) => query("UPDATE integration_outbox SET status = 'SENT', attempts = ?, last_error = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
@@ -270,6 +267,7 @@ pub fn emit(app_state: &AppState, event: &'static str, data: serde_json::Value) 
     let pool = app_state.pool.clone();
     let tenant = app_state.tenant.clone();
     let max = max_attempts(app_state);
+    let allow_private = app_state.config.allow_private_webhooks;
     tokio::spawn(async move {
         let hooks: Vec<(i64, String)> = match query_as("SELECT id, events FROM integration_webhooks WHERE active").fetch_all(&pool).await {
             Ok(h) => h,
@@ -280,7 +278,7 @@ pub fn emit(app_state: &AppState, event: &'static str, data: serde_json::Value) 
             let queued = query("INSERT INTO integration_outbox (webhook_id, event, body) VALUES (?, ?, ?)").bind(id).bind(event).bind(&body).execute(&pool).await;
             match queued {
                 Ok(done) => {
-                    if let Err(e) = attempt(&pool, done.last_insert_rowid(), max).await {
+                    if let Err(e) = attempt(&pool, allow_private, done.last_insert_rowid(), max).await {
                         warn!("Integration webhook {id} failed for {event}; it will be retried: {e}");
                     }
                 }
@@ -307,7 +305,7 @@ pub async fn deliver_due(app_state: &AppState) -> usize {
     };
     let max = max_attempts(app_state);
     for id in &due {
-        if let Err(e) = attempt(&app_state.pool, *id, max).await {
+        if let Err(e) = attempt(&app_state.pool, app_state.config.allow_private_webhooks, *id, max).await {
             warn!("Webhook delivery {id} failed again: {e}");
         }
     }
@@ -354,7 +352,7 @@ async fn get_webhooks(user: AuthenticatedUser, app: web::Data<AppState>) -> Resu
     Ok(HttpResponse::Ok().json(hooks))
 }
 
-pub async fn create_webhook(dto: &WebhookDto, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<CreatedWebhook> {
+pub async fn create_webhook(dto: &WebhookDto, user: &AuthenticatedUser, pool: &SqlitePool, allow_private: bool) -> FlowResult<CreatedWebhook> {
     let name = dto.name.trim();
     if name.is_empty() || name.len() > 64 {
         return Err(FlowError::Invalid("A webhook needs a name of 1 to 64 characters".to_string()));
@@ -363,22 +361,23 @@ pub async fn create_webhook(dto: &WebhookDto, user: &AuthenticatedUser, pool: &S
     if !crate::notifications::is_webhook_url(url) || url.len() > 1024 {
         return Err(FlowError::Invalid(format!("{url} isn't an http or https URL")));
     }
+    crate::net_guard::check(url, allow_private).await.map_err(FlowError::Invalid)?;
     let events: Vec<&str> = dto.events.iter().map(|e| e.trim()).filter(|e| !e.is_empty()).collect();
     if let Some(bad) = events.iter().find(|e| **e != "*" && !event::ALL.contains(e)) {
         return Err(FlowError::Invalid(format!("Unknown event {bad}; the events are {}", event::ALL.join(", "))));
     }
     let events = if events.is_empty() || events.contains(&"*") { "*".to_string() } else { events.join(",") };
     let secret = format!("whsec_{}", uuid::Uuid::new_v4().simple());
-    let id = query("INSERT INTO integration_webhooks (name, url, events, secret, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)")
+    let id = sqlx::query_scalar::<_, i64>("INSERT INTO integration_webhooks (name, url, events, secret, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING id")
         .bind(name)
         .bind(url)
         .bind(&events)
         .bind(&secret)
         .bind(user.user_id)
         .bind(user.user_id)
-        .execute(pool)
+        .fetch_one(pool)
         .await?
-        .last_insert_rowid();
+        ;
     Ok(CreatedWebhook { id, secret, message: "Check signatures with this secret; it won't be shown again".to_string() })
 }
 
@@ -390,7 +389,7 @@ pub async fn create_webhook(dto: &WebhookDto, user: &AuthenticatedUser, pool: &S
 #[post("/integrations/webhooks")]
 async fn post_webhook(web::Json(body): web::Json<WebhookDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     rbac::require(&user, Permission::ManageIntegrations)?;
-    Ok(HttpResponse::Ok().json(create_webhook(&body, &user, &app.pool).await?))
+    Ok(HttpResponse::Ok().json(create_webhook(&body, &user, &app.pool, app.config.allow_private_webhooks).await?))
 }
 
 /// Remove an integration webhook
@@ -493,7 +492,7 @@ async fn put_retry_outbox(path: web::Path<i64>, user: AuthenticatedUser, app: we
         .execute(&app.pool)
         .await
         .map_err(internal)?;
-    if let Err(e) = attempt(&app.pool, id, max_attempts(&app)).await {
+    if let Err(e) = attempt(&app.pool, app.config.allow_private_webhooks, id, max_attempts(&app)).await {
         info!("Retried delivery {id} failed: {e}");
     }
     let row: OutboxEntry = query_as(
@@ -523,7 +522,7 @@ async fn post_test_webhook(path: web::Path<i64>, user: AuthenticatedUser, app: w
         .map_err(internal)?;
     let (url, secret) = hook.ok_or_else(|| ServiceError::NotFound(format!("Webhook {id}")))?;
     let body = envelope(event::TEST, &app.tenant, &serde_json::json!({ "webhookId": id }));
-    deliver(&app.pool, id, &url, &secret, event::TEST, &body)
+    deliver(&app.pool, app.config.allow_private_webhooks, id, &url, &secret, event::TEST, &body)
         .await
         .map_err(|e| ServiceError::BadRequest(format!("The test event failed: {e}")))?;
     Ok(HttpResponse::Ok().json(CreateResponseDto { id, message: "Sent".to_string() }))

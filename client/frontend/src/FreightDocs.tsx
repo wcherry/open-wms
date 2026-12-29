@@ -1,6 +1,7 @@
 /** Freight documents (design.md §17.7): the VICS-style bill of lading and per-order packing
  * lists, laid out for printing. */
-import React, { useEffect, useState } from 'react';
+import React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Alert, Box, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import { api, errorMessage } from './service';
 import { formatShortDate, formatShortDateTime } from './helper';
@@ -190,18 +191,16 @@ export function PackingListView({ list }: { list: PackingList }) {
 
 /** Every packing list on a load: the orders come from its bill of lading. */
 export function LoadPackingLists({ loadId }: { loadId: number }) {
-  const [lists, setLists] = useState<PackingList[] | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    setLists(null);
-    setError('');
-    if (!loadId) return;
-    api<BillOfLading>('GET', `/api/loads/${loadId}/bol`)
-      .then((bol) => Promise.all(bol.stops.flatMap((s) => s.orders).map((o) => api<PackingList>('GET', `/api/orders/${o.orderId}/packing-list?loadId=${loadId}`))))
-      .then(setLists)
-      .catch((e) => setError(errorMessage(e)));
-  }, [loadId]);
-  if (error) return <Alert severity="error">{error}</Alert>;
+  const query = useQuery({
+    queryKey: ['packing-lists', loadId],
+    enabled: !!loadId,
+    queryFn: async () => {
+      const bol = await api<BillOfLading>('GET', `/api/loads/${loadId}/bol`);
+      return Promise.all(bol.stops.flatMap((s) => s.orders).map((o) => api<PackingList>('GET', `/api/orders/${o.orderId}/packing-list?loadId=${loadId}`)));
+    },
+  });
+  if (query.error) return <Alert severity="error">{errorMessage(query.error)}</Alert>;
+  const lists = query.data;
   if (!lists) return null;
   if (lists.length === 0) return <Alert severity="info">No orders are picked onto this load yet.</Alert>;
   return <Box className="print-area">{lists.map((l) => <PackingListView key={l.orderId} list={l} />)}</Box>;

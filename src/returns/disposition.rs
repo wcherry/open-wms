@@ -467,10 +467,10 @@ pub async fn decide_in(app: &AppState, conn: &mut SqliteConnection, dto: &Dispos
         if let Some(a) = adjustment {
             adjustments.push(a);
         }
-        let id = query(
+        let id = sqlx::query_scalar::<_, i64>(
             "INSERT INTO return_dispositions (rma_receipt_id, lot_id, qty, disposition, graded_sku, vendor_id, hold_reason, checklist_result, note, value,
                 adjustment_id, move_task_id, decided_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(receipt)
         .bind(target)
@@ -485,9 +485,9 @@ pub async fn decide_in(app: &AppState, conn: &mut SqliteConnection, dto: &Dispos
         .bind(adjustment.map(|a| a.0))
         .bind(task)
         .bind(user_id)
-        .execute(&mut *conn)
+        .fetch_one(&mut *conn)
         .await?
-        .last_insert_rowid();
+        ;
         ids.push(id);
     }
     // Nothing left waiting on the lot: its overdue exception closes.
@@ -707,9 +707,9 @@ pub async fn refurbish_done(app: &AppState, lot_id: i64, dto: &RefurbishDoneDto,
     swap_hold(&mut trans, hold, REFURBISH_HOLD, RETURN_PENDING, &format!("Refurbished ({rma_number})"), user.user_id).await?;
     let (hold_reason, _, vendor, adjustment, _) = apply(app, &mut trans, lot_id, hold, &lot, &line, &outcome, &rma_number, user.user_id).await?;
     let (cost, _) = crate::costing::lot_cost(&mut trans, lot_id).await?;
-    let id = query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO return_dispositions (rma_receipt_id, lot_id, qty, disposition, vendor_id, hold_reason, note, followup, value, adjustment_id, decided_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, true, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, true, ?, ?, ?) RETURNING id",
     )
     .bind(receipt)
     .bind(lot_id)
@@ -721,9 +721,9 @@ pub async fn refurbish_done(app: &AppState, lot_id: i64, dto: &RefurbishDoneDto,
     .bind(cost.map(|c| ((c * lot.item_qty as f64) * 100.0).round() / 100.0))
     .bind(adjustment.map(|a| a.0))
     .bind(user.user_id)
-    .execute(&mut *trans)
+    .fetch_one(&mut *trans)
     .await?
-    .last_insert_rowid();
+    ;
     let rma_closed = super::rma::auto_close(app, &mut trans, rma_id, user.user_id).await?;
     trans.commit().await?;
     let decided = Decided { ids: vec![id], adjustments: adjustment.into_iter().collect(), rma_closed };

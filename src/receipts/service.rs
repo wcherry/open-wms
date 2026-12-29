@@ -276,18 +276,18 @@ pub async fn count_in(
 
         let mut damaged_lot = None;
         if damaged > 0 && good > 0 {
-            let id = query(
+            let id = sqlx::query_scalar::<_, i64>(
                 "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by, unit_cost)
-                 SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, pallet_id, ?, ?, unit_cost FROM lots WHERE id = ?",
+                 SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, pallet_id, ?, ?, unit_cost FROM lots WHERE id = ? RETURNING id",
             )
             .bind(lot_status::INCOMING)
             .bind(damaged)
             .bind(user_id)
             .bind(user_id)
             .bind(lot_id)
-            .execute(&mut *conn)
+            .fetch_one(&mut *conn)
             .await?
-            .last_insert_rowid();
+            ;
             for serial in &damaged_serial_ids {
                 query("UPDATE serials SET lot_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(id).bind(user_id).bind(serial).execute(&mut *conn).await?;
             }
@@ -443,17 +443,17 @@ pub async fn receive_extra(app: &AppState, load_id: i64, dto: &ExtraDto, user_id
     if crate::loads::pallet_scan_code_in_use(&code, &mut trans).await? {
         return Err(FlowError::Conflict(format!("Pallet {code} already exists")));
     }
-    let pallet_id = query("INSERT INTO pallets (scan_code, load_id, warehouse_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?)")
+    let pallet_id = sqlx::query_scalar::<_, i64>("INSERT INTO pallets (scan_code, load_id, warehouse_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?) RETURNING id")
         .bind(&code)
         .bind(load_id)
         .bind(load.warehouse_id)
         .bind(user_id)
         .bind(user_id)
-        .execute(&mut *trans)
+        .fetch_one(&mut *trans)
         .await?
-        .last_insert_rowid();
-    let lot_id = query(
-        "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        ;
+    let lot_id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(lot_status::RECEIVED)
     .bind(load.warehouse_id)
@@ -464,9 +464,9 @@ pub async fn receive_extra(app: &AppState, load_id: i64, dto: &ExtraDto, user_id
     .bind(pallet_id)
     .bind(user_id)
     .bind(user_id)
-    .execute(&mut *trans)
+    .fetch_one(&mut *trans)
     .await?
-    .last_insert_rowid();
+    ;
     if crate::serials::service::tracking_of(&mut trans, sku).await? == crate::serials::service::tracking::FULL {
         let serials = clean_serials(dto.serials.as_deref().unwrap_or_default());
         if serials.len() as i64 != dto.qty {
@@ -480,8 +480,8 @@ pub async fn receive_extra(app: &AppState, load_id: i64, dto: &ExtraDto, user_id
         .reason(UNEXPECTED)
         .note(format!("Load {load_id}: not on the ASN{}", note.as_deref().map(|n| format!(" ({n})")).unwrap_or_default()));
     ledger::record(&mut trans, &cause, &[], &after).await?;
-    let id = query(
-        "INSERT INTO receipt_extras (load_id, pallet_id, lot_id, warehouse_id, sku, qty, lot_code, best_by, note, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO receipt_extras (load_id, pallet_id, lot_id, warehouse_id, sku, qty, lot_code, best_by, note, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(load_id)
     .bind(pallet_id)
@@ -493,9 +493,9 @@ pub async fn receive_extra(app: &AppState, load_id: i64, dto: &ExtraDto, user_id
     .bind(dto.best_by)
     .bind(&note)
     .bind(user_id)
-    .execute(&mut *trans)
+    .fetch_one(&mut *trans)
     .await?
-    .last_insert_rowid();
+    ;
     query(
         "UPDATE loads SET status = CASE WHEN status IN ('SCHEDULED', 'IN_TRANSIT', 'AT_DOCK') THEN 'UNLOADING' ELSE status END,
             actual_delivery = COALESCE(actual_delivery, CURRENT_TIMESTAMP), updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",

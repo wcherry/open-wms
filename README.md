@@ -47,6 +47,24 @@ With Compose: `cp .env.example .env`, set `JWT_SECRET` (e.g. `openssl rand -hex 
 
 For production, run the release binary (`target/release/open-wms`) with `SEED_DEMO_DATA` unset.
 
+#### Platform settings (Group J)
+
+| Variable | What it does |
+|---|---|
+| `CONTROL_DATABASE_URL` | The control database listing tenants and platform admins (default `control.db` next to the main database). |
+| `TENANT_DATA_DIR` | Where new tenants' SQLite files go (default: next to the main database). |
+| `TENANT_IDLE_MINUTES` | Idle connections of non-default tenants close after this long (default 30). |
+| `PLATFORM_ADMIN_PASSWORD` | The password for `open-wms --create-platform-admin <username>`, which prints a TOTP secret for an authenticator app. The console is at `/platform`. |
+| `ARCHIVE_DIR` | Where archived history and ledger rows go (default an `archive` folder next to the database). |
+| `FCM_CREDENTIALS` | Path to a Firebase service account JSON file; turns on mobile push. Never commit it. |
+| `FCM_API_URL` | Overrides the FCM endpoint (tests). |
+| `ALLOW_PRIVATE_WEBHOOKS` | `true` lets webhooks reach private and loopback addresses (on-premises installs). |
+| `OIDC_SKIP_SIGNATURE_CHECK` | `true` skips the SSO ID token signature check, for a provider whose keys can't be read. |
+
+Upgrading to this release signs everyone out once (access tokens now last 5 minutes and are
+refreshed), and webhooks to private addresses stop until `ALLOW_PRIVATE_WEBHOOKS=true` is set.
+`JWT_EXPIRED_IN` and `JWT_MAXAGE` are no longer used.
+
 ### Database
 
 The schema is managed with [sqlx migrations](https://docs.rs/sqlx/latest/sqlx/macro.migrate.html),

@@ -2,7 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:mobile/components/notifications_card.dart';
-import 'package:mobile/model.dart';
+import 'package:mobile/api_models.dart' show NotificationFeed;
+import 'package:mobile/api_views.dart';
+import 'package:mobile/api_models.dart' as api show Notification;
 
 void main() {
   test('A feed is read with its unread count and entries', () {
@@ -21,8 +23,8 @@ void main() {
 
   testWidgets('Unread notifications are listed and can be marked read', (tester) async {
     var items = [
-      const AppNotification(id: 3, exceptionId: 9, warehouseId: 1, level: 0, code: 6, message: 'Lot 9 is too warm'),
-      AppNotification(id: 2, exceptionId: 8, warehouseId: 1, level: 1, code: 5, message: 'Old one', readAt: DateTime(2026)),
+      const api.Notification(id: 3, exceptionId: 9, warehouseId: 1, level: 0, code: 6, message: 'Lot 9 is too warm'),
+      api.Notification(id: 2, exceptionId: 8, warehouseId: 1, level: 1, code: 5, message: 'Old one', readAt: DateTime(2026)),
     ];
     final marked = <int>[];
     Future<NotificationFeed> load() async => NotificationFeed(unread: items.where((n) => !n.isRead).length, items: items);

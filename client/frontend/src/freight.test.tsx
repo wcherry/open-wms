@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
+import { renderWithQuery } from './testing';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
@@ -59,7 +60,7 @@ describe('freight documents', () => {
 
   it("lists every order's packing list on a load", async () => {
     const calls = mockApi();
-    render(<LoadPackingLists loadId={10} />);
+    renderWithQuery(<LoadPackingLists loadId={10} />);
     expect(await screen.findAllByTestId('packing-list')).toHaveLength(3);
     expect(calls.map((c) => c.url)).toContain('/api/orders/3/packing-list?loadId=10');
     expect(screen.getAllByText('LOT-A')).toHaveLength(3);

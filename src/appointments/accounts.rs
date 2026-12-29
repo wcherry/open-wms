@@ -85,7 +85,7 @@ async fn require_carrier_company(conn: &mut SqliteConnection, company_id: i64) -
 }
 
 /// A new single-use link for the user, ending any earlier one.
-async fn invite(conn: &mut SqliteConnection, user_id: i64, by: i64) -> FlowResult<(String, DateTime<Utc>)> {
+pub(crate) async fn invite(conn: &mut SqliteConnection, user_id: i64, by: i64) -> FlowResult<(String, DateTime<Utc>)> {
     let token = new_token();
     let expires = Utc::now() + Duration::hours(INVITATION_HOURS);
     query("UPDATE user_invitations SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL").bind(user_id).execute(&mut *conn).await?;
@@ -170,8 +170,8 @@ pub async fn post_user(path: web::Path<i64>, web::Json(dto): web::Json<InviteDto
         return Err(FlowError::Conflict("Another user has that email address".to_string()).into());
     }
     // A password nobody knows until the link is used
-    let id = query(
-        "INSERT INTO users (username, email_address, first_name, last_name, password, role, company_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO users (username, email_address, first_name, last_name, password, role, company_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(&email)
     .bind(&email)
@@ -182,10 +182,10 @@ pub async fn post_user(path: web::Path<i64>, web::Json(dto): web::Json<InviteDto
     .bind(company_id)
     .bind(user.user_id)
     .bind(user.user_id)
-    .execute(&mut *trans)
+    .fetch_one(&mut *trans)
     .await
     .map_err(internal)?
-    .last_insert_rowid();
+    ;
     let (token, expires_at) = invite(&mut trans, id, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     let emailed = send(&app, &email, &company, &token, &email).await;

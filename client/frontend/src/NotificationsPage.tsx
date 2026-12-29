@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useWarehouses } from './queries';
 import { Box, Button, ButtonBase, Chip, IconButton, Stack, TextField, Typography } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { useNavigate } from 'react-router';
-import { NotificationFeed, NotificationSubscription, Warehouse } from './schema';
+import type { NotificationFeed, Subscription as NotificationSubscription } from './api-types';
 import { api } from './service';
 import Page from './components/Page';
 import { DataTable, DateTime, EmptyState, ErrorAlert, PageHeader, Section, SelectField, StatusChip, WarehouseSelect, useNotify, type Column } from './ui';
@@ -22,30 +24,24 @@ type NewSubscription = { channel: string, target: string, warehouseId: number, m
 export default function NotificationsPage() {
   const notify = useNotify();
   const nav = useNavigate();
-  const [feed, setFeed] = useState<NotificationFeed>({ unread: 0, items: [] });
-  const [subscriptions, setSubscriptions] = useState<NotificationSubscription[]>([]);
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const queryClient = useQueryClient();
+  const feedQuery = useQuery({ queryKey: ['notifications'], queryFn: () => api<NotificationFeed>('GET', '/api/notifications') });
+  const subscriptionsQuery = useQuery({ queryKey: ['notification-subscriptions'], queryFn: () => api<NotificationSubscription[]>('GET', '/api/notifications/subscriptions') });
+  const warehousesQuery = useWarehouses();
+  const feed = feedQuery.data ?? { unread: 0, items: [] };
+  const subscriptions = subscriptionsQuery.data ?? [];
+  const warehouses = warehousesQuery.data ?? [];
   const [draft, setDraft] = useState<NewSubscription>({ channel: 'IN_APP', target: '', warehouseId: 0, maxLevel: 0 });
   const [error, setError] = useState<unknown>(null);
 
   const refresh = async () => {
-    try {
-      const [f, s] = await Promise.all([
-        api<NotificationFeed>('GET', '/api/notifications'),
-        api<NotificationSubscription[]>('GET', '/api/notifications/subscriptions'),
-      ]);
-      setFeed(f);
-      setSubscriptions(s);
-      window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
-    } catch (e) {
-      setError(e);
-    }
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+      queryClient.invalidateQueries({ queryKey: ['notification-subscriptions'] }),
+    ]);
+    window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
   };
-
-  useEffect(() => {
-    refresh();
-    api<Warehouse[]>('GET', '/api/warehouses').then(setWarehouses).catch(setError);
-  }, []);
+  const loadError = feedQuery.error ?? subscriptionsQuery.error ?? warehousesQuery.error;
 
   const act = async (call: () => Promise<unknown>, message?: string) => {
     try {
@@ -75,7 +71,7 @@ export default function NotificationsPage() {
     <Page>
       <PageHeader title="Notifications"
         actions={<Button disabled={feed.unread === 0} onClick={() => act(() => api('PUT', '/api/notifications/read-all'))}>Mark all read</Button>} />
-      <ErrorAlert error={error} onClose={() => setError(null)} sx={{ mb: 2 }} />
+      <ErrorAlert error={error ?? loadError} onClose={() => setError(null)} sx={{ mb: 2 }} />
 
       <Stack spacing={2}>
         <Section title={<>Feed {feed.unread > 0 && <Chip size="small" color="primary" label={`${feed.unread} unread`} />}</>}>

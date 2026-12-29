@@ -116,7 +116,7 @@ pub fn is_webhook_url(value: &str) -> bool {
 
 /// Checks a new subscription and saves it. Webhooks are admin only (they send warehouse data to
 /// another server).
-pub async fn add_subscription(dto: &SubscriptionDto, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<i64> {
+pub async fn add_subscription(dto: &SubscriptionDto, user: &AuthenticatedUser, pool: &SqlitePool, allow_private: bool) -> FlowResult<i64> {
     let channel = dto.channel.trim().to_uppercase();
     let target = dto.target.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
     if !(0..=1).contains(&dto.max_level) {
@@ -133,7 +133,10 @@ pub async fn add_subscription(dto: &SubscriptionDto, user: &AuthenticatedUser, p
                 return Err(FlowError::Invalid("Only users who manage integrations can add webhooks".to_string()));
             }
             match target {
-                Some(t) if is_webhook_url(&t) => Some(t),
+                Some(t) if is_webhook_url(&t) => {
+                    crate::net_guard::check(&t, allow_private).await.map_err(FlowError::Invalid)?;
+                    Some(t)
+                }
                 _ => return Err(FlowError::Invalid("A webhook needs an http:// or https:// URL".to_string())),
             }
         }
@@ -159,8 +162,8 @@ pub async fn add_subscription(dto: &SubscriptionDto, user: &AuthenticatedUser, p
     if duplicate {
         return Err(FlowError::Conflict("You already have that subscription".to_string()));
     }
-    Ok(query("INSERT INTO notification_subscriptions (user_id, warehouse_id, max_level, channel, target, created_by, updated_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?)")
+    Ok(sqlx::query_scalar::<_, i64>("INSERT INTO notification_subscriptions (user_id, warehouse_id, max_level, channel, target, created_by, updated_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id")
         .bind(user.user_id)
         .bind(dto.warehouse_id)
         .bind(dto.max_level)
@@ -168,9 +171,9 @@ pub async fn add_subscription(dto: &SubscriptionDto, user: &AuthenticatedUser, p
         .bind(&target)
         .bind(user.user_id)
         .bind(user.user_id)
-        .execute(pool)
+        .fetch_one(pool)
         .await?
-        .last_insert_rowid())
+        )
 }
 
 pub async fn remove_subscription(id: i64, user: &AuthenticatedUser, pool: &SqlitePool) -> FlowResult<()> {
@@ -243,12 +246,8 @@ async fn record_delivery(pool: &SqlitePool, subscription_id: i64, exception_id: 
     }
 }
 
-async fn send_webhook(url: &str, body: &serde_json::Value) -> Result<(), String> {
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(5))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())?;
+async fn send_webhook(url: &str, allow_private: bool, body: &serde_json::Value) -> Result<(), String> {
+    let client = crate::net_guard::client_for(url, allow_private, Duration::from_secs(5)).await?;
     let response = client.post(url).json(body).send().await.map_err(|e| e.to_string())?;
     if response.status().is_success() {
         Ok(())
@@ -308,7 +307,7 @@ pub(crate) async fn send_email_with(
 async fn deliver(app_state: &AppState, sub: &Subscription, exception_id: Option<i64>, ex: &Exception) -> Result<(), String> {
     let target = sub.target.clone().unwrap_or_default();
     let result = match sub.channel.as_str() {
-        channel::WEBHOOK => send_webhook(&target, &payload(exception_id.unwrap_or_default(), ex)).await,
+        channel::WEBHOOK => send_webhook(&target, app_state.config.allow_private_webhooks, &payload(exception_id.unwrap_or_default(), ex)).await,
         channel::EMAIL => {
             let code = ExceptionCode::from_i32(ex.code).map(|c| c.description()).unwrap_or("Exception");
             let level = if ex.level == 0 { "Error" } else { "Warning" };
@@ -355,6 +354,12 @@ pub async fn exception_raised(exception_id: i64, ex: &Exception, app_state: &App
                     .await;
                 if let Err(e) = added {
                     warn!("Couldn't add notification for user {}: {e}", sub.user_id);
+                }
+                // Errors also go to the user's phone (design.md §24.5): the kind of problem
+                // and a link, not the message itself.
+                if ex.level == 0 {
+                    let what = ExceptionCode::from_i32(ex.code).map(|c| c.description()).unwrap_or("An exception was raised");
+                    crate::push::notify(app_state, sub.user_id, crate::push::kind::EXCEPTION, "OpenWMS: new error", what, &format!("/exceptions?id={exception_id}"));
                 }
             }
         } else {

@@ -10,6 +10,8 @@ use super::{Schedule, Warehouse};
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, From)]
 #[serde(rename_all = "camelCase")]
 pub struct WarehouseDto {
+    /// Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+    #[schema(value_type = i64)]
     pub id: Option<i64>,
     pub name: String,
     #[serde(skip_serializing)]

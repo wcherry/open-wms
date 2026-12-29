@@ -89,6 +89,36 @@ void main() {
     expect(tokens.token, isNull, reason: 'a rejected token is forgotten');
   });
 
+  test('An expired access token is refreshed and the call sent again', () async {
+    final tokens = MemoryTokenStore();
+    final calls = <String>[];
+    final client = MockClient((request) async {
+      calls.add('${request.url.path} ${request.headers['Cookie']}');
+      if (request.url.path == '/api/auth/refresh') {
+        expect(jsonDecode(request.body), {'refreshToken': 'r1'});
+        return json({'status': 'success', 'token': 'new', 'refreshToken': 'r2', 'user': {}, 'permissions': [], 'tenant': 'default', 'expiresIn': 300});
+      }
+      return request.headers['Cookie'] == 'token=new' ? json({'ok': true}) : json({'message': 'Invalid token'}, 401);
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, tokens: tokens);
+    service.token = 'old';
+    service.refreshToken = 'r1';
+    expect(await service.sendOrQueue('PUT', '/api/pallets/4/putaway', body: {}, description: 'Put away'), {'ok': true});
+    expect(calls, ['/api/pallets/4/putaway token=old', '/api/auth/refresh token=old', '/api/pallets/4/putaway token=new']);
+    expect((tokens.token, tokens.refreshToken), ('new', 'r2'), reason: 'the new pair is saved');
+  });
+
+  test('A queue sent after the session ended is kept for the next sign-in', () async {
+    final queue = OfflineQueue.inMemory();
+    await queue.add(method: 'PUT', path: '/api/pallets/4/putaway', body: '{}', description: 'Put pallet 4 away');
+    final client = MockClient((_) async => json({'message': 'Sign in again'}, 401));
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: queue);
+    service.refreshToken = 'revoked';
+    expect(await service.flushQueue(), 0);
+    expect(queue.items.length, 1);
+    expect(queue.failures, isEmpty);
+  });
+
   test('Badge logins name the organization', () async {
     final client = MockClient((request) async {
       expect(request.headers['X-Tenant'], 'acme');
@@ -242,7 +272,7 @@ void main() {
         crossDocked = true;
         return json({'lanePalletId': 5, 'lanePalletScanCode': 'XD-P-1', 'pickIds': [1], 'plan': {}});
       }
-      if (request.url.path.endsWith('/putaway')) return json({'id': 3, 'name': 'Fresh Veggies', 'scanCode': 'LOC-1'});
+      if (request.url.path.endsWith('/putaway')) return json({'id': 3, 'name': 'Fresh Veggies', 'scanCode': 'LOC-1', 'capacity': 4, 'occupied': 0, 'warehouseId': 1});
       return json({
         'id': 4, 'scanCode': 'P-1', 'loadId': 2, 'loadType': 'RECEIVING', 'loadStatus': 'UNLOADING',
         'lots': [{'id': 1, 'sku': 'S', 'itemQty': crossDocked ? 30 : 40, 'status': 'RECEIVED'}],
@@ -315,7 +345,7 @@ void main() {
            'sampleQty': 4, 'checklist': ['Seal intact', 'No mould'], 'onFail': 'HOLD'},
         ]);
       }
-      if (request.url.path.endsWith('/putaway')) return json({'id': 8, 'name': 'QC cage', 'scanCode': 'QC-1'});
+      if (request.url.path.endsWith('/putaway')) return json({'id': 8, 'name': 'QC cage', 'scanCode': 'QC-1', 'capacity': 4, 'occupied': 0, 'warehouseId': 1});
       if (request.method == 'POST') {
         body = jsonDecode(request.body);
         return json({'id': 12, 'warehouseId': 1, 'lotId': 1, 'sku': 'S', 'sampleQty': 4, 'results': [], 'result': 'FAIL',

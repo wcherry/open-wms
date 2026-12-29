@@ -236,9 +236,9 @@ pub async fn save_template(conn: &mut SqliteConnection, id: Option<i64>, dto: &W
                 .await?;
             id
         }
-        None => query(
+        None => sqlx::query_scalar::<_, i64>(
             "INSERT INTO wave_templates (warehouse_id, name, strategy, carrier_company_id, ship_method, ship_within_days, max_priority, max_orders,
-                max_lines, cutoff_time, cluster_size, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                max_lines, cutoff_time, cluster_size, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(dto.warehouse_id)
         .bind(name)
@@ -253,9 +253,9 @@ pub async fn save_template(conn: &mut SqliteConnection, id: Option<i64>, dto: &W
         .bind(dto.cluster_size)
         .bind(user_id)
         .bind(user_id)
-        .execute(&mut *conn)
+        .fetch_one(&mut *conn)
         .await?
-        .last_insert_rowid(),
+        ,
     };
     find_template(conn, id).await
 }
@@ -547,9 +547,9 @@ pub async fn create_wave(conn: &mut SqliteConnection, dto: &WaveDto, user_id: i6
     if chosen.orders.is_empty() {
         return Err(FlowError::Invalid("No orders match: a wave takes orders planned onto open loads with something left to pick".to_string()));
     }
-    let id = query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO waves (warehouse_id, name, status, strategy, template_id, cutoff_at, cluster_size, created_by, updated_by)
-         VALUES (?, ?, 'PLANNED', ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, 'PLANNED', ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(rules.warehouse_id)
     .bind(&name)
@@ -559,9 +559,9 @@ pub async fn create_wave(conn: &mut SqliteConnection, dto: &WaveDto, user_id: i6
     .bind(cluster)
     .bind(user_id)
     .bind(user_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid();
+    ;
     for o in &chosen.orders {
         query("INSERT INTO wave_orders (wave_id, order_id) VALUES (?, ?)").bind(id).bind(o.order_id).execute(&mut *conn).await?;
     }

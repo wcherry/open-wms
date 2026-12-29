@@ -155,16 +155,16 @@ pub async fn save_issue_photo(issue_id: i64, content_type: &str, data: &[u8], us
         .execute(&mut *trans)
         .await
         .map_err(|err| IssueError::Db(err.into()))?;
-    let id = query("INSERT INTO maintenance_photos (issue_id, content_type, data, created_by, updated_by) VALUES (?, ?, ?, ?, ?)")
+    let id = sqlx::query_scalar::<_, i64>("INSERT INTO maintenance_photos (issue_id, content_type, data, created_by, updated_by) VALUES (?, ?, ?, ?, ?) RETURNING id")
         .bind(issue_id)
         .bind(content_type)
         .bind(data)
         .bind(user.user_id)
         .bind(user.user_id)
-        .execute(&mut *trans)
+        .fetch_one(&mut *trans)
         .await
         .map_err(|err| IssueError::Db(err.into()))?
-        .last_insert_rowid();
+        ;
     trans.commit().await.map_err(|err| IssueError::Db(err.into()))?;
     Ok(id)
 }

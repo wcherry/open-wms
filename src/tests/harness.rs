@@ -66,8 +66,6 @@ pub fn test_config() -> Config {
         database_url: "sqlite::memory:".to_string(),
         polling_interval_min: 60,
         jwt_secret: TEST_JWT_SECRET.to_string(),
-        jwt_expires_in_min: 60,
-        jwt_maxage_min: 90,
         allowed_origins: vec!["https://allowed.example".to_string()],
         cookie_secure: true,
         max_db_connections: 4,
@@ -81,6 +79,14 @@ pub fn test_config() -> Config {
         tenants: vec![],
         oidc: None,
         parcel: None,
+        // The tests' webhook receivers listen on 127.0.0.1; tests/integrations checks the block.
+        allow_private_webhooks: true,
+        // Each test state gets its own folder (test_state), so tests never share archive files.
+        archive_dir: std::env::temp_dir().join("open-wms-test-archive"),
+        push: None,
+        control_database_url: "sqlite::memory:".to_string(),
+        tenant_data_dir: std::env::temp_dir().join("open-wms-test-tenants"),
+        tenant_idle: std::time::Duration::from_secs(30 * 60),
     }
 }
 
@@ -88,7 +94,10 @@ pub fn test_config() -> Config {
 pub async fn test_state() -> AppState {
     let pool = test_pool().await;
     let settings = load_settings(&pool).await.expect("load settings");
-    AppState::new(pool, test_config(), settings)
+    let mut config = test_config();
+    config.archive_dir = config.archive_dir.join(uuid::Uuid::new_v4().simple().to_string());
+    config.tenant_data_dir = config.tenant_data_dir.join(uuid::Uuid::new_v4().simple().to_string());
+    AppState::new(pool, config, settings)
 }
 
 /// The app under test, with every route registered exactly as in `main`.

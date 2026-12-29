@@ -8,6 +8,9 @@
 //!
 //! The functions return SQL text for trusted, constant inputs (column names and numbers chosen by
 //! the code); never pass request data.
+//!
+//! Some helpers have no caller yet: they are ready for the queries the Postgres port moves here.
+#![allow(dead_code)]
 
 /// The current time.
 pub const NOW: &str = "CURRENT_TIMESTAMP";
@@ -39,6 +42,16 @@ pub fn list_agg(expr: &str) -> String {
 /// `INSERT` that skips a row breaking a unique constraint. Postgres: `INSERT ... ON CONFLICT DO NOTHING`.
 pub fn insert_ignore(table_and_columns: &str) -> String {
     format!("INSERT OR IGNORE INTO {table_and_columns}")
+}
+
+/// The day after a date or timestamp expression. Postgres: `(expr)::date + 1`.
+pub fn plus_one_day(expr: &str) -> String {
+    format!("datetime({expr}, '+1 day')")
+}
+
+/// The year of a timestamp, as an integer. Postgres: `EXTRACT(YEAR FROM expr)::int`.
+pub fn year_of(expr: &str) -> String {
+    format!("CAST(strftime('%Y', {expr}) AS INTEGER)")
 }
 
 #[cfg(test)]

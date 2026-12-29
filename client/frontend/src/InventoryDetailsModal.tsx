@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Box, Button, Tab, Tabs } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
-import { Inventory, Lot } from './schema';
+import type { ItemSummary as Inventory, Lot } from './api-types';
 import { api } from './service';
 import InventoryMovements from './InventoryMovements';
 import ItemUnits from './ItemUnits';

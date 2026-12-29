@@ -56,3 +56,26 @@ test('signing out ends the session', async ({ page }) => {
   await page.goto('/inventory');
   await expect(page).toHaveURL(/\/login/);
 });
+
+test('an expired access token is refreshed without signing in again', async ({ page, context }) => {
+  // A fresh sign-in, so the shared saved state's refresh token is never spent.
+  await context.clearCookies();
+  await page.goto('/login');
+  await page.getByLabel('Username').fill('admin');
+  await page.getByLabel('Password').fill(password());
+  await page.getByRole('button', { name: 'Submit' }).click();
+  await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
+  const refresh = (await context.cookies()).find((c) => c.name === 'refresh_token');
+  expect(refresh?.httpOnly).toBe(true);
+  expect(refresh?.path).toBe('/api/auth');
+  // The access token is gone (as if it expired): the next call is refused, refreshed and retried.
+  const others = (await context.cookies()).filter((c) => c.name !== 'token');
+  await context.clearCookies();
+  await context.addCookies(others);
+  const refreshed = page.waitForResponse((r) => r.url().endsWith('/api/auth/refresh') && r.status() === 200);
+  await page.goto('/inventory');
+  await refreshed;
+  await expect(page).toHaveURL(/\/inventory$/);
+  await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
+  expect((await context.cookies()).some((c) => c.name === 'token')).toBe(true);
+});

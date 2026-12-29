@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Button, FormControlLabel, Grid, Switch } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
-import { Load } from './schema';
+import type { Load } from './api-types';
 import { api } from './service';
 import LoadDetailsModal from './LoadDetailsModal';
 import CreateLoadModal from './CreateLoadModal';

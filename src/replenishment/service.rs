@@ -150,8 +150,8 @@ async fn validate(conn: &mut SqliteConnection, dto: &PickFaceDto, except: Option
 
 pub async fn create_face(conn: &mut SqliteConnection, dto: &PickFaceDto, user_id: i64) -> FlowResult<i64> {
     let (warehouse_id, sku, min, max, replenish_uom) = validate(&mut *conn, dto, None).await?;
-    Ok(query(
-        "INSERT INTO pick_faces (warehouse_id, storage_id, sku, min_qty, max_qty, replenish_uom, active, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    Ok(sqlx::query_scalar::<_, i64>(
+        "INSERT INTO pick_faces (warehouse_id, storage_id, sku, min_qty, max_qty, replenish_uom, active, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(warehouse_id)
     .bind(dto.storage_id)
@@ -162,9 +162,9 @@ pub async fn create_face(conn: &mut SqliteConnection, dto: &PickFaceDto, user_id
     .bind(dto.active.unwrap_or(true))
     .bind(user_id)
     .bind(user_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid())
+    )
 }
 
 pub async fn update_face(conn: &mut SqliteConnection, id: i64, dto: &PickFaceDto, user_id: i64) -> FlowResult<()> {

@@ -146,8 +146,8 @@ fn params_json(dto: &ReportViewDto) -> String {
 
 pub async fn create_view(app: &AppState, conn: &mut SqliteConnection, user: &AuthenticatedUser, dto: &ReportViewDto) -> FlowResult<i64> {
     check_view(app, user, dto)?;
-    let id = query(
-        "INSERT INTO report_views (report_id, name, params, columns, sort_column, sort_desc, owner_id, shared) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO report_views (report_id, name, params, columns, sort_column, sort_desc, owner_id, shared) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(&dto.report_id)
     .bind(dto.name.trim())
@@ -157,9 +157,9 @@ pub async fn create_view(app: &AppState, conn: &mut SqliteConnection, user: &Aut
     .bind(dto.sort_desc)
     .bind(user.user_id)
     .bind(dto.shared)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid();
+    ;
     Ok(id)
 }
 
@@ -423,9 +423,9 @@ pub async fn get_schedule(app: &AppState, conn: &mut SqliteConnection, id: i64) 
 pub async fn create_schedule(app: &AppState, conn: &mut SqliteConnection, user: &AuthenticatedUser, dto: &ReportScheduleDto) -> FlowResult<i64> {
     let c = check_schedule(conn, user, dto).await?;
     let next = if dto.active { next_run(app, dto.warehouse_id, &c.frequency, c.weekday, c.month_day, &c.run_time, Utc::now()).map(db_time) } else { None };
-    Ok(query(
+    Ok(sqlx::query_scalar::<_, i64>(
         "INSERT INTO report_schedules (view_id, format, frequency, weekday, month_day, run_time, warehouse_id, recipients, owner_id, active, next_run_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(dto.view_id)
     .bind(&c.format)
@@ -438,9 +438,9 @@ pub async fn create_schedule(app: &AppState, conn: &mut SqliteConnection, user: 
     .bind(user.user_id)
     .bind(dto.active)
     .bind(next)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid())
+    )
 }
 
 pub async fn update_schedule(app: &AppState, conn: &mut SqliteConnection, user: &AuthenticatedUser, id: i64, dto: &ReportScheduleDto) -> FlowResult<()> {
@@ -545,7 +545,7 @@ pub async fn run_schedule(app: &AppState, id: i64, attempt: i64) -> FlowResult<R
     let mut conn = app.pool.acquire().await?;
     let s = get_schedule(app, &mut conn, id).await?;
     // The run is recorded first, so a download kept for it can refer to it.
-    let run_id = query("INSERT INTO report_runs (schedule_id, attempt, status) VALUES (?, ?, 'FAILED')").bind(id).bind(attempt).execute(&mut *conn).await?.last_insert_rowid();
+    let run_id = sqlx::query_scalar::<_, i64>("INSERT INTO report_runs (schedule_id, attempt, status) VALUES (?, ?, 'FAILED') RETURNING id").bind(id).bind(attempt).fetch_one(&mut *conn).await?;
     let (status, rows, sent, skipped, error) = match build_and_send(app, &mut conn, &s, run_id).await {
         Ok(o) => o,
         Err(e) => ("FAILED".to_string(), 0, vec![], vec![], Some(e)),

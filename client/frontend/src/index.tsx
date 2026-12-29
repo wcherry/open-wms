@@ -5,6 +5,10 @@ import '@fontsource-variable/space-grotesk';
 import './index.css';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
+import { installTokenRefresh } from './session';
+
+// Short-lived access tokens: refresh and retry on a 401 (design.md §24.1).
+installTokenRefresh();
 
 const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement);
 root.render(

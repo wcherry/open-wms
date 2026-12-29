@@ -6,8 +6,10 @@
 //!    signed cookie and redirects to the provider.
 //! 2. The provider sends the browser to `GET /api/sso/callback?code&state`. The state must match
 //!    the cookie; the code is exchanged at the token endpoint (with the client secret and the
-//!    verifier). The ID token comes straight from the provider over TLS, so its issuer, audience,
-//!    expiry and nonce are checked rather than its signature (OpenID Connect Core §3.1.3.7).
+//!    verifier). The ID token's signature is checked against the provider's keys (`jwks_uri`,
+//!    RS256 or ES256; design.md §24.2), then its issuer, audience, expiry and nonce.
+//!    `OIDC_SKIP_SIGNATURE_CHECK` turns the signature check off for a provider whose keys can't be
+//!    read. The discovery document and the keys are cached.
 //! 3. The user is found by their provider subject, else by verified email (and linked), else
 //!    created with the `user` role if `OIDC_AUTO_CREATE` is on. The usual login cookie is set and
 //!    the browser goes to `/login?sso=1`, where the web app reads `/api/me`.
@@ -51,12 +53,79 @@ struct PendingLogin {
     exp: usize,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 struct Discovery {
     issuer: String,
     authorization_endpoint: String,
     token_endpoint: String,
     userinfo_endpoint: Option<String>,
+    jwks_uri: Option<String>,
+}
+
+/// What a sign-in that fails the signature check is told.
+const UNVERIFIED: &str = "The sign-in couldn't be verified";
+
+/// Discovery documents by issuer, with when they were fetched.
+static DISCOVERY: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (Discovery, std::time::Instant)>>> = std::sync::LazyLock::new(Default::default);
+
+/// The provider's keys by `jwks_uri`: the set, and when a token last made us fetch it again for a
+/// key id it didn't have.
+static KEYS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (jsonwebtoken::jwk::JwkSet, Option<std::time::Instant>)>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// Keys are fetched again for an unknown key id at most this often.
+const KEY_REFETCH_SECS: u64 = 60;
+
+async fn fetch_keys(uri: &str) -> Result<jsonwebtoken::jwk::JwkSet, String> {
+    let response = http_client()?.get(uri).send().await.map_err(|e| format!("Couldn't reach the identity provider's keys: {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("The identity provider's keys answered {}", response.status()));
+    }
+    response.json().await.map_err(|e| format!("The identity provider's keys are invalid: {e}"))
+}
+
+/// The key that signed a token: from the cache, or fetched when the token names a key id the
+/// cache doesn't have (the provider rotated its keys).
+async fn signing_key(uri: &str, kid: Option<&str>) -> Result<jsonwebtoken::jwk::Jwk, String> {
+    let find = |set: &jsonwebtoken::jwk::JwkSet| match kid {
+        Some(kid) => set.find(kid).cloned(),
+        None if set.keys.len() == 1 => set.keys.first().cloned(),
+        None => None,
+    };
+    let cached = KEYS.lock().unwrap_or_else(|p| p.into_inner()).get(uri).cloned();
+    let refetch = match &cached {
+        Some((set, _)) if find(set).is_some() => return Ok(find(set).expect("just found")),
+        Some((_, Some(at))) => at.elapsed().as_secs() >= KEY_REFETCH_SECS,
+        _ => true,
+    };
+    if !refetch {
+        return Err(format!("{UNVERIFIED}: the token names a key the provider doesn't publish"));
+    }
+    let set = fetch_keys(uri).await?;
+    let found = find(&set);
+    let refetched = cached.is_some().then(std::time::Instant::now);
+    KEYS.lock().unwrap_or_else(|p| p.into_inner()).insert(uri.to_string(), (set, refetched));
+    found.ok_or_else(|| format!("{UNVERIFIED}: the token names a key the provider doesn't publish"))
+}
+
+/// Checks an ID token's signature against the provider's published keys. Only RS256 and ES256 are
+/// accepted: an unsigned (`alg: none`) or HMAC-signed token is refused.
+async fn verify_signature(id_token: &str, jwks_uri: Option<&str>) -> Result<(), String> {
+    use jsonwebtoken::Algorithm;
+    let header = jsonwebtoken::decode_header(id_token).map_err(|_| format!("{UNVERIFIED}: the token isn't signed"))?;
+    if !matches!(header.alg, Algorithm::RS256 | Algorithm::ES256) {
+        return Err(format!("{UNVERIFIED}: tokens signed with {:?} aren't accepted", header.alg));
+    }
+    let uri = jwks_uri.ok_or_else(|| format!("{UNVERIFIED}: the identity provider publishes no keys (jwks_uri)"))?;
+    let jwk = signing_key(uri, header.kid.as_deref()).await?;
+    let key = DecodingKey::from_jwk(&jwk).map_err(|e| format!("{UNVERIFIED}: {e}"))?;
+    let mut validation = Validation::new(header.alg);
+    // The claims are checked by check_id_token.
+    validation.validate_exp = false;
+    validation.validate_aud = false;
+    validation.required_spec_claims.clear();
+    decode::<serde_json::Value>(id_token, &key, &validation).map_err(|_| format!("{UNVERIFIED}: the signature doesn't match"))?;
+    Ok(())
 }
 
 #[derive(Debug, Deserialize)]
@@ -127,7 +196,20 @@ fn http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|e| e.to_string())
 }
 
-async fn discover(oidc: &OidcConfig) -> Result<Discovery, String> {
+/// The provider's discovery document, cached for `oidc_discovery_cache_minutes` (60).
+async fn discover(oidc: &OidcConfig, app_state: &AppState) -> Result<Discovery, String> {
+    let minutes = app_state.get_setting_as_i64_or_default(0, "oidc_discovery_cache_minutes", 60).max(0) as u64;
+    if let Some((doc, at)) = DISCOVERY.lock().unwrap_or_else(|p| p.into_inner()).get(&oidc.issuer) {
+        if at.elapsed().as_secs() < minutes * 60 {
+            return Ok(doc.clone());
+        }
+    }
+    let doc = fetch_discovery(oidc).await?;
+    DISCOVERY.lock().unwrap_or_else(|p| p.into_inner()).insert(oidc.issuer.clone(), (doc.clone(), std::time::Instant::now()));
+    Ok(doc)
+}
+
+async fn fetch_discovery(oidc: &OidcConfig) -> Result<Discovery, String> {
     let url = format!("{}/.well-known/openid-configuration", oidc.issuer);
     let response = http_client()?.get(&url).send().await.map_err(|e| format!("Couldn't reach the identity provider: {e}"))?;
     if !response.status().is_success() {
@@ -186,7 +268,7 @@ pub async fn get_sso_login(
     if tenant != tenancy::DEFAULT_TENANT && registry.as_ref().and_then(|r| r.get(&tenant)).is_none() {
         return Err(ServiceError::BadRequest(format!("Unknown tenant {tenant}")).into());
     }
-    let discovery = match discover(&oidc).await {
+    let discovery = match discover(&oidc, &app_state).await {
         Ok(d) => d,
         Err(e) => return Ok(fail(&e)),
     };
@@ -239,6 +321,9 @@ async fn exchange_code(oidc: &OidcConfig, discovery: &Discovery, code: &str, pen
     }
     let tokens: TokenResponse = response.json().await.map_err(|e| format!("The identity provider's answer is invalid: {e}"))?;
     let id_token = tokens.id_token.ok_or("The identity provider sent no ID token")?;
+    if !oidc.skip_signature_check {
+        verify_signature(&id_token, discovery.jwks_uri.as_deref()).await?;
+    }
     let mut claims = check_id_token(&id_token, oidc, &discovery.issuer, &pending.nonce)?;
 
     // Some providers put the email only in userinfo.
@@ -296,17 +381,17 @@ pub async fn find_or_link_user(claims: &IdClaims, auto_create: bool, pool: &sqlx
     let username = format!("{}-{}", base.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.').take(48).collect::<String>(), &uuid::Uuid::new_v4().simple().to_string()[..6]);
     // A random password nobody knows: the account signs in through the provider.
     let password = crate::auth::service::hash_secret(&random_token());
-    let id = sqlx::query("INSERT INTO users (username, email_address, first_name, last_name, password, role, sso_subject) VALUES (?, ?, ?, ?, ?, 'user', ?)")
+    let id = sqlx::query_scalar::<_, i64>("INSERT INTO users (username, email_address, first_name, last_name, password, role, sso_subject) VALUES (?, ?, ?, ?, ?, 'user', ?) RETURNING id")
         .bind(&username)
         .bind(email)
         .bind(claims.given_name.clone().unwrap_or_default())
         .bind(claims.family_name.clone().unwrap_or_default())
         .bind(password)
         .bind(&subject)
-        .execute(pool)
+        .fetch_one(pool)
         .await
         .map_err(db)?
-        .last_insert_rowid();
+        ;
     info!("Created user {id} ({username}) from single sign-on");
     sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {USER_COLUMNS} FROM users WHERE id = ?"))).bind(id).fetch_one(pool).await.map_err(db)
 }
@@ -350,7 +435,7 @@ pub async fn get_sso_callback(
         }
     };
 
-    let discovery = match discover(&oidc).await {
+    let discovery = match discover(&oidc, &app_state).await {
         Ok(d) => d,
         Err(e) => return Ok(fail(&e)),
     };
@@ -367,7 +452,7 @@ pub async fn get_sso_callback(
         .map_err(|e| ServiceError::InternalServerError(e.to_string()))?;
 
     // The usual login cookie, then back to the web app.
-    let login = crate::auth::login_response(user, &state).await?;
+    let login = crate::auth::login_response(user, &state, crate::auth::sessions::WEB, None).await?;
     let mut response = redirect("/login?sso=1");
     for cookie in login.cookies() {
         response.add_cookie(&cookie.into_owned()).map_err(|e| ServiceError::InternalServerError(e.to_string()))?;

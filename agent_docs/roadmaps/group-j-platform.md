@@ -14,7 +14,9 @@ It adds one item found since: blocking webhooks to private addresses (KI-46), wh
 
 It sets the build order, what each step changes, how each is tested, and what "done" means. It follows the Group [A](group-a-outbound.md) to [I](group-i-hardware-automation.md) roadmaps. Group G (3PL) is not planned.
 
-**Status and decisions (2026-12-14):** not started. Every decision in section 6 is made:
+**Status (2026-12-24):** J1 to J6 done on `feat/platform`; J7 groundwork only (`RETURNING id`, the ratcheting SQL guard). Postgres migrations, the engine switch, the CI job and the copy tool remain (design.md §24.7).
+
+**Decisions (2026-12-14):** every decision in section 6 is made:
 - **D1:** Postgres runs **alongside SQLite**, chosen by `DATABASE_URL`; CI runs both.
 - **D2:** the Postgres port comes **last**, with a guard against new SQLite-only SQL landing early.
 - **D3:** role changes take effect through **short-lived access tokens with refresh tokens**.

@@ -16,6 +16,7 @@ use service::*;
 use domain::*;
 
 pub use service::find_all_inventory;
+pub use domain::ItemSummary;
 
 ///
 /// Get all loads
@@ -137,6 +138,7 @@ pub async fn patch_items(
         ("page" = Option<i64>, Query, description = "From 0"),
         ("pageSize" = Option<i64>, Query, description = "1 to 500, default 50"),
         ("format" = Option<String>, Query, description = "csv: every matching row (up to 100,000), with costs, for the ERP; needs VIEW_FINANCIALS"),
+        ("includeArchive" = Option<bool>, Query, description = "Also rows moved to the archive (design.md §24.3); needs MANAGE_SETTINGS, and is slower"),
     ),
     responses(
         (status = 200, body = Vec<ledger::InventoryTransaction>, description = "One page of ledger rows; the x-total_count header holds the number matching the filter"),
@@ -152,6 +154,10 @@ pub async fn get_inventory_transactions(
     let csv = crate::reports::wants_csv(&query);
     if csv {
         crate::auth::rbac::require(&jwt, crate::auth::rbac::Permission::ViewFinancials)?;
+    }
+    let include_archive = query.get("includeArchive").is_some_and(|v| v == "true");
+    if include_archive {
+        crate::auth::rbac::require(&jwt, crate::auth::rbac::Permission::ManageSettings)?;
     }
     let text = |key: &str| query.get(key).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     let txn_type = text("type").map(|t| t.to_uppercase());
@@ -178,8 +184,12 @@ pub async fn get_inventory_transactions(
         to: day("to")?,
     };
     if csv {
-        let (rows, _) = ledger::find_transactions(&app_state.pool, &filter, 0, 100_000)
-            .await
+        let found = if include_archive {
+            ledger::find_transactions_with_archive(&app_state, &filter, 0, 100_000, 100_000).await
+        } else {
+            ledger::find_transactions(&app_state.pool, &filter, 0, 100_000).await
+        };
+        let (rows, _) = found
             .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
         let mut body = crate::reports::csv_row(
             &["Id", "When", "Warehouse", "Type", "SKU", "Lot", "Qty change", "Unit cost", "Extended cost", "From", "To", "Reason", "Ref type", "Ref id"].map(String::from),
@@ -210,8 +220,12 @@ pub async fn get_inventory_transactions(
     if !(1..=500).contains(&page_size) {
         return Err(ServiceError::BadRequest(format!("pageSize must be 1 to 500: {page_size}")).into());
     }
-    let (rows, total) = ledger::find_transactions(&app_state.pool, &filter, page, page_size)
-        .await
+    let found = if include_archive {
+        ledger::find_transactions_with_archive(&app_state, &filter, page, page_size, 100_000).await
+    } else {
+        ledger::find_transactions(&app_state.pool, &filter, page, page_size).await
+    };
+    let (rows, total) = found
         .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
     Ok(HttpResponse::Ok().append_header(("x-total_count", total)).json(rows))
 }

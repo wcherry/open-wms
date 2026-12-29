@@ -546,9 +546,9 @@ pub async fn create_run(conn: &mut SqliteConnection, app: &AppState, dto: &Slott
             .bind(dto.warehouse_id)
             .execute(&mut *conn)
             .await?;
-        query(
+        sqlx::query_scalar::<_, i64>(
             "INSERT INTO slotting_runs (warehouse_id, scope, cost_mode, settings, moves, expected_saving, cost_before, cost_after, golden_a_before, golden_a_after, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(dto.warehouse_id)
         .bind(&scope)
@@ -561,9 +561,9 @@ pub async fn create_run(conn: &mut SqliteConnection, app: &AppState, dto: &Slott
         .bind(golden(&before_slots))
         .bind(golden(&after))
         .bind(user_id)
-        .execute(&mut *conn)
+        .fetch_one(&mut *conn)
         .await?
-        .last_insert_rowid()
+        
     };
     let name = |id: i64| by_id.get(&id).map(|l| l.name.clone()).unwrap_or_default();
     let who = |x: &Slot| format!("{} ({}, {} picks)", x.sku, class(&x.sku), x.velocity);
@@ -592,9 +592,9 @@ pub async fn create_run(conn: &mut SqliteConnection, app: &AppState, dto: &Slott
 }
 
 async fn insert_move(conn: &mut SqliteConnection, run_id: i64, x: &Slot, to: i64, to_cost: f64, saving: f64, reason: &str) -> FlowResult<i64> {
-    Ok(query(
+    Ok(sqlx::query_scalar::<_, i64>(
         "INSERT INTO slotting_moves (run_id, sku, face_id, from_storage_id, to_storage_id, qty, velocity, from_cost, to_cost, travel_saving, reason)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(run_id)
     .bind(&x.sku)
@@ -607,9 +607,9 @@ async fn insert_move(conn: &mut SqliteConnection, run_id: i64, x: &Slot, to: i64
     .bind(to_cost)
     .bind((saving * 10.0).round() / 10.0)
     .bind(reason)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid())
+    )
 }
 
 /// A proposed (or done) move.

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { TextField, Typography } from '@mui/material';
-import { WorkerSummary } from './schema';
+import type { WorkerSummary } from './api-types';
 import { api } from './service';
 import QRCode from './components/QRCode';
 import { FormDialog, useNotify } from './ui';

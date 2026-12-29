@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Timesheet } from './schema';
+import type { TimesheetDto as Timesheet } from './api-types';
 import { api } from './service';
 import Page from './components/Page';
 import { addDays, localToday } from './zonedTime';

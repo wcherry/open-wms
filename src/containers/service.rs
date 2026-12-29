@@ -194,14 +194,14 @@ pub async fn create(conn: &mut SqliteConnection, dto: &NewContainersDto, user_id
         .unwrap_or_else(|| "0000000".to_string());
     let mut ids = Vec::new();
     for _ in 0..count {
-        let id = query("INSERT INTO pallets (scan_code, warehouse_id, container_type, created_by, updated_by) VALUES ('', ?, ?, ?, ?)")
+        let id = sqlx::query_scalar::<_, i64>("INSERT INTO pallets (scan_code, warehouse_id, container_type, created_by, updated_by) VALUES ('', ?, ?, ?, ?) RETURNING id")
             .bind(dto.warehouse_id)
             .bind(&kind)
             .bind(user_id)
             .bind(user_id)
-            .execute(&mut *conn)
+            .fetch_one(&mut *conn)
             .await?
-            .last_insert_rowid();
+            ;
         query("UPDATE pallets SET scan_code = ? WHERE id = ?").bind(sscc(LPN_EXTENSION, prefix.trim(), id)?).bind(id).execute(&mut *conn).await?;
         ids.push(id);
     }

@@ -249,34 +249,99 @@ async fn a_token_from_another_tenant_is_refused() {
 
 // ------------------------------------------------------------------------------ SSO
 
+fn b64(v: &[u8]) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(v)
+}
+
 fn unsigned_jwt(claims: &Value) -> String {
-    let b64 = |v: &[u8]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(v);
     format!("{}.{}.", b64(br#"{"alg":"none"}"#), b64(claims.to_string().as_bytes()))
+}
+
+/// An ES256 signing key made for the test run (no key is kept in the repository), and its public
+/// JWK.
+#[derive(Clone)]
+struct IdpKey {
+    kid: String,
+    pkcs8: Vec<u8>,
+    jwk: Value,
+}
+
+fn es256_key(kid: &str) -> IdpKey {
+    use aws_lc_rs::rand::SystemRandom;
+    use aws_lc_rs::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_FIXED_SIGNING};
+    let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &SystemRandom::new()).unwrap();
+    let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref()).unwrap();
+    let point = pair.public_key().as_ref().to_vec(); // 0x04 || x || y
+    let jwk = json!({"kty": "EC", "crv": "P-256", "kid": kid, "alg": "ES256", "use": "sig", "x": b64(&point[1..33]), "y": b64(&point[33..65])});
+    IdpKey { kid: kid.to_string(), pkcs8: pkcs8.as_ref().to_vec(), jwk }
+}
+
+fn signed_jwt(claims: &Value, key: &IdpKey) -> String {
+    let mut header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::ES256);
+    header.kid = Some(key.kid.clone());
+    jsonwebtoken::encode(&header, claims, &jsonwebtoken::EncodingKey::from_ec_der(&key.pkcs8)).unwrap()
+}
+
+/// How the mock provider makes its ID tokens.
+#[derive(Clone)]
+enum IdToken {
+    /// Signed with the key it publishes.
+    Signed,
+    /// Unsigned (`alg: none`).
+    Unsigned,
+    /// Signed with a key it doesn't publish, under the published key's id.
+    WrongKey,
+    /// Signed, then the email changed.
+    Tampered,
+}
+
+struct Idp {
+    base: String,
+    /// Published keys; the last one signs.
+    keys: Vec<IdpKey>,
+    mode: IdToken,
+    discovery_hits: usize,
 }
 
 /// A mock identity provider. The test passes the nonce as the code, so the token endpoint can
 /// put it in the ID token; the email comes from `email`.
 fn mock_idp(email: &'static str) -> String {
-    let base = Arc::new(Mutex::new(String::new()));
-    let b = base.clone();
+    mock_idp_with(email).0
+}
+
+fn mock_idp_with(email: &'static str) -> (String, Arc<Mutex<Idp>>) {
+    let idp = Arc::new(Mutex::new(Idp { base: String::new(), keys: vec![es256_key("k1")], mode: IdToken::Signed, discovery_hits: 0 }));
+    let (a, b, c) = (idp.clone(), idp.clone(), idp.clone());
     let url = serve(move |cfg| {
-        let b = b.clone();
-        let b2 = b.clone();
+        let (a, b, c) = (a.clone(), b.clone(), c.clone());
         cfg.route(
             "/.well-known/openid-configuration",
             web::get().to(move || {
-                let base = b.lock().unwrap().clone();
+                let mut idp = a.lock().unwrap();
+                idp.discovery_hits += 1;
+                let base = idp.base.clone();
                 async move {
                     HttpResponse::Ok().json(json!({
                         "issuer": base, "authorization_endpoint": format!("{base}/authorize"), "token_endpoint": format!("{base}/token"),
+                        "jwks_uri": format!("{base}/jwks"),
                     }))
                 }
             }),
         )
         .route(
+            "/jwks",
+            web::get().to(move || {
+                let keys: Vec<Value> = b.lock().unwrap().keys.iter().map(|k| k.jwk.clone()).collect();
+                async move { HttpResponse::Ok().json(json!({ "keys": keys })) }
+            }),
+        )
+        .route(
             "/token",
             web::post().to(move |form: web::Form<std::collections::HashMap<String, String>>| {
-                let base = b2.lock().unwrap().clone();
+                let (base, key, mode) = {
+                    let idp = c.lock().unwrap();
+                    (idp.base.clone(), idp.keys.last().unwrap().clone(), idp.mode.clone())
+                };
                 async move {
                     if form.get("client_secret").map(String::as_str) != Some("s3cret") || form.get("code_verifier").is_none_or(|v| v.len() < 43) {
                         return HttpResponse::BadRequest().finish();
@@ -285,13 +350,26 @@ fn mock_idp(email: &'static str) -> String {
                         "iss": base, "sub": "idp-42", "aud": "owms", "exp": chrono::Utc::now().timestamp() + 300,
                         "nonce": form["code"], "email": email, "email_verified": true, "given_name": "Sso", "family_name": "User",
                     });
-                    HttpResponse::Ok().json(json!({ "id_token": unsigned_jwt(&claims), "access_token": "at" }))
+                    let id_token = match mode {
+                        IdToken::Signed => signed_jwt(&claims, &key),
+                        IdToken::Unsigned => unsigned_jwt(&claims),
+                        IdToken::WrongKey => signed_jwt(&claims, &IdpKey { kid: key.kid.clone(), ..es256_key("other") }),
+                        IdToken::Tampered => {
+                            let token = signed_jwt(&claims, &key);
+                            let mut parts: Vec<String> = token.split('.').map(str::to_string).collect();
+                            let mut forged = claims.clone();
+                            forged["email"] = json!("admin@dev.null");
+                            parts[1] = b64(forged.to_string().as_bytes());
+                            parts.join(".")
+                        }
+                    };
+                    HttpResponse::Ok().json(json!({ "id_token": id_token, "access_token": "at" }))
                 }
             }),
         );
     });
-    *base.lock().unwrap() = url.clone();
-    url
+    idp.lock().unwrap().base = url.clone();
+    (url, idp)
 }
 
 fn with_sso(mut state: AppState, issuer: &str, auto_create: bool) -> AppState {
@@ -302,6 +380,7 @@ fn with_sso(mut state: AppState, issuer: &str, auto_create: bool) -> AppState {
         redirect_url: "http://127.0.0.1/api/sso/callback".to_string(),
         label: "Sign in with Test IdP".to_string(),
         auto_create,
+        skip_signature_check: false,
     });
     state
 }
@@ -375,6 +454,44 @@ async fn single_sign_on_creates_accounts_only_when_allowed() {
 }
 
 #[actix_web::test]
+async fn single_sign_on_checks_the_id_token_signature() {
+    let (issuer, idp) = mock_idp_with("someone@dev.null");
+    let state = with_sso(test_state().await, &issuer, true);
+    let app = test_app(&state).await;
+
+    let (to, token) = sso_sign_in(&app, false).await;
+    assert_eq!(to, "/login?sso=1", "a token signed by the provider's key signs in");
+    assert!(token.is_some());
+
+    for (mode, why) in [(IdToken::Unsigned, "isn't signed"), (IdToken::WrongKey, "doesn't match"), (IdToken::Tampered, "doesn't match")] {
+        idp.lock().unwrap().mode = mode;
+        let (to, token) = sso_sign_in(&app, false).await;
+        let error = query_param(&format!("http://x{to}"), "sso_error");
+        assert!(error.starts_with("The sign-in couldn't be verified") && error.contains(why), "{error}");
+        assert!(token.is_none());
+    }
+
+    // The provider rotates its key: the new key id is fetched once.
+    {
+        let mut idp = idp.lock().unwrap();
+        idp.mode = IdToken::Signed;
+        idp.keys.push(es256_key("k2"));
+    }
+    let (to, _) = sso_sign_in(&app, false).await;
+    assert_eq!(to, "/login?sso=1", "a rotated key is fetched");
+    // The discovery document was cached: fetched once for all six sign-ins.
+    assert_eq!(idp.lock().unwrap().discovery_hits, 1);
+
+    // OIDC_SKIP_SIGNATURE_CHECK lets an unsigned token through.
+    idp.lock().unwrap().mode = IdToken::Unsigned;
+    let mut state = state.clone();
+    state.config.oidc.as_mut().unwrap().skip_signature_check = true;
+    let app = test_app(&state).await;
+    let (to, _) = sso_sign_in(&app, false).await;
+    assert_eq!(to, "/login?sso=1");
+}
+
+#[actix_web::test]
 async fn single_sign_on_is_off_without_configuration() {
     let state = test_state().await;
     let app = test_app(&state).await;
@@ -407,6 +524,36 @@ pub(super) fn mock_receiver() -> (String, Received) {
         );
     });
     (format!("{url}/hook"), received)
+}
+
+#[actix_web::test]
+async fn webhooks_to_internal_addresses_are_refused() {
+    let mut state = test_state().await;
+    state.config.allow_private_webhooks = false;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let (hook_url, received) = mock_receiver();
+
+    // On save: loopback, private, metadata, and names that resolve inside.
+    for url in [hook_url.as_str(), "http://10.0.0.5/hook", "http://169.254.169.254/latest/meta-data", "http://localhost:9/hook", "http://[::1]/hook"] {
+        let body = call(&app, test::TestRequest::post().uri("/api/integrations/webhooks").set_json(json!({"name": "ERP", "url": url, "events": ["load.created"]})), &admin, StatusCode::BAD_REQUEST).await;
+        assert!(body["message"].as_str().unwrap().contains("internal address"), "{url}: {body}");
+    }
+    let body = call(&app, test::TestRequest::post().uri("/api/notifications/subscriptions").set_json(json!({"channel": "WEBHOOK", "target": hook_url, "maxLevel": 0})), &admin, StatusCode::BAD_REQUEST).await;
+    assert!(body["message"].as_str().unwrap().contains("internal address"), "{body}");
+
+    // At delivery: a webhook saved before the check (or re-pointed since) is refused too.
+    let id = sqlx::query("INSERT INTO integration_webhooks (name, url, events, secret) VALUES ('Old', ?, '*', 's')").bind(&hook_url).execute(&state.pool).await.unwrap().last_insert_rowid();
+    let body = call(&app, test::TestRequest::post().uri(&format!("/api/integrations/webhooks/{id}/test")), &admin, StatusCode::BAD_REQUEST).await;
+    assert!(body["message"].as_str().unwrap().contains("internal address"), "{body}");
+    assert!(received.lock().unwrap().is_empty(), "nothing reached the internal receiver");
+
+    // ALLOW_PRIVATE_WEBHOOKS lets an on-site integration through.
+    let mut allowed = state.clone();
+    allowed.config.allow_private_webhooks = true;
+    let app = test_app(&allowed).await;
+    call(&app, test::TestRequest::post().uri(&format!("/api/integrations/webhooks/{id}/test")), &admin, StatusCode::OK).await;
+    wait_for(&received, "test").await;
 }
 
 pub(super) async fn wait_for(received: &Received, event: &str) -> (String, String) {

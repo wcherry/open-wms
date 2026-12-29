@@ -6,7 +6,7 @@ import { api } from './service';
 import { useAuth } from './auth';
 import Page from './components/Page';
 import type { RtvCandidate, VendorReturn } from './api-types';
-import type { Company } from './schema';
+import type { CompanyDto as Company } from './api-types';
 
 type Vendorish = Company & { isVendor?: boolean };
 import {

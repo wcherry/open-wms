@@ -835,15 +835,15 @@ pub async fn receive_in(app: &AppState, conn: &mut SqliteConnection, id: i64, dt
         };
         let count: i64 = query_scalar("SELECT COUNT(*) FROM rma_receipts x JOIN rma_lines l ON l.id = x.rma_line_id WHERE l.rma_id = ?").bind(id).fetch_one(&mut *conn).await?;
         let pallet_code = format!("RMA-{id}-{}", count + 1);
-        let pallet_id = query("INSERT INTO pallets (scan_code, load_id, warehouse_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?)")
+        let pallet_id = sqlx::query_scalar::<_, i64>("INSERT INTO pallets (scan_code, load_id, warehouse_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?) RETURNING id")
             .bind(&pallet_code)
             .bind(r.load_id)
             .bind(r.warehouse_id)
             .bind(user.user_id)
             .bind(user.user_id)
-            .execute(&mut *conn)
+            .fetch_one(&mut *conn)
             .await?
-            .last_insert_rowid();
+            ;
         let lot_id = query(
             "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, storage_id, unit_cost, created_by, updated_by)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -862,8 +862,8 @@ pub async fn receive_in(app: &AppState, conn: &mut SqliteConnection, id: i64, dt
         .execute(&mut *conn)
         .await?
         .last_insert_rowid();
-        let receipt = query(
-            "INSERT INTO rma_receipts (rma_line_id, lot_id, qty, condition, original_lot_id, over_receipt, received_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        let receipt = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO rma_receipts (rma_line_id, lot_id, qty, condition, original_lot_id, over_receipt, received_by) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(rl.id)
         .bind(lot_id)
@@ -872,9 +872,9 @@ pub async fn receive_in(app: &AppState, conn: &mut SqliteConnection, id: i64, dt
         .bind(original_lot)
         .bind(over)
         .bind(user.user_id)
-        .execute(&mut *conn)
+        .fetch_one(&mut *conn)
         .await?
-        .last_insert_rowid();
+        ;
         query("UPDATE lots SET rma_receipt_id = ? WHERE id = ?").bind(receipt).bind(lot_id).execute(&mut *conn).await?;
 
         // In, at the cost it shipped at (the average moves as for a receipt).
@@ -1045,15 +1045,15 @@ async fn on_serials(conn: &mut SqliteConnection, r: &Rma, line: &RmaLine, lot_id
                 (sid, elsewhere.then(|| format!("Shipped on order {}; returned on {}", order.map(|o| o.to_string()).unwrap_or_default(), r.rma_number)))
             }
             None => {
-                let sid = query("INSERT INTO serials (sku, serial, lot_id, status, created_by, updated_by) VALUES (?, ?, ?, 'RETURNED', ?, ?)")
+                let sid = sqlx::query_scalar::<_, i64>("INSERT INTO serials (sku, serial, lot_id, status, created_by, updated_by) VALUES (?, ?, ?, 'RETURNED', ?, ?) RETURNING id")
                     .bind(&line.sku)
                     .bind(s)
                     .bind(lot_id)
                     .bind(user_id)
                     .bind(user_id)
-                    .execute(&mut *conn)
+                    .fetch_one(&mut *conn)
                     .await?
-                    .last_insert_rowid();
+                    ;
                 (sid, Some(format!("Unknown serial, returned on {}", r.rma_number)))
             }
         };
@@ -1270,8 +1270,8 @@ pub async fn unauthorized(app: &AppState, dto: &ArrivalDto, user: &Authenticated
         Some(o) => query_scalar("SELECT customer_company_id FROM orders WHERE id = ?").bind(o).fetch_one(&mut *trans).await?,
         None => None,
     });
-    let arrival = query(
-        "INSERT INTO return_arrivals (warehouse_id, customer_id, order_number, tracking_number, note, decision, rma_id, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    let arrival = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO return_arrivals (warehouse_id, customer_id, order_number, tracking_number, note, decision, rma_id, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(dto.warehouse_id)
     .bind(customer)
@@ -1281,9 +1281,9 @@ pub async fn unauthorized(app: &AppState, dto: &ArrivalDto, user: &Authenticated
     .bind(decision)
     .bind(rma_id)
     .bind(user.user_id)
-    .execute(&mut *trans)
+    .fetch_one(&mut *trans)
     .await?
-    .last_insert_rowid();
+    ;
     trans.commit().await?;
 
     let rma = match &received {

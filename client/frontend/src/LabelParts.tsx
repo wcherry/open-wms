@@ -2,7 +2,8 @@
  * Receiving labels (design.md §19.4): a 4×6 inch GS1 logistics label for a pallet or container,
  * the dialog that labels a pallet at the dock, and printing several LPN labels at once.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Alert, Box, Button, Checkbox, FormControlLabel, Stack, Typography } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -116,11 +117,13 @@ export function LabelDialog({ loadId, pallet, onClose, onLabelled }: {
 
 /** The LPN labels of containers, for printing together (Inventory → Containers). */
 export function PrintLabelsDialog({ ids, onClose }: { ids: number[], onClose: () => void }) {
-  const [labels, setLabels] = useState<PalletLabel[]>([]);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    Promise.all(ids.map((id) => api<PalletLabel>('GET', `/api/pallets/${id}/label`))).then(setLabels).catch((e) => setError(errorMessage(e)));
-  }, [ids]);
+  const [actionError, setError] = useState('');
+  const query = useQuery({
+    queryKey: ['pallet-labels', ids],
+    queryFn: () => Promise.all(ids.map((id) => api<PalletLabel>('GET', `/api/pallets/${id}/label`))),
+  });
+  const labels = query.data ?? [];
+  const error = actionError || (query.error ? errorMessage(query.error) : '');
   return (
     <DetailDialog open onClose={onClose} maxWidth="md" title={`LPN labels (${ids.length})`}
       actions={<PrintButtons palletId={labels.length === 1 ? labels[0].palletId : undefined} onError={setError} />}>

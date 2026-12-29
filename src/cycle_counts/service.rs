@@ -184,15 +184,15 @@ async fn has_pending_count(storage_id: i64, conn: &mut SqliteConnection) -> Resu
 }
 
 async fn insert_count(warehouse_id: i64, storage_id: i64, date: NaiveDate, user_id: i64, conn: &mut SqliteConnection) -> Result<i64, sqlx::Error> {
-    let id = query("INSERT INTO cycle_counts (warehouse_id, storage_id, scheduled_for, status, created_by, updated_by) VALUES (?, ?, ?, 'PENDING', ?, ?)")
+    let id = sqlx::query_scalar::<_, i64>("INSERT INTO cycle_counts (warehouse_id, storage_id, scheduled_for, status, created_by, updated_by) VALUES (?, ?, ?, 'PENDING', ?, ?) RETURNING id")
         .bind(warehouse_id)
         .bind(storage_id)
         .bind(date.format("%Y-%m-%d").to_string())
         .bind(user_id)
         .bind(user_id)
-        .execute(&mut *conn)
+        .fetch_one(&mut *conn)
         .await?
-        .last_insert_rowid();
+        ;
     // Its COUNT task (design.md §21.1)
     crate::tasks::floor::sync_floor_tasks(conn, Some(warehouse_id), user_id).await?;
     Ok(id)

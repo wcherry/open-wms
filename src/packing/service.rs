@@ -141,8 +141,8 @@ pub async fn save_carton_type(conn: &mut SqliteConnection, id: Option<i64>, dto:
                 .await?;
             id
         }
-        None => query("INSERT INTO carton_types (warehouse_id, name, length, width, height, max_weight, tare_weight, created_by, updated_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        None => sqlx::query_scalar::<_, i64>("INSERT INTO carton_types (warehouse_id, name, length, width, height, max_weight, tare_weight, created_by, updated_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
             .bind(dto.warehouse_id)
             .bind(dto.name.trim())
             .bind(dto.length)
@@ -152,9 +152,9 @@ pub async fn save_carton_type(conn: &mut SqliteConnection, id: Option<i64>, dto:
             .bind(dto.tare_weight)
             .bind(user_id)
             .bind(user_id)
-            .execute(&mut *conn)
+            .fetch_one(&mut *conn)
             .await?
-            .last_insert_rowid(),
+            ,
     };
     find_carton_type(conn, id).await
 }
@@ -508,8 +508,8 @@ pub async fn open_carton(conn: &mut SqliteConnection, dto: &OpenCartonDto, compa
         }
         None => (None, None, None),
     };
-    let id = query("INSERT INTO cartons (warehouse_id, order_id, carton_type_id, length, width, height, packed_by, created_by, updated_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    let id = sqlx::query_scalar::<_, i64>("INSERT INTO cartons (warehouse_id, order_id, carton_type_id, length, width, height, packed_by, created_by, updated_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
         .bind(warehouse_id)
         .bind(dto.order_id)
         .bind(dto.carton_type_id)
@@ -519,9 +519,9 @@ pub async fn open_carton(conn: &mut SqliteConnection, dto: &OpenCartonDto, compa
         .bind(user.user_id)
         .bind(user.user_id)
         .bind(user.user_id)
-        .execute(&mut *conn)
+        .fetch_one(&mut *conn)
         .await?
-        .last_insert_rowid();
+        ;
     query("UPDATE cartons SET scan_code = ? WHERE id = ?").bind(sscc(company_prefix, id)?).bind(id).execute(&mut *conn).await?;
     find_carton(conn, id).await
 }

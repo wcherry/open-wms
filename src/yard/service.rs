@@ -146,9 +146,9 @@ pub async fn save_spot(conn: &mut SqliteConnection, warehouse_id: i64, id: Optio
                 .await?;
             Ok(id)
         }
-        None => Ok(query(
+        None => Ok(sqlx::query_scalar::<_, i64>(
             "INSERT INTO yard_spots (warehouse_id, name, spot_type, scan_code, map_x, map_y, map_width, map_height, created_by, updated_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(warehouse_id)
         .bind(name)
@@ -160,9 +160,9 @@ pub async fn save_spot(conn: &mut SqliteConnection, warehouse_id: i64, id: Optio
         .bind(dto.map_height)
         .bind(by)
         .bind(by)
-        .execute(&mut *conn)
+        .fetch_one(&mut *conn)
         .await?
-        .last_insert_rowid()),
+        ),
     }
 }
 
@@ -478,9 +478,9 @@ pub async fn arrive(conn: &mut SqliteConnection, a: &Arriving<'_>, by: i64) -> F
             location = format!("Spot {name}");
         }
     }
-    let id = query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO yard_trailers (warehouse_id, trailer_number, carrier_company_id, carrier_name, seal_number, state, yard_spot_id, dock_id,
-            arrived_visit_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            arrived_visit_id, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(a.warehouse_id)
     .bind(number)
@@ -493,9 +493,9 @@ pub async fn arrive(conn: &mut SqliteConnection, a: &Arriving<'_>, by: i64) -> F
     .bind(a.visit_id)
     .bind(by)
     .bind(by)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid();
+    ;
     for load in a.load_ids {
         query("INSERT OR IGNORE INTO yard_trailer_loads (trailer_id, load_id) VALUES (?, ?)").bind(id).bind(load).execute(&mut *conn).await?;
     }
@@ -655,9 +655,9 @@ pub async fn create_move(conn: &mut SqliteConnection, dto: &YardMoveDto, by: i64
         }
         _ => return Err(FlowError::Invalid("Give one destination: toSpotId or toDockId".to_string())),
     };
-    let id = query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO work_tasks (warehouse_id, kind, status, trailer_id, from_yard_spot_id, from_dock_id, to_yard_spot_id, to_dock_id, priority, note, created_by, updated_by)
-         VALUES (?, 'YARD_MOVE', 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, 'YARD_MOVE', 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(t.warehouse_id)
     .bind(t.id)
@@ -669,9 +669,9 @@ pub async fn create_move(conn: &mut SqliteConnection, dto: &YardMoveDto, by: i64
     .bind(dto.note.as_ref().map(|n| n.trim().chars().take(256).collect::<String>()).filter(|n| !n.is_empty()))
     .bind(by)
     .bind(by)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid();
+    ;
     floor::record(conn, id, floor::event::CREATED, by, Some(format!("Trailer {} to {destination}", t.trailer_number))).await?;
     Ok(id)
 }

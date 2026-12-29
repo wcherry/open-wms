@@ -110,7 +110,7 @@ pub async fn register(conn: &mut SqliteConnection, dto: &RegisterSerialsDto, use
         if let Some(st) = taken {
             return Err(FlowError::Conflict(format!("Serial {s} of {sku} already exists ({})", st.to_lowercase())));
         }
-        let id = query("INSERT INTO serials (sku, serial, lot_id, status, received_at, created_by, updated_by) VALUES (?, ?, ?, ?, CASE WHEN ? = 'IN_STOCK' THEN CURRENT_TIMESTAMP END, ?, ?)")
+        let id = sqlx::query_scalar::<_, i64>("INSERT INTO serials (sku, serial, lot_id, status, received_at, created_by, updated_by) VALUES (?, ?, ?, ?, CASE WHEN ? = 'IN_STOCK' THEN CURRENT_TIMESTAMP END, ?, ?) RETURNING id")
             .bind(&sku)
             .bind(s)
             .bind(dto.lot_id)
@@ -118,9 +118,9 @@ pub async fn register(conn: &mut SqliteConnection, dto: &RegisterSerialsDto, use
             .bind(status)
             .bind(user_id)
             .bind(user_id)
-            .execute(&mut *conn)
+            .fetch_one(&mut *conn)
             .await?
-            .last_insert_rowid();
+            ;
         record_event(&mut *conn, id, "REGISTERED", Some(dto.lot_id), ("LOT", dto.lot_id), user_id).await?;
     }
     Ok(serials.len())
@@ -218,15 +218,15 @@ pub async fn on_pick(
                 return Err(FlowError::Conflict(format!("Serial {s} of {sku} was already {}", st.to_lowercase())));
             }
             ids.push(
-                query("INSERT INTO serials (sku, serial, lot_id, status, created_by, updated_by) VALUES (?, ?, ?, 'PICKED', ?, ?)")
+                sqlx::query_scalar::<_, i64>("INSERT INTO serials (sku, serial, lot_id, status, created_by, updated_by) VALUES (?, ?, ?, 'PICKED', ?, ?) RETURNING id")
                     .bind(sku)
                     .bind(s)
                     .bind(picked_lot)
                     .bind(user_id)
                     .bind(user_id)
-                    .execute(&mut *conn)
+                    .fetch_one(&mut *conn)
                     .await?
-                    .last_insert_rowid(),
+                    ,
             );
         }
         ids

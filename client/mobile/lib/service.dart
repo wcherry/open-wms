@@ -7,19 +7,24 @@ import 'dart:typed_data';
 
 import 'package:mobile/device_settings.dart';
 import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, ContainerView, ExtraResult, IndirectActivity, KitWorkOrder, MoveResult, MoveTask, MyDay, Recall, ReceiptResult, DispositionResult, ReturnPending, Rma, OpenLoad, PalletLabel, PickTask, QcInspection, QcPending, ServerVersion, ShortPickResult, Task, WorkTask;
-import 'package:mobile/model.dart';
+import 'package:mobile/api_models.dart' show LoginResponseDto, MobileWorker, MobileShift, LotCountDto, StorageLocation, ScannedPallet, NotificationFeed, PushPreferences, PushSettings;
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/token_store.dart';
 
 class Service {
   Service(this.settings, {http.Client? client, TokenStore? tokens, OfflineQueue? queue})
-      : _client = client ?? http.Client(),
+      : _inner = client ?? http.Client(),
         tokens = tokens ?? MemoryTokenStore(),
-        queue = queue ?? OfflineQueue.inMemory();
+        queue = queue ?? OfflineQueue.inMemory() {
+    _client = _RefreshingClient(_inner, this);
+  }
 
   /// The server address and this device's id, saved on the device.
   final DeviceSettings settings;
-  final http.Client _client;
+  final http.Client _inner;
+
+  /// Every call goes through this: an expired access token is refreshed and the call sent again.
+  late final http.Client _client;
 
   /// Keeps the login token between launches.
   final TokenStore tokens;
@@ -28,15 +33,59 @@ class Service {
   final OfflineQueue queue;
   var token = '';
 
+  /// Renews [token]: access tokens last minutes, a handheld's session a month from its last use
+  /// (design.md §24.1).
+  var refreshToken = '';
+
   /// Saves the token so the next launch skips the login (design.md §15.8).
   Future<void> setToken(String value) async {
     token = value;
     await tokens.write(value);
   }
 
+  Future<void> _setRefreshToken(String? value) async {
+    if (value == null || value.isEmpty) return;
+    refreshToken = value;
+    await tokens.writeRefresh(value);
+  }
+
+  /// Ends the session on the server too, when it can be reached.
   Future<void> logout() async {
+    if (token.isNotEmpty) {
+      try {
+        await _inner.get(Uri.parse('$hostName/api/logout'), headers: _headers).timeout(const Duration(seconds: 3));
+      } catch (_) {
+        // Offline: the session ends on its own.
+      }
+    }
     token = '';
+    refreshToken = '';
     await tokens.clear();
+  }
+
+  Future<bool>? _refreshing;
+
+  /// Trades the refresh token for a new pair. One at a time: calls that fail together share it.
+  /// Returns false when the server refused it (sign in again) or couldn't be reached.
+  Future<bool> refresh() {
+    return _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+  }
+
+  Future<bool> _refresh() async {
+    if (refreshToken.isEmpty) return false;
+    try {
+      final response = await _inner.post(Uri.parse('$hostName/api/auth/refresh'),
+          headers: {..._headers, if (settings.tenant.isNotEmpty) 'X-Tenant': settings.tenant},
+          body: jsonEncode({'refreshToken': refreshToken})).timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200) return false;
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      await setToken(body['token'] as String);
+      await _setRefreshToken(body['refreshToken'] as String?);
+      return true;
+    } catch (e) {
+      if (_isOffline(e)) return false;
+      rethrow;
+    }
   }
 
   /// Restores a saved login if the server still accepts it.
@@ -44,6 +93,7 @@ class Service {
     final saved = await tokens.read();
     if (saved == null || saved.isEmpty) return false;
     token = saved;
+    refreshToken = await tokens.readRefresh() ?? '';
     try {
       final response = await _client.get(Uri.parse('$hostName/api/me'), headers: _headers).timeout(const Duration(seconds: 5));
       if (response.statusCode == 200) return true;
@@ -57,8 +107,8 @@ class Service {
 
   String get hostName => settings.hostName;
 
-  Future<AuthResponse> loginByPinA(String qrCode, String pin) async {
-    final response = await _client.post(Uri.parse('$hostName/api/pin/login'),
+  Future<LoginResponseDto> loginByPinA(String qrCode, String pin) async {
+    final response = await _inner.post(Uri.parse('$hostName/api/pin/login'),
       headers: {
         "Content-Type": "application/json",
         "Accept": "application/json",
@@ -73,7 +123,8 @@ class Service {
     if (response.statusCode == 200) {
       // If the server did return a 200 OK response,
       // then parse the JSON.
-      AuthResponse auth = AuthResponse.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+      LoginResponseDto auth = LoginResponseDto.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+      await _setRefreshToken(auth.refreshToken);
       debugPrint('Authenticated User: ${auth.user.username}');
       return auth;
     } else {
@@ -84,7 +135,7 @@ class Service {
     }
   }
 
-  Future<WorkerInfo> getMobileWorkerInfo() async {
+  Future<MobileWorker> getMobileWorkerInfo() async {
     final response = await _client.get(Uri.parse('$hostName/api/mobile/worker'), 
       headers: {
         "Content-Type": "application/json",
@@ -95,14 +146,14 @@ class Service {
 
     if (response.statusCode == 200) {
       debugPrint('Worker Info: ${response.body}');
-      WorkerInfo info = WorkerInfo.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+      MobileWorker info = MobileWorker.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       return info;
     } else {
       throw Exception('Failed to load Authenticated User');
     }
   }
 
-  Future<List<Shift>> getMobileWorkerShifts() async {
+  Future<List<MobileShift>> getMobileWorkerShifts() async {
     final response = await _client.get(Uri.parse('$hostName/api/mobile/worker/shifts'), 
       headers: {
         "Content-Type": "application/json",
@@ -114,7 +165,7 @@ class Service {
     if (response.statusCode == 200) {
       debugPrint('Shifts: ${response.body}');
       List<dynamic> parsedListJson = jsonDecode(response.body);
-      List<Shift> shifts = List<Shift>.from(parsedListJson.map<Shift>((dynamic i) => Shift.fromJson(i)));
+      List<MobileShift> shifts = List<MobileShift>.from(parsedListJson.map<MobileShift>((dynamic i) => MobileShift.fromJson(i)));
       return shifts;
     } else {
       throw Exception('Failed to load Authenticated User');
@@ -122,7 +173,7 @@ class Service {
   }
 
   // TODO: Clock In/Out
-  Future<WorkerInfo> clockInClockOut(String direction) async {
+  Future<MobileWorker> clockInClockOut(String direction) async {
     final response = await _client.put(Uri.parse('$hostName/api/mobile/worker/timecard/$direction'), 
       headers: {
         "Content-Type": "application/json",
@@ -133,7 +184,7 @@ class Service {
 
     if (response.statusCode == 200) {
       debugPrint('Worker Info: ${response.body}');
-      WorkerInfo info = WorkerInfo.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+      MobileWorker info = MobileWorker.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       return info;
     } else {
       throw Exception('Failed to load Authenticated User ${response.body}');
@@ -174,10 +225,14 @@ class Service {
   /// refuses is dropped and its reason kept in `queue.failures`. Returns how many were sent.
   Future<int> flushQueue() async {
     var sent = 0;
+    // A token that expired while offline is renewed first (design.md §24.1).
+    if (queue.items.isNotEmpty && refreshToken.isNotEmpty) await refresh();
     for (final item in queue.items) {
       try {
         final response = await _send(item.method, item.path, item.body, item.id);
         if (response.statusCode >= 500) break;
+        // The session ended while offline: keep the queue for after the next sign-in.
+        if (response.statusCode == 401) break;
         if (response.statusCode >= 400) {
           final body = response.body.isEmpty ? null : jsonDecode(response.body);
           queue.failures.add('${item.description}: ${body is Map ? body['message'] : response.statusCode}');
@@ -290,7 +345,7 @@ class Service {
 
   /// Receives a pallet of an inbound load, with [counts] when the quantity differs (design.md
   /// §19.2); returns the server's message. Offline, the receipt is queued and sent later.
-  Future<String> receivePallet(int loadId, int palletId, {List<LotCount>? counts}) async {
+  Future<String> receivePallet(int loadId, int palletId, {List<LotCountDto>? counts}) async {
     final answer = await sendOrQueue('PUT', '/api/loads/$loadId/receive/$palletId',
         body: counts == null ? null : {'lots': [for (final c in counts) c.toJson()]},
         description: counts == null ? 'Receive pallet $palletId of load $loadId' : 'Receive pallet $palletId of load $loadId (counted)');
@@ -566,6 +621,24 @@ class Service {
   }
 
   /// The user's notification feed: new exceptions from their subscriptions.
+  /// Saves this device's push token, so the server can push to it (design.md §24.5).
+  Future<void> registerPushToken(String token, String platform) async {
+    final response = await _client.put(Uri.parse('$hostName/api/me/device'),
+        headers: _headers, body: jsonEncode({'pushToken': token, 'platform': platform}));
+    _decode(response);
+  }
+
+  /// Whether the server pushes, and what this user wants pushed.
+  Future<PushSettings> getPushSettings() async {
+    final response = await _client.get(Uri.parse('$hostName/api/me/push-preferences'), headers: _headers);
+    return PushSettings.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  Future<PushSettings> setPushPreferences(PushPreferences preferences) async {
+    final response = await _client.put(Uri.parse('$hostName/api/me/push-preferences'), headers: _headers, body: jsonEncode(preferences.toJson()));
+    return PushSettings.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
   Future<NotificationFeed> getNotifications({bool unreadOnly = false}) async {
     final response = await _client.get(Uri.parse('$hostName/api/notifications${unreadOnly ? '?unreadOnly=true' : ''}'), headers: _headers);
     return NotificationFeed.fromJson(_decode(response) as Map<String, dynamic>);
@@ -586,4 +659,34 @@ class ApiException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// Sends every call; on a 401 refreshes the access token once and sends the call again with it.
+class _RefreshingClient extends http.BaseClient {
+  _RefreshingClient(this._inner, this._service);
+
+  final http.Client _inner;
+  final Service _service;
+
+  static const _noRefresh = ['/api/login', '/api/pin/login', '/api/auth/refresh', '/api/logout'];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // Keep the body so the call can be sent again.
+    final bytes = request is http.Request ? request.bodyBytes : null;
+    final response = await _inner.send(request);
+    if (response.statusCode != 401 || bytes == null || _service.refreshToken.isEmpty || _noRefresh.contains(request.url.path)) {
+      return response;
+    }
+    if (!await _service.refresh()) return response;
+    await response.stream.drain<void>();
+    final retry = http.Request(request.method, request.url)
+      ..headers.addAll(request.headers)
+      ..headers['Cookie'] = 'token=${_service.token}'
+      ..bodyBytes = bytes;
+    return _inner.send(retry);
+  }
+
+  @override
+  void close() => _inner.close();
 }

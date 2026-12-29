@@ -82,16 +82,16 @@ pub async fn create_key(dto: &ApiKeyDto, user: &AuthenticatedUser, pool: &Sqlite
         return Err(FlowError::Invalid("An API key can't create keys".to_string()));
     }
     let key = generate_key();
-    let id = query("INSERT INTO api_keys (name, key_prefix, key_hash, role, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)")
+    let id = sqlx::query_scalar::<_, i64>("INSERT INTO api_keys (name, key_prefix, key_hash, role, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING id")
         .bind(name)
         .bind(&key[..KEY_PREFIX.len() + 8])
         .bind(hash_key(&key))
         .bind(&dto.role)
         .bind(user.user_id)
         .bind(user.user_id)
-        .execute(pool)
+        .fetch_one(pool)
         .await?
-        .last_insert_rowid();
+        ;
     Ok(CreatedApiKey { id, key, message: "Copy the key now: it won't be shown again".to_string() })
 }
 

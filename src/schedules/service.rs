@@ -164,8 +164,8 @@ pub async fn build_schedule_for_loads(warehouse_id: i64, shift_code: &str, user_
             let start_time = free_at[i].max(load.expected_delivery);
             let end_time = start_time + minutes;
             free_at[i] = end_time;
-            let id = query("INSERT INTO schedule_pallets (shift_id, shift_worker_id, load_id, pallet_id, dock_id, start_time, end_time, created_by, updated_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            let id = sqlx::query_scalar::<_, i64>("INSERT INTO schedule_pallets (shift_id, shift_worker_id, load_id, pallet_id, dock_id, start_time, end_time, created_by, updated_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
                 .bind(shift.id)
                 .bind(workers[i].id)
                 .bind(load.id)
@@ -175,9 +175,9 @@ pub async fn build_schedule_for_loads(warehouse_id: i64, shift_code: &str, user_
                 .bind(db_time(end_time))
                 .bind(user_id)
                 .bind(user_id)
-                .execute(&mut *trans)
+                .fetch_one(&mut *trans)
                 .await?
-                .last_insert_rowid();
+                ;
             work.push(ScheduledWork {
                 id,
                 shift_id: shift.id,

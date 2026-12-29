@@ -98,7 +98,7 @@ pub async fn save_bom(conn: &mut SqliteConnection, kit_sku: &str, dto: &BomDto, 
         }
         seen.push(sku);
     }
-    let id = query("INSERT INTO kit_boms (kit_sku, created_by) VALUES (?, ?)").bind(kit).bind(user_id).execute(&mut *conn).await?.last_insert_rowid();
+    let id = sqlx::query_scalar::<_, i64>("INSERT INTO kit_boms (kit_sku, created_by) VALUES (?, ?) RETURNING id").bind(kit).bind(user_id).fetch_one(&mut *conn).await?;
     for line in &dto.lines {
         query("INSERT INTO kit_bom_lines (bom_id, component_sku, qty) VALUES (?, ?, ?)")
             .bind(id)
@@ -256,9 +256,9 @@ pub async fn create(conn: &mut SqliteConnection, dto: &KitWorkOrderDto, user_id:
         }
         source = Some(lot_id);
     }
-    Ok(query(
+    Ok(sqlx::query_scalar::<_, i64>(
         "INSERT INTO kit_work_orders (warehouse_id, direction, kit_sku, bom_id, qty, assembly_storage_id, source_lot_id, due_at, note, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(dto.warehouse_id)
     .bind(&direction)
@@ -271,9 +271,9 @@ pub async fn create(conn: &mut SqliteConnection, dto: &KitWorkOrderDto, user_id:
     .bind(dto.note.as_deref().map(str::trim).filter(|n| !n.is_empty()))
     .bind(user_id)
     .bind(user_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid())
+    )
 }
 
 async fn set_status(conn: &mut SqliteConnection, id: i64, status: &str, user_id: i64) -> FlowResult<()> {

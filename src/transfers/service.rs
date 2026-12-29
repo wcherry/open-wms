@@ -187,9 +187,9 @@ pub async fn create(conn: &mut SqliteConnection, dto: &TransferDto, user_id: i64
         }
         lines.push((sku, qty));
     }
-    let id = query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO transfers (from_warehouse_id, to_warehouse_id, status, ship_date, expected_date, carrier, note, created_by, updated_by)
-         VALUES (?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(dto.from_warehouse_id)
     .bind(dto.to_warehouse_id)
@@ -199,9 +199,9 @@ pub async fn create(conn: &mut SqliteConnection, dto: &TransferDto, user_id: i64
     .bind(dto.note.as_deref().map(str::trim).filter(|c| !c.is_empty()))
     .bind(user_id)
     .bind(user_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid();
+    ;
     for (sku, qty) in lines {
         query("INSERT INTO transfer_lines (transfer_id, sku, qty, created_by) VALUES (?, ?, ?, ?)")
             .bind(id)
@@ -233,9 +233,9 @@ pub async fn change_status(conn: &mut SqliteConnection, id: i64, to: &str, user:
 /// DRAFT → PICKING: a shipping load with the transfer's lines, allocated.
 async fn start_picking(conn: &mut SqliteConnection, t: &Transfer, user: &AuthenticatedUser) -> FlowResult<Vec<Shortage>> {
     let reference = format!("TRANSFER-{}", t.id);
-    let load_id = query(
+    let load_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO loads (load_type, status, warehouse_id, reference_number, expected_delivery, transfer_id, created_by, updated_by)
-         VALUES ('SHIPPING', 'SCHEDULED', ?, ?, COALESCE(?, CURRENT_TIMESTAMP), ?, ?, ?)",
+         VALUES ('SHIPPING', 'SCHEDULED', ?, ?, COALESCE(?, CURRENT_TIMESTAMP), ?, ?, ?) RETURNING id",
     )
     .bind(t.from_warehouse_id)
     .bind(&reference)
@@ -243,9 +243,9 @@ async fn start_picking(conn: &mut SqliteConnection, t: &Transfer, user: &Authent
     .bind(t.id)
     .bind(user.user_id)
     .bind(user.user_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid();
+    ;
     for line in &t.lines {
         query("INSERT INTO load_lines (load_id, sku, qty, created_by, updated_by) VALUES (?, ?, ?, ?, ?)")
             .bind(load_id)

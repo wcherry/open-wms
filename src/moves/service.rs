@@ -238,9 +238,9 @@ pub async fn split_lot(
     if taken.rows_affected() == 0 {
         return Err(FlowError::Conflict(format!("Lot {lot_id} no longer has more than {qty}")));
     }
-    let new_id = query(
+    let new_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, storage_id, created_by, updated_by, unit_cost, rma_receipt_id)
-         SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, ?, unit_cost, rma_receipt_id FROM lots WHERE id = ?",
+         SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, ?, unit_cost, rma_receipt_id FROM lots WHERE id = ? RETURNING id",
     )
     .bind(status)
     .bind(qty)
@@ -249,9 +249,9 @@ pub async fn split_lot(
     .bind(user_id)
     .bind(user_id)
     .bind(lot_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid();
+    ;
     // The lot's own holds go with the part split off: a held lot can't shed its hold by being
     // split (design.md §18.2).
     query(
@@ -638,9 +638,9 @@ pub async fn create_task(conn: &mut SqliteConnection, kind: &str, dto: &MoveTask
             return Err(FlowError::Invalid(format!("{} is in another warehouse", loc.name)));
         }
     }
-    Ok(query(
+    Ok(sqlx::query_scalar::<_, i64>(
         "INSERT INTO work_tasks (warehouse_id, kind, status, lot_id, pallet_id, qty, from_storage_id, to_storage_id, priority, ref_type, ref_id, note, created_by, updated_by)
-         VALUES (?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, 'OPEN', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(warehouse_id)
     .bind(kind)
@@ -655,9 +655,9 @@ pub async fn create_task(conn: &mut SqliteConnection, kind: &str, dto: &MoveTask
     .bind(dto.note.as_deref().map(str::trim).filter(|n| !n.is_empty()))
     .bind(user_id)
     .bind(user_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid())
+    )
 }
 
 async fn live(conn: &mut SqliteConnection, id: i64, user_id: Option<i64>) -> FlowResult<MoveTask> {

@@ -33,7 +33,7 @@ class AbcReport {
   Map<String, dynamic> toJson() => {
         'changes': changes.map((e) => e.toJson()).toList(),
         'classes': classes.map((e) => e.toJson()).toList(),
-        'computedAt': computedAt,
+        if (computedAt != null) 'computedAt': computedAt,
         'pareto': pareto.map((e) => e.toJson()).toList(),
         'settings': settings.toJson(),
         'warehouseId': warehouseId,
@@ -107,6 +107,99 @@ class Accepted {
       };
 }
 
+/// Address and contact information for a customer/vendor and/or warehouse
+class Address {
+  final bool? active;
+  final String city;
+  final String? contactEmail;
+  final String? contactFax;
+  final String? contactName;
+  final String? contactPhone;
+  final String? contactUrl;
+  final String country;
+  final DateTime? createdAt;
+  final int? createdBy;
+  final int? id;
+  final double? latitude;
+  final double? longitude;
+  final String postalCode;
+  final String? region;
+  final String state;
+  final String street1;
+  final String? street2;
+  final DateTime? updatedAt;
+  final int? updatedBy;
+
+  const Address({
+    this.active,
+    required this.city,
+    this.contactEmail,
+    this.contactFax,
+    this.contactName,
+    this.contactPhone,
+    this.contactUrl,
+    required this.country,
+    this.createdAt,
+    this.createdBy,
+    this.id,
+    this.latitude,
+    this.longitude,
+    required this.postalCode,
+    this.region,
+    required this.state,
+    required this.street1,
+    this.street2,
+    this.updatedAt,
+    this.updatedBy,
+  });
+
+  factory Address.fromJson(Map<String, dynamic> json) => Address(
+        active: json['active'] == null ? null : json['active'] as bool,
+        city: json['city'] as String,
+        contactEmail: json['contactEmail'] == null ? null : json['contactEmail'] as String,
+        contactFax: json['contactFax'] == null ? null : json['contactFax'] as String,
+        contactName: json['contactName'] == null ? null : json['contactName'] as String,
+        contactPhone: json['contactPhone'] == null ? null : json['contactPhone'] as String,
+        contactUrl: json['contactUrl'] == null ? null : json['contactUrl'] as String,
+        country: json['country'] as String,
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        latitude: json['latitude'] == null ? null : (json['latitude'] as num).toDouble(),
+        longitude: json['longitude'] == null ? null : (json['longitude'] as num).toDouble(),
+        postalCode: json['postalCode'] as String,
+        region: json['region'] == null ? null : json['region'] as String,
+        state: json['state'] as String,
+        street1: json['street1'] as String,
+        street2: json['street2'] == null ? null : json['street2'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (active != null) 'active': active,
+        'city': city,
+        if (contactEmail != null) 'contactEmail': contactEmail,
+        if (contactFax != null) 'contactFax': contactFax,
+        if (contactName != null) 'contactName': contactName,
+        if (contactPhone != null) 'contactPhone': contactPhone,
+        if (contactUrl != null) 'contactUrl': contactUrl,
+        'country': country,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
+        if (id != null) 'id': id,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+        'postalCode': postalCode,
+        if (region != null) 'region': region,
+        'state': state,
+        'street1': street1,
+        if (street2 != null) 'street2': street2,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
+      };
+}
+
 /// What address validation found.
 class AddressCheck {
   /// Why not, or what was corrected
@@ -129,7 +222,7 @@ class AddressCheck {
 
   Map<String, dynamic> toJson() => {
         'messages': messages,
-        'suggested': suggested?.toJson(),
+        if (suggested != null) 'suggested': suggested?.toJson(),
         'verified': verified,
       };
 }
@@ -204,26 +297,26 @@ class AddressDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
+        if (active != null) 'active': active,
         'city': city,
-        'contactEmail': contactEmail,
-        'contactFax': contactFax,
-        'contactName': contactName,
-        'contactPhone': contactPhone,
-        'contactUrl': contactUrl,
+        if (contactEmail != null) 'contactEmail': contactEmail,
+        if (contactFax != null) 'contactFax': contactFax,
+        if (contactName != null) 'contactName': contactName,
+        if (contactPhone != null) 'contactPhone': contactPhone,
+        if (contactUrl != null) 'contactUrl': contactUrl,
         'country': country,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'createdBy': createdBy,
-        'id': id,
-        'latitude': latitude,
-        'longitude': longitude,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
+        if (id != null) 'id': id,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
         'postalCode': postalCode,
-        'region': region,
+        if (region != null) 'region': region,
         'state': state,
         'street1': street1,
-        'street2': street2,
-        'updatedAt': updatedAt?.toUtc().toIso8601String(),
-        'updatedBy': updatedBy,
+        if (street2 != null) 'street2': street2,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
       };
 }
 
@@ -319,31 +412,31 @@ class Adjustment {
       );
 
   Map<String, dynamic> toJson() => {
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'decidedAt': decidedAt?.toUtc().toIso8601String(),
-        'decidedByName': decidedByName,
-        'decisionNote': decisionNote,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (decidedAt != null) 'decidedAt': decidedAt?.toUtc().toIso8601String(),
+        if (decidedByName != null) 'decidedByName': decidedByName,
+        if (decisionNote != null) 'decisionNote': decisionNote,
         'hasPhoto': hasPhoto,
         'id': id,
-        'itemName': itemName,
+        if (itemName != null) 'itemName': itemName,
         'lotId': lotId,
-        'lotScanCode': lotScanCode,
-        'note': note,
-        'postedAt': postedAt?.toUtc().toIso8601String(),
-        'qtyAfter': qtyAfter,
+        if (lotScanCode != null) 'lotScanCode': lotScanCode,
+        if (note != null) 'note': note,
+        if (postedAt != null) 'postedAt': postedAt?.toUtc().toIso8601String(),
+        if (qtyAfter != null) 'qtyAfter': qtyAfter,
         'qtyBefore': qtyBefore,
         'qtyDelta': qtyDelta,
         'reasonCode': reasonCode,
-        'refId': refId,
-        'refType': refType,
+        if (refId != null) 'refId': refId,
+        if (refType != null) 'refType': refType,
         'requestedBy': requestedBy,
-        'requestedByName': requestedByName,
+        if (requestedByName != null) 'requestedByName': requestedByName,
         'sku': sku,
         'status': status,
-        'storageId': storageId,
-        'storageName': storageName,
-        'unitCost': unitCost,
-        'value': value,
+        if (storageId != null) 'storageId': storageId,
+        if (storageName != null) 'storageName': storageName,
+        if (unitCost != null) 'unitCost': unitCost,
+        if (value != null) 'value': value,
         'warehouseId': warehouseId,
       };
 }
@@ -371,7 +464,7 @@ class AdjustmentDto {
 
   Map<String, dynamic> toJson() => {
         'lotId': lotId,
-        'note': note,
+        if (note != null) 'note': note,
         'qtyDelta': qtyDelta,
         'reasonCode': reasonCode,
       };
@@ -403,11 +496,11 @@ class AdjustmentReason {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
+        if (active != null) 'active': active,
         'code': code,
         'description': description,
         'direction': direction,
-        'requiresApproval': requiresApproval,
+        if (requiresApproval != null) 'requiresApproval': requiresApproval,
       };
 }
 
@@ -450,14 +543,14 @@ class AdjustmentReportRow {
 
   Map<String, dynamic> toJson() => {
         'adjustments': adjustments,
-        'itemName': itemName,
+        if (itemName != null) 'itemName': itemName,
         'netUnits': netUnits,
-        'netValue': netValue,
+        if (netValue != null) 'netValue': netValue,
         'reasonCode': reasonCode,
         'sku': sku,
         'unitsIn': unitsIn,
         'unitsOut': unitsOut,
-        'userName': userName,
+        if (userName != null) 'userName': userName,
       };
 }
 
@@ -514,11 +607,11 @@ class ApiKey {
       );
 
   Map<String, dynamic> toJson() => {
-        'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
         'createdBy': createdBy,
         'id': id,
         'keyPrefix': keyPrefix,
-        'lastUsedAt': lastUsedAt?.toUtc().toIso8601String(),
+        if (lastUsedAt != null) 'lastUsedAt': lastUsedAt?.toUtc().toIso8601String(),
         'name': name,
         'role': role,
       };
@@ -652,31 +745,31 @@ class Appointment {
       );
 
   Map<String, dynamic> toJson() => {
-        'arrival': arrival,
-        'arrivalMinutes': arrivalMinutes,
-        'arrivedAt': arrivedAt?.toUtc().toIso8601String(),
+        if (arrival != null) 'arrival': arrival,
+        if (arrivalMinutes != null) 'arrivalMinutes': arrivalMinutes,
+        if (arrivedAt != null) 'arrivedAt': arrivedAt?.toUtc().toIso8601String(),
         'bookedBy': bookedBy,
         'bookedByCarrier': bookedByCarrier,
-        'bookedByName': bookedByName,
-        'carrierCompanyId': carrierCompanyId,
-        'carrierName': carrierName,
-        'contactEmail': contactEmail,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'customerCompanyId': customerCompanyId,
+        if (bookedByName != null) 'bookedByName': bookedByName,
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
+        if (carrierName != null) 'carrierName': carrierName,
+        if (contactEmail != null) 'contactEmail': contactEmail,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (customerCompanyId != null) 'customerCompanyId': customerCompanyId,
         'direction': direction,
         'dockId': dockId,
-        'dockName': dockName,
+        if (dockName != null) 'dockName': dockName,
         'endsAt': endsAt.toUtc().toIso8601String(),
         'id': id,
         'loads': loads.map((e) => e.toJson()).toList(),
-        'note': note,
-        'reference': reference,
+        if (note != null) 'note': note,
+        if (reference != null) 'reference': reference,
         'startsAt': startsAt.toUtc().toIso8601String(),
         'status': status,
         'timeZone': timeZone,
-        'vendorCompanyId': vendorCompanyId,
+        if (vendorCompanyId != null) 'vendorCompanyId': vendorCompanyId,
         'warehouseId': warehouseId,
-        'warehouseName': warehouseName,
+        if (warehouseName != null) 'warehouseName': warehouseName,
       };
 }
 
@@ -717,14 +810,14 @@ class AppointmentDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'contactEmail': contactEmail,
-        'dockId': dockId,
+        if (contactEmail != null) 'contactEmail': contactEmail,
+        if (dockId != null) 'dockId': dockId,
         'loadIds': loadIds,
-        'minutes': minutes,
-        'note': note,
-        'reference': reference,
+        if (minutes != null) 'minutes': minutes,
+        if (note != null) 'note': note,
+        if (reference != null) 'reference': reference,
         'startsAt': startsAt.toUtc().toIso8601String(),
-        'warehouseId': warehouseId,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -754,7 +847,7 @@ class AppointmentLoad {
 
   Map<String, dynamic> toJson() => {
         'id': id,
-        'numberOfPallets': numberOfPallets,
+        if (numberOfPallets != null) 'numberOfPallets': numberOfPallets,
         'referenceNumber': referenceNumber,
         'status': status,
         'type': type,
@@ -791,12 +884,12 @@ class Arrival {
       );
 
   Map<String, dynamic> toJson() => {
-        'appointmentId': appointmentId,
+        if (appointmentId != null) 'appointmentId': appointmentId,
         'arrival': arrival,
-        'dockName': dockName,
+        if (dockName != null) 'dockName': dockName,
         'loadIds': loadIds,
-        'minutes': minutes,
-        'startsAt': startsAt?.toUtc().toIso8601String(),
+        if (minutes != null) 'minutes': minutes,
+        if (startsAt != null) 'startsAt': startsAt?.toUtc().toIso8601String(),
       };
 }
 
@@ -834,12 +927,12 @@ class ArrivalDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'customerId': customerId,
+        if (customerId != null) 'customerId': customerId,
         'decision': decision,
-        'lines': lines?.map((e) => e.toJson()).toList(),
+        if (lines != null) 'lines': lines?.map((e) => e.toJson()).toList(),
         'note': note,
-        'orderNumber': orderNumber,
-        'trackingNumber': trackingNumber,
+        if (orderNumber != null) 'orderNumber': orderNumber,
+        if (trackingNumber != null) 'trackingNumber': trackingNumber,
         'warehouseId': warehouseId,
       };
 }
@@ -886,15 +979,15 @@ class ArrivalLineDto {
 
   Map<String, dynamic> toJson() => {
         'condition': condition,
-        'gtin': gtin,
-        'lotCode': lotCode,
-        'orderLineId': orderLineId,
+        if (gtin != null) 'gtin': gtin,
+        if (lotCode != null) 'lotCode': lotCode,
+        if (orderLineId != null) 'orderLineId': orderLineId,
         'qty': qty,
         'returnReason': returnReason,
-        'serials': serials,
-        'sku': sku,
-        'toStorageScanCode': toStorageScanCode,
-        'uom': uom,
+        if (serials != null) 'serials': serials,
+        if (sku != null) 'sku': sku,
+        if (toStorageScanCode != null) 'toStorageScanCode': toStorageScanCode,
+        if (uom != null) 'uom': uom,
       };
 }
 
@@ -915,7 +1008,7 @@ class ArrivalResult {
 
   Map<String, dynamic> toJson() => {
         'arrival': arrival.toJson(),
-        'rma': rma?.toJson(),
+        if (rma != null) 'rma': rma?.toJson(),
       };
 }
 
@@ -952,10 +1045,10 @@ class AsnDto {
 
   Map<String, dynamic> toJson() => {
         'asnNumber': asnNumber,
-        'carrierCompanyId': carrierCompanyId,
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
         'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
         'pallets': pallets.map((e) => e.toJson()).toList(),
-        'vendorCompanyId': vendorCompanyId,
+        if (vendorCompanyId != null) 'vendorCompanyId': vendorCompanyId,
         'warehouseId': warehouseId,
       };
 }
@@ -996,13 +1089,13 @@ class AsnLineDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'bestBy': bestBy?.toUtc().toIso8601String(),
-        'gtin': gtin,
-        'lot': lot,
+        if (bestBy != null) 'bestBy': bestBy?.toUtc().toIso8601String(),
+        if (gtin != null) 'gtin': gtin,
+        if (lot != null) 'lot': lot,
         'qty': qty,
-        'sku': sku,
-        'unitCost': unitCost,
-        'uom': uom,
+        if (sku != null) 'sku': sku,
+        if (unitCost != null) 'unitCost': unitCost,
+        if (uom != null) 'uom': uom,
       };
 }
 
@@ -1056,7 +1149,7 @@ class AssignTaskDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'userId': userId,
+        if (userId != null) 'userId': userId,
       };
 }
 
@@ -1118,7 +1211,7 @@ class AssignmentDto {
 
   Map<String, dynamic> toJson() => {
         'date': date,
-        'shiftNumber': shiftNumber,
+        if (shiftNumber != null) 'shiftNumber': shiftNumber,
         'warehouseId': warehouseId,
         'workerId': workerId,
       };
@@ -1271,20 +1364,20 @@ class BillOfLading {
 
   Map<String, dynamic> toJson() => {
         'bolNumber': bolNumber,
-        'carrierName': carrierName,
-        'dockName': dockName,
+        if (carrierName != null) 'carrierName': carrierName,
+        if (dockName != null) 'dockName': dockName,
         'handlingUnits': handlingUnits,
         'hazmat': hazmat,
         'loadId': loadId,
         'pieces': pieces,
-        'referenceNumber': referenceNumber,
-        'sealNumber': sealNumber,
-        'shipDate': shipDate?.toUtc().toIso8601String(),
-        'shipper': shipper?.toJson(),
+        if (referenceNumber != null) 'referenceNumber': referenceNumber,
+        if (sealNumber != null) 'sealNumber': sealNumber,
+        if (shipDate != null) 'shipDate': shipDate?.toUtc().toIso8601String(),
+        if (shipper != null) 'shipper': shipper?.toJson(),
         'status': status,
         'stops': stops.map((e) => e.toJson()).toList(),
-        'trailerNumber': trailerNumber,
-        'weight': weight,
+        if (trailerNumber != null) 'trailerNumber': trailerNumber,
+        if (weight != null) 'weight': weight,
       };
 }
 
@@ -1319,11 +1412,11 @@ class BolCommodity {
 
   Map<String, dynamic> toJson() => {
         'description': description,
-        'freightClass': freightClass,
+        if (freightClass != null) 'freightClass': freightClass,
         'hazmat': hazmat,
-        'nmfcCode': nmfcCode,
+        if (nmfcCode != null) 'nmfcCode': nmfcCode,
         'pieces': pieces,
-        'weight': weight,
+        if (weight != null) 'weight': weight,
       };
 }
 
@@ -1356,11 +1449,11 @@ class BolOrder {
 
   Map<String, dynamic> toJson() => {
         'cartons': cartons,
-        'customerPo': customerPo,
+        if (customerPo != null) 'customerPo': customerPo,
         'orderId': orderId,
         'orderNumber': orderNumber,
         'pieces': pieces,
-        'weight': weight,
+        if (weight != null) 'weight': weight,
       };
 }
 
@@ -1426,7 +1519,7 @@ class BolStop {
         'pallets': pallets,
         'pieces': pieces,
         'stop': stop,
-        'weight': weight,
+        if (weight != null) 'weight': weight,
       };
 }
 
@@ -1562,8 +1655,8 @@ class BulkTasksDto {
   Map<String, dynamic> toJson() => {
         'action': action,
         'ids': ids,
-        'priority': priority,
-        'userId': userId,
+        if (priority != null) 'priority': priority,
+        if (userId != null) 'userId': userId,
       };
 }
 
@@ -1608,9 +1701,9 @@ class Carrier {
       );
 
   Map<String, dynamic> toJson() => {
-        'contactEmail': contactEmail,
-        'contactName': contactName,
-        'contactPhone': contactPhone,
+        if (contactEmail != null) 'contactEmail': contactEmail,
+        if (contactName != null) 'contactName': contactName,
+        if (contactPhone != null) 'contactPhone': contactPhone,
         'id': id,
         'name': name,
       };
@@ -1645,11 +1738,11 @@ class CarrierBookingDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'contactEmail': contactEmail,
-        'dockId': dockId,
+        if (contactEmail != null) 'contactEmail': contactEmail,
+        if (dockId != null) 'dockId': dockId,
         'loadIds': loadIds,
-        'note': note,
-        'reference': reference,
+        if (note != null) 'note': note,
+        if (reference != null) 'reference': reference,
         'startsAt': startsAt.toUtc().toIso8601String(),
       };
 }
@@ -1701,18 +1794,18 @@ class CarrierLoad {
       );
 
   Map<String, dynamic> toJson() => {
-        'appointmentId': appointmentId,
-        'appointmentStartsAt': appointmentStartsAt?.toUtc().toIso8601String(),
-        'appointmentStatus': appointmentStatus,
+        if (appointmentId != null) 'appointmentId': appointmentId,
+        if (appointmentStartsAt != null) 'appointmentStartsAt': appointmentStartsAt?.toUtc().toIso8601String(),
+        if (appointmentStatus != null) 'appointmentStatus': appointmentStatus,
         'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
         'id': id,
-        'numberOfPallets': numberOfPallets,
+        if (numberOfPallets != null) 'numberOfPallets': numberOfPallets,
         'referenceNumber': referenceNumber,
         'status': status,
         'timeZone': timeZone,
         'type': type,
         'warehouseId': warehouseId,
-        'warehouseName': warehouseName,
+        if (warehouseName != null) 'warehouseName': warehouseName,
       };
 }
 
@@ -1735,8 +1828,8 @@ class CarrierRescheduleDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'dockId': dockId,
-        'note': note,
+        if (dockId != null) 'dockId': dockId,
+        if (note != null) 'note': note,
         'startsAt': startsAt.toUtc().toIso8601String(),
       };
 }
@@ -1781,7 +1874,7 @@ class CarrierUser {
         'emailAddress': emailAddress,
         'firstName': firstName,
         'id': id,
-        'invitationExpiresAt': invitationExpiresAt?.toUtc().toIso8601String(),
+        if (invitationExpiresAt != null) 'invitationExpiresAt': invitationExpiresAt?.toUtc().toIso8601String(),
         'lastName': lastName,
         'username': username,
       };
@@ -1855,25 +1948,25 @@ class Carton {
       );
 
   Map<String, dynamic> toJson() => {
-        'cartonTypeId': cartonTypeId,
-        'cartonTypeName': cartonTypeName,
-        'closedAt': closedAt?.toUtc().toIso8601String(),
+        if (cartonTypeId != null) 'cartonTypeId': cartonTypeId,
+        if (cartonTypeName != null) 'cartonTypeName': cartonTypeName,
+        if (closedAt != null) 'closedAt': closedAt?.toUtc().toIso8601String(),
         'contents': contents.map((e) => e.toJson()).toList(),
-        'expectedWeight': expectedWeight,
-        'height': height,
+        if (expectedWeight != null) 'expectedWeight': expectedWeight,
+        if (height != null) 'height': height,
         'id': id,
-        'length': length,
-        'loadId': loadId,
+        if (length != null) 'length': length,
+        if (loadId != null) 'loadId': loadId,
         'orderId': orderId,
         'orderNumber': orderNumber,
-        'packedByName': packedByName,
-        'scanCode': scanCode,
+        if (packedByName != null) 'packedByName': packedByName,
+        if (scanCode != null) 'scanCode': scanCode,
         'status': status,
-        'trackingNumber': trackingNumber,
+        if (trackingNumber != null) 'trackingNumber': trackingNumber,
         'warehouseId': warehouseId,
-        'weight': weight,
-        'weightOverrideNote': weightOverrideNote,
-        'width': width,
+        if (weight != null) 'weight': weight,
+        if (weightOverrideNote != null) 'weightOverrideNote': weightOverrideNote,
+        if (width != null) 'width': width,
       };
 }
 
@@ -1909,7 +2002,7 @@ class CartonContent {
   Map<String, dynamic> toJson() => {
         'id': id,
         'lotId': lotId,
-        'lotScanCode': lotScanCode,
+        if (lotScanCode != null) 'lotScanCode': lotScanCode,
         'orderLineId': orderLineId,
         'pickId': pickId,
         'qty': qty,
@@ -1962,17 +2055,17 @@ class CartonLabel {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrierName': carrierName,
+        if (carrierName != null) 'carrierName': carrierName,
         'cartonCount': cartonCount,
         'cartonNumber': cartonNumber,
         'contents': contents.map((e) => e.toJson()).toList(),
-        'customerPo': customerPo,
-        'loadReference': loadReference,
+        if (customerPo != null) 'customerPo': customerPo,
+        if (loadReference != null) 'loadReference': loadReference,
         'orderNumber': orderNumber,
         'shipFrom': shipFrom,
         'shipTo': shipTo,
         'sscc': sscc,
-        'weight': weight,
+        if (weight != null) 'weight': weight,
       };
 }
 
@@ -2056,8 +2149,8 @@ class CartonTypeDto {
         'length': length,
         'maxWeight': maxWeight,
         'name': name,
-        'tareWeight': tareWeight,
-        'warehouseId': warehouseId,
+        if (tareWeight != null) 'tareWeight': tareWeight,
+        if (warehouseId != null) 'warehouseId': warehouseId,
         'width': width,
       };
 }
@@ -2122,20 +2215,20 @@ class CheckInDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrierCompanyId': carrierCompanyId,
-        'carrierName': carrierName,
-        'containerType': containerType,
-        'driverLicense': driverLicense,
-        'driverLicenseState': driverLicenseState,
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
+        if (carrierName != null) 'carrierName': carrierName,
+        if (containerType != null) 'containerType': containerType,
+        if (driverLicense != null) 'driverLicense': driverLicense,
+        if (driverLicenseState != null) 'driverLicenseState': driverLicenseState,
         'driverName': driverName,
-        'driverPhone': driverPhone,
-        'hookTrailerNumber': hookTrailerNumber,
-        'loadIds': loadIds,
-        'notes': notes,
+        if (driverPhone != null) 'driverPhone': driverPhone,
+        if (hookTrailerNumber != null) 'hookTrailerNumber': hookTrailerNumber,
+        if (loadIds != null) 'loadIds': loadIds,
+        if (notes != null) 'notes': notes,
         'plateNumber': plateNumber,
-        'referenceNumbers': referenceNumbers,
-        'sealNumber': sealNumber,
-        'trailerNumber': trailerNumber,
+        if (referenceNumbers != null) 'referenceNumbers': referenceNumbers,
+        if (sealNumber != null) 'sealNumber': sealNumber,
+        if (trailerNumber != null) 'trailerNumber': trailerNumber,
         'warehouseId': warehouseId,
       };
 }
@@ -2176,11 +2269,11 @@ class CheckInResponse {
   Map<String, dynamic> toJson() => {
         'appointment': appointment.toJson(),
         'docks': docks,
-        'hookedTrailerId': hookedTrailerId,
+        if (hookedTrailerId != null) 'hookedTrailerId': hookedTrailerId,
         'id': id,
         'loadIds': loadIds,
         'message': message,
-        'trailer': trailer?.toJson(),
+        if (trailer != null) 'trailer': trailer?.toJson(),
       };
 }
 
@@ -2198,7 +2291,7 @@ class CheckOutDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'dropTrailer': dropTrailer,
+        if (dropTrailer != null) 'dropTrailer': dropTrailer,
       };
 }
 
@@ -2222,7 +2315,7 @@ class CheckResult {
 
   Map<String, dynamic> toJson() => {
         'item': item,
-        'note': note,
+        if (note != null) 'note': note,
         'passed': passed,
       };
 }
@@ -2254,7 +2347,7 @@ class ClassChange {
   Map<String, dynamic> toJson() => {
         'changedAt': changedAt,
         'newClass': newClass,
-        'oldClass': oldClass,
+        if (oldClass != null) 'oldClass': oldClass,
         'sku': sku,
         'source': source,
       };
@@ -2274,7 +2367,7 @@ class ClassDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'abcClass': abcClass,
+        if (abcClass != null) 'abcClass': abcClass,
       };
 }
 
@@ -2318,7 +2411,7 @@ class ClassSummary {
         'shareOfUnits': shareOfUnits,
         'skus': skus,
         'units': units,
-        'value': value,
+        if (value != null) 'value': value,
       };
 }
 
@@ -2349,11 +2442,11 @@ class CloseCartonDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'height': height,
-        'length': length,
-        'overrideNote': overrideNote,
+        if (height != null) 'height': height,
+        if (length != null) 'length': length,
+        if (overrideNote != null) 'overrideNote': overrideNote,
         'weight': weight,
-        'width': width,
+        if (width != null) 'width': width,
       };
 }
 
@@ -2377,8 +2470,8 @@ class Cluster {
 
   Map<String, dynamic> toJson() => {
         'totes': totes.map((e) => e.toJson()).toList(),
-        'waveId': waveId,
-        'waveName': waveName,
+        if (waveId != null) 'waveId': waveId,
+        if (waveName != null) 'waveName': waveName,
       };
 }
 
@@ -2476,7 +2569,7 @@ class CogsRow {
 
   Map<String, dynamic> toJson() => {
         'cost': cost,
-        'name': name,
+        if (name != null) 'name': name,
         'qty': qty,
         'qtyReturned': qtyReturned,
         'qtyWithoutCost': qtyWithoutCost,
@@ -2571,25 +2664,25 @@ class CompanyDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
-        'address': address?.toJson(),
-        'addressId': addressId,
-        'contactEmail': contactEmail,
-        'contactFax': contactFax,
-        'contactName': contactName,
-        'contactPhone': contactPhone,
-        'contactUrl': contactUrl,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'createdBy': createdBy,
-        'detentionFreeHours': detentionFreeHours,
-        'id': id,
+        if (active != null) 'active': active,
+        if (address != null) 'address': address?.toJson(),
+        if (addressId != null) 'addressId': addressId,
+        if (contactEmail != null) 'contactEmail': contactEmail,
+        if (contactFax != null) 'contactFax': contactFax,
+        if (contactName != null) 'contactName': contactName,
+        if (contactPhone != null) 'contactPhone': contactPhone,
+        if (contactUrl != null) 'contactUrl': contactUrl,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
+        if (detentionFreeHours != null) 'detentionFreeHours': detentionFreeHours,
+        if (id != null) 'id': id,
         'isCarrier': isCarrier,
         'isCustomer': isCustomer,
         'isVendor': isVendor,
         'name': name,
-        'receivingReportEmail': receivingReportEmail,
-        'updatedAt': updatedAt?.toUtc().toIso8601String(),
-        'updatedBy': updatedBy,
+        if (receivingReportEmail != null) 'receivingReportEmail': receivingReportEmail,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
       };
 }
 
@@ -2635,9 +2728,9 @@ class ConfirmMoveTaskDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'qty': qty,
-        'serials': serials,
-        'toPalletScanCode': toPalletScanCode,
+        if (qty != null) 'qty': qty,
+        if (serials != null) 'serials': serials,
+        if (toPalletScanCode != null) 'toPalletScanCode': toPalletScanCode,
         'toStorageScanCode': toStorageScanCode,
       };
 }
@@ -2661,7 +2754,7 @@ class ConfirmPickDto {
 
   Map<String, dynamic> toJson() => {
         'palletScanCode': palletScanCode,
-        'serials': serials,
+        if (serials != null) 'serials': serials,
       };
 }
 
@@ -2705,13 +2798,13 @@ class ConfirmTaskBody {
       );
 
   Map<String, dynamic> toJson() => {
-        'itemScan': itemScan,
-        'locationScan': locationScan,
-        'qty': qty,
-        'serials': serials,
-        'toPalletScanCode': toPalletScanCode,
-        'toScanCode': toScanCode,
-        'toStorageScanCode': toStorageScanCode,
+        if (itemScan != null) 'itemScan': itemScan,
+        if (locationScan != null) 'locationScan': locationScan,
+        if (qty != null) 'qty': qty,
+        if (serials != null) 'serials': serials,
+        if (toPalletScanCode != null) 'toPalletScanCode': toPalletScanCode,
+        if (toScanCode != null) 'toScanCode': toScanCode,
+        if (toStorageScanCode != null) 'toStorageScanCode': toStorageScanCode,
       };
 }
 
@@ -2747,8 +2840,8 @@ class ConfirmTaskDto {
   Map<String, dynamic> toJson() => {
         'itemScan': itemScan,
         'locationScan': locationScan,
-        'qty': qty,
-        'serials': serials,
+        if (qty != null) 'qty': qty,
+        if (serials != null) 'serials': serials,
         'toScanCode': toScanCode,
       };
 }
@@ -2779,9 +2872,9 @@ class ConfirmedTask {
       );
 
   Map<String, dynamic> toJson() => {
-        'move': move?.toJson(),
-        'moved': moved?.toJson(),
-        'pick': pick?.toJson(),
+        if (move != null) 'move': move?.toJson(),
+        if (moved != null) 'moved': moved?.toJson(),
+        if (pick != null) 'pick': pick?.toJson(),
         'picks': picks.map((e) => e.toJson()).toList(),
         'task': task.toJson(),
       };
@@ -2814,12 +2907,12 @@ class ContainerLot {
       );
 
   Map<String, dynamic> toJson() => {
-        'lotCode': lotCode,
+        if (lotCode != null) 'lotCode': lotCode,
         'lotId': lotId,
         'qty': qty,
         'sku': sku,
         'status': status,
-        'storageId': storageId,
+        if (storageId != null) 'storageId': storageId,
       };
 }
 
@@ -2879,16 +2972,16 @@ class ContainerView {
         'children': children.map((e) => e.toJson()).toList(),
         'containerType': containerType,
         'id': id,
-        'loadId': loadId,
+        if (loadId != null) 'loadId': loadId,
         'lots': lots.map((e) => e.toJson()).toList(),
         'lpn': lpn,
-        'parentId': parentId,
-        'parentLpn': parentLpn,
+        if (parentId != null) 'parentId': parentId,
+        if (parentLpn != null) 'parentLpn': parentLpn,
         'status': status,
-        'storageId': storageId,
-        'storageName': storageName,
+        if (storageId != null) 'storageId': storageId,
+        if (storageName != null) 'storageName': storageName,
         'totalQty': totalQty,
-        'warehouseId': warehouseId,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -2916,7 +3009,7 @@ class CopyWeekDto {
   Map<String, dynamic> toJson() => {
         'fromDate': fromDate,
         'toDate': toDate,
-        'warehouseId': warehouseId,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -2992,7 +3085,7 @@ class CountedLotDto {
   Map<String, dynamic> toJson() => {
         'countedQty': countedQty,
         'lotId': lotId,
-        'uom': uom,
+        if (uom != null) 'uom': uom,
       };
 }
 
@@ -3084,9 +3177,9 @@ class CreateLoadDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'lines': lines?.map((e) => e.toJson()).toList(),
+        if (lines != null) 'lines': lines?.map((e) => e.toJson()).toList(),
         'load': load.toJson(),
-        'pallets': pallets?.map((e) => e.toJson()).toList(),
+        if (pallets != null) 'pallets': pallets?.map((e) => e.toJson()).toList(),
       };
 }
 
@@ -3108,7 +3201,7 @@ class CreateLoadResponseDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'dockId': dockId,
+        if (dockId != null) 'dockId': dockId,
         'id': id,
         'message': message,
       };
@@ -3202,6 +3295,32 @@ class CreatedApiKey {
       };
 }
 
+class CreatedTenant {
+  /// Whether the invitation was emailed (needs SMTP_URL)
+  final bool emailed;
+  /// The first admin's page to set a password (`/invite/<token>?tenant=<code>`). Shown once.
+  final String invitePath;
+  final TenantInfo tenant;
+
+  const CreatedTenant({
+    required this.emailed,
+    required this.invitePath,
+    required this.tenant,
+  });
+
+  factory CreatedTenant.fromJson(Map<String, dynamic> json) => CreatedTenant(
+        emailed: json['emailed'] as bool,
+        invitePath: json['invitePath'] as String,
+        tenant: TenantInfo.fromJson(json['tenant'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'emailed': emailed,
+        'invitePath': invitePath,
+        'tenant': tenant.toJson(),
+      };
+}
+
 /// A created webhook, with its signing secret: shown once.
 class CreatedWebhook {
   final int id;
@@ -3240,7 +3359,7 @@ class CrossDockDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'storageScanCode': storageScanCode,
+        if (storageScanCode != null) 'storageScanCode': storageScanCode,
       };
 }
 
@@ -3282,10 +3401,10 @@ class CrossDockMove {
       );
 
   Map<String, dynamic> toJson() => {
-        'dockName': dockName,
+        if (dockName != null) 'dockName': dockName,
         'loadId': loadId,
         'loadLineId': loadLineId,
-        'loadReference': loadReference,
+        if (loadReference != null) 'loadReference': loadReference,
         'lotId': lotId,
         'orderLineId': orderLineId,
         'orderNumber': orderNumber,
@@ -3409,11 +3528,11 @@ class CycleCount {
       );
 
   Map<String, dynamic> toJson() => {
-        'countedAt': countedAt?.toUtc().toIso8601String(),
-        'countedBy': countedBy,
-        'countedByName': countedByName,
+        if (countedAt != null) 'countedAt': countedAt?.toUtc().toIso8601String(),
+        if (countedBy != null) 'countedBy': countedBy,
+        if (countedByName != null) 'countedByName': countedByName,
         'id': id,
-        'notes': notes,
+        if (notes != null) 'notes': notes,
         'scheduledFor': scheduledFor,
         'status': status,
         'storageId': storageId,
@@ -3425,8 +3544,71 @@ class CycleCount {
 }
 
 /// A count with its lines.
-abstract final class CycleCountDetail {
-  static const values = <String>[];
+class CycleCountDetail {
+  final DateTime? countedAt;
+  final int? countedBy;
+  final String? countedByName;
+  final int id;
+  final List<CycleCountLine> lines;
+  final String? notes;
+  /// YYYY-MM-DD
+  final String scheduledFor;
+  /// PENDING, COUNTED or CANCELLED
+  final String status;
+  final int storageId;
+  final String storageName;
+  final String storageScanCode;
+  /// Lots whose counted quantity differs from the expected one (0 until counted)
+  final int variances;
+  final int warehouseId;
+
+  const CycleCountDetail({
+    this.countedAt,
+    this.countedBy,
+    this.countedByName,
+    required this.id,
+    required this.lines,
+    this.notes,
+    required this.scheduledFor,
+    required this.status,
+    required this.storageId,
+    required this.storageName,
+    required this.storageScanCode,
+    required this.variances,
+    required this.warehouseId,
+  });
+
+  factory CycleCountDetail.fromJson(Map<String, dynamic> json) => CycleCountDetail(
+        countedAt: json['countedAt'] == null ? null : DateTime.parse(json['countedAt'] as String),
+        countedBy: json['countedBy'] == null ? null : (json['countedBy'] as num).toInt(),
+        countedByName: json['countedByName'] == null ? null : json['countedByName'] as String,
+        id: (json['id'] as num).toInt(),
+        lines: (json['lines'] as List<dynamic>).map((e) => CycleCountLine.fromJson(e as Map<String, dynamic>)).toList(),
+        notes: json['notes'] == null ? null : json['notes'] as String,
+        scheduledFor: json['scheduledFor'] as String,
+        status: json['status'] as String,
+        storageId: (json['storageId'] as num).toInt(),
+        storageName: json['storageName'] as String,
+        storageScanCode: json['storageScanCode'] as String,
+        variances: (json['variances'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (countedAt != null) 'countedAt': countedAt?.toUtc().toIso8601String(),
+        if (countedBy != null) 'countedBy': countedBy,
+        if (countedByName != null) 'countedByName': countedByName,
+        'id': id,
+        'lines': lines.map((e) => e.toJson()).toList(),
+        if (notes != null) 'notes': notes,
+        'scheduledFor': scheduledFor,
+        'status': status,
+        'storageId': storageId,
+        'storageName': storageName,
+        'storageScanCode': storageScanCode,
+        'variances': variances,
+        'warehouseId': warehouseId,
+      };
 }
 
 class CycleCountKpis {
@@ -3482,12 +3664,12 @@ class CycleCountLine {
       );
 
   Map<String, dynamic> toJson() => {
-        'countedQty': countedQty,
+        if (countedQty != null) 'countedQty': countedQty,
         'expectedQty': expectedQty,
         'lotId': lotId,
-        'lotScanCode': lotScanCode,
-        'name': name,
-        'palletScanCode': palletScanCode,
+        if (lotScanCode != null) 'lotScanCode': lotScanCode,
+        if (name != null) 'name': name,
+        if (palletScanCode != null) 'palletScanCode': palletScanCode,
         'sku': sku,
       };
 }
@@ -3563,7 +3745,7 @@ class DecisionDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'note': note,
+        if (note != null) 'note': note,
       };
 }
 
@@ -3598,13 +3780,13 @@ class DeliveredParcel {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrier': carrier,
+        if (carrier != null) 'carrier': carrier,
         'cartonId': cartonId,
-        'deliveredAt': deliveredAt?.toUtc().toIso8601String(),
+        if (deliveredAt != null) 'deliveredAt': deliveredAt?.toUtc().toIso8601String(),
         'orderId': orderId,
         'orderNumber': orderNumber,
-        'sscc': sscc,
-        'trackingNumber': trackingNumber,
+        if (sscc != null) 'sscc': sscc,
+        if (trackingNumber != null) 'trackingNumber': trackingNumber,
       };
 }
 
@@ -3632,8 +3814,8 @@ class Delivery {
       );
 
   Map<String, dynamic> toJson() => {
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'detail': detail,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (detail != null) 'detail': detail,
         'event': event,
         'id': id,
         'status': status,
@@ -3673,7 +3855,7 @@ class DiffAdded {
 
   Map<String, dynamic> toJson() => {
         'bay': bay,
-        'id': id,
+        if (id != null) 'id': id,
         'level': level,
         'name': name,
         'objectKey': objectKey,
@@ -3757,10 +3939,10 @@ class DispositionDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'checklist': checklist?.map((e) => e.toJson()).toList(),
+        if (checklist != null) 'checklist': checklist?.map((e) => e.toJson()).toList(),
         'lines': lines.map((e) => e.toJson()).toList(),
         'lotId': lotId,
-        'note': note,
+        if (note != null) 'note': note,
       };
 }
 
@@ -3802,12 +3984,12 @@ class DispositionLineDto {
 
   Map<String, dynamic> toJson() => {
         'disposition': disposition,
-        'gradedSku': gradedSku,
-        'holdReason': holdReason,
-        'note': note,
+        if (gradedSku != null) 'gradedSku': gradedSku,
+        if (holdReason != null) 'holdReason': holdReason,
+        if (note != null) 'note': note,
         'qty': qty,
-        'serials': serials,
-        'vendorId': vendorId,
+        if (serials != null) 'serials': serials,
+        if (vendorId != null) 'vendorId': vendorId,
       };
 }
 
@@ -3835,6 +4017,67 @@ class DispositionResult {
         'dispositions': dispositions.map((e) => e.toJson()).toList(),
         'putaway': putaway.map((e) => e.toJson()).toList(),
         'rmaClosed': rmaClosed,
+      };
+}
+
+class Dock {
+  final bool? active;
+  final DateTime? createdAt;
+  final int? createdBy;
+  final int id;
+  final int? mapHeight;
+  final int? mapWidth;
+  /// Where the dock is drawn on the warehouse map, in inches from the top-left corner
+  final int? mapX;
+  final int? mapY;
+  final String name;
+  final DateTime? updatedAt;
+  final int? updatedBy;
+  final int warehouseId;
+
+  const Dock({
+    this.active,
+    this.createdAt,
+    this.createdBy,
+    required this.id,
+    this.mapHeight,
+    this.mapWidth,
+    this.mapX,
+    this.mapY,
+    required this.name,
+    this.updatedAt,
+    this.updatedBy,
+    required this.warehouseId,
+  });
+
+  factory Dock.fromJson(Map<String, dynamic> json) => Dock(
+        active: json['active'] == null ? null : json['active'] as bool,
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        mapHeight: json['mapHeight'] == null ? null : (json['mapHeight'] as num).toInt(),
+        mapWidth: json['mapWidth'] == null ? null : (json['mapWidth'] as num).toInt(),
+        mapX: json['mapX'] == null ? null : (json['mapX'] as num).toInt(),
+        mapY: json['mapY'] == null ? null : (json['mapY'] as num).toInt(),
+        name: json['name'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (active != null) 'active': active,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
+        'id': id,
+        if (mapHeight != null) 'mapHeight': mapHeight,
+        if (mapWidth != null) 'mapWidth': mapWidth,
+        if (mapX != null) 'mapX': mapX,
+        if (mapY != null) 'mapY': mapY,
+        'name': name,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
+        'warehouseId': warehouseId,
       };
 }
 
@@ -3869,7 +4112,7 @@ class DockClosure {
         'dockId': dockId,
         'endsAt': endsAt.toUtc().toIso8601String(),
         'id': id,
-        'reason': reason,
+        if (reason != null) 'reason': reason,
         'startsAt': startsAt.toUtc().toIso8601String(),
         'warehouseId': warehouseId,
       };
@@ -3897,9 +4140,9 @@ class DockClosureDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'dockId': dockId,
+        if (dockId != null) 'dockId': dockId,
         'endsAt': endsAt.toUtc().toIso8601String(),
-        'reason': reason,
+        if (reason != null) 'reason': reason,
         'startsAt': startsAt.toUtc().toIso8601String(),
       };
 }
@@ -3938,7 +4181,7 @@ class DockDayUse {
         'dockId': dockId,
         'dockName': dockName,
         'openHours': openHours,
-        'utilization': utilization,
+        if (utilization != null) 'utilization': utilization,
       };
 }
 
@@ -3968,10 +4211,10 @@ class DockDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'mapHeight': mapHeight,
-        'mapWidth': mapWidth,
-        'mapX': mapX,
-        'mapY': mapY,
+        if (mapHeight != null) 'mapHeight': mapHeight,
+        if (mapWidth != null) 'mapWidth': mapWidth,
+        if (mapX != null) 'mapX': mapX,
+        if (mapY != null) 'mapY': mapY,
         'name': name,
       };
 }
@@ -4154,10 +4397,10 @@ class DockView {
         'direction': direction,
         'id': id,
         'liveAppointments': liveAppointments,
-        'mapHeight': mapHeight,
-        'mapWidth': mapWidth,
-        'mapX': mapX,
-        'mapY': mapY,
+        if (mapHeight != null) 'mapHeight': mapHeight,
+        if (mapWidth != null) 'mapWidth': mapWidth,
+        if (mapX != null) 'mapX': mapX,
+        if (mapY != null) 'mapY': mapY,
         'name': name,
         'openLoads': openLoads,
         'warehouseId': warehouseId,
@@ -4196,10 +4439,10 @@ class DraftDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'clearHeight': clearHeight,
+        if (clearHeight != null) 'clearHeight': clearHeight,
         'floorDepth': floorDepth,
         'floorWidth': floorWidth,
-        'note': note,
+        if (note != null) 'note': note,
         'objects': objects.map((e) => e.toJson()).toList(),
         'revision': revision,
         'units': units,
@@ -4248,7 +4491,7 @@ class DwellRow {
 
   Map<String, dynamic> toJson() => {
         'avgDwellHours': avgDwellHours,
-        'carrierCompanyId': carrierCompanyId,
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
         'carrierName': carrierName,
         'detained': detained,
         'detentionHours': detentionHours,
@@ -4256,6 +4499,72 @@ class DwellRow {
         'month': month,
         'onSite': onSite,
         'trailers': trailers,
+      };
+}
+
+class Exception {
+  /// METADATA: Active flag
+  final bool? active;
+  final int code;
+  /// METADATA: Created by user id
+  final int? createdBy;
+  /// Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+  final int id;
+  final int level;
+  final String message;
+  final int? refId;
+  final String status;
+  /// METADATA: Created at timestamp
+  final DateTime? timestamp;
+  /// METADATA: Updated at timestamp
+  final DateTime? updatedAt;
+  /// METADATA: Updated by user id
+  final int? updatedBy;
+  final int warehouseId;
+
+  const Exception({
+    this.active,
+    required this.code,
+    this.createdBy,
+    required this.id,
+    required this.level,
+    required this.message,
+    this.refId,
+    required this.status,
+    this.timestamp,
+    this.updatedAt,
+    this.updatedBy,
+    required this.warehouseId,
+  });
+
+  factory Exception.fromJson(Map<String, dynamic> json) => Exception(
+        active: json['active'] == null ? null : json['active'] as bool,
+        code: (json['code'] as num).toInt(),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        level: (json['level'] as num).toInt(),
+        message: json['message'] as String,
+        refId: json['refId'] == null ? null : (json['refId'] as num).toInt(),
+        status: json['status'] as String,
+        timestamp: json['timestamp'] == null ? null : DateTime.parse(json['timestamp'] as String),
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (active != null) 'active': active,
+        'code': code,
+        if (createdBy != null) 'createdBy': createdBy,
+        'id': id,
+        'level': level,
+        'message': message,
+        if (refId != null) 'refId': refId,
+        'status': status,
+        if (timestamp != null) 'timestamp': timestamp?.toUtc().toIso8601String(),
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
+        'warehouseId': warehouseId,
       };
 }
 
@@ -4339,17 +4648,17 @@ class ExceptionDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
+        if (active != null) 'active': active,
         'code': code,
-        'createdBy': createdBy,
-        'id': id,
+        if (createdBy != null) 'createdBy': createdBy,
+        if (id != null) 'id': id,
         'level': level,
         'message': message,
-        'refId': refId,
+        if (refId != null) 'refId': refId,
         'status': status,
-        'timestamp': timestamp?.toUtc().toIso8601String(),
-        'updatedAt': updatedAt?.toUtc().toIso8601String(),
-        'updatedBy': updatedBy,
+        if (timestamp != null) 'timestamp': timestamp?.toUtc().toIso8601String(),
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
         'warehouseId': warehouseId,
       };
 }
@@ -4414,12 +4723,12 @@ class ExtraDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'bestBy': bestBy?.toUtc().toIso8601String(),
-        'lotCode': lotCode,
-        'note': note,
-        'palletScanCode': palletScanCode,
+        if (bestBy != null) 'bestBy': bestBy?.toUtc().toIso8601String(),
+        if (lotCode != null) 'lotCode': lotCode,
+        if (note != null) 'note': note,
+        if (palletScanCode != null) 'palletScanCode': palletScanCode,
         'qty': qty,
-        'serials': serials,
+        if (serials != null) 'serials': serials,
         'sku': sku,
       };
 }
@@ -4508,7 +4817,7 @@ class FaceSuggestion {
         'avgDailyUnits': avgDailyUnits,
         'capped': capped,
         'faceId': faceId,
-        'fitsUnits': fitsUnits,
+        if (fitsUnits != null) 'fitsUnits': fitsUnits,
         'maxQty': maxQty,
         'minQty': minQty,
         'sku': sku,
@@ -4553,14 +4862,14 @@ class FinishedTask {
       );
 
   Map<String, dynamic> toJson() => {
-        'actualSeconds': actualSeconds,
-        'finishedAt': finishedAt?.toUtc().toIso8601String(),
+        if (actualSeconds != null) 'actualSeconds': actualSeconds,
+        if (finishedAt != null) 'finishedAt': finishedAt?.toUtc().toIso8601String(),
         'id': id,
         'kind': kind,
-        'standardSeconds': standardSeconds,
+        if (standardSeconds != null) 'standardSeconds': standardSeconds,
         'status': status,
         'title': title,
-        'units': units,
+        if (units != null) 'units': units,
       };
 }
 
@@ -4614,10 +4923,10 @@ class FloorWorker {
 
   Map<String, dynamic> toJson() => {
         'clockedIn': clockedIn,
-        'currentKind': currentKind,
-        'currentSince': currentSince?.toUtc().toIso8601String(),
-        'currentTaskId': currentTaskId,
-        'currentTitle': currentTitle,
+        if (currentKind != null) 'currentKind': currentKind,
+        if (currentSince != null) 'currentSince': currentSince?.toUtc().toIso8601String(),
+        if (currentTaskId != null) 'currentTaskId': currentTaskId,
+        if (currentTitle != null) 'currentTitle': currentTitle,
         'id': id,
         'kinds': kinds,
         'name': name,
@@ -4705,23 +5014,23 @@ class GateVisit {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrierCompanyId': carrierCompanyId,
-        'carrierName': carrierName,
-        'checkedInAt': checkedInAt?.toUtc().toIso8601String(),
-        'checkedOutAt': checkedOutAt?.toUtc().toIso8601String(),
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
+        if (carrierName != null) 'carrierName': carrierName,
+        if (checkedInAt != null) 'checkedInAt': checkedInAt?.toUtc().toIso8601String(),
+        if (checkedOutAt != null) 'checkedOutAt': checkedOutAt?.toUtc().toIso8601String(),
         'containerType': containerType,
-        'driverLicense': driverLicense,
-        'driverLicenseState': driverLicenseState,
-        'driverName': driverName,
-        'driverPhone': driverPhone,
+        if (driverLicense != null) 'driverLicense': driverLicense,
+        if (driverLicenseState != null) 'driverLicenseState': driverLicenseState,
+        if (driverName != null) 'driverName': driverName,
+        if (driverPhone != null) 'driverPhone': driverPhone,
         'id': id,
         'loadIds': loadIds,
-        'notes': notes,
-        'plateNumber': plateNumber,
-        'sealNumber': sealNumber,
+        if (notes != null) 'notes': notes,
+        if (plateNumber != null) 'plateNumber': plateNumber,
+        if (sealNumber != null) 'sealNumber': sealNumber,
         'status': status,
-        'trailerNumber': trailerNumber,
-        'warehouseId': warehouseId,
+        if (trailerNumber != null) 'trailerNumber': trailerNumber,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -4795,14 +5104,14 @@ class HistoryEntry {
       );
 
   Map<String, dynamic> toJson() => {
-        'changedBy': changedBy,
-        'changedByName': changedByName,
-        'detail': detail,
+        if (changedBy != null) 'changedBy': changedBy,
+        if (changedByName != null) 'changedByName': changedByName,
+        if (detail != null) 'detail': detail,
         'operation': operation,
-        'status': status,
-        'versionAt': versionAt?.toUtc().toIso8601String(),
+        if (status != null) 'status': status,
+        if (versionAt != null) 'versionAt': versionAt?.toUtc().toIso8601String(),
         'versionId': versionId,
-        'warehouseId': warehouseId,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -4894,26 +5203,26 @@ class Hold {
       );
 
   Map<String, dynamic> toJson() => {
-        'dateField': dateField,
-        'dateFrom': dateFrom,
-        'dateTo': dateTo,
+        if (dateField != null) 'dateField': dateField,
+        if (dateFrom != null) 'dateFrom': dateFrom,
+        if (dateTo != null) 'dateTo': dateTo,
         'id': id,
-        'lotCode': lotCode,
+        if (lotCode != null) 'lotCode': lotCode,
         'lots': lots,
-        'note': note,
+        if (note != null) 'note': note,
         'placedAt': placedAt.toUtc().toIso8601String(),
         'placedBy': placedBy,
-        'placedByName': placedByName,
-        'qcRuleId': qcRuleId,
+        if (placedByName != null) 'placedByName': placedByName,
+        if (qcRuleId != null) 'qcRuleId': qcRuleId,
         'reason': reason,
-        'recallId': recallId,
-        'releaseNote': releaseNote,
-        'releasedAt': releasedAt?.toUtc().toIso8601String(),
-        'releasedByName': releasedByName,
-        'scopeId': scopeId,
+        if (recallId != null) 'recallId': recallId,
+        if (releaseNote != null) 'releaseNote': releaseNote,
+        if (releasedAt != null) 'releasedAt': releasedAt?.toUtc().toIso8601String(),
+        if (releasedByName != null) 'releasedByName': releasedByName,
+        if (scopeId != null) 'scopeId': scopeId,
         'scopeLabel': scopeLabel,
         'scopeType': scopeType,
-        'sku': sku,
+        if (sku != null) 'sku': sku,
         'status': status,
         'units': units,
         'warehouseId': warehouseId,
@@ -4968,16 +5277,16 @@ class HoldDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'dateField': dateField,
-        'dateFrom': dateFrom,
-        'dateTo': dateTo,
-        'lotCode': lotCode,
-        'note': note,
+        if (dateField != null) 'dateField': dateField,
+        if (dateFrom != null) 'dateFrom': dateFrom,
+        if (dateTo != null) 'dateTo': dateTo,
+        if (lotCode != null) 'lotCode': lotCode,
+        if (note != null) 'note': note,
         'reason': reason,
-        'scopeId': scopeId,
+        if (scopeId != null) 'scopeId': scopeId,
         'scopeType': scopeType,
-        'sku': sku,
-        'warehouseId': warehouseId,
+        if (sku != null) 'sku': sku,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -5056,9 +5365,9 @@ class IndirectActivity {
 
   Map<String, dynamic> toJson() => {
         'activity': activity,
-        'endedAt': endedAt?.toUtc().toIso8601String(),
+        if (endedAt != null) 'endedAt': endedAt?.toUtc().toIso8601String(),
         'id': id,
-        'note': note,
+        if (note != null) 'note': note,
         'startedAt': startedAt.toUtc().toIso8601String(),
         'userId': userId,
         'warehouseId': warehouseId,
@@ -5085,8 +5394,8 @@ class IndirectDto {
 
   Map<String, dynamic> toJson() => {
         'activity': activity,
-        'note': note,
-        'warehouseId': warehouseId,
+        if (note != null) 'note': note,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -5114,8 +5423,8 @@ class InspectionDto {
 
   Map<String, dynamic> toJson() => {
         'lotId': lotId,
-        'note': note,
-        'rejectQty': rejectQty,
+        if (note != null) 'note': note,
+        if (rejectQty != null) 'rejectQty': rejectQty,
         'results': results.map((e) => e.toJson()).toList(),
       };
 }
@@ -5247,28 +5556,28 @@ class InventoryTransaction {
       );
 
   Map<String, dynamic> toJson() => {
-        'balanceAfter': balanceAfter,
+        if (balanceAfter != null) 'balanceAfter': balanceAfter,
         'createdAt': createdAt,
         'createdBy': createdBy,
-        'createdByName': createdByName,
-        'extendedCost': extendedCost,
-        'fromStatus': fromStatus,
-        'fromStorageId': fromStorageId,
-        'fromStorageName': fromStorageName,
+        if (createdByName != null) 'createdByName': createdByName,
+        if (extendedCost != null) 'extendedCost': extendedCost,
+        if (fromStatus != null) 'fromStatus': fromStatus,
+        if (fromStorageId != null) 'fromStorageId': fromStorageId,
+        if (fromStorageName != null) 'fromStorageName': fromStorageName,
         'id': id,
         'lotId': lotId,
-        'note': note,
+        if (note != null) 'note': note,
         'qty': qty,
         'qtyDelta': qtyDelta,
-        'reasonCode': reasonCode,
-        'refId': refId,
-        'refType': refType,
+        if (reasonCode != null) 'reasonCode': reasonCode,
+        if (refId != null) 'refId': refId,
+        if (refType != null) 'refType': refType,
         'sku': sku,
-        'toStatus': toStatus,
-        'toStorageId': toStorageId,
-        'toStorageName': toStorageName,
+        if (toStatus != null) 'toStatus': toStatus,
+        if (toStorageId != null) 'toStorageId': toStorageId,
+        if (toStorageName != null) 'toStorageName': toStorageName,
         'txnType': txnType,
-        'unitCost': unitCost,
+        if (unitCost != null) 'unitCost': unitCost,
         'warehouseId': warehouseId,
       };
 }
@@ -5393,22 +5702,22 @@ class Item {
       );
 
   Map<String, dynamic> toJson() => {
-        'defaultUom': defaultUom,
-        'defaultUomDepth': defaultUomDepth,
-        'defaultUomHeight': defaultUomHeight,
-        'defaultUomWeight': defaultUomWeight,
-        'defaultUomWidth': defaultUomWidth,
-        'id': id,
-        'imageId': imageId,
+        if (defaultUom != null) 'defaultUom': defaultUom,
+        if (defaultUomDepth != null) 'defaultUomDepth': defaultUomDepth,
+        if (defaultUomHeight != null) 'defaultUomHeight': defaultUomHeight,
+        if (defaultUomWeight != null) 'defaultUomWeight': defaultUomWeight,
+        if (defaultUomWidth != null) 'defaultUomWidth': defaultUomWidth,
+        if (id != null) 'id': id,
+        if (imageId != null) 'imageId': imageId,
         'name': name,
-        'preferedVendorId': preferedVendorId,
-        'preferedWarehouseId': preferedWarehouseId,
-        'safetyStockQty': safetyStockQty,
-        'safteyStockReorderQty': safteyStockReorderQty,
+        if (preferedVendorId != null) 'preferedVendorId': preferedVendorId,
+        if (preferedWarehouseId != null) 'preferedWarehouseId': preferedWarehouseId,
+        if (safetyStockQty != null) 'safetyStockQty': safetyStockQty,
+        if (safteyStockReorderQty != null) 'safteyStockReorderQty': safteyStockReorderQty,
         'sku': sku,
-        'tempertureMax': tempertureMax,
-        'tempertureMin': tempertureMin,
-        'unitCost': unitCost,
+        if (tempertureMax != null) 'tempertureMax': tempertureMax,
+        if (tempertureMin != null) 'tempertureMin': tempertureMin,
+        if (unitCost != null) 'unitCost': unitCost,
       };
 }
 
@@ -5475,23 +5784,23 @@ class ItemDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'defaultUom': defaultUom,
-        'defaultUomDepth': defaultUomDepth,
-        'defaultUomHeight': defaultUomHeight,
-        'defaultUomWeight': defaultUomWeight,
-        'defaultUomWidth': defaultUomWidth,
-        'id': id,
-        'imageId': imageId,
+        if (defaultUom != null) 'defaultUom': defaultUom,
+        if (defaultUomDepth != null) 'defaultUomDepth': defaultUomDepth,
+        if (defaultUomHeight != null) 'defaultUomHeight': defaultUomHeight,
+        if (defaultUomWeight != null) 'defaultUomWeight': defaultUomWeight,
+        if (defaultUomWidth != null) 'defaultUomWidth': defaultUomWidth,
+        if (id != null) 'id': id,
+        if (imageId != null) 'imageId': imageId,
         'name': name,
-        'preferedVendorId': preferedVendorId,
-        'preferedWarehouseId': preferedWarehouseId,
-        'safetyStockQty': safetyStockQty,
-        'safteyStockReorderQty': safteyStockReorderQty,
+        if (preferedVendorId != null) 'preferedVendorId': preferedVendorId,
+        if (preferedWarehouseId != null) 'preferedWarehouseId': preferedWarehouseId,
+        if (safetyStockQty != null) 'safetyStockQty': safetyStockQty,
+        if (safteyStockReorderQty != null) 'safteyStockReorderQty': safteyStockReorderQty,
         'sku': sku,
-        'tempertureMax': tempertureMax,
-        'tempertureMin': tempertureMin,
-        'unitCost': unitCost,
-        'uoms': uoms?.map((e) => e.toJson()).toList(),
+        if (tempertureMax != null) 'tempertureMax': tempertureMax,
+        if (tempertureMin != null) 'tempertureMin': tempertureMin,
+        if (unitCost != null) 'unitCost': unitCost,
+        if (uoms != null) 'uoms': uoms?.map((e) => e.toJson()).toList(),
       };
 }
 
@@ -5523,11 +5832,11 @@ class ItemFreight {
       );
 
   Map<String, dynamic> toJson() => {
-        'freightClass': freightClass,
-        'hazmat': hazmat,
-        'hazmatDescription': hazmatDescription,
-        'nmfcCode': nmfcCode,
-        'sku': sku,
+        if (freightClass != null) 'freightClass': freightClass,
+        if (hazmat != null) 'hazmat': hazmat,
+        if (hazmatDescription != null) 'hazmatDescription': hazmatDescription,
+        if (nmfcCode != null) 'nmfcCode': nmfcCode,
+        if (sku != null) 'sku': sku,
       };
 }
 
@@ -5555,10 +5864,115 @@ class ItemMatch {
       );
 
   Map<String, dynamic> toJson() => {
-        'defaultUom': defaultUom,
+        if (defaultUom != null) 'defaultUom': defaultUom,
         'name': name,
         'onHand': onHand,
         'sku': sku,
+      };
+}
+
+class ItemSummary {
+  /// The item's ABC class in the warehouse (design.md §20.1); null for all warehouses or before a run
+  final String? abcClass;
+  /// The soonest best-by date of the item's lots; none when no lot has one (non-perishables).
+  final DateTime? bestByDate;
+  final String? defaultUom;
+  final double? defaultUomDepth;
+  final double? defaultUomHeight;
+  final double? defaultUomWeight;
+  final double? defaultUomWidth;
+  /// Units on hold (design.md §16.4)
+  final int? heldQty;
+  final int id;
+  final String? imageId;
+  final int itemQty;
+  final String name;
+  final int numOfLots;
+  final int? preferedVendorId;
+  final int? preferedWarehouseId;
+  /// The quantity in the item's units, e.g. "3 CS + 4 EA"
+  final String? qtyDisplay;
+  final int? safetyStockQty;
+  final int? safteyStockReorderQty;
+  final String sku;
+  final double? tempertureMax;
+  final double? tempertureMin;
+  /// What one unit is worth, for the valuation report
+  final double? unitCost;
+
+  const ItemSummary({
+    this.abcClass,
+    this.bestByDate,
+    this.defaultUom,
+    this.defaultUomDepth,
+    this.defaultUomHeight,
+    this.defaultUomWeight,
+    this.defaultUomWidth,
+    this.heldQty,
+    required this.id,
+    this.imageId,
+    required this.itemQty,
+    required this.name,
+    required this.numOfLots,
+    this.preferedVendorId,
+    this.preferedWarehouseId,
+    this.qtyDisplay,
+    this.safetyStockQty,
+    this.safteyStockReorderQty,
+    required this.sku,
+    this.tempertureMax,
+    this.tempertureMin,
+    this.unitCost,
+  });
+
+  factory ItemSummary.fromJson(Map<String, dynamic> json) => ItemSummary(
+        abcClass: json['abcClass'] == null ? null : json['abcClass'] as String,
+        bestByDate: json['bestByDate'] == null ? null : DateTime.parse(json['bestByDate'] as String),
+        defaultUom: json['defaultUom'] == null ? null : json['defaultUom'] as String,
+        defaultUomDepth: json['defaultUomDepth'] == null ? null : (json['defaultUomDepth'] as num).toDouble(),
+        defaultUomHeight: json['defaultUomHeight'] == null ? null : (json['defaultUomHeight'] as num).toDouble(),
+        defaultUomWeight: json['defaultUomWeight'] == null ? null : (json['defaultUomWeight'] as num).toDouble(),
+        defaultUomWidth: json['defaultUomWidth'] == null ? null : (json['defaultUomWidth'] as num).toDouble(),
+        heldQty: json['heldQty'] == null ? null : (json['heldQty'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        imageId: json['imageId'] == null ? null : json['imageId'] as String,
+        itemQty: (json['itemQty'] as num).toInt(),
+        name: json['name'] as String,
+        numOfLots: (json['numOfLots'] as num).toInt(),
+        preferedVendorId: json['preferedVendorId'] == null ? null : (json['preferedVendorId'] as num).toInt(),
+        preferedWarehouseId: json['preferedWarehouseId'] == null ? null : (json['preferedWarehouseId'] as num).toInt(),
+        qtyDisplay: json['qtyDisplay'] == null ? null : json['qtyDisplay'] as String,
+        safetyStockQty: json['safetyStockQty'] == null ? null : (json['safetyStockQty'] as num).toInt(),
+        safteyStockReorderQty: json['safteyStockReorderQty'] == null ? null : (json['safteyStockReorderQty'] as num).toInt(),
+        sku: json['sku'] as String,
+        tempertureMax: json['tempertureMax'] == null ? null : (json['tempertureMax'] as num).toDouble(),
+        tempertureMin: json['tempertureMin'] == null ? null : (json['tempertureMin'] as num).toDouble(),
+        unitCost: json['unitCost'] == null ? null : (json['unitCost'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (abcClass != null) 'abcClass': abcClass,
+        if (bestByDate != null) 'bestByDate': bestByDate?.toUtc().toIso8601String(),
+        if (defaultUom != null) 'defaultUom': defaultUom,
+        if (defaultUomDepth != null) 'defaultUomDepth': defaultUomDepth,
+        if (defaultUomHeight != null) 'defaultUomHeight': defaultUomHeight,
+        if (defaultUomWeight != null) 'defaultUomWeight': defaultUomWeight,
+        if (defaultUomWidth != null) 'defaultUomWidth': defaultUomWidth,
+        if (heldQty != null) 'heldQty': heldQty,
+        'id': id,
+        if (imageId != null) 'imageId': imageId,
+        'itemQty': itemQty,
+        'name': name,
+        'numOfLots': numOfLots,
+        if (preferedVendorId != null) 'preferedVendorId': preferedVendorId,
+        if (preferedWarehouseId != null) 'preferedWarehouseId': preferedWarehouseId,
+        if (qtyDisplay != null) 'qtyDisplay': qtyDisplay,
+        if (safetyStockQty != null) 'safetyStockQty': safetyStockQty,
+        if (safteyStockReorderQty != null) 'safteyStockReorderQty': safteyStockReorderQty,
+        'sku': sku,
+        if (tempertureMax != null) 'tempertureMax': tempertureMax,
+        if (tempertureMin != null) 'tempertureMin': tempertureMin,
+        if (unitCost != null) 'unitCost': unitCost,
       };
 }
 
@@ -5614,19 +6028,19 @@ class ItemUom {
       );
 
   Map<String, dynamic> toJson() => {
-        'depth': depth,
-        'gtin': gtin,
-        'height': height,
+        if (depth != null) 'depth': depth,
+        if (gtin != null) 'gtin': gtin,
+        if (height != null) 'height': height,
         'id': id,
         'isBase': isBase,
         'isPickingDefault': isPickingDefault,
         'isReceivingDefault': isReceivingDefault,
-        'name': name,
+        if (name != null) 'name': name,
         'qtyInBase': qtyInBase,
         'sku': sku,
         'uomCode': uomCode,
-        'weight': weight,
-        'width': width,
+        if (weight != null) 'weight': weight,
+        if (width != null) 'width': width,
       };
 }
 
@@ -5676,17 +6090,17 @@ class ItemUomDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'depth': depth,
-        'gtin': gtin,
-        'height': height,
-        'isBase': isBase,
-        'isPickingDefault': isPickingDefault,
-        'isReceivingDefault': isReceivingDefault,
-        'name': name,
+        if (depth != null) 'depth': depth,
+        if (gtin != null) 'gtin': gtin,
+        if (height != null) 'height': height,
+        if (isBase != null) 'isBase': isBase,
+        if (isPickingDefault != null) 'isPickingDefault': isPickingDefault,
+        if (isReceivingDefault != null) 'isReceivingDefault': isReceivingDefault,
+        if (name != null) 'name': name,
         'qtyInBase': qtyInBase,
         'uomCode': uomCode,
-        'weight': weight,
-        'width': width,
+        if (weight != null) 'weight': weight,
+        if (width != null) 'width': width,
       };
 }
 
@@ -5752,7 +6166,7 @@ class KitStatusDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'assemblyScanCode': assemblyScanCode,
+        if (assemblyScanCode != null) 'assemblyScanCode': assemblyScanCode,
         'status': status,
       };
 }
@@ -5830,17 +6244,17 @@ class KitWorkOrder {
         'assemblyScanCode': assemblyScanCode,
         'assemblyStorageId': assemblyStorageId,
         'bomId': bomId,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
         'direction': direction,
-        'dueAt': dueAt?.toUtc().toIso8601String(),
-        'finishedAt': finishedAt?.toUtc().toIso8601String(),
+        if (dueAt != null) 'dueAt': dueAt?.toUtc().toIso8601String(),
+        if (finishedAt != null) 'finishedAt': finishedAt?.toUtc().toIso8601String(),
         'id': id,
         'kitSku': kitSku,
         'lines': lines.map((e) => e.toJson()).toList(),
-        'note': note,
+        if (note != null) 'note': note,
         'qty': qty,
-        'resultLotId': resultLotId,
-        'sourceLotId': sourceLotId,
+        if (resultLotId != null) 'resultLotId': resultLotId,
+        if (sourceLotId != null) 'sourceLotId': sourceLotId,
         'status': status,
         'tasksDone': tasksDone,
         'tasksOpen': tasksOpen,
@@ -5884,11 +6298,11 @@ class KitWorkOrderDto {
 
   Map<String, dynamic> toJson() => {
         'assemblyStorageId': assemblyStorageId,
-        'direction': direction,
-        'dueAt': dueAt?.toUtc().toIso8601String(),
+        if (direction != null) 'direction': direction,
+        if (dueAt != null) 'dueAt': dueAt?.toUtc().toIso8601String(),
         'kitSku': kitSku,
-        'lotId': lotId,
-        'note': note,
+        if (lotId != null) 'lotId': lotId,
+        if (note != null) 'note': note,
         'qty': qty,
         'warehouseId': warehouseId,
       };
@@ -6003,7 +6417,7 @@ class KpiPoint {
         'count': count,
         'denominator': denominator,
         'numerator': numerator,
-        'value': value,
+        if (value != null) 'value': value,
       };
 }
 
@@ -6043,8 +6457,8 @@ class KpiRecord {
   Map<String, dynamic> toJson() => {
         'at': at,
         'denominator': denominator,
-        'due': due,
-        'label': label,
+        if (due != null) 'due': due,
+        if (label != null) 'label': label,
         'numerator': numerator,
         'refId': refId,
         'refType': refType,
@@ -6132,11 +6546,11 @@ class KpiSeries {
         'kpi': kpi,
         'name': name,
         'points': points.map((e) => e.toJson()).toList(),
-        'status': status,
-        'target': target,
+        if (status != null) 'status': status,
+        if (target != null) 'target': target,
         'total': total.toJson(),
         'unit': unit,
-        'warning': warning,
+        if (warning != null) 'warning': warning,
       };
 }
 
@@ -6175,10 +6589,10 @@ class KpiTarget {
         'higherIsBetter': higherIsBetter,
         'kpi': kpi,
         'name': name,
-        'setFor': setFor,
-        'target': target,
+        if (setFor != null) 'setFor': setFor,
+        if (target != null) 'target': target,
         'unit': unit,
-        'warning': warning,
+        if (warning != null) 'warning': warning,
       };
 }
 
@@ -6206,9 +6620,9 @@ class KpiTargetDto {
 
   Map<String, dynamic> toJson() => {
         'kpi': kpi,
-        'target': target,
-        'warehouseId': warehouseId,
-        'warning': warning,
+        if (target != null) 'target': target,
+        if (warehouseId != null) 'warehouseId': warehouseId,
+        if (warning != null) 'warning': warning,
       };
 }
 
@@ -6255,7 +6669,7 @@ class LabelDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'replace': replace,
+        if (replace != null) 'replace': replace,
       };
 }
 
@@ -6285,9 +6699,9 @@ class LabelLine {
       );
 
   Map<String, dynamic> toJson() => {
-        'bestBy': bestBy?.toUtc().toIso8601String(),
-        'itemName': itemName,
-        'lotCode': lotCode,
+        if (bestBy != null) 'bestBy': bestBy?.toUtc().toIso8601String(),
+        if (itemName != null) 'itemName': itemName,
+        if (lotCode != null) 'lotCode': lotCode,
         'qty': qty,
         'sku': sku,
       };
@@ -6335,7 +6749,7 @@ class LaborPlan {
         'breakMinutes': breakMinutes,
         'computedAt': computedAt.toUtc().toIso8601String(),
         'from': from,
-        'historicalUtilization': historicalUtilization,
+        if (historicalUtilization != null) 'historicalUtilization': historicalUtilization,
         'shifts': shifts.map((e) => e.toJson()).toList(),
         'to': to,
         'unplacedHours': unplacedHours,
@@ -6392,7 +6806,7 @@ class LaborStandard {
   Map<String, dynamic> toJson() => {
         'baseSeconds': baseSeconds,
         'effectiveFrom': effectiveFrom.toUtc().toIso8601String(),
-        'endedAt': endedAt?.toUtc().toIso8601String(),
+        if (endedAt != null) 'endedAt': endedAt?.toUtc().toIso8601String(),
         'id': id,
         'kind': kind,
         'perDistanceSeconds': perDistanceSeconds,
@@ -6437,13 +6851,13 @@ class LaborStandardDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'baseSeconds': baseSeconds,
-        'clear': clear,
+        if (baseSeconds != null) 'baseSeconds': baseSeconds,
+        if (clear != null) 'clear': clear,
         'kind': kind,
-        'perDistanceSeconds': perDistanceSeconds,
-        'perLineSeconds': perLineSeconds,
-        'perUnitSeconds': perUnitSeconds,
-        'warehouseId': warehouseId,
+        if (perDistanceSeconds != null) 'perDistanceSeconds': perDistanceSeconds,
+        if (perLineSeconds != null) 'perLineSeconds': perLineSeconds,
+        if (perUnitSeconds != null) 'perUnitSeconds': perUnitSeconds,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -6554,7 +6968,7 @@ class LayoutExport {
       );
 
   Map<String, dynamic> toJson() => {
-        'clearHeight': clearHeight,
+        if (clearHeight != null) 'clearHeight': clearHeight,
         'floorDepth': floorDepth,
         'floorWidth': floorWidth,
         'format': format,
@@ -6615,13 +7029,13 @@ class LayoutObject {
 
   Map<String, dynamic> toJson() => {
         'depth': depth,
-        'height': height,
+        if (height != null) 'height': height,
         'kind': kind,
-        'name': name,
+        if (name != null) 'name': name,
         'objectKey': objectKey,
-        'props': props,
-        'region': region,
-        'rotation': rotation,
+        if (props != null) 'props': props,
+        if (region != null) 'region': region,
+        if (rotation != null) 'rotation': rotation,
         'width': width,
         'x': x,
         'y': y,
@@ -6690,7 +7104,7 @@ class LayoutTemplate {
         'id': id,
         'kind': kind,
         'name': name,
-        'props': props,
+        if (props != null) 'props': props,
         'warehouseId': warehouseId,
         'width': width,
       };
@@ -6724,10 +7138,10 @@ class LayoutTemplateDto {
 
   Map<String, dynamic> toJson() => {
         'depth': depth,
-        'height': height,
+        if (height != null) 'height': height,
         'kind': kind,
         'name': name,
-        'props': props,
+        if (props != null) 'props': props,
         'width': width,
       };
 }
@@ -6796,20 +7210,20 @@ class LayoutVersion {
       );
 
   Map<String, dynamic> toJson() => {
-        'basedOn': basedOn,
+        if (basedOn != null) 'basedOn': basedOn,
         'clearHeight': clearHeight,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
         'createdBy': createdBy,
         'floorDepth': floorDepth,
         'floorWidth': floorWidth,
         'id': id,
-        'note': note,
-        'publishedAt': publishedAt?.toUtc().toIso8601String(),
-        'publishedBy': publishedBy,
+        if (note != null) 'note': note,
+        if (publishedAt != null) 'publishedAt': publishedAt?.toUtc().toIso8601String(),
+        if (publishedBy != null) 'publishedBy': publishedBy,
         'revision': revision,
         'status': status,
         'units': units,
-        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
         'version': version,
         'warehouseId': warehouseId,
       };
@@ -6901,18 +7315,131 @@ class LiveWorker {
       );
 
   Map<String, dynamic> toJson() => {
-        'activity': activity?.toJson(),
-        'clockedInAt': clockedInAt?.toUtc().toIso8601String(),
-        'idleMinutes': idleMinutes,
-        'lastEventAt': lastEventAt?.toUtc().toIso8601String(),
+        if (activity != null) 'activity': activity?.toJson(),
+        if (clockedInAt != null) 'clockedInAt': clockedInAt?.toUtc().toIso8601String(),
+        if (idleMinutes != null) 'idleMinutes': idleMinutes,
+        if (lastEventAt != null) 'lastEventAt': lastEventAt?.toUtc().toIso8601String(),
         'name': name,
-        'taskId': taskId,
-        'taskKind': taskKind,
-        'taskSince': taskSince?.toUtc().toIso8601String(),
-        'taskStandardSeconds': taskStandardSeconds,
-        'taskTitle': taskTitle,
+        if (taskId != null) 'taskId': taskId,
+        if (taskKind != null) 'taskKind': taskKind,
+        if (taskSince != null) 'taskSince': taskSince?.toUtc().toIso8601String(),
+        if (taskStandardSeconds != null) 'taskStandardSeconds': taskStandardSeconds,
+        if (taskTitle != null) 'taskTitle': taskTitle,
         'today': today.toJson(),
         'userId': userId,
+      };
+}
+
+class Load {
+  /// METADATA: Active flag
+  final bool? active;
+  final DateTime? actualDelivery;
+  /// The carrier company bringing or taking the load
+  final int? carrierCompanyId;
+  /// The carrier's name, for display
+  final String? carrierName;
+  /// When the load finished (status `COMPLETED`)
+  final DateTime? completedAt;
+  /// METADATA: Created at timestamp
+  final DateTime? createdAt;
+  /// METADATA: Created by user id
+  final int? createdBy;
+  final int? customerAddressId;
+  final int? dockId;
+  /// The dock's name, for display
+  final String? dockName;
+  final DateTime expectedDelivery;
+  /// Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+  final int id;
+  /// The statuses the load can move to next (see `status.rs`); filled in by the service
+  final List<String>? nextStatuses;
+  final int? numberOfPallets;
+  final String referenceNumber;
+  final String status;
+  final String type;
+  /// METADATA: Updated at timestamp
+  final DateTime? updatedAt;
+  /// METADATA: Updated by user id
+  final int? updatedBy;
+  /// The vendor sending a receiving load (design.md §19.2)
+  final int? vendorCompanyId;
+  /// The vendor's name, for display
+  final String? vendorName;
+  final int warehouseId;
+
+  const Load({
+    this.active,
+    this.actualDelivery,
+    this.carrierCompanyId,
+    this.carrierName,
+    this.completedAt,
+    this.createdAt,
+    this.createdBy,
+    this.customerAddressId,
+    this.dockId,
+    this.dockName,
+    required this.expectedDelivery,
+    required this.id,
+    this.nextStatuses,
+    this.numberOfPallets,
+    required this.referenceNumber,
+    required this.status,
+    required this.type,
+    this.updatedAt,
+    this.updatedBy,
+    this.vendorCompanyId,
+    this.vendorName,
+    required this.warehouseId,
+  });
+
+  factory Load.fromJson(Map<String, dynamic> json) => Load(
+        active: json['active'] == null ? null : json['active'] as bool,
+        actualDelivery: json['actualDelivery'] == null ? null : DateTime.parse(json['actualDelivery'] as String),
+        carrierCompanyId: json['carrierCompanyId'] == null ? null : (json['carrierCompanyId'] as num).toInt(),
+        carrierName: json['carrierName'] == null ? null : json['carrierName'] as String,
+        completedAt: json['completedAt'] == null ? null : DateTime.parse(json['completedAt'] as String),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        customerAddressId: json['customerAddressId'] == null ? null : (json['customerAddressId'] as num).toInt(),
+        dockId: json['dockId'] == null ? null : (json['dockId'] as num).toInt(),
+        dockName: json['dockName'] == null ? null : json['dockName'] as String,
+        expectedDelivery: DateTime.parse(json['expectedDelivery'] as String),
+        id: (json['id'] as num).toInt(),
+        nextStatuses: json['nextStatuses'] == null ? null : (json['nextStatuses'] as List<dynamic>).map((e) => e as String).toList(),
+        numberOfPallets: json['numberOfPallets'] == null ? null : (json['numberOfPallets'] as num).toInt(),
+        referenceNumber: json['referenceNumber'] as String,
+        status: json['status'] as String,
+        type: json['type'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        vendorCompanyId: json['vendorCompanyId'] == null ? null : (json['vendorCompanyId'] as num).toInt(),
+        vendorName: json['vendorName'] == null ? null : json['vendorName'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (active != null) 'active': active,
+        if (actualDelivery != null) 'actualDelivery': actualDelivery?.toUtc().toIso8601String(),
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
+        if (carrierName != null) 'carrierName': carrierName,
+        if (completedAt != null) 'completedAt': completedAt?.toUtc().toIso8601String(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
+        if (customerAddressId != null) 'customerAddressId': customerAddressId,
+        if (dockId != null) 'dockId': dockId,
+        if (dockName != null) 'dockName': dockName,
+        'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
+        'id': id,
+        if (nextStatuses != null) 'nextStatuses': nextStatuses,
+        if (numberOfPallets != null) 'numberOfPallets': numberOfPallets,
+        'referenceNumber': referenceNumber,
+        'status': status,
+        'type': type,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
+        if (vendorCompanyId != null) 'vendorCompanyId': vendorCompanyId,
+        if (vendorName != null) 'vendorName': vendorName,
+        'warehouseId': warehouseId,
       };
 }
 
@@ -6929,7 +7456,7 @@ class LoadCarrierDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrierCompanyId': carrierCompanyId,
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
       };
 }
 
@@ -7009,22 +7536,22 @@ class LoadDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
-        'actualDelivery': actualDelivery?.toUtc().toIso8601String(),
-        'carrierCompanyId': carrierCompanyId,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'createdBy': createdBy,
-        'customerAddressId': customerAddressId,
-        'dockId': dockId,
+        if (active != null) 'active': active,
+        if (actualDelivery != null) 'actualDelivery': actualDelivery?.toUtc().toIso8601String(),
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
+        if (customerAddressId != null) 'customerAddressId': customerAddressId,
+        if (dockId != null) 'dockId': dockId,
         'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
-        'id': id,
-        'numberOfPallets': numberOfPallets,
-        'referenceNumber': referenceNumber,
-        'status': status,
+        if (id != null) 'id': id,
+        if (numberOfPallets != null) 'numberOfPallets': numberOfPallets,
+        if (referenceNumber != null) 'referenceNumber': referenceNumber,
+        if (status != null) 'status': status,
         'type': type,
-        'updatedAt': updatedAt?.toUtc().toIso8601String(),
-        'updatedBy': updatedBy,
-        'vendorCompanyId': vendorCompanyId,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
+        if (vendorCompanyId != null) 'vendorCompanyId': vendorCompanyId,
         'warehouseId': warehouseId,
       };
 }
@@ -7110,10 +7637,10 @@ class LoadLine {
         'allocated': allocated,
         'id': id,
         'loadId': loadId,
-        'name': name,
-        'orderId': orderId,
-        'orderLineId': orderLineId,
-        'orderNumber': orderNumber,
+        if (name != null) 'name': name,
+        if (orderId != null) 'orderId': orderId,
+        if (orderLineId != null) 'orderLineId': orderLineId,
+        if (orderNumber != null) 'orderNumber': orderNumber,
         'picked': picked,
         'qty': qty,
         'sku': sku,
@@ -7146,10 +7673,10 @@ class LoadLineDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'gtin': gtin,
+        if (gtin != null) 'gtin': gtin,
         'qty': qty,
-        'sku': sku,
-        'uom': uom,
+        if (sku != null) 'sku': sku,
+        if (uom != null) 'uom': uom,
       };
 }
 
@@ -7194,14 +7721,14 @@ class LoadSchedule {
       );
 
   Map<String, dynamic> toJson() => {
-        'dockName': dockName,
-        'endTime': endTime?.toUtc().toIso8601String(),
+        if (dockName != null) 'dockName': dockName,
+        if (endTime != null) 'endTime': endTime?.toUtc().toIso8601String(),
         'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
         'loadId': loadId,
         'loadType': loadType,
         'numberOfPallets': numberOfPallets,
         'referenceNumber': referenceNumber,
-        'startTime': startTime?.toUtc().toIso8601String(),
+        if (startTime != null) 'startTime': startTime?.toUtc().toIso8601String(),
         'status': status,
         'workers': workers.map((e) => e.toJson()).toList(),
       };
@@ -7238,7 +7765,7 @@ class LoadVendorDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'vendorCompanyId': vendorCompanyId,
+        if (vendorCompanyId != null) 'vendorCompanyId': vendorCompanyId,
       };
 }
 
@@ -7310,17 +7837,17 @@ class LocationCost {
       );
 
   Map<String, dynamic> toJson() => {
-        'base': base,
-        'cost': cost,
-        'faceSku': faceSku,
+        if (base != null) 'base': base,
+        if (cost != null) 'cost': cost,
+        if (faceSku != null) 'faceSku': faceSku,
         'goldenPenalty': goldenPenalty,
-        'inGoldenZone': inGoldenZone,
-        'levelHeight': levelHeight,
-        'maxWeight': maxWeight,
+        if (inGoldenZone != null) 'inGoldenZone': inGoldenZone,
+        if (levelHeight != null) 'levelHeight': levelHeight,
+        if (maxWeight != null) 'maxWeight': maxWeight,
         'name': name,
         'slottable': slottable,
         'storageId': storageId,
-        'storageRegion': storageRegion,
+        if (storageRegion != null) 'storageRegion': storageRegion,
       };
 }
 
@@ -7390,8 +7917,8 @@ class LocationOverlay {
         'label': label,
         'level': level,
         'name': name,
-        'objectKey': objectKey,
-        'slot': slot?.toJson(),
+        if (objectKey != null) 'objectKey': objectKey,
+        if (slot != null) 'slot': slot?.toJson(),
         'storageId': storageId,
         'value': value,
       };
@@ -7447,7 +7974,7 @@ class LocationSpace {
       );
 
   Map<String, dynamic> toJson() => {
-        'cubeCapacity': cubeCapacity,
+        if (cubeCapacity != null) 'cubeCapacity': cubeCapacity,
         'cubeUnknownUnits': cubeUnknownUnits,
         'cubeUsed': cubeUsed,
         'empty': empty,
@@ -7483,8 +8010,13 @@ class LoginRequestDto {
 }
 
 class LoginResponseDto {
+  /// Seconds until the access token expires: refresh before then.
+  final int expiresIn;
   /// What the user may do (design.md §15.2)
   final List<String> permissions;
+  /// The refresh token, for handhelds and other API clients; the web app gets it as an
+  /// HttpOnly cookie instead (design.md §24.1).
+  final String? refreshToken;
   final String status;
   /// The tenant the token is for
   final String tenant;
@@ -7492,7 +8024,9 @@ class LoginResponseDto {
   final User user;
 
   const LoginResponseDto({
+    required this.expiresIn,
     required this.permissions,
+    this.refreshToken,
     required this.status,
     required this.tenant,
     required this.token,
@@ -7500,7 +8034,9 @@ class LoginResponseDto {
   });
 
   factory LoginResponseDto.fromJson(Map<String, dynamic> json) => LoginResponseDto(
+        expiresIn: (json['expiresIn'] as num).toInt(),
         permissions: (json['permissions'] as List<dynamic>).map((e) => e as String).toList(),
+        refreshToken: json['refreshToken'] == null ? null : json['refreshToken'] as String,
         status: json['status'] as String,
         tenant: json['tenant'] as String,
         token: json['token'] as String,
@@ -7508,11 +8044,62 @@ class LoginResponseDto {
       );
 
   Map<String, dynamic> toJson() => {
+        'expiresIn': expiresIn,
         'permissions': permissions,
+        if (refreshToken != null) 'refreshToken': refreshToken,
         'status': status,
         'tenant': tenant,
         'token': token,
         'user': user.toJson(),
+      };
+}
+
+class Lot {
+  /// Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+  final int id;
+  final DateTime? itemBestByDate;
+  final int itemQty;
+  final int palletId;
+  final String? scanCode;
+  final String sku;
+  final String status;
+  final int? storageId;
+  final int? warehouseId;
+
+  const Lot({
+    required this.id,
+    this.itemBestByDate,
+    required this.itemQty,
+    required this.palletId,
+    this.scanCode,
+    required this.sku,
+    required this.status,
+    this.storageId,
+    this.warehouseId,
+  });
+
+  factory Lot.fromJson(Map<String, dynamic> json) => Lot(
+        id: (json['id'] as num).toInt(),
+        itemBestByDate: json['itemBestByDate'] == null ? null : DateTime.parse(json['itemBestByDate'] as String),
+        itemQty: (json['itemQty'] as num).toInt(),
+        palletId: (json['palletId'] as num).toInt(),
+        scanCode: json['scanCode'] == null ? null : json['scanCode'] as String,
+        sku: json['sku'] as String,
+        status: json['status'] as String,
+        storageId: json['storageId'] == null ? null : (json['storageId'] as num).toInt(),
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        if (itemBestByDate != null) 'itemBestByDate': itemBestByDate?.toUtc().toIso8601String(),
+        'itemQty': itemQty,
+        'palletId': palletId,
+        if (scanCode != null) 'scanCode': scanCode,
+        'sku': sku,
+        'status': status,
+        if (storageId != null) 'storageId': storageId,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -7553,13 +8140,13 @@ class LotCountDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'damageReason': damageReason,
-        'damagedSerials': damagedSerials,
+        if (damageReason != null) 'damageReason': damageReason,
+        if (damagedSerials != null) 'damagedSerials': damagedSerials,
         'lotId': lotId,
-        'note': note,
-        'qtyDamaged': qtyDamaged,
+        if (note != null) 'note': note,
+        if (qtyDamaged != null) 'qtyDamaged': qtyDamaged,
         'qtyReceived': qtyReceived,
-        'serials': serials,
+        if (serials != null) 'serials': serials,
       };
 }
 
@@ -7568,7 +8155,8 @@ class LotDto {
   final String? gtin;
   /// Why the lot is on hold, if it is (responses only; design.md §16.4)
   final List<String>? holds;
-  final int? id;
+  /// Always set in a response (design.md §24.4)
+  final int id;
   final DateTime? itemBestByDate;
   /// In `uom`, or the base unit; stored in the base unit
   final int itemQty;
@@ -7589,7 +8177,7 @@ class LotDto {
   const LotDto({
     this.gtin,
     this.holds,
-    this.id,
+    required this.id,
     this.itemBestByDate,
     required this.itemQty,
     this.palletId,
@@ -7606,7 +8194,7 @@ class LotDto {
   factory LotDto.fromJson(Map<String, dynamic> json) => LotDto(
         gtin: json['gtin'] == null ? null : json['gtin'] as String,
         holds: json['holds'] == null ? null : (json['holds'] as List<dynamic>).map((e) => e as String).toList(),
-        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
         itemBestByDate: json['itemBestByDate'] == null ? null : DateTime.parse(json['itemBestByDate'] as String),
         itemQty: (json['itemQty'] as num).toInt(),
         palletId: json['palletId'] == null ? null : (json['palletId'] as num).toInt(),
@@ -7621,20 +8209,20 @@ class LotDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'gtin': gtin,
-        'holds': holds,
+        if (gtin != null) 'gtin': gtin,
+        if (holds != null) 'holds': holds,
         'id': id,
-        'itemBestByDate': itemBestByDate?.toUtc().toIso8601String(),
+        if (itemBestByDate != null) 'itemBestByDate': itemBestByDate?.toUtc().toIso8601String(),
         'itemQty': itemQty,
-        'palletId': palletId,
-        'qtyDisplay': qtyDisplay,
-        'scanCode': scanCode,
-        'sku': sku,
-        'status': status,
-        'storageId': storageId,
-        'unitCost': unitCost,
-        'uom': uom,
-        'warehouseId': warehouseId,
+        if (palletId != null) 'palletId': palletId,
+        if (qtyDisplay != null) 'qtyDisplay': qtyDisplay,
+        if (scanCode != null) 'scanCode': scanCode,
+        if (sku != null) 'sku': sku,
+        if (status != null) 'status': status,
+        if (storageId != null) 'storageId': storageId,
+        if (unitCost != null) 'unitCost': unitCost,
+        if (uom != null) 'uom': uom,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -7670,13 +8258,13 @@ class Manifest {
       );
 
   Map<String, dynamic> toJson() => {
-        'customer': customer?.toJson(),
+        if (customer != null) 'customer': customer?.toJson(),
         'lines': lines.map((e) => e.toJson()).toList(),
         'load': load.toJson(),
         'totalPallets': totalPallets,
         'totalUnits': totalUnits,
-        'totalWeight': totalWeight,
-        'warehouse': warehouse?.toJson(),
+        if (totalWeight != null) 'totalWeight': totalWeight,
+        if (warehouse != null) 'warehouse': warehouse?.toJson(),
       };
 }
 
@@ -7716,15 +8304,15 @@ class ManifestAddress {
       );
 
   Map<String, dynamic> toJson() => {
-        'city': city,
-        'contactName': contactName,
-        'contactPhone': contactPhone,
-        'country': country,
-        'name': name,
-        'postalCode': postalCode,
-        'state': state,
-        'street1': street1,
-        'street2': street2,
+        if (city != null) 'city': city,
+        if (contactName != null) 'contactName': contactName,
+        if (contactPhone != null) 'contactPhone': contactPhone,
+        if (country != null) 'country': country,
+        if (name != null) 'name': name,
+        if (postalCode != null) 'postalCode': postalCode,
+        if (state != null) 'state': state,
+        if (street1 != null) 'street1': street1,
+        if (street2 != null) 'street2': street2,
       };
 }
 
@@ -7789,16 +8377,16 @@ class ManifestLine {
       );
 
   Map<String, dynamic> toJson() => {
-        'bestBy': bestBy?.toUtc().toIso8601String(),
+        if (bestBy != null) 'bestBy': bestBy?.toUtc().toIso8601String(),
         'lotId': lotId,
-        'name': name,
+        if (name != null) 'name': name,
         'palletId': palletId,
-        'palletScanCode': palletScanCode,
+        if (palletScanCode != null) 'palletScanCode': palletScanCode,
         'qty': qty,
         'sku': sku,
         'status': status,
-        'uom': uom,
-        'weight': weight,
+        if (uom != null) 'uom': uom,
+        if (weight != null) 'weight': weight,
       };
 }
 
@@ -7839,14 +8427,14 @@ class ManifestLoad {
       );
 
   Map<String, dynamic> toJson() => {
-        'actualDelivery': actualDelivery?.toUtc().toIso8601String(),
-        'carrierName': carrierName,
-        'completedAt': completedAt?.toUtc().toIso8601String(),
-        'dockName': dockName,
-        'expectedDelivery': expectedDelivery?.toUtc().toIso8601String(),
+        if (actualDelivery != null) 'actualDelivery': actualDelivery?.toUtc().toIso8601String(),
+        if (carrierName != null) 'carrierName': carrierName,
+        if (completedAt != null) 'completedAt': completedAt?.toUtc().toIso8601String(),
+        if (dockName != null) 'dockName': dockName,
+        if (expectedDelivery != null) 'expectedDelivery': expectedDelivery?.toUtc().toIso8601String(),
         'id': id,
         'loadType': loadType,
-        'referenceNumber': referenceNumber,
+        if (referenceNumber != null) 'referenceNumber': referenceNumber,
         'status': status,
       };
 }
@@ -7920,23 +8508,23 @@ class Mantainance {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
-        'assignedAt': assignedAt?.toUtc().toIso8601String(),
-        'assignedBy': assignedBy,
-        'assignedTo': assignedTo,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'createdBy': createdBy,
+        if (active != null) 'active': active,
+        if (assignedAt != null) 'assignedAt': assignedAt?.toUtc().toIso8601String(),
+        if (assignedBy != null) 'assignedBy': assignedBy,
+        if (assignedTo != null) 'assignedTo': assignedTo,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
         'description': description,
         'hasPhoto': hasPhoto,
         'id': id,
         'issueType': issueType,
         'priority': priority,
-        'resolvedAt': resolvedAt?.toUtc().toIso8601String(),
-        'resolvedBy': resolvedBy,
-        'resolvedNotes': resolvedNotes,
+        if (resolvedAt != null) 'resolvedAt': resolvedAt?.toUtc().toIso8601String(),
+        if (resolvedBy != null) 'resolvedBy': resolvedBy,
+        if (resolvedNotes != null) 'resolvedNotes': resolvedNotes,
         'status': status,
-        'updatedAt': updatedAt?.toUtc().toIso8601String(),
-        'updatedBy': updatedBy,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
         'warehouseId': warehouseId,
       };
 }
@@ -8007,22 +8595,22 @@ class MantainanceDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
-        'assignedAt': assignedAt?.toUtc().toIso8601String(),
-        'assignedBy': assignedBy,
-        'assignedTo': assignedTo,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'createdBy': createdBy,
+        if (active != null) 'active': active,
+        if (assignedAt != null) 'assignedAt': assignedAt?.toUtc().toIso8601String(),
+        if (assignedBy != null) 'assignedBy': assignedBy,
+        if (assignedTo != null) 'assignedTo': assignedTo,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
         'description': description,
-        'id': id,
+        if (id != null) 'id': id,
         'issueType': issueType,
         'priority': priority,
-        'resolvedAt': resolvedAt?.toUtc().toIso8601String(),
-        'resolvedBy': resolvedBy,
-        'resolvedNotes': resolvedNotes,
-        'status': status,
-        'updatedAt': updatedAt?.toUtc().toIso8601String(),
-        'updatedBy': updatedBy,
+        if (resolvedAt != null) 'resolvedAt': resolvedAt?.toUtc().toIso8601String(),
+        if (resolvedBy != null) 'resolvedBy': resolvedBy,
+        if (resolvedNotes != null) 'resolvedNotes': resolvedNotes,
+        if (status != null) 'status': status,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
         'warehouseId': warehouseId,
       };
 }
@@ -8080,17 +8668,17 @@ class MapStorage {
   Map<String, dynamic> toJson() => {
         'capacity': capacity,
         'id': id,
-        'layoutObjectKey': layoutObjectKey,
-        'mapHeight': mapHeight,
-        'mapWidth': mapWidth,
-        'mapX': mapX,
-        'mapY': mapY,
+        if (layoutObjectKey != null) 'layoutObjectKey': layoutObjectKey,
+        if (mapHeight != null) 'mapHeight': mapHeight,
+        if (mapWidth != null) 'mapWidth': mapWidth,
+        if (mapX != null) 'mapX': mapX,
+        if (mapY != null) 'mapY': mapY,
         'name': name,
         'occupied': occupied,
         'scanCode': scanCode,
-        'spaceType': spaceType,
-        'storageRegion': storageRegion,
-        'temperature': temperature,
+        if (spaceType != null) 'spaceType': spaceType,
+        if (storageRegion != null) 'storageRegion': storageRegion,
+        if (temperature != null) 'temperature': temperature,
       };
 }
 
@@ -8120,6 +8708,126 @@ class MeDto {
         'permissions': permissions,
         'tenant': tenant,
         'user': user.toJson(),
+      };
+}
+
+class MobileShift {
+  final bool active;
+  final DateTime createdAt;
+  final int createdBy;
+  final DateTime endTime;
+  final int id;
+  final int shiftNumber;
+  final DateTime startTime;
+  final DateTime updatedAt;
+  final int updatedBy;
+  final int warehouseId;
+
+  const MobileShift({
+    required this.active,
+    required this.createdAt,
+    required this.createdBy,
+    required this.endTime,
+    required this.id,
+    required this.shiftNumber,
+    required this.startTime,
+    required this.updatedAt,
+    required this.updatedBy,
+    required this.warehouseId,
+  });
+
+  factory MobileShift.fromJson(Map<String, dynamic> json) => MobileShift(
+        active: json['active'] as bool,
+        createdAt: DateTime.parse(json['createdAt'] as String),
+        createdBy: (json['createdBy'] as num).toInt(),
+        endTime: DateTime.parse(json['endTime'] as String),
+        id: (json['id'] as num).toInt(),
+        shiftNumber: (json['shiftNumber'] as num).toInt(),
+        startTime: DateTime.parse(json['startTime'] as String),
+        updatedAt: DateTime.parse(json['updatedAt'] as String),
+        updatedBy: (json['updatedBy'] as num).toInt(),
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'active': active,
+        'createdAt': createdAt.toUtc().toIso8601String(),
+        'createdBy': createdBy,
+        'endTime': endTime.toUtc().toIso8601String(),
+        'id': id,
+        'shiftNumber': shiftNumber,
+        'startTime': startTime.toUtc().toIso8601String(),
+        'updatedAt': updatedAt.toUtc().toIso8601String(),
+        'updatedBy': updatedBy,
+        'warehouseId': warehouseId,
+      };
+}
+
+class MobileWorker {
+  final int? allowedEarlyClockInMin;
+  final DateTime? clockIn;
+  final DateTime? clockOut;
+  final int defaultWarehouseId;
+  final String emailAddress;
+  final String firstName;
+  final String lastName;
+  final int? nextOrCurrentShiftId;
+  final String role;
+  final DateTime? shiftEnd;
+  final DateTime? shiftStart;
+  final int userId;
+  final String username;
+  final int workerId;
+
+  const MobileWorker({
+    this.allowedEarlyClockInMin,
+    this.clockIn,
+    this.clockOut,
+    required this.defaultWarehouseId,
+    required this.emailAddress,
+    required this.firstName,
+    required this.lastName,
+    this.nextOrCurrentShiftId,
+    required this.role,
+    this.shiftEnd,
+    this.shiftStart,
+    required this.userId,
+    required this.username,
+    required this.workerId,
+  });
+
+  factory MobileWorker.fromJson(Map<String, dynamic> json) => MobileWorker(
+        allowedEarlyClockInMin: json['allowedEarlyClockInMin'] == null ? null : (json['allowedEarlyClockInMin'] as num).toInt(),
+        clockIn: json['clockIn'] == null ? null : DateTime.parse(json['clockIn'] as String),
+        clockOut: json['clockOut'] == null ? null : DateTime.parse(json['clockOut'] as String),
+        defaultWarehouseId: (json['defaultWarehouseId'] as num).toInt(),
+        emailAddress: json['emailAddress'] as String,
+        firstName: json['firstName'] as String,
+        lastName: json['lastName'] as String,
+        nextOrCurrentShiftId: json['nextOrCurrentShiftId'] == null ? null : (json['nextOrCurrentShiftId'] as num).toInt(),
+        role: json['role'] as String,
+        shiftEnd: json['shiftEnd'] == null ? null : DateTime.parse(json['shiftEnd'] as String),
+        shiftStart: json['shiftStart'] == null ? null : DateTime.parse(json['shiftStart'] as String),
+        userId: (json['userId'] as num).toInt(),
+        username: json['username'] as String,
+        workerId: (json['workerId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (allowedEarlyClockInMin != null) 'allowedEarlyClockInMin': allowedEarlyClockInMin,
+        if (clockIn != null) 'clockIn': clockIn?.toUtc().toIso8601String(),
+        if (clockOut != null) 'clockOut': clockOut?.toUtc().toIso8601String(),
+        'defaultWarehouseId': defaultWarehouseId,
+        'emailAddress': emailAddress,
+        'firstName': firstName,
+        'lastName': lastName,
+        if (nextOrCurrentShiftId != null) 'nextOrCurrentShiftId': nextOrCurrentShiftId,
+        'role': role,
+        if (shiftEnd != null) 'shiftEnd': shiftEnd?.toUtc().toIso8601String(),
+        if (shiftStart != null) 'shiftStart': shiftStart?.toUtc().toIso8601String(),
+        'userId': userId,
+        'username': username,
+        'workerId': workerId,
       };
 }
 
@@ -8164,13 +8872,13 @@ class MoveDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'lotId': lotId,
-        'note': note,
-        'palletId': palletId,
-        'qty': qty,
-        'serials': serials,
-        'storageId': storageId,
-        'toPalletScanCode': toPalletScanCode,
+        if (lotId != null) 'lotId': lotId,
+        if (note != null) 'note': note,
+        if (palletId != null) 'palletId': palletId,
+        if (qty != null) 'qty': qty,
+        if (serials != null) 'serials': serials,
+        if (storageId != null) 'storageId': storageId,
+        if (toPalletScanCode != null) 'toPalletScanCode': toPalletScanCode,
         'toStorageScanCode': toStorageScanCode,
       };
 }
@@ -8287,29 +8995,29 @@ class MoveTask {
       );
 
   Map<String, dynamic> toJson() => {
-        'assignedTo': assignedTo,
-        'assignedToName': assignedToName,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'finishedAt': finishedAt?.toUtc().toIso8601String(),
-        'fromStorageId': fromStorageId,
-        'fromStorageName': fromStorageName,
-        'fromStorageScanCode': fromStorageScanCode,
+        if (assignedTo != null) 'assignedTo': assignedTo,
+        if (assignedToName != null) 'assignedToName': assignedToName,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (finishedAt != null) 'finishedAt': finishedAt?.toUtc().toIso8601String(),
+        if (fromStorageId != null) 'fromStorageId': fromStorageId,
+        if (fromStorageName != null) 'fromStorageName': fromStorageName,
+        if (fromStorageScanCode != null) 'fromStorageScanCode': fromStorageScanCode,
         'id': id,
         'kind': kind,
-        'lotId': lotId,
-        'lotScanCode': lotScanCode,
-        'note': note,
-        'palletId': palletId,
-        'palletScanCode': palletScanCode,
+        if (lotId != null) 'lotId': lotId,
+        if (lotScanCode != null) 'lotScanCode': lotScanCode,
+        if (note != null) 'note': note,
+        if (palletId != null) 'palletId': palletId,
+        if (palletScanCode != null) 'palletScanCode': palletScanCode,
         'priority': priority,
-        'qty': qty,
-        'refId': refId,
-        'refType': refType,
-        'sku': sku,
+        if (qty != null) 'qty': qty,
+        if (refId != null) 'refId': refId,
+        if (refType != null) 'refType': refType,
+        if (sku != null) 'sku': sku,
         'status': status,
-        'toStorageId': toStorageId,
-        'toStorageName': toStorageName,
-        'toStorageScanCode': toStorageScanCode,
+        if (toStorageId != null) 'toStorageId': toStorageId,
+        if (toStorageName != null) 'toStorageName': toStorageName,
+        if (toStorageScanCode != null) 'toStorageScanCode': toStorageScanCode,
         'warehouseId': warehouseId,
       };
 }
@@ -8345,12 +9053,12 @@ class MoveTaskDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'lotId': lotId,
-        'note': note,
-        'palletId': palletId,
-        'priority': priority,
-        'qty': qty,
-        'toStorageId': toStorageId,
+        if (lotId != null) 'lotId': lotId,
+        if (note != null) 'note': note,
+        if (palletId != null) 'palletId': palletId,
+        if (priority != null) 'priority': priority,
+        if (qty != null) 'qty': qty,
+        if (toStorageId != null) 'toStorageId': toStorageId,
       };
 }
 
@@ -8381,7 +9089,7 @@ class MovedLot {
   Map<String, dynamic> toJson() => {
         'lotId': lotId,
         'palletId': palletId,
-        'palletScanCode': palletScanCode,
+        if (palletScanCode != null) 'palletScanCode': palletScanCode,
         'qty': qty,
         'sku': sku,
       };
@@ -8410,8 +9118,8 @@ class MyDay {
       );
 
   Map<String, dynamic> toJson() => {
-        'activity': activity?.toJson(),
-        'clockedInAt': clockedInAt?.toUtc().toIso8601String(),
+        if (activity != null) 'activity': activity?.toJson(),
+        if (clockedInAt != null) 'clockedInAt': clockedInAt?.toUtc().toIso8601String(),
         'finished': finished.map((e) => e.toJson()).toList(),
         'today': today.toJson(),
       };
@@ -8459,8 +9167,8 @@ class NewContainersDto {
 
   Map<String, dynamic> toJson() => {
         'containerType': containerType,
-        'count': count,
-        'parentLpn': parentLpn,
+        if (count != null) 'count': count,
+        if (parentLpn != null) 'parentLpn': parentLpn,
         'warehouseId': warehouseId,
       };
 }
@@ -8478,7 +9186,38 @@ class NewDraftDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'fromVersionId': fromVersionId,
+        if (fromVersionId != null) 'fromVersionId': fromVersionId,
+      };
+}
+
+class NewTenantDto {
+  /// The tenant's first admin, who gets an invitation to set a password
+  final String adminEmail;
+  /// 1-32 lowercase letters, digits or dashes; what users type as their organization
+  final String code;
+  /// A SQLite URL; empty: a new file `<code>.db` in TENANT_DATA_DIR
+  final String? databaseUrl;
+  final String name;
+
+  const NewTenantDto({
+    required this.adminEmail,
+    required this.code,
+    this.databaseUrl,
+    required this.name,
+  });
+
+  factory NewTenantDto.fromJson(Map<String, dynamic> json) => NewTenantDto(
+        adminEmail: json['adminEmail'] as String,
+        code: json['code'] as String,
+        databaseUrl: json['databaseUrl'] == null ? null : json['databaseUrl'] as String,
+        name: json['name'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'adminEmail': adminEmail,
+        'code': code,
+        if (databaseUrl != null) 'databaseUrl': databaseUrl,
+        'name': name,
       };
 }
 
@@ -8554,12 +9293,12 @@ class Notification {
 
   Map<String, dynamic> toJson() => {
         'code': code,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
         'exceptionId': exceptionId,
         'id': id,
         'level': level,
         'message': message,
-        'readAt': readAt?.toUtc().toIso8601String(),
+        if (readAt != null) 'readAt': readAt?.toUtc().toIso8601String(),
         'warehouseId': warehouseId,
       };
 }
@@ -8695,7 +9434,7 @@ class OnTimeRow {
         'late': late,
         'noShow': noShow,
         'onTime': onTime,
-        'onTimePct': onTimePct,
+        if (onTimePct != null) 'onTimePct': onTimePct,
       };
 }
 
@@ -8715,7 +9454,7 @@ class OpenCartonDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'cartonTypeId': cartonTypeId,
+        if (cartonTypeId != null) 'cartonTypeId': cartonTypeId,
         'orderId': orderId,
       };
 }
@@ -8745,10 +9484,10 @@ class OpenLoad {
       );
 
   Map<String, dynamic> toJson() => {
-        'dockName': dockName,
+        if (dockName != null) 'dockName': dockName,
         'loadId': loadId,
         'pallets': pallets.map((e) => e.toJson()).toList(),
-        'referenceNumber': referenceNumber,
+        if (referenceNumber != null) 'referenceNumber': referenceNumber,
         'status': status,
       };
 }
@@ -8783,7 +9522,7 @@ class OpenPallet {
         'contents': contents,
         'loadId': loadId,
         'palletId': palletId,
-        'scanCode': scanCode,
+        if (scanCode != null) 'scanCode': scanCode,
         'units': units,
       };
 }
@@ -8906,16 +9645,16 @@ class Order {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrierCompanyId': carrierCompanyId,
-        'carrierName': carrierName,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'customerCompanyId': customerCompanyId,
-        'customerName': customerName,
-        'customerPo': customerPo,
-        'deliveryInstructions': deliveryInstructions,
-        'holdReason': holdReason,
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
+        if (carrierName != null) 'carrierName': carrierName,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (customerCompanyId != null) 'customerCompanyId': customerCompanyId,
+        if (customerName != null) 'customerName': customerName,
+        if (customerPo != null) 'customerPo': customerPo,
+        if (deliveryInstructions != null) 'deliveryInstructions': deliveryInstructions,
+        if (holdReason != null) 'holdReason': holdReason,
         'id': id,
-        'notes': notes,
+        if (notes != null) 'notes': notes,
         'orderNumber': orderNumber,
         'priority': priority,
         'qtyAllocated': qtyAllocated,
@@ -8924,21 +9663,21 @@ class Order {
         'qtyPicked': qtyPicked,
         'qtyPlanned': qtyPlanned,
         'qtyShipped': qtyShipped,
-        'requestedDeliveryDate': requestedDeliveryDate?.toUtc().toIso8601String(),
-        'requestedShipDate': requestedShipDate?.toUtc().toIso8601String(),
-        'serviceLevel': serviceLevel,
-        'shipMethod': shipMethod,
-        'shipToAddress1': shipToAddress1,
-        'shipToAddress2': shipToAddress2,
-        'shipToCity': shipToCity,
-        'shipToCountry': shipToCountry,
-        'shipToEmail': shipToEmail,
-        'shipToName': shipToName,
-        'shipToPhone': shipToPhone,
-        'shipToPostalCode': shipToPostalCode,
-        'shipToState': shipToState,
+        if (requestedDeliveryDate != null) 'requestedDeliveryDate': requestedDeliveryDate?.toUtc().toIso8601String(),
+        if (requestedShipDate != null) 'requestedShipDate': requestedShipDate?.toUtc().toIso8601String(),
+        if (serviceLevel != null) 'serviceLevel': serviceLevel,
+        if (shipMethod != null) 'shipMethod': shipMethod,
+        if (shipToAddress1 != null) 'shipToAddress1': shipToAddress1,
+        if (shipToAddress2 != null) 'shipToAddress2': shipToAddress2,
+        if (shipToCity != null) 'shipToCity': shipToCity,
+        if (shipToCountry != null) 'shipToCountry': shipToCountry,
+        if (shipToEmail != null) 'shipToEmail': shipToEmail,
+        if (shipToName != null) 'shipToName': shipToName,
+        if (shipToPhone != null) 'shipToPhone': shipToPhone,
+        if (shipToPostalCode != null) 'shipToPostalCode': shipToPostalCode,
+        if (shipToState != null) 'shipToState': shipToState,
         'status': status,
-        'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
         'warehouseId': warehouseId,
       };
 }
@@ -8962,7 +9701,7 @@ class OrderActionDto {
 
   Map<String, dynamic> toJson() => {
         'action': action,
-        'reason': reason,
+        if (reason != null) 'reason': reason,
       };
 }
 
@@ -9072,27 +9811,27 @@ class OrderDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrierCompanyId': carrierCompanyId,
-        'customerCompanyId': customerCompanyId,
-        'customerPo': customerPo,
-        'deliveryInstructions': deliveryInstructions,
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
+        if (customerCompanyId != null) 'customerCompanyId': customerCompanyId,
+        if (customerPo != null) 'customerPo': customerPo,
+        if (deliveryInstructions != null) 'deliveryInstructions': deliveryInstructions,
         'lines': lines.map((e) => e.toJson()).toList(),
-        'notes': notes,
+        if (notes != null) 'notes': notes,
         'orderNumber': orderNumber,
-        'priority': priority,
-        'requestedDeliveryDate': requestedDeliveryDate?.toUtc().toIso8601String(),
-        'requestedShipDate': requestedShipDate?.toUtc().toIso8601String(),
-        'serviceLevel': serviceLevel,
-        'shipMethod': shipMethod,
-        'shipToAddress1': shipToAddress1,
-        'shipToAddress2': shipToAddress2,
-        'shipToCity': shipToCity,
-        'shipToCountry': shipToCountry,
-        'shipToEmail': shipToEmail,
-        'shipToName': shipToName,
-        'shipToPhone': shipToPhone,
-        'shipToPostalCode': shipToPostalCode,
-        'shipToState': shipToState,
+        if (priority != null) 'priority': priority,
+        if (requestedDeliveryDate != null) 'requestedDeliveryDate': requestedDeliveryDate?.toUtc().toIso8601String(),
+        if (requestedShipDate != null) 'requestedShipDate': requestedShipDate?.toUtc().toIso8601String(),
+        if (serviceLevel != null) 'serviceLevel': serviceLevel,
+        if (shipMethod != null) 'shipMethod': shipMethod,
+        if (shipToAddress1 != null) 'shipToAddress1': shipToAddress1,
+        if (shipToAddress2 != null) 'shipToAddress2': shipToAddress2,
+        if (shipToCity != null) 'shipToCity': shipToCity,
+        if (shipToCountry != null) 'shipToCountry': shipToCountry,
+        if (shipToEmail != null) 'shipToEmail': shipToEmail,
+        if (shipToName != null) 'shipToName': shipToName,
+        if (shipToPhone != null) 'shipToPhone': shipToPhone,
+        if (shipToPostalCode != null) 'shipToPostalCode': shipToPostalCode,
+        if (shipToState != null) 'shipToState': shipToState,
         'warehouseId': warehouseId,
       };
 }
@@ -9159,12 +9898,12 @@ class OrderLine {
   Map<String, dynamic> toJson() => {
         'id': id,
         'lineNumber': lineNumber,
-        'lotScanCode': lotScanCode,
-        'minDaysToExpiry': minDaysToExpiry,
-        'name': name,
+        if (lotScanCode != null) 'lotScanCode': lotScanCode,
+        if (minDaysToExpiry != null) 'minDaysToExpiry': minDaysToExpiry,
+        if (name != null) 'name': name,
         'orderId': orderId,
         'qtyAllocated': qtyAllocated,
-        'qtyDisplay': qtyDisplay,
+        if (qtyDisplay != null) 'qtyDisplay': qtyDisplay,
         'qtyOrdered': qtyOrdered,
         'qtyPacked': qtyPacked,
         'qtyPicked': qtyPicked,
@@ -9205,12 +9944,12 @@ class OrderLineDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'gtin': gtin,
-        'lotScanCode': lotScanCode,
-        'minDaysToExpiry': minDaysToExpiry,
+        if (gtin != null) 'gtin': gtin,
+        if (lotScanCode != null) 'lotScanCode': lotScanCode,
+        if (minDaysToExpiry != null) 'minDaysToExpiry': minDaysToExpiry,
         'qty': qty,
-        'sku': sku,
-        'uom': uom,
+        if (sku != null) 'sku': sku,
+        if (uom != null) 'uom': uom,
       };
 }
 
@@ -9287,11 +10026,11 @@ class OutboxEntry {
 
   Map<String, dynamic> toJson() => {
         'attempts': attempts,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
         'event': event,
         'id': id,
-        'lastError': lastError,
-        'nextAttemptAt': nextAttemptAt,
+        if (lastError != null) 'lastError': lastError,
+        if (nextAttemptAt != null) 'nextAttemptAt': nextAttemptAt,
         'status': status,
         'webhookId': webhookId,
         'webhookName': webhookName,
@@ -9337,7 +10076,7 @@ class Overlay {
         'locations': locations.map((e) => e.toJson()).toList(),
         'max': max,
         'objects': objects.map((e) => e.toJson()).toList(),
-        'period': period,
+        if (period != null) 'period': period,
         'unit': unit,
       };
 }
@@ -9359,7 +10098,7 @@ class PackItemDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'qty': qty,
+        if (qty != null) 'qty': qty,
         'scan': scan,
       };
 }
@@ -9401,7 +10140,7 @@ class PackLine {
 
   Map<String, dynamic> toJson() => {
         'lineNumber': lineNumber,
-        'name': name,
+        if (name != null) 'name': name,
         'orderLineId': orderLineId,
         'qtyOrdered': qtyOrdered,
         'qtyPacked': qtyPacked,
@@ -9491,15 +10230,15 @@ class PackingList {
   Map<String, dynamic> toJson() => {
         'cartonCount': cartonCount,
         'cartons': cartons.map((e) => e.toJson()).toList(),
-        'customerPo': customerPo,
-        'deliveryInstructions': deliveryInstructions,
+        if (customerPo != null) 'customerPo': customerPo,
+        if (deliveryInstructions != null) 'deliveryInstructions': deliveryInstructions,
         'lines': lines.map((e) => e.toJson()).toList(),
-        'loadId': loadId,
-        'loadReference': loadReference,
+        if (loadId != null) 'loadId': loadId,
+        if (loadReference != null) 'loadReference': loadReference,
         'loose': loose.map((e) => e.toJson()).toList(),
         'orderId': orderId,
         'orderNumber': orderNumber,
-        'shipFrom': shipFrom?.toJson(),
+        if (shipFrom != null) 'shipFrom': shipFrom?.toJson(),
         'shipTo': shipTo.toJson(),
         'totalUnits': totalUnits,
       };
@@ -9540,13 +10279,13 @@ class PackingListCarton {
 
   Map<String, dynamic> toJson() => {
         'contents': contents.map((e) => e.toJson()).toList(),
-        'height': height,
-        'length': length,
+        if (height != null) 'height': height,
+        if (length != null) 'length': length,
         'number': number,
-        'sscc': sscc,
-        'trackingNumber': trackingNumber,
-        'weight': weight,
-        'width': width,
+        if (sscc != null) 'sscc': sscc,
+        if (trackingNumber != null) 'trackingNumber': trackingNumber,
+        if (weight != null) 'weight': weight,
+        if (width != null) 'width': width,
       };
 }
 
@@ -9574,9 +10313,9 @@ class PackingListItem {
       );
 
   Map<String, dynamic> toJson() => {
-        'bestBy': bestBy?.toUtc().toIso8601String(),
-        'lotScanCode': lotScanCode,
-        'name': name,
+        if (bestBy != null) 'bestBy': bestBy?.toUtc().toIso8601String(),
+        if (lotScanCode != null) 'lotScanCode': lotScanCode,
+        if (name != null) 'name': name,
         'qty': qty,
         'sku': sku,
       };
@@ -9608,7 +10347,7 @@ class PackingListLine {
 
   Map<String, dynamic> toJson() => {
         'lineNumber': lineNumber,
-        'name': name,
+        if (name != null) 'name': name,
         'qtyOrdered': qtyOrdered,
         'qtyShipped': qtyShipped,
         'sku': sku,
@@ -9657,7 +10396,7 @@ class PackingView {
         'lines': lines.map((e) => e.toJson()).toList(),
         'orderId': orderId,
         'orderNumber': orderNumber,
-        'shipToName': shipToName,
+        if (shipToName != null) 'shipToName': shipToName,
         'status': status,
         'suggested': suggested.map((e) => e.toJson()).toList(),
         'unmeasuredSkus': unmeasuredSkus,
@@ -9665,35 +10404,90 @@ class PackingView {
       };
 }
 
-class PalletDto {
-  final int? id;
+class Pallet {
+  /// METADATA: Active flag
+  final bool? active;
+  /// METADATA: Created at timestamp
+  final DateTime? createdAt;
+  /// METADATA: Created by user id
+  final int? createdBy;
+  /// Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+  final int id;
   final int? loadId;
-  final List<LotDto>? lots;
+  final String scanCode;
+  /// METADATA: Updated at timestamp
+  final DateTime? updatedAt;
+  /// METADATA: Updated by user id
+  final int? updatedBy;
+  final int? warehouseId;
+
+  const Pallet({
+    this.active,
+    this.createdAt,
+    this.createdBy,
+    required this.id,
+    this.loadId,
+    required this.scanCode,
+    this.updatedAt,
+    this.updatedBy,
+    this.warehouseId,
+  });
+
+  factory Pallet.fromJson(Map<String, dynamic> json) => Pallet(
+        active: json['active'] == null ? null : json['active'] as bool,
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        loadId: json['loadId'] == null ? null : (json['loadId'] as num).toInt(),
+        scanCode: json['scanCode'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (active != null) 'active': active,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
+        'id': id,
+        if (loadId != null) 'loadId': loadId,
+        'scanCode': scanCode,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
+        if (warehouseId != null) 'warehouseId': warehouseId,
+      };
+}
+
+class PalletDto {
+  /// Always set in a response (design.md §24.4)
+  final int id;
+  final int? loadId;
+  final List<LotDto> lots;
   final String scanCode;
   final int? warehouseId;
 
   const PalletDto({
-    this.id,
+    required this.id,
     this.loadId,
-    this.lots,
+    required this.lots,
     required this.scanCode,
     this.warehouseId,
   });
 
   factory PalletDto.fromJson(Map<String, dynamic> json) => PalletDto(
-        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
         loadId: json['loadId'] == null ? null : (json['loadId'] as num).toInt(),
-        lots: json['lots'] == null ? null : (json['lots'] as List<dynamic>).map((e) => LotDto.fromJson(e as Map<String, dynamic>)).toList(),
+        lots: (json['lots'] as List<dynamic>).map((e) => LotDto.fromJson(e as Map<String, dynamic>)).toList(),
         scanCode: json['scanCode'] as String,
         warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
         'id': id,
-        'loadId': loadId,
-        'lots': lots?.map((e) => e.toJson()).toList(),
+        if (loadId != null) 'loadId': loadId,
+        'lots': lots.map((e) => e.toJson()).toList(),
         'scanCode': scanCode,
-        'warehouseId': warehouseId,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -9791,29 +10585,29 @@ class PalletLabel {
 
   Map<String, dynamic> toJson() => {
         'barcodes': barcodes.map((e) => e.toJson()).toList(),
-        'bestBy': bestBy?.toUtc().toIso8601String(),
+        if (bestBy != null) 'bestBy': bestBy?.toUtc().toIso8601String(),
         'containerType': containerType,
-        'count': count,
-        'countUom': countUom,
+        if (count != null) 'count': count,
+        if (countUom != null) 'countUom': countUom,
         'format': format,
-        'gtin': gtin,
-        'gtinAi': gtinAi,
-        'itemName': itemName,
+        if (gtin != null) 'gtin': gtin,
+        if (gtinAi != null) 'gtinAi': gtinAi,
+        if (itemName != null) 'itemName': itemName,
         'lines': lines.map((e) => e.toJson()).toList(),
-        'loadId': loadId,
-        'loadReference': loadReference,
-        'lotCode': lotCode,
+        if (loadId != null) 'loadId': loadId,
+        if (loadReference != null) 'loadReference': loadReference,
+        if (lotCode != null) 'lotCode': lotCode,
         'lpn': lpn,
         'message': message,
         'palletId': palletId,
         'qty': qty,
-        'qtyDisplay': qtyDisplay,
-        'replacedCode': replacedCode,
-        'sku': sku,
-        'sscc': sscc,
-        'vendorName': vendorName,
-        'warehouseId': warehouseId,
-        'warehouseName': warehouseName,
+        if (qtyDisplay != null) 'qtyDisplay': qtyDisplay,
+        if (replacedCode != null) 'replacedCode': replacedCode,
+        if (sku != null) 'sku': sku,
+        if (sscc != null) 'sscc': sscc,
+        if (vendorName != null) 'vendorName': vendorName,
+        if (warehouseId != null) 'warehouseId': warehouseId,
+        if (warehouseName != null) 'warehouseName': warehouseName,
       };
 }
 
@@ -9854,15 +10648,15 @@ class ParcelAddress {
       );
 
   Map<String, dynamic> toJson() => {
-        'city': city,
-        'country': country,
-        'email': email,
-        'name': name,
-        'phone': phone,
-        'state': state,
-        'street1': street1,
-        'street2': street2,
-        'zip': zip,
+        if (city != null) 'city': city,
+        if (country != null) 'country': country,
+        if (email != null) 'email': email,
+        if (name != null) 'name': name,
+        if (phone != null) 'phone': phone,
+        if (state != null) 'state': state,
+        if (street1 != null) 'street1': street1,
+        if (street2 != null) 'street2': street2,
+        if (zip != null) 'zip': zip,
       };
 }
 
@@ -9894,7 +10688,7 @@ class ParcelManifest {
         'carrier': carrier,
         'count': count,
         'manifestId': manifestId,
-        'manifestUrl': manifestUrl,
+        if (manifestUrl != null) 'manifestUrl': manifestUrl,
         'trackingNumbers': trackingNumbers,
       };
 }
@@ -9973,26 +10767,26 @@ class ParcelShipment {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrier': carrier,
+        if (carrier != null) 'carrier': carrier,
         'cartonId': cartonId,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'currency': currency,
-        'deliveredAt': deliveredAt?.toUtc().toIso8601String(),
-        'deliveryDate': deliveryDate?.toUtc().toIso8601String(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (currency != null) 'currency': currency,
+        if (deliveredAt != null) 'deliveredAt': deliveredAt?.toUtc().toIso8601String(),
+        if (deliveryDate != null) 'deliveryDate': deliveryDate?.toUtc().toIso8601String(),
         'hasLabel': hasLabel,
         'id': id,
-        'loadId': loadId,
-        'manifestUrl': manifestUrl,
-        'manifestedAt': manifestedAt?.toUtc().toIso8601String(),
+        if (loadId != null) 'loadId': loadId,
+        if (manifestUrl != null) 'manifestUrl': manifestUrl,
+        if (manifestedAt != null) 'manifestedAt': manifestedAt?.toUtc().toIso8601String(),
         'orderId': orderId,
         'orderNumber': orderNumber,
         'provider': provider,
-        'rate': rate,
-        'service': service,
-        'sscc': sscc,
+        if (rate != null) 'rate': rate,
+        if (service != null) 'service': service,
+        if (sscc != null) 'sscc': sscc,
         'status': status,
-        'trackingNumber': trackingNumber,
-        'trackingStatus': trackingStatus,
+        if (trackingNumber != null) 'trackingNumber': trackingNumber,
+        if (trackingStatus != null) 'trackingStatus': trackingStatus,
         'warehouseId': warehouseId,
       };
 }
@@ -10173,24 +10967,24 @@ class PerformanceRow {
       );
 
   Map<String, dynamic> toJson() => {
-        'clockedSeconds': clockedSeconds,
+        if (clockedSeconds != null) 'clockedSeconds': clockedSeconds,
         'directSeconds': directSeconds,
         'earnedSeconds': earnedSeconds,
-        'indirectSeconds': indirectSeconds,
+        if (indirectSeconds != null) 'indirectSeconds': indirectSeconds,
         'key': key,
         'label': label,
         'lines': lines,
-        'linesPerHour': linesPerHour,
-        'performance': performance,
+        if (linesPerHour != null) 'linesPerHour': linesPerHour,
+        if (performance != null) 'performance': performance,
         'refusedScans': refusedScans,
         'shorts': shorts,
         'tasks': tasks,
-        'tasksPerHour': tasksPerHour,
+        if (tasksPerHour != null) 'tasksPerHour': tasksPerHour,
         'timedTasks': timedTasks,
-        'unaccountedSeconds': unaccountedSeconds,
+        if (unaccountedSeconds != null) 'unaccountedSeconds': unaccountedSeconds,
         'units': units,
-        'unitsPerHour': unitsPerHour,
-        'utilization': utilization,
+        if (unitsPerHour != null) 'unitsPerHour': unitsPerHour,
+        if (utilization != null) 'utilization': utilization,
       };
 }
 
@@ -10280,23 +11074,23 @@ class Pick {
       );
 
   Map<String, dynamic> toJson() => {
-        'assignedToName': assignedToName,
+        if (assignedToName != null) 'assignedToName': assignedToName,
         'crossDocked': crossDocked,
-        'fromPalletScanCode': fromPalletScanCode,
+        if (fromPalletScanCode != null) 'fromPalletScanCode': fromPalletScanCode,
         'id': id,
-        'itemBestByDate': itemBestByDate?.toUtc().toIso8601String(),
+        if (itemBestByDate != null) 'itemBestByDate': itemBestByDate?.toUtc().toIso8601String(),
         'loadId': loadId,
         'loadLineId': loadLineId,
         'lotId': lotId,
-        'palletScanCode': palletScanCode,
-        'pickedAt': pickedAt?.toUtc().toIso8601String(),
+        if (palletScanCode != null) 'palletScanCode': palletScanCode,
+        if (pickedAt != null) 'pickedAt': pickedAt?.toUtc().toIso8601String(),
         'qty': qty,
         'sku': sku,
         'status': status,
-        'storageName': storageName,
-        'storageScanCode': storageScanCode,
-        'taskId': taskId,
-        'taskStatus': taskStatus,
+        if (storageName != null) 'storageName': storageName,
+        if (storageScanCode != null) 'storageScanCode': storageScanCode,
+        if (taskId != null) 'taskId': taskId,
+        if (taskStatus != null) 'taskStatus': taskStatus,
       };
 }
 
@@ -10366,18 +11160,18 @@ class PickFace {
         'active': active,
         'available': available,
         'id': id,
-        'itemName': itemName,
+        if (itemName != null) 'itemName': itemName,
         'maxQty': maxQty,
         'minQty': minQty,
         'onHand': onHand,
-        'replenishUom': replenishUom,
+        if (replenishUom != null) 'replenishUom': replenishUom,
         'sku': sku,
         'storageId': storageId,
         'storageName': storageName,
         'storageScanCode': storageScanCode,
-        'taskId': taskId,
-        'taskQty': taskQty,
-        'taskStatus': taskStatus,
+        if (taskId != null) 'taskId': taskId,
+        if (taskQty != null) 'taskQty': taskQty,
+        if (taskStatus != null) 'taskStatus': taskStatus,
         'warehouseId': warehouseId,
       };
 }
@@ -10414,13 +11208,13 @@ class PickFaceDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
+        if (active != null) 'active': active,
         'maxQty': maxQty,
         'minQty': minQty,
-        'replenishUom': replenishUom,
+        if (replenishUom != null) 'replenishUom': replenishUom,
         'sku': sku,
         'storageId': storageId,
-        'uom': uom,
+        if (uom != null) 'uom': uom,
       };
 }
 
@@ -10556,42 +11350,42 @@ class PickTask {
       );
 
   Map<String, dynamic> toJson() => {
-        'assignedTo': assignedTo,
-        'assignedToName': assignedToName,
-        'bestBy': bestBy?.toUtc().toIso8601String(),
-        'finishedAt': finishedAt?.toUtc().toIso8601String(),
-        'groupId': groupId,
-        'groupOrders': groupOrders,
-        'groupQty': groupQty,
+        if (assignedTo != null) 'assignedTo': assignedTo,
+        if (assignedToName != null) 'assignedToName': assignedToName,
+        if (bestBy != null) 'bestBy': bestBy?.toUtc().toIso8601String(),
+        if (finishedAt != null) 'finishedAt': finishedAt?.toUtc().toIso8601String(),
+        if (groupId != null) 'groupId': groupId,
+        if (groupOrders != null) 'groupOrders': groupOrders,
+        if (groupQty != null) 'groupQty': groupQty,
         'id': id,
-        'itemName': itemName,
-        'loadExpected': loadExpected?.toUtc().toIso8601String(),
+        if (itemName != null) 'itemName': itemName,
+        if (loadExpected != null) 'loadExpected': loadExpected?.toUtc().toIso8601String(),
         'loadId': loadId,
-        'loadReference': loadReference,
+        if (loadReference != null) 'loadReference': loadReference,
         'lotId': lotId,
-        'lotScanCode': lotScanCode,
-        'orderId': orderId,
-        'orderNumber': orderNumber,
-        'palletScanCode': palletScanCode,
+        if (lotScanCode != null) 'lotScanCode': lotScanCode,
+        if (orderId != null) 'orderId': orderId,
+        if (orderNumber != null) 'orderNumber': orderNumber,
+        if (palletScanCode != null) 'palletScanCode': palletScanCode,
         'pickId': pickId,
         'priority': priority,
         'qty': qty,
-        'qtyDisplay': qtyDisplay,
-        'serialTracking': serialTracking,
-        'shortQty': shortQty,
-        'shortReason': shortReason,
+        if (qtyDisplay != null) 'qtyDisplay': qtyDisplay,
+        if (serialTracking != null) 'serialTracking': serialTracking,
+        if (shortQty != null) 'shortQty': shortQty,
+        if (shortReason != null) 'shortReason': shortReason,
         'sku': sku,
-        'startedAt': startedAt?.toUtc().toIso8601String(),
+        if (startedAt != null) 'startedAt': startedAt?.toUtc().toIso8601String(),
         'status': status,
-        'storageId': storageId,
-        'storageName': storageName,
-        'storageRegion': storageRegion,
-        'storageScanCode': storageScanCode,
-        'toteScanCode': toteScanCode,
+        if (storageId != null) 'storageId': storageId,
+        if (storageName != null) 'storageName': storageName,
+        if (storageRegion != null) 'storageRegion': storageRegion,
+        if (storageScanCode != null) 'storageScanCode': storageScanCode,
+        if (toteScanCode != null) 'toteScanCode': toteScanCode,
         'warehouseId': warehouseId,
-        'waveId': waveId,
-        'waveName': waveName,
-        'waveStrategy': waveStrategy,
+        if (waveId != null) 'waveId': waveId,
+        if (waveName != null) 'waveName': waveName,
+        if (waveStrategy != null) 'waveStrategy': waveStrategy,
       };
 }
 
@@ -10625,12 +11419,12 @@ class Placement {
       );
 
   Map<String, dynamic> toJson() => {
-        'dockId': dockId,
+        if (dockId != null) 'dockId': dockId,
         'location': location,
         'state': state,
         'trailerId': trailerId,
         'trailerNumber': trailerNumber,
-        'yardSpotId': yardSpotId,
+        if (yardSpotId != null) 'yardSpotId': yardSpotId,
       };
 }
 
@@ -10686,8 +11480,8 @@ class PlanLoadsDto {
   Map<String, dynamic> toJson() => {
         'date': date,
         'groupBy': groupBy,
-        'orderIds': orderIds,
-        'preview': preview,
+        if (orderIds != null) 'orderIds': orderIds,
+        if (preview != null) 'preview': preview,
         'warehouseId': warehouseId,
       };
 }
@@ -10710,8 +11504,8 @@ class PlanOrdersDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'lines': lines?.map((e) => e.toJson()).toList(),
-        'orderIds': orderIds,
+        if (lines != null) 'lines': lines?.map((e) => e.toJson()).toList(),
+        if (orderIds != null) 'orderIds': orderIds,
       };
 }
 
@@ -10744,10 +11538,60 @@ class PlannedLoad {
 
   Map<String, dynamic> toJson() => {
         'group': group,
-        'loadId': loadId,
+        if (loadId != null) 'loadId': loadId,
         'orderIds': orderIds,
         'orderNumbers': orderNumbers,
         'qty': qty,
+      };
+}
+
+class PlatformLoginDto {
+  /// The 6-digit code from their authenticator app
+  final String code;
+  final String password;
+  final String username;
+
+  const PlatformLoginDto({
+    required this.code,
+    required this.password,
+    required this.username,
+  });
+
+  factory PlatformLoginDto.fromJson(Map<String, dynamic> json) => PlatformLoginDto(
+        code: json['code'] as String,
+        password: json['password'] as String,
+        username: json['username'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        'password': password,
+        'username': username,
+      };
+}
+
+class PlatformSession {
+  /// Seconds until it expires
+  final int expiresIn;
+  final String token;
+  final String username;
+
+  const PlatformSession({
+    required this.expiresIn,
+    required this.token,
+    required this.username,
+  });
+
+  factory PlatformSession.fromJson(Map<String, dynamic> json) => PlatformSession(
+        expiresIn: (json['expiresIn'] as num).toInt(),
+        token: json['token'] as String,
+        username: json['username'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'expiresIn': expiresIn,
+        'token': token,
+        'username': username,
       };
 }
 
@@ -10889,6 +11733,107 @@ class PublishResult {
       };
 }
 
+class PunchTimeDto {
+  final String clockInTime;
+  final String? clockOutTime;
+  final int id;
+  final int timeWorked;
+
+  const PunchTimeDto({
+    required this.clockInTime,
+    this.clockOutTime,
+    required this.id,
+    required this.timeWorked,
+  });
+
+  factory PunchTimeDto.fromJson(Map<String, dynamic> json) => PunchTimeDto(
+        clockInTime: json['clockInTime'] as String,
+        clockOutTime: json['clockOutTime'] == null ? null : json['clockOutTime'] as String,
+        id: (json['id'] as num).toInt(),
+        timeWorked: (json['timeWorked'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'clockInTime': clockInTime,
+        if (clockOutTime != null) 'clockOutTime': clockOutTime,
+        'id': id,
+        'timeWorked': timeWorked,
+      };
+}
+
+/// The app's push token for this device (the `X-Device-Id` header).
+class PushDeviceDto {
+  /// ANDROID or IOS
+  final String platform;
+  /// The FCM registration token
+  final String pushToken;
+
+  const PushDeviceDto({
+    required this.platform,
+    required this.pushToken,
+  });
+
+  factory PushDeviceDto.fromJson(Map<String, dynamic> json) => PushDeviceDto(
+        platform: json['platform'] as String,
+        pushToken: json['pushToken'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'platform': platform,
+        'pushToken': pushToken,
+      };
+}
+
+/// What the user wants pushed to their devices.
+class PushPreferences {
+  /// Errors (level 0) on exceptions they subscribe to
+  final bool exceptions;
+  /// Their print jobs failing
+  final bool printJobs;
+  /// Tasks a supervisor assigns to them
+  final bool tasks;
+
+  const PushPreferences({
+    required this.exceptions,
+    required this.printJobs,
+    required this.tasks,
+  });
+
+  factory PushPreferences.fromJson(Map<String, dynamic> json) => PushPreferences(
+        exceptions: json['exceptions'] as bool,
+        printJobs: json['printJobs'] as bool,
+        tasks: json['tasks'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'exceptions': exceptions,
+        'printJobs': printJobs,
+        'tasks': tasks,
+      };
+}
+
+/// Whether the server can push, and what the user chose.
+class PushSettings {
+  /// False when the server has no FCM credentials: nothing is pushed
+  final bool enabled;
+  final PushPreferences preferences;
+
+  const PushSettings({
+    required this.enabled,
+    required this.preferences,
+  });
+
+  factory PushSettings.fromJson(Map<String, dynamic> json) => PushSettings(
+        enabled: json['enabled'] as bool,
+        preferences: PushPreferences.fromJson(json['preferences'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'preferences': preferences.toJson(),
+      };
+}
+
 /// The storage location a pallet was put in.
 class PutawayDto {
   /// The scan code of the storage location
@@ -11020,17 +11965,17 @@ class QcInspection {
       );
 
   Map<String, dynamic> toJson() => {
-        'adjustmentId': adjustmentId,
+        if (adjustmentId != null) 'adjustmentId': adjustmentId,
         'hasPhoto': hasPhoto,
-        'holdId': holdId,
+        if (holdId != null) 'holdId': holdId,
         'id': id,
         'inspectedAt': inspectedAt.toUtc().toIso8601String(),
         'inspectedBy': inspectedBy,
-        'inspectedByName': inspectedByName,
+        if (inspectedByName != null) 'inspectedByName': inspectedByName,
         'lotId': lotId,
-        'lotScanCode': lotScanCode,
-        'note': note,
-        'qcRuleId': qcRuleId,
+        if (lotScanCode != null) 'lotScanCode': lotScanCode,
+        if (note != null) 'note': note,
+        if (qcRuleId != null) 'qcRuleId': qcRuleId,
         'result': result,
         'results': results.map((e) => e.toJson()).toList(),
         'sampleQty': sampleQty,
@@ -11105,19 +12050,19 @@ class QcPending {
   Map<String, dynamic> toJson() => {
         'checklist': checklist,
         'holdId': holdId,
-        'itemName': itemName,
+        if (itemName != null) 'itemName': itemName,
         'lotId': lotId,
-        'lotScanCode': lotScanCode,
+        if (lotScanCode != null) 'lotScanCode': lotScanCode,
         'onFail': onFail,
         'overdue': overdue,
-        'palletId': palletId,
-        'palletScanCode': palletScanCode,
+        if (palletId != null) 'palletId': palletId,
+        if (palletScanCode != null) 'palletScanCode': palletScanCode,
         'qty': qty,
-        'ruleId': ruleId,
-        'ruleName': ruleName,
+        if (ruleId != null) 'ruleId': ruleId,
+        if (ruleName != null) 'ruleName': ruleName,
         'sampleQty': sampleQty,
         'sku': sku,
-        'storageName': storageName,
+        if (storageName != null) 'storageName': storageName,
         'waitingSince': waitingSince.toUtc().toIso8601String(),
         'warehouseId': warehouseId,
       };
@@ -11180,19 +12125,19 @@ class QcRule {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
-        'checklist': checklist,
-        'context': context,
-        'id': id,
+        if (active != null) 'active': active,
+        if (checklist != null) 'checklist': checklist,
+        if (context != null) 'context': context,
+        if (id != null) 'id': id,
         'name': name,
-        'onFail': onFail,
-        'samplePct': samplePct,
-        'sampleQty': sampleQty,
+        if (onFail != null) 'onFail': onFail,
+        if (samplePct != null) 'samplePct': samplePct,
+        if (sampleQty != null) 'sampleQty': sampleQty,
         'scopeType': scopeType,
-        'sku': sku,
-        'vendorId': vendorId,
-        'vendorName': vendorName,
-        'warehouseId': warehouseId,
+        if (sku != null) 'sku': sku,
+        if (vendorId != null) 'vendorId': vendorId,
+        if (vendorName != null) 'vendorName': vendorName,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -11230,8 +12175,8 @@ class Rate {
   Map<String, dynamic> toJson() => {
         'carrier': carrier,
         'currency': currency,
-        'deliveryDate': deliveryDate?.toUtc().toIso8601String(),
-        'deliveryDays': deliveryDays,
+        if (deliveryDate != null) 'deliveryDate': deliveryDate?.toUtc().toIso8601String(),
+        if (deliveryDays != null) 'deliveryDays': deliveryDays,
         'id': id,
         'rate': rate,
         'service': service,
@@ -11280,11 +12225,11 @@ class RateOption {
   Map<String, dynamic> toJson() => {
         'carrier': carrier,
         'currency': currency,
-        'deliveryDate': deliveryDate?.toUtc().toIso8601String(),
-        'deliveryDays': deliveryDays,
+        if (deliveryDate != null) 'deliveryDate': deliveryDate?.toUtc().toIso8601String(),
+        if (deliveryDays != null) 'deliveryDays': deliveryDays,
         'id': id,
         'matchesService': matchesService,
-        'meetsDate': meetsDate,
+        if (meetsDate != null) 'meetsDate': meetsDate,
         'rate': rate,
         'service': service,
       };
@@ -11329,12 +12274,12 @@ class RateQuote {
   Map<String, dynamic> toJson() => {
         'address': address.toJson(),
         'cartonId': cartonId,
-        'note': note,
+        if (note != null) 'note': note,
         'parcelShipmentId': parcelShipmentId,
         'rates': rates.map((e) => e.toJson()).toList(),
-        'recommendedRateId': recommendedRateId,
-        'requestedDeliveryDate': requestedDeliveryDate?.toUtc().toIso8601String(),
-        'serviceLevel': serviceLevel,
+        if (recommendedRateId != null) 'recommendedRateId': recommendedRateId,
+        if (requestedDeliveryDate != null) 'requestedDeliveryDate': requestedDeliveryDate?.toUtc().toIso8601String(),
+        if (serviceLevel != null) 'serviceLevel': serviceLevel,
       };
 }
 
@@ -11416,19 +12361,19 @@ class Recall {
       );
 
   Map<String, dynamic> toJson() => {
-        'closeNote': closeNote,
-        'closedAt': closedAt?.toUtc().toIso8601String(),
-        'closedByName': closedByName,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (closeNote != null) 'closeNote': closeNote,
+        if (closedAt != null) 'closedAt': closedAt?.toUtc().toIso8601String(),
+        if (closedByName != null) 'closedByName': closedByName,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
         'customers': customers.map((e) => e.toJson()).toList(),
         'disposition': disposition,
-        'externalRef': externalRef,
+        if (externalRef != null) 'externalRef': externalRef,
         'id': id,
-        'itemName': itemName,
-        'note': note,
-        'openedAt': openedAt?.toUtc().toIso8601String(),
-        'openedByName': openedByName,
-        'progress': progress?.toJson(),
+        if (itemName != null) 'itemName': itemName,
+        if (note != null) 'note': note,
+        if (openedAt != null) 'openedAt': openedAt?.toUtc().toIso8601String(),
+        if (openedByName != null) 'openedByName': openedByName,
+        if (progress != null) 'progress': progress?.toJson(),
         'reason': reason,
         'recallNumber': recallNumber,
         'scopes': scopes.map((e) => e.toJson()).toList(),
@@ -11490,18 +12435,18 @@ class RecallCustomer {
       );
 
   Map<String, dynamic> toJson() => {
-        'customerId': customerId,
-        'customerName': customerName,
+        if (customerId != null) 'customerId': customerId,
+        if (customerName != null) 'customerName': customerName,
         'id': id,
-        'note': note,
-        'notifiedAt': notifiedAt?.toUtc().toIso8601String(),
-        'orderId': orderId,
-        'orderLineId': orderLineId,
-        'orderNumber': orderNumber,
+        if (note != null) 'note': note,
+        if (notifiedAt != null) 'notifiedAt': notifiedAt?.toUtc().toIso8601String(),
+        if (orderId != null) 'orderId': orderId,
+        if (orderLineId != null) 'orderLineId': orderLineId,
+        if (orderNumber != null) 'orderNumber': orderNumber,
         'qtyRecovered': qtyRecovered,
         'qtyShipped': qtyShipped,
-        'rmaId': rmaId,
-        'rmaNumber': rmaNumber,
+        if (rmaId != null) 'rmaId': rmaId,
+        if (rmaNumber != null) 'rmaNumber': rmaNumber,
         'status': status,
       };
 }
@@ -11527,9 +12472,9 @@ class RecallCustomerDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'note': note,
-        'notified': notified,
-        'writtenOff': writtenOff,
+        if (note != null) 'note': note,
+        if (notified != null) 'notified': notified,
+        if (writtenOff != null) 'writtenOff': writtenOff,
       };
 }
 
@@ -11572,15 +12517,15 @@ class RecallDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'disposition': disposition,
-        'externalRef': externalRef,
-        'note': note,
+        if (disposition != null) 'disposition': disposition,
+        if (externalRef != null) 'externalRef': externalRef,
+        if (note != null) 'note': note,
         'reason': reason,
         'scopes': scopes.map((e) => e.toJson()).toList(),
         'severity': severity,
         'sku': sku,
         'source': source,
-        'warehouseId': warehouseId,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -11612,11 +12557,11 @@ class RecallScope {
       );
 
   Map<String, dynamic> toJson() => {
-        'dateFrom': dateFrom,
-        'dateTo': dateTo,
-        'id': id,
+        if (dateFrom != null) 'dateFrom': dateFrom,
+        if (dateTo != null) 'dateTo': dateTo,
+        if (id != null) 'id': id,
         'scopeType': scopeType,
-        'values': values,
+        if (values != null) 'values': values,
       };
 }
 
@@ -11640,8 +12585,8 @@ class RecallStatusDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'force': force,
-        'note': note,
+        if (force != null) 'force': force,
+        if (note != null) 'note': note,
         'status': status,
       };
 }
@@ -11700,12 +12645,12 @@ class ReceiptLineDto {
 
   Map<String, dynamic> toJson() => {
         'condition': condition,
-        'lotCode': lotCode,
+        if (lotCode != null) 'lotCode': lotCode,
         'qty': qty,
         'rmaLineId': rmaLineId,
-        'serials': serials,
-        'toStorageScanCode': toStorageScanCode,
-        'uom': uom,
+        if (serials != null) 'serials': serials,
+        if (toStorageScanCode != null) 'toStorageScanCode': toStorageScanCode,
+        if (uom != null) 'uom': uom,
       };
 }
 
@@ -11788,28 +12733,28 @@ class ReceiptReport {
       );
 
   Map<String, dynamic> toJson() => {
-        'acknowledgedAt': acknowledgedAt?.toUtc().toIso8601String(),
-        'arrivedAt': arrivedAt?.toUtc().toIso8601String(),
-        'carrierName': carrierName,
-        'completedAt': completedAt?.toUtc().toIso8601String(),
-        'emailNote': emailNote,
+        if (acknowledgedAt != null) 'acknowledgedAt': acknowledgedAt?.toUtc().toIso8601String(),
+        if (arrivedAt != null) 'arrivedAt': arrivedAt?.toUtc().toIso8601String(),
+        if (carrierName != null) 'carrierName': carrierName,
+        if (completedAt != null) 'completedAt': completedAt?.toUtc().toIso8601String(),
+        if (emailNote != null) 'emailNote': emailNote,
         'emailStatus': emailStatus,
         'extras': extras.map((e) => e.toJson()).toList(),
         'id': id,
         'lines': lines.map((e) => e.toJson()).toList(),
         'loadId': loadId,
-        'note': note,
+        if (note != null) 'note': note,
         'photos': photos.map((e) => e.toJson()).toList(),
         'referenceNumber': referenceNumber,
         'schemaVersion': schemaVersion,
-        'sentAt': sentAt?.toUtc().toIso8601String(),
-        'sentTo': sentTo,
+        if (sentAt != null) 'sentAt': sentAt?.toUtc().toIso8601String(),
+        if (sentTo != null) 'sentTo': sentTo,
         'status': status,
         'totals': totals.toJson(),
-        'vendorCompanyId': vendorCompanyId,
-        'vendorName': vendorName,
+        if (vendorCompanyId != null) 'vendorCompanyId': vendorCompanyId,
+        if (vendorName != null) 'vendorName': vendorName,
         'warehouseId': warehouseId,
-        'warehouseName': warehouseName,
+        if (warehouseName != null) 'warehouseName': warehouseName,
       };
 }
 
@@ -11880,7 +12825,7 @@ class ReceiptReportSummary {
       );
 
   Map<String, dynamic> toJson() => {
-        'completedAt': completedAt?.toUtc().toIso8601String(),
+        if (completedAt != null) 'completedAt': completedAt?.toUtc().toIso8601String(),
         'discrepancy': discrepancy,
         'emailStatus': emailStatus,
         'id': id,
@@ -11888,7 +12833,7 @@ class ReceiptReportSummary {
         'linesAsExpected': linesAsExpected,
         'loadId': loadId,
         'referenceNumber': referenceNumber,
-        'sentAt': sentAt?.toUtc().toIso8601String(),
+        if (sentAt != null) 'sentAt': sentAt?.toUtc().toIso8601String(),
         'status': status,
         'unitsDamaged': unitsDamaged,
         'unitsExpected': unitsExpected,
@@ -11896,8 +12841,8 @@ class ReceiptReportSummary {
         'unitsOver': unitsOver,
         'unitsReceived': unitsReceived,
         'unitsShort': unitsShort,
-        'vendorCompanyId': vendorCompanyId,
-        'vendorName': vendorName,
+        if (vendorCompanyId != null) 'vendorCompanyId': vendorCompanyId,
+        if (vendorName != null) 'vendorName': vendorName,
         'warehouseId': warehouseId,
       };
 }
@@ -11937,7 +12882,7 @@ class ReceiveDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'lots': lots?.map((e) => e.toJson()).toList(),
+        if (lots != null) 'lots': lots?.map((e) => e.toJson()).toList(),
       };
 }
 
@@ -11969,11 +12914,28 @@ class RecentException {
 
   Map<String, dynamic> toJson() => {
         'code': code,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
         'id': id,
         'level': level,
         'message': message,
         'warehouseId': warehouseId,
+      };
+}
+
+/// A handheld or other API client sends its refresh token in the body; the web app's is a cookie.
+class RefreshDto {
+  final String? refreshToken;
+
+  const RefreshDto({
+    this.refreshToken,
+  });
+
+  factory RefreshDto.fromJson(Map<String, dynamic> json) => RefreshDto(
+        refreshToken: json['refreshToken'] == null ? null : json['refreshToken'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (refreshToken != null) 'refreshToken': refreshToken,
       };
 }
 
@@ -11997,9 +12959,9 @@ class RefurbishDoneDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'note': note,
+        if (note != null) 'note': note,
         'outcome': outcome,
-        'vendorId': vendorId,
+        if (vendorId != null) 'vendorId': vendorId,
       };
 }
 
@@ -12084,7 +13046,7 @@ class ReleaseDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'note': note,
+        if (note != null) 'note': note,
       };
 }
 
@@ -12170,7 +13132,7 @@ class ReportEmailDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'receivingReportEmail': receivingReportEmail,
+        if (receivingReportEmail != null) 'receivingReportEmail': receivingReportEmail,
       };
 }
 
@@ -12211,11 +13173,11 @@ class ReportExtra {
       );
 
   Map<String, dynamic> toJson() => {
-        'bestBy': bestBy?.toUtc().toIso8601String(),
-        'itemName': itemName,
-        'lotCode': lotCode,
+        if (bestBy != null) 'bestBy': bestBy?.toUtc().toIso8601String(),
+        if (itemName != null) 'itemName': itemName,
+        if (lotCode != null) 'lotCode': lotCode,
         'lotId': lotId,
-        'note': note,
+        if (note != null) 'note': note,
         'palletId': palletId,
         'palletScanCode': palletScanCode,
         'qty': qty,
@@ -12260,7 +13222,7 @@ class ReportInfo {
         'id': id,
         'name': name,
         'params': params.map((e) => e.toJson()).toList(),
-        'permission': permission,
+        if (permission != null) 'permission': permission,
       };
 }
 
@@ -12326,15 +13288,15 @@ class ReportLine {
 
   Map<String, dynamic> toJson() => {
         'asExpected': asExpected,
-        'damageReason': damageReason,
+        if (damageReason != null) 'damageReason': damageReason,
         'damaged': damaged,
-        'damagedLotId': damagedLotId,
+        if (damagedLotId != null) 'damagedLotId': damagedLotId,
         'expected': expected,
-        'itemName': itemName,
-        'lotCode': lotCode,
+        if (itemName != null) 'itemName': itemName,
+        if (lotCode != null) 'lotCode': lotCode,
         'lotId': lotId,
         'neverArrived': neverArrived,
-        'note': note,
+        if (note != null) 'note': note,
         'over': over,
         'palletId': palletId,
         'palletScanCode': palletScanCode,
@@ -12467,7 +13429,7 @@ class ReportResult {
   Map<String, dynamic> toJson() => {
         'columns': columns.map((e) => e.toJson()).toList(),
         'name': name,
-        'params': params,
+        if (params != null) 'params': params,
         'report': report,
         'rows': rows,
         'total': total,
@@ -12514,9 +13476,9 @@ class ReportRun {
 
   Map<String, dynamic> toJson() => {
         'attempt': attempt,
-        'error': error,
+        if (error != null) 'error': error,
         'id': id,
-        'ranAt': ranAt,
+        if (ranAt != null) 'ranAt': ranAt,
         'rowsCount': rowsCount,
         'scheduleId': scheduleId,
         'sentTo': sentTo,
@@ -12596,10 +13558,10 @@ class ReportSchedule {
         'format': format,
         'frequency': frequency,
         'id': id,
-        'lastRunAt': lastRunAt,
-        'lastStatus': lastStatus,
-        'monthDay': monthDay,
-        'nextRunAt': nextRunAt,
+        if (lastRunAt != null) 'lastRunAt': lastRunAt,
+        if (lastStatus != null) 'lastStatus': lastStatus,
+        if (monthDay != null) 'monthDay': monthDay,
+        if (nextRunAt != null) 'nextRunAt': nextRunAt,
         'ownerId': ownerId,
         'recipients': recipients,
         'reportId': reportId,
@@ -12608,7 +13570,7 @@ class ReportSchedule {
         'viewId': viewId,
         'viewName': viewName,
         'warehouseId': warehouseId,
-        'weekday': weekday,
+        if (weekday != null) 'weekday': weekday,
       };
 }
 
@@ -12651,15 +13613,15 @@ class ReportScheduleDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
-        'format': format,
+        if (active != null) 'active': active,
+        if (format != null) 'format': format,
         'frequency': frequency,
-        'monthDay': monthDay,
+        if (monthDay != null) 'monthDay': monthDay,
         'recipients': recipients,
-        'runTime': runTime,
+        if (runTime != null) 'runTime': runTime,
         'viewId': viewId,
-        'warehouseId': warehouseId,
-        'weekday': weekday,
+        if (warehouseId != null) 'warehouseId': warehouseId,
+        if (weekday != null) 'weekday': weekday,
       };
 }
 
@@ -12679,7 +13641,7 @@ class ReportStatusDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'note': note,
+        if (note != null) 'note': note,
         'status': status,
       };
 }
@@ -12739,14 +13701,14 @@ class ReportView {
         'mine': mine,
         'name': name,
         'ownerId': ownerId,
-        'ownerName': ownerName,
-        'params': params,
+        if (ownerName != null) 'ownerName': ownerName,
+        if (params != null) 'params': params,
         'reportId': reportId,
         'reportName': reportName,
         'shared': shared,
-        'sortColumn': sortColumn,
+        if (sortColumn != null) 'sortColumn': sortColumn,
         'sortDesc': sortDesc,
-        'updatedAt': updatedAt,
+        if (updatedAt != null) 'updatedAt': updatedAt,
       };
 }
 
@@ -12780,13 +13742,13 @@ class ReportViewDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'columns': columns,
+        if (columns != null) 'columns': columns,
         'name': name,
-        'params': params,
+        if (params != null) 'params': params,
         'reportId': reportId,
-        'shared': shared,
-        'sortColumn': sortColumn,
-        'sortDesc': sortDesc,
+        if (shared != null) 'shared': shared,
+        if (sortColumn != null) 'sortColumn': sortColumn,
+        if (sortDesc != null) 'sortDesc': sortDesc,
       };
 }
 
@@ -12863,7 +13825,7 @@ class ReportingPage {
       );
 
   Map<String, dynamic> toJson() => {
-        'nextPage': nextPage,
+        if (nextPage != null) 'nextPage': nextPage,
         'page': page,
         'pageSize': pageSize,
         'rows': rows,
@@ -12938,12 +13900,12 @@ class RescheduleDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'contactEmail': contactEmail,
-        'dockId': dockId,
-        'minutes': minutes,
-        'note': note,
-        'reference': reference,
-        'startsAt': startsAt?.toUtc().toIso8601String(),
+        if (contactEmail != null) 'contactEmail': contactEmail,
+        if (dockId != null) 'dockId': dockId,
+        if (minutes != null) 'minutes': minutes,
+        if (note != null) 'note': note,
+        if (reference != null) 'reference': reference,
+        if (startsAt != null) 'startsAt': startsAt?.toUtc().toIso8601String(),
       };
 }
 
@@ -12990,7 +13952,7 @@ class ResolveActionResponse {
 
   Map<String, dynamic> toJson() => {
         'actionId': actionId,
-        'note': note,
+        if (note != null) 'note': note,
         'refId': refId,
       };
 }
@@ -13068,19 +14030,19 @@ class ReturnArrival {
       );
 
   Map<String, dynamic> toJson() => {
-        'customerId': customerId,
-        'customerName': customerName,
+        if (customerId != null) 'customerId': customerId,
+        if (customerName != null) 'customerName': customerName,
         'decision': decision,
-        'exceptionId': exceptionId,
+        if (exceptionId != null) 'exceptionId': exceptionId,
         'hasPhoto': hasPhoto,
         'id': id,
-        'note': note,
-        'orderNumber': orderNumber,
+        if (note != null) 'note': note,
+        if (orderNumber != null) 'orderNumber': orderNumber,
         'recordedAt': recordedAt.toUtc().toIso8601String(),
-        'recordedByName': recordedByName,
-        'rmaId': rmaId,
-        'rmaNumber': rmaNumber,
-        'trackingNumber': trackingNumber,
+        if (recordedByName != null) 'recordedByName': recordedByName,
+        if (rmaId != null) 'rmaId': rmaId,
+        if (rmaNumber != null) 'rmaNumber': rmaNumber,
+        if (trackingNumber != null) 'trackingNumber': trackingNumber,
         'warehouseId': warehouseId,
       };
 }
@@ -13170,30 +14132,30 @@ class ReturnDisposition {
       );
 
   Map<String, dynamic> toJson() => {
-        'adjustmentId': adjustmentId,
-        'adjustmentStatus': adjustmentStatus,
+        if (adjustmentId != null) 'adjustmentId': adjustmentId,
+        if (adjustmentStatus != null) 'adjustmentStatus': adjustmentStatus,
         'checklist': checklist.map((e) => e.toJson()).toList(),
         'decidedAt': decidedAt.toUtc().toIso8601String(),
-        'decidedByName': decidedByName,
+        if (decidedByName != null) 'decidedByName': decidedByName,
         'disposition': disposition,
         'followup': followup,
-        'gradedSku': gradedSku,
+        if (gradedSku != null) 'gradedSku': gradedSku,
         'hasPhoto': hasPhoto,
-        'holdReason': holdReason,
+        if (holdReason != null) 'holdReason': holdReason,
         'id': id,
-        'lotCode': lotCode,
+        if (lotCode != null) 'lotCode': lotCode,
         'lotId': lotId,
-        'moveTaskId': moveTaskId,
-        'note': note,
-        'palletScanCode': palletScanCode,
+        if (moveTaskId != null) 'moveTaskId': moveTaskId,
+        if (note != null) 'note': note,
+        if (palletScanCode != null) 'palletScanCode': palletScanCode,
         'qty': qty,
         'rmaId': rmaId,
         'rmaNumber': rmaNumber,
         'rmaReceiptId': rmaReceiptId,
         'sku': sku,
-        'value': value,
-        'vendorId': vendorId,
-        'vendorName': vendorName,
+        if (value != null) 'value': value,
+        if (vendorId != null) 'vendorId': vendorId,
+        if (vendorName != null) 'vendorName': vendorName,
       };
 }
 
@@ -13303,17 +14265,17 @@ class ReturnPending {
         'canRestock': canRestock,
         'checklist': checklist,
         'condition': condition,
-        'customerName': customerName,
+        if (customerName != null) 'customerName': customerName,
         'gradedSkus': gradedSkus,
         'holdId': holdId,
-        'itemName': itemName,
+        if (itemName != null) 'itemName': itemName,
         'lineNumber': lineNumber,
-        'lotCode': lotCode,
+        if (lotCode != null) 'lotCode': lotCode,
         'lotId': lotId,
         'originUnknown': originUnknown,
         'overdue': overdue,
-        'palletId': palletId,
-        'palletScanCode': palletScanCode,
+        if (palletId != null) 'palletId': palletId,
+        if (palletScanCode != null) 'palletScanCode': palletScanCode,
         'qty': qty,
         'receiptId': receiptId,
         'receivedAt': receivedAt.toUtc().toIso8601String(),
@@ -13321,12 +14283,12 @@ class ReturnPending {
         'rmaId': rmaId,
         'rmaNumber': rmaNumber,
         'rmaType': rmaType,
-        'ruleName': ruleName,
+        if (ruleName != null) 'ruleName': ruleName,
         'serials': serials,
         'sku': sku,
-        'storageName': storageName,
-        'vendorId': vendorId,
-        'vendorName': vendorName,
+        if (storageName != null) 'storageName': storageName,
+        if (vendorId != null) 'vendorId': vendorId,
+        if (vendorName != null) 'vendorName': vendorName,
         'warehouseId': warehouseId,
       };
 }
@@ -13353,10 +14315,10 @@ class ReturnReason {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
+        if (active != null) 'active': active,
         'code': code,
         'description': description,
-        'inUse': inUse,
+        if (inUse != null) 'inUse': inUse,
       };
 }
 
@@ -13395,7 +14357,7 @@ class ReturnableLine {
       );
 
   Map<String, dynamic> toJson() => {
-        'itemName': itemName,
+        if (itemName != null) 'itemName': itemName,
         'lineNumber': lineNumber,
         'lots': lots.map((e) => e.toJson()).toList(),
         'orderLineId': orderLineId,
@@ -13431,9 +14393,9 @@ class ReturnableLot {
       );
 
   Map<String, dynamic> toJson() => {
-        'bestBy': bestBy?.toUtc().toIso8601String(),
+        if (bestBy != null) 'bestBy': bestBy?.toUtc().toIso8601String(),
         'loadId': loadId,
-        'lotCode': lotCode,
+        if (lotCode != null) 'lotCode': lotCode,
         'lotId': lotId,
         'qty': qty,
       };
@@ -13471,9 +14433,9 @@ class ReturnsReportRow {
 
   Map<String, dynamic> toJson() => {
         'key': key,
-        'label': label,
-        'returnRate': returnRate,
-        'shipped': shipped,
+        if (label != null) 'label': label,
+        if (returnRate != null) 'returnRate': returnRate,
+        if (shipped != null) 'shipped': shipped,
         'units': units,
         'value': value,
       };
@@ -13572,25 +14534,25 @@ class Rma {
       );
 
   Map<String, dynamic> toJson() => {
-        'closedAt': closedAt?.toUtc().toIso8601String(),
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'createdByName': createdByName,
-        'customerId': customerId,
-        'customerName': customerName,
-        'customerPo': customerPo,
-        'customerReference': customerReference,
-        'expiresAt': expiresAt?.toUtc().toIso8601String(),
+        if (closedAt != null) 'closedAt': closedAt?.toUtc().toIso8601String(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdByName != null) 'createdByName': createdByName,
+        if (customerId != null) 'customerId': customerId,
+        if (customerName != null) 'customerName': customerName,
+        if (customerPo != null) 'customerPo': customerPo,
+        if (customerReference != null) 'customerReference': customerReference,
+        if (expiresAt != null) 'expiresAt': expiresAt?.toUtc().toIso8601String(),
         'id': id,
         'lines': lines.map((e) => e.toJson()).toList(),
-        'loadId': loadId,
-        'note': note,
-        'orderId': orderId,
-        'orderNumber': orderNumber,
+        if (loadId != null) 'loadId': loadId,
+        if (note != null) 'note': note,
+        if (orderId != null) 'orderId': orderId,
+        if (orderNumber != null) 'orderNumber': orderNumber,
         'qtyAuthorized': qtyAuthorized,
         'qtyDecided': qtyDecided,
         'qtyOriginUnknown': qtyOriginUnknown,
         'qtyReceived': qtyReceived,
-        'recallId': recallId,
+        if (recallId != null) 'recallId': recallId,
         'receipts': receipts.map((e) => e.toJson()).toList(),
         'rmaNumber': rmaNumber,
         'rmaType': rmaType,
@@ -13630,11 +14592,11 @@ class RmaDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'customerId': customerId,
-        'customerReference': customerReference,
+        if (customerId != null) 'customerId': customerId,
+        if (customerReference != null) 'customerReference': customerReference,
         'lines': lines.map((e) => e.toJson()).toList(),
-        'note': note,
-        'orderId': orderId,
+        if (note != null) 'note': note,
+        if (orderId != null) 'orderId': orderId,
         'warehouseId': warehouseId,
       };
 }
@@ -13686,11 +14648,11 @@ class RmaLine {
       );
 
   Map<String, dynamic> toJson() => {
-        'expectedLotCode': expectedLotCode,
+        if (expectedLotCode != null) 'expectedLotCode': expectedLotCode,
         'id': id,
-        'itemName': itemName,
+        if (itemName != null) 'itemName': itemName,
         'lineNumber': lineNumber,
-        'orderLineId': orderLineId,
+        if (orderLineId != null) 'orderLineId': orderLineId,
         'qtyAuthorized': qtyAuthorized,
         'qtyDecided': qtyDecided,
         'qtyReceived': qtyReceived,
@@ -13740,14 +14702,14 @@ class RmaLineDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'expectedLotCode': expectedLotCode,
-        'gtin': gtin,
-        'orderLineId': orderLineId,
+        if (expectedLotCode != null) 'expectedLotCode': expectedLotCode,
+        if (gtin != null) 'gtin': gtin,
+        if (orderLineId != null) 'orderLineId': orderLineId,
         'qty': qty,
         'returnReason': returnReason,
-        'serials': serials,
-        'sku': sku,
-        'uom': uom,
+        if (serials != null) 'serials': serials,
+        if (sku != null) 'sku': sku,
+        if (uom != null) 'uom': uom,
       };
 }
 
@@ -13838,19 +14800,19 @@ class RmaReceipt {
         'hasPhoto': hasPhoto,
         'id': id,
         'lineNumber': lineNumber,
-        'lotCode': lotCode,
+        if (lotCode != null) 'lotCode': lotCode,
         'lotId': lotId,
-        'originalLotId': originalLotId,
+        if (originalLotId != null) 'originalLotId': originalLotId,
         'overReceipt': overReceipt,
-        'palletScanCode': palletScanCode,
+        if (palletScanCode != null) 'palletScanCode': palletScanCode,
         'qty': qty,
         'qtyDecided': qtyDecided,
         'qtyPending': qtyPending,
         'receivedAt': receivedAt.toUtc().toIso8601String(),
-        'receivedByName': receivedByName,
+        if (receivedByName != null) 'receivedByName': receivedByName,
         'rmaLineId': rmaLineId,
         'sku': sku,
-        'storageName': storageName,
+        if (storageName != null) 'storageName': storageName,
       };
 }
 
@@ -13870,7 +14832,7 @@ class RmaStatusDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'note': note,
+        if (note != null) 'note': note,
         'status': status,
       };
 }
@@ -13973,9 +14935,9 @@ class RouteDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'storageIds': storageIds,
-        'taskIds': taskIds,
-        'waveId': waveId,
+        if (storageIds != null) 'storageIds': storageIds,
+        if (taskIds != null) 'taskIds': taskIds,
+        if (waveId != null) 'waveId': waveId,
       };
 }
 
@@ -14008,8 +14970,8 @@ class RouteStop {
         'name': name,
         'storageId': storageId,
         'taskIds': taskIds,
-        'x': x,
-        'y': y,
+        if (x != null) 'x': x,
+        if (y != null) 'y': y,
       };
 }
 
@@ -14074,19 +15036,19 @@ class RtvCandidate {
   Map<String, dynamic> toJson() => {
         'heldSince': heldSince.toUtc().toIso8601String(),
         'holdReason': holdReason,
-        'itemName': itemName,
-        'lotCode': lotCode,
+        if (itemName != null) 'itemName': itemName,
+        if (lotCode != null) 'lotCode': lotCode,
         'lotId': lotId,
-        'palletScanCode': palletScanCode,
+        if (palletScanCode != null) 'palletScanCode': palletScanCode,
         'qty': qty,
         'reason': reason,
         'sku': sku,
-        'sourceRef': sourceRef,
-        'storageName': storageName,
-        'unitCost': unitCost,
-        'value': value,
-        'vendorId': vendorId,
-        'vendorName': vendorName,
+        if (sourceRef != null) 'sourceRef': sourceRef,
+        if (storageName != null) 'storageName': storageName,
+        if (unitCost != null) 'unitCost': unitCost,
+        if (value != null) 'value': value,
+        if (vendorId != null) 'vendorId': vendorId,
+        if (vendorName != null) 'vendorName': vendorName,
       };
 }
 
@@ -14134,8 +15096,63 @@ class RunDto {
 }
 
 /// A pallet found by its scan code, with its lots and load.
-abstract final class ScannedPallet {
-  static const values = <String>[];
+class ScannedPallet {
+  final CrossDockPlan? crossDock;
+  /// When stock on it is held, what the floor should know, e.g. "QC hold: take it to quarantine" (design.md §16.4)
+  final String? holdNote;
+  /// Always set in a response (design.md §24.4)
+  final int id;
+  final int? loadId;
+  final String? loadStatus;
+  final String? loadType;
+  final List<LotDto> lots;
+  /// RECEIVE, PUTAWAY, CROSS_DOCK or NONE: what the floor should do with the pallet next
+  final String nextStep;
+  final String scanCode;
+  final StorageLocation? storage;
+  final int? warehouseId;
+
+  const ScannedPallet({
+    this.crossDock,
+    this.holdNote,
+    required this.id,
+    this.loadId,
+    this.loadStatus,
+    this.loadType,
+    required this.lots,
+    required this.nextStep,
+    required this.scanCode,
+    this.storage,
+    this.warehouseId,
+  });
+
+  factory ScannedPallet.fromJson(Map<String, dynamic> json) => ScannedPallet(
+        crossDock: json['crossDock'] == null ? null : CrossDockPlan.fromJson(json['crossDock'] as Map<String, dynamic>),
+        holdNote: json['holdNote'] == null ? null : json['holdNote'] as String,
+        id: (json['id'] as num).toInt(),
+        loadId: json['loadId'] == null ? null : (json['loadId'] as num).toInt(),
+        loadStatus: json['loadStatus'] == null ? null : json['loadStatus'] as String,
+        loadType: json['loadType'] == null ? null : json['loadType'] as String,
+        lots: (json['lots'] as List<dynamic>).map((e) => LotDto.fromJson(e as Map<String, dynamic>)).toList(),
+        nextStep: json['nextStep'] as String,
+        scanCode: json['scanCode'] as String,
+        storage: json['storage'] == null ? null : StorageLocation.fromJson(json['storage'] as Map<String, dynamic>),
+        warehouseId: json['warehouseId'] == null ? null : (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (crossDock != null) 'crossDock': crossDock?.toJson(),
+        if (holdNote != null) 'holdNote': holdNote,
+        'id': id,
+        if (loadId != null) 'loadId': loadId,
+        if (loadStatus != null) 'loadStatus': loadStatus,
+        if (loadType != null) 'loadType': loadType,
+        'lots': lots.map((e) => e.toJson()).toList(),
+        'nextStep': nextStep,
+        'scanCode': scanCode,
+        if (storage != null) 'storage': storage?.toJson(),
+        if (warehouseId != null) 'warehouseId': warehouseId,
+      };
 }
 
 /// The schedule for each worker
@@ -14191,15 +15208,15 @@ class Schedule {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'createdBy': createdBy,
-        'endDate': endDate?.toUtc().toIso8601String(),
-        'id': id,
+        if (active != null) 'active': active,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
+        if (endDate != null) 'endDate': endDate?.toUtc().toIso8601String(),
+        if (id != null) 'id': id,
         'shiftId': shiftId,
-        'startDate': startDate?.toUtc().toIso8601String(),
-        'updatedAt': updatedAt?.toUtc().toIso8601String(),
-        'updatedBy': updatedBy,
+        if (startDate != null) 'startDate': startDate?.toUtc().toIso8601String(),
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
         'warehouseId': warehouseId,
         'workerId': workerId,
       };
@@ -14225,7 +15242,7 @@ class ScheduleCountsDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'scheduledFor': scheduledFor,
+        if (scheduledFor != null) 'scheduledFor': scheduledFor,
         'storageIds': storageIds,
         'warehouseId': warehouseId,
       };
@@ -14283,15 +15300,15 @@ class ScheduleDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'createdBy': createdBy,
-        'endDate': endDate?.toUtc().toIso8601String(),
-        'id': id,
+        if (active != null) 'active': active,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
+        if (endDate != null) 'endDate': endDate?.toUtc().toIso8601String(),
+        if (id != null) 'id': id,
         'shiftId': shiftId,
-        'startDate': startDate?.toUtc().toIso8601String(),
-        'updatedAt': updatedAt?.toUtc().toIso8601String(),
-        'updatedBy': updatedBy,
+        if (startDate != null) 'startDate': startDate?.toUtc().toIso8601String(),
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
         'warehouseId': warehouseId,
         'workerId': workerId,
       };
@@ -14359,11 +15376,11 @@ class ScheduledWork {
       );
 
   Map<String, dynamic> toJson() => {
-        'dockId': dockId,
+        if (dockId != null) 'dockId': dockId,
         'endTime': endTime.toUtc().toIso8601String(),
         'id': id,
         'loadId': loadId,
-        'palletId': palletId,
+        if (palletId != null) 'palletId': palletId,
         'shiftId': shiftId,
         'shiftWorkerId': shiftWorkerId,
         'startTime': startTime.toUtc().toIso8601String(),
@@ -14427,21 +15444,21 @@ class Serial {
       );
 
   Map<String, dynamic> toJson() => {
-        'customer': customer,
+        if (customer != null) 'customer': customer,
         'id': id,
-        'loadId': loadId,
-        'lotCode': lotCode,
-        'lotId': lotId,
-        'orderId': orderId,
-        'orderNumber': orderNumber,
-        'palletLpn': palletLpn,
-        'receivedAt': receivedAt?.toUtc().toIso8601String(),
+        if (loadId != null) 'loadId': loadId,
+        if (lotCode != null) 'lotCode': lotCode,
+        if (lotId != null) 'lotId': lotId,
+        if (orderId != null) 'orderId': orderId,
+        if (orderNumber != null) 'orderNumber': orderNumber,
+        if (palletLpn != null) 'palletLpn': palletLpn,
+        if (receivedAt != null) 'receivedAt': receivedAt?.toUtc().toIso8601String(),
         'serial': serial,
-        'shippedAt': shippedAt?.toUtc().toIso8601String(),
+        if (shippedAt != null) 'shippedAt': shippedAt?.toUtc().toIso8601String(),
         'sku': sku,
         'status': status,
-        'storageName': storageName,
-        'warehouseId': warehouseId,
+        if (storageName != null) 'storageName': storageName,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -14494,9 +15511,9 @@ class SerialCountDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'lotId': lotId,
+        if (lotId != null) 'lotId': lotId,
         'serials': serials,
-        'storageId': storageId,
+        if (storageId != null) 'storageId': storageId,
       };
 }
 
@@ -14527,12 +15544,12 @@ class SerialEvent {
       );
 
   Map<String, dynamic> toJson() => {
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'createdBy': createdBy,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
         'event': event,
-        'lotId': lotId,
-        'refId': refId,
-        'refType': refType,
+        if (lotId != null) 'lotId': lotId,
+        if (refId != null) 'refId': refId,
+        if (refType != null) 'refType': refType,
       };
 }
 
@@ -14595,6 +15612,34 @@ class ServerVersion {
       };
 }
 
+class Setting {
+  final int? id;
+  final String name;
+  final String value;
+  final int warehouseId;
+
+  const Setting({
+    this.id,
+    required this.name,
+    required this.value,
+    required this.warehouseId,
+  });
+
+  factory Setting.fromJson(Map<String, dynamic> json) => Setting(
+        id: json['id'] == null ? null : (json['id'] as num).toInt(),
+        name: json['name'] as String,
+        value: json['value'] as String,
+        warehouseId: (json['warehouseId'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (id != null) 'id': id,
+        'name': name,
+        'value': value,
+        'warehouseId': warehouseId,
+      };
+}
+
 /// A setting to save: global (`warehouseId` 0) or a warehouse's override.
 class SettingDto {
   final String name;
@@ -14616,7 +15661,7 @@ class SettingDto {
   Map<String, dynamic> toJson() => {
         'name': name,
         'value': value,
-        'warehouseId': warehouseId,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -14799,16 +15844,16 @@ class ShipmentNotice {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrierCompanyId': carrierCompanyId,
-        'carrierName': carrierName,
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
+        if (carrierName != null) 'carrierName': carrierName,
         'loadId': loadId,
         'orders': orders.map((e) => e.toJson()).toList(),
         'otherLines': otherLines.map((e) => e.toJson()).toList(),
-        'referenceNumber': referenceNumber,
+        if (referenceNumber != null) 'referenceNumber': referenceNumber,
         'schemaVersion': schemaVersion,
-        'sealNumber': sealNumber,
-        'shippedAt': shippedAt?.toUtc().toIso8601String(),
-        'trailerNumber': trailerNumber,
+        if (sealNumber != null) 'sealNumber': sealNumber,
+        if (shippedAt != null) 'shippedAt': shippedAt?.toUtc().toIso8601String(),
+        if (trailerNumber != null) 'trailerNumber': trailerNumber,
         'warehouseId': warehouseId,
       };
 }
@@ -14851,14 +15896,14 @@ class ShippedCarton {
 
   Map<String, dynamic> toJson() => {
         'contents': contents.map((e) => e.toJson()).toList(),
-        'height': height,
-        'length': length,
-        'parcelCarrier': parcelCarrier,
-        'parcelService': parcelService,
-        'sscc': sscc,
-        'trackingNumber': trackingNumber,
-        'weight': weight,
-        'width': width,
+        if (height != null) 'height': height,
+        if (length != null) 'length': length,
+        if (parcelCarrier != null) 'parcelCarrier': parcelCarrier,
+        if (parcelService != null) 'parcelService': parcelService,
+        if (sscc != null) 'sscc': sscc,
+        if (trackingNumber != null) 'trackingNumber': trackingNumber,
+        if (weight != null) 'weight': weight,
+        if (width != null) 'width': width,
       };
 }
 
@@ -14919,12 +15964,12 @@ class ShippedLine {
       );
 
   Map<String, dynamic> toJson() => {
-        'lineNumber': lineNumber,
+        if (lineNumber != null) 'lineNumber': lineNumber,
         'lots': lots.map((e) => e.toJson()).toList(),
-        'orderLineId': orderLineId,
-        'qtyOrdered': qtyOrdered,
+        if (orderLineId != null) 'orderLineId': orderLineId,
+        if (qtyOrdered != null) 'qtyOrdered': qtyOrdered,
         'qtyShipped': qtyShipped,
-        'qtyShippedTotal': qtyShippedTotal,
+        if (qtyShippedTotal != null) 'qtyShippedTotal': qtyShippedTotal,
         'sku': sku,
       };
 }
@@ -14950,9 +15995,9 @@ class ShippedLot {
       );
 
   Map<String, dynamic> toJson() => {
-        'bestBy': bestBy?.toUtc().toIso8601String(),
+        if (bestBy != null) 'bestBy': bestBy?.toUtc().toIso8601String(),
         'lotId': lotId,
-        'lotScanCode': lotScanCode,
+        if (lotScanCode != null) 'lotScanCode': lotScanCode,
         'qty': qty,
       };
 }
@@ -14986,7 +16031,7 @@ class ShippedOrder {
 
   Map<String, dynamic> toJson() => {
         'cartons': cartons.map((e) => e.toJson()).toList(),
-        'customerPo': customerPo,
+        if (customerPo != null) 'customerPo': customerPo,
         'lines': lines.map((e) => e.toJson()).toList(),
         'orderId': orderId,
         'orderNumber': orderNumber,
@@ -15067,9 +16112,9 @@ class ShortTaskDto {
         'locationScan': locationScan,
         'qty': qty,
         'reason': reason,
-        'recount': recount,
-        'serials': serials,
-        'toScanCode': toScanCode,
+        if (recount != null) 'recount': recount,
+        if (serials != null) 'serials': serials,
+        if (toScanCode != null) 'toScanCode': toScanCode,
       };
 }
 
@@ -15109,10 +16154,10 @@ class Shortage {
   Map<String, dynamic> toJson() => {
         'backordered': backordered,
         'loadLineId': loadLineId,
-        'orderId': orderId,
-        'orderNumber': orderNumber,
+        if (orderId != null) 'orderId': orderId,
+        if (orderNumber != null) 'orderNumber': orderNumber,
         'qty': qty,
-        'reason': reason,
+        if (reason != null) 'reason': reason,
         'sku': sku,
       };
 }
@@ -15301,30 +16346,30 @@ class SlottingMove {
       );
 
   Map<String, dynamic> toJson() => {
-        'abcClass': abcClass,
+        if (abcClass != null) 'abcClass': abcClass,
         'doneTasks': doneTasks,
-        'faceId': faceId,
+        if (faceId != null) 'faceId': faceId,
         'fromCost': fromCost,
         'fromName': fromName,
         'fromStorageId': fromStorageId,
         'id': id,
-        'itemName': itemName,
+        if (itemName != null) 'itemName': itemName,
         'openTasks': openTasks,
-        'phase': phase,
+        if (phase != null) 'phase': phase,
         'qty': qty,
         'reason': reason,
         'runId': runId,
-        'skipReason': skipReason,
+        if (skipReason != null) 'skipReason': skipReason,
         'sku': sku,
         'status': status,
-        'swapWithMoveId': swapWithMoveId,
+        if (swapWithMoveId != null) 'swapWithMoveId': swapWithMoveId,
         'toCost': toCost,
         'toName': toName,
         'toStorageId': toStorageId,
         'travelSaving': travelSaving,
         'velocity': velocity,
-        'viaName': viaName,
-        'viaStorageId': viaStorageId,
+        if (viaName != null) 'viaName': viaName,
+        if (viaStorageId != null) 'viaStorageId': viaStorageId,
       };
 }
 
@@ -15401,23 +16446,23 @@ class SlottingRun {
       );
 
   Map<String, dynamic> toJson() => {
-        'appliedAt': appliedAt,
-        'costAfter': costAfter,
-        'costBefore': costBefore,
+        if (appliedAt != null) 'appliedAt': appliedAt,
+        if (costAfter != null) 'costAfter': costAfter,
+        if (costBefore != null) 'costBefore': costBefore,
         'costMode': costMode,
         'createdAt': createdAt,
-        'createdByName': createdByName,
+        if (createdByName != null) 'createdByName': createdByName,
         'expectedSaving': expectedSaving,
-        'goldenAAfter': goldenAAfter,
-        'goldenABefore': goldenABefore,
+        if (goldenAAfter != null) 'goldenAAfter': goldenAAfter,
+        if (goldenABefore != null) 'goldenABefore': goldenABefore,
         'id': id,
         'moves': moves,
         'movesDone': movesDone,
         'movesTasked': movesTasked,
-        'note': note,
+        if (note != null) 'note': note,
         'proposed': proposed.map((e) => e.toJson()).toList(),
         'scope': scope,
-        'settings': settings?.toJson(),
+        if (settings != null) 'settings': settings?.toJson(),
         'status': status,
         'warehouseId': warehouseId,
       };
@@ -15439,7 +16484,7 @@ class SlottingRunDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'scope': scope,
+        if (scope != null) 'scope': scope,
         'warehouseId': warehouseId,
       };
 }
@@ -15526,13 +16571,13 @@ class SpaceDay {
 
   Map<String, dynamic> toJson() => {
         'cubeCapacity': cubeCapacity,
-        'cubePct': cubePct,
+        if (cubePct != null) 'cubePct': cubePct,
         'cubeUnknownUnits': cubeUnknownUnits,
         'cubeUsed': cubeUsed,
         'locations': locations,
         'locationsEmpty': locationsEmpty,
         'positionsCapacity': positionsCapacity,
-        'positionsPct': positionsPct,
+        if (positionsPct != null) 'positionsPct': positionsPct,
         'positionsUsed': positionsUsed,
         'snapshotOn': snapshotOn,
         'weightUsed': weightUsed,
@@ -15594,15 +16639,15 @@ class SpaceGroup {
 
   Map<String, dynamic> toJson() => {
         'cubeCapacity': cubeCapacity,
-        'cubePct': cubePct,
+        if (cubePct != null) 'cubePct': cubePct,
         'cubeUnknownUnits': cubeUnknownUnits,
         'cubeUsed': cubeUsed,
-        'key': key,
+        if (key != null) 'key': key,
         'locations': locations,
         'locationsEmpty': locationsEmpty,
         'locationsUnknownSize': locationsUnknownSize,
         'positionsCapacity': positionsCapacity,
-        'positionsPct': positionsPct,
+        if (positionsPct != null) 'positionsPct': positionsPct,
         'positionsUsed': positionsUsed,
         'weightUnknownUnits': weightUnknownUnits,
         'weightUsed': weightUsed,
@@ -15626,7 +16671,7 @@ class SsoConfig {
 
   Map<String, dynamic> toJson() => {
         'enabled': enabled,
-        'label': label,
+        if (label != null) 'label': label,
       };
 }
 
@@ -15735,28 +16780,28 @@ class Storage {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
-        'capacity': capacity,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'createdBy': createdBy,
-        'id': id,
-        'levelHeight': levelHeight,
-        'mapHeight': mapHeight,
-        'mapWidth': mapWidth,
-        'mapX': mapX,
-        'mapY': mapY,
-        'maxWeight': maxWeight,
+        if (active != null) 'active': active,
+        if (capacity != null) 'capacity': capacity,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
+        if (id != null) 'id': id,
+        if (levelHeight != null) 'levelHeight': levelHeight,
+        if (mapHeight != null) 'mapHeight': mapHeight,
+        if (mapWidth != null) 'mapWidth': mapWidth,
+        if (mapX != null) 'mapX': mapX,
+        if (mapY != null) 'mapY': mapY,
+        if (maxWeight != null) 'maxWeight': maxWeight,
         'name': name,
         'scanCode': scanCode,
-        'shelfDepth': shelfDepth,
-        'shelfHeight': shelfHeight,
-        'shelfWidth': shelfWidth,
-        'slottable': slottable,
+        if (shelfDepth != null) 'shelfDepth': shelfDepth,
+        if (shelfHeight != null) 'shelfHeight': shelfHeight,
+        if (shelfWidth != null) 'shelfWidth': shelfWidth,
+        if (slottable != null) 'slottable': slottable,
         'spaceType': spaceType,
-        'storageRegion': storageRegion,
-        'temperture': temperture,
-        'updatedAt': updatedAt?.toUtc().toIso8601String(),
-        'updatedBy': updatedBy,
+        if (storageRegion != null) 'storageRegion': storageRegion,
+        if (temperture != null) 'temperture': temperture,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
         'warehouseId': warehouseId,
       };
 }
@@ -15806,9 +16851,9 @@ class StorageLocation {
         'name': name,
         'occupied': occupied,
         'scanCode': scanCode,
-        'spaceType': spaceType,
-        'storageRegion': storageRegion,
-        'temperature': temperature,
+        if (spaceType != null) 'spaceType': spaceType,
+        if (storageRegion != null) 'storageRegion': storageRegion,
+        if (temperature != null) 'temperature': temperature,
         'warehouseId': warehouseId,
       };
 }
@@ -15830,7 +16875,7 @@ class SubmitCountDto {
 
   Map<String, dynamic> toJson() => {
         'lines': lines.map((e) => e.toJson()).toList(),
-        'notes': notes,
+        if (notes != null) 'notes': notes,
       };
 }
 
@@ -15872,9 +16917,9 @@ class Subscription {
   Map<String, dynamic> toJson() => {
         'channel': channel,
         'id': id,
-        'lastDelivery': lastDelivery,
+        if (lastDelivery != null) 'lastDelivery': lastDelivery,
         'maxLevel': maxLevel,
-        'target': target,
+        if (target != null) 'target': target,
         'userId': userId,
         'warehouseId': warehouseId,
       };
@@ -15903,9 +16948,9 @@ class SubscriptionDto {
 
   Map<String, dynamic> toJson() => {
         'channel': channel,
-        'maxLevel': maxLevel,
-        'target': target,
-        'warehouseId': warehouseId,
+        if (maxLevel != null) 'maxLevel': maxLevel,
+        if (target != null) 'target': target,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -15932,10 +16977,10 @@ class SuggestedCarton {
       );
 
   Map<String, dynamic> toJson() => {
-        'cartonTypeId': cartonTypeId,
-        'cartonTypeName': cartonTypeName,
+        if (cartonTypeId != null) 'cartonTypeId': cartonTypeId,
+        if (cartonTypeName != null) 'cartonTypeName': cartonTypeName,
         'items': items.map((e) => e.toJson()).toList(),
-        'weight': weight,
+        if (weight != null) 'weight': weight,
       };
 }
 
@@ -16137,57 +17182,57 @@ class Task {
       );
 
   Map<String, dynamic> toJson() => {
-        'assignedTo': assignedTo,
-        'assignedToName': assignedToName,
-        'claimedAt': claimedAt?.toUtc().toIso8601String(),
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'cycleCountId': cycleCountId,
-        'dueAt': dueAt?.toUtc().toIso8601String(),
+        if (assignedTo != null) 'assignedTo': assignedTo,
+        if (assignedToName != null) 'assignedToName': assignedToName,
+        if (claimedAt != null) 'claimedAt': claimedAt?.toUtc().toIso8601String(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (cycleCountId != null) 'cycleCountId': cycleCountId,
+        if (dueAt != null) 'dueAt': dueAt?.toUtc().toIso8601String(),
         'events': events.map((e) => e.toJson()).toList(),
-        'finishedAt': finishedAt?.toUtc().toIso8601String(),
-        'fromLocation': fromLocation,
-        'fromScanCode': fromScanCode,
-        'fromStorageId': fromStorageId,
-        'groupId': groupId,
+        if (finishedAt != null) 'finishedAt': finishedAt?.toUtc().toIso8601String(),
+        if (fromLocation != null) 'fromLocation': fromLocation,
+        if (fromScanCode != null) 'fromScanCode': fromScanCode,
+        if (fromStorageId != null) 'fromStorageId': fromStorageId,
+        if (groupId != null) 'groupId': groupId,
         'held': held,
         'id': id,
         'kind': kind,
         'late': late,
-        'loadId': loadId,
-        'loadReference': loadReference,
-        'lotId': lotId,
-        'lotScanCode': lotScanCode,
-        'move': move?.toJson(),
-        'note': note,
-        'orderId': orderId,
-        'orderNumber': orderNumber,
-        'palletId': palletId,
-        'palletScanCode': palletScanCode,
-        'pick': pick?.toJson(),
-        'pickId': pickId,
+        if (loadId != null) 'loadId': loadId,
+        if (loadReference != null) 'loadReference': loadReference,
+        if (lotId != null) 'lotId': lotId,
+        if (lotScanCode != null) 'lotScanCode': lotScanCode,
+        if (move != null) 'move': move?.toJson(),
+        if (note != null) 'note': note,
+        if (orderId != null) 'orderId': orderId,
+        if (orderNumber != null) 'orderNumber': orderNumber,
+        if (palletId != null) 'palletId': palletId,
+        if (palletScanCode != null) 'palletScanCode': palletScanCode,
+        if (pick != null) 'pick': pick?.toJson(),
+        if (pickId != null) 'pickId': pickId,
         'priority': priority,
-        'qty': qty,
-        'refId': refId,
-        'refType': refType,
-        'shortQty': shortQty,
-        'shortReason': shortReason,
-        'sku': sku,
-        'startedAt': startedAt?.toUtc().toIso8601String(),
+        if (qty != null) 'qty': qty,
+        if (refId != null) 'refId': refId,
+        if (refType != null) 'refType': refType,
+        if (shortQty != null) 'shortQty': shortQty,
+        if (shortReason != null) 'shortReason': shortReason,
+        if (sku != null) 'sku': sku,
+        if (startedAt != null) 'startedAt': startedAt?.toUtc().toIso8601String(),
         'status': status,
         'title': title,
-        'toDockId': toDockId,
-        'toLocation': toLocation,
-        'toScanCode': toScanCode,
-        'toStorageId': toStorageId,
-        'toYardSpotId': toYardSpotId,
-        'toteScanCode': toteScanCode,
-        'trailerFrom': trailerFrom,
-        'trailerId': trailerId,
-        'trailerNumber': trailerNumber,
+        if (toDockId != null) 'toDockId': toDockId,
+        if (toLocation != null) 'toLocation': toLocation,
+        if (toScanCode != null) 'toScanCode': toScanCode,
+        if (toStorageId != null) 'toStorageId': toStorageId,
+        if (toYardSpotId != null) 'toYardSpotId': toYardSpotId,
+        if (toteScanCode != null) 'toteScanCode': toteScanCode,
+        if (trailerFrom != null) 'trailerFrom': trailerFrom,
+        if (trailerId != null) 'trailerId': trailerId,
+        if (trailerNumber != null) 'trailerNumber': trailerNumber,
         'warehouseId': warehouseId,
-        'waveId': waveId,
-        'waveName': waveName,
-        'zone': zone,
+        if (waveId != null) 'waveId': waveId,
+        if (waveName != null) 'waveName': waveName,
+        if (zone != null) 'zone': zone,
       };
 }
 
@@ -16218,10 +17263,10 @@ class TaskEvent {
 
   Map<String, dynamic> toJson() => {
         'at': at.toUtc().toIso8601String(),
-        'detail': detail,
+        if (detail != null) 'detail': detail,
         'event': event,
-        'userId': userId,
-        'userName': userName,
+        if (userId != null) 'userId': userId,
+        if (userName != null) 'userName': userName,
       };
 }
 
@@ -16256,7 +17301,7 @@ class TaskKindKpis {
         'inProgress': inProgress,
         'kind': kind,
         'late': late,
-        'oldestMinutes': oldestMinutes,
+        if (oldestMinutes != null) 'oldestMinutes': oldestMinutes,
         'waiting': waiting,
       };
 }
@@ -16275,6 +17320,127 @@ class TaskPriorityDto {
 
   Map<String, dynamic> toJson() => {
         'priority': priority,
+      };
+}
+
+/// A tenant as the platform console shows it: counts, not data.
+class TenantInfo {
+  final String code;
+  final DateTime? createdAt;
+  final int? databaseBytes;
+  /// Without any password
+  final String databaseUrl;
+  /// The latest sign-in or token refresh
+  final DateTime? lastActivity;
+  final String name;
+  /// ACTIVE or SUSPENDED
+  final String status;
+  /// Active users
+  final int? users;
+
+  const TenantInfo({
+    required this.code,
+    this.createdAt,
+    this.databaseBytes,
+    required this.databaseUrl,
+    this.lastActivity,
+    required this.name,
+    required this.status,
+    this.users,
+  });
+
+  factory TenantInfo.fromJson(Map<String, dynamic> json) => TenantInfo(
+        code: json['code'] as String,
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        databaseBytes: json['databaseBytes'] == null ? null : (json['databaseBytes'] as num).toInt(),
+        databaseUrl: json['databaseUrl'] as String,
+        lastActivity: json['lastActivity'] == null ? null : DateTime.parse(json['lastActivity'] as String),
+        name: json['name'] as String,
+        status: json['status'] as String,
+        users: json['users'] == null ? null : (json['users'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (databaseBytes != null) 'databaseBytes': databaseBytes,
+        'databaseUrl': databaseUrl,
+        if (lastActivity != null) 'lastActivity': lastActivity?.toUtc().toIso8601String(),
+        'name': name,
+        'status': status,
+        if (users != null) 'users': users,
+      };
+}
+
+class TimesheetDayDto {
+  final String date;
+  final int normalTimeWorked;
+  final int overtimeWorked;
+  final List<PunchTimeDto> punchTimes;
+  final double totalTimeHours;
+
+  const TimesheetDayDto({
+    required this.date,
+    required this.normalTimeWorked,
+    required this.overtimeWorked,
+    required this.punchTimes,
+    required this.totalTimeHours,
+  });
+
+  factory TimesheetDayDto.fromJson(Map<String, dynamic> json) => TimesheetDayDto(
+        date: json['date'] as String,
+        normalTimeWorked: (json['normalTimeWorked'] as num).toInt(),
+        overtimeWorked: (json['overtimeWorked'] as num).toInt(),
+        punchTimes: (json['punchTimes'] as List<dynamic>).map((e) => PunchTimeDto.fromJson(e as Map<String, dynamic>)).toList(),
+        totalTimeHours: (json['totalTimeHours'] as num).toDouble(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'date': date,
+        'normalTimeWorked': normalTimeWorked,
+        'overtimeWorked': overtimeWorked,
+        'punchTimes': punchTimes.map((e) => e.toJson()).toList(),
+        'totalTimeHours': totalTimeHours,
+      };
+}
+
+class TimesheetDto {
+  final List<TimesheetDayDto> days;
+  final String fullName;
+  final int normalTimeWorked;
+  final int overtimeWorked;
+  final double totalTimeHours;
+  final int userId;
+  final String username;
+
+  const TimesheetDto({
+    required this.days,
+    required this.fullName,
+    required this.normalTimeWorked,
+    required this.overtimeWorked,
+    required this.totalTimeHours,
+    required this.userId,
+    required this.username,
+  });
+
+  factory TimesheetDto.fromJson(Map<String, dynamic> json) => TimesheetDto(
+        days: (json['days'] as List<dynamic>).map((e) => TimesheetDayDto.fromJson(e as Map<String, dynamic>)).toList(),
+        fullName: json['fullName'] as String,
+        normalTimeWorked: (json['normalTimeWorked'] as num).toInt(),
+        overtimeWorked: (json['overtimeWorked'] as num).toInt(),
+        totalTimeHours: (json['totalTimeHours'] as num).toDouble(),
+        userId: (json['userId'] as num).toInt(),
+        username: json['username'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'days': days.map((e) => e.toJson()).toList(),
+        'fullName': fullName,
+        'normalTimeWorked': normalTimeWorked,
+        'overtimeWorked': overtimeWorked,
+        'totalTimeHours': totalTimeHours,
+        'userId': userId,
+        'username': username,
       };
 }
 
@@ -16394,12 +17560,12 @@ class TraceHandled {
       );
 
   Map<String, dynamic> toJson() => {
-        'at': at?.toUtc().toIso8601String(),
+        if (at != null) 'at': at?.toUtc().toIso8601String(),
         'kind': kind,
-        'lotCode': lotCode,
+        if (lotCode != null) 'lotCode': lotCode,
         'lotId': lotId,
         'qty': qty,
-        'reference': reference,
+        if (reference != null) 'reference': reference,
       };
 }
 
@@ -16457,20 +17623,20 @@ class TraceLot {
       );
 
   Map<String, dynamic> toJson() => {
-        'bestBy': bestBy?.toUtc().toIso8601String(),
+        if (bestBy != null) 'bestBy': bestBy?.toUtc().toIso8601String(),
         'held': held,
         'kit': kit,
-        'lotCode': lotCode,
+        if (lotCode != null) 'lotCode': lotCode,
         'lotId': lotId,
-        'palletScanCode': palletScanCode,
+        if (palletScanCode != null) 'palletScanCode': palletScanCode,
         'qty': qty,
         'sku': sku,
         'status': status,
-        'storageName': storageName,
-        'transferId': transferId,
-        'value': value,
-        'warehouse': warehouse,
-        'warehouseId': warehouseId,
+        if (storageName != null) 'storageName': storageName,
+        if (transferId != null) 'transferId': transferId,
+        if (value != null) 'value': value,
+        if (warehouse != null) 'warehouse': warehouse,
+        if (warehouseId != null) 'warehouseId': warehouseId,
       };
 }
 
@@ -16522,18 +17688,18 @@ class TraceShipment {
       );
 
   Map<String, dynamic> toJson() => {
-        'customerId': customerId,
-        'customerName': customerName,
+        if (customerId != null) 'customerId': customerId,
+        if (customerName != null) 'customerName': customerName,
         'kit': kit,
         'loadId': loadId,
-        'lotCode': lotCode,
+        if (lotCode != null) 'lotCode': lotCode,
         'lotId': lotId,
-        'orderId': orderId,
-        'orderLineId': orderLineId,
-        'orderNumber': orderNumber,
+        if (orderId != null) 'orderId': orderId,
+        if (orderLineId != null) 'orderLineId': orderLineId,
+        if (orderNumber != null) 'orderNumber': orderNumber,
         'qty': qty,
         'serials': serials,
-        'shipDate': shipDate?.toUtc().toIso8601String(),
+        if (shipDate != null) 'shipDate': shipDate?.toUtc().toIso8601String(),
         'sku': sku,
       };
 }
@@ -16558,9 +17724,9 @@ class TrailerDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'note': note,
-        'sealNumber': sealNumber,
-        'state': state,
+        if (note != null) 'note': note,
+        if (sealNumber != null) 'sealNumber': sealNumber,
+        if (state != null) 'state': state,
       };
 }
 
@@ -16589,7 +17755,7 @@ class TrailerLoad {
   Map<String, dynamic> toJson() => {
         'id': id,
         'loadType': loadType,
-        'referenceNumber': referenceNumber,
+        if (referenceNumber != null) 'referenceNumber': referenceNumber,
         'status': status,
       };
 }
@@ -16659,23 +17825,23 @@ class Transfer {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrier': carrier,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'expectedDate': expectedDate?.toUtc().toIso8601String(),
+        if (carrier != null) 'carrier': carrier,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (expectedDate != null) 'expectedDate': expectedDate?.toUtc().toIso8601String(),
         'fromWarehouseId': fromWarehouseId,
-        'fromWarehouseName': fromWarehouseName,
+        if (fromWarehouseName != null) 'fromWarehouseName': fromWarehouseName,
         'id': id,
         'lines': lines.map((e) => e.toJson()).toList(),
-        'note': note,
+        if (note != null) 'note': note,
         'overdue': overdue,
-        'receivedAt': receivedAt?.toUtc().toIso8601String(),
-        'receivingLoadId': receivingLoadId,
-        'shipDate': shipDate?.toUtc().toIso8601String(),
-        'shippedAt': shippedAt?.toUtc().toIso8601String(),
-        'shippingLoadId': shippingLoadId,
+        if (receivedAt != null) 'receivedAt': receivedAt?.toUtc().toIso8601String(),
+        if (receivingLoadId != null) 'receivingLoadId': receivingLoadId,
+        if (shipDate != null) 'shipDate': shipDate?.toUtc().toIso8601String(),
+        if (shippedAt != null) 'shippedAt': shippedAt?.toUtc().toIso8601String(),
+        if (shippingLoadId != null) 'shippingLoadId': shippingLoadId,
         'status': status,
         'toWarehouseId': toWarehouseId,
-        'toWarehouseName': toWarehouseName,
+        if (toWarehouseName != null) 'toWarehouseName': toWarehouseName,
       };
 }
 
@@ -16732,12 +17898,12 @@ class TransferDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrier': carrier,
-        'expectedDate': expectedDate?.toUtc().toIso8601String(),
+        if (carrier != null) 'carrier': carrier,
+        if (expectedDate != null) 'expectedDate': expectedDate?.toUtc().toIso8601String(),
         'fromWarehouseId': fromWarehouseId,
         'lines': lines.map((e) => e.toJson()).toList(),
-        'note': note,
-        'shipDate': shipDate?.toUtc().toIso8601String(),
+        if (note != null) 'note': note,
+        if (shipDate != null) 'shipDate': shipDate?.toUtc().toIso8601String(),
         'toWarehouseId': toWarehouseId,
       };
 }
@@ -16774,7 +17940,7 @@ class TransferLine {
   Map<String, dynamic> toJson() => {
         'allocated': allocated,
         'id': id,
-        'name': name,
+        if (name != null) 'name': name,
         'picked': picked,
         'qty': qty,
         'sku': sku,
@@ -16803,7 +17969,7 @@ class TransferLineDto {
   Map<String, dynamic> toJson() => {
         'qty': qty,
         'sku': sku,
-        'uom': uom,
+        if (uom != null) 'uom': uom,
       };
 }
 
@@ -16864,13 +18030,13 @@ class UnbookedLoad {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrierCompanyId': carrierCompanyId,
-        'carrierName': carrierName,
-        'dockId': dockId,
-        'dockName': dockName,
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
+        if (carrierName != null) 'carrierName': carrierName,
+        if (dockId != null) 'dockId': dockId,
+        if (dockName != null) 'dockName': dockName,
         'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
         'id': id,
-        'numberOfPallets': numberOfPallets,
+        if (numberOfPallets != null) 'numberOfPallets': numberOfPallets,
         'referenceNumber': referenceNumber,
         'status': status,
         'type': type,
@@ -16904,11 +18070,11 @@ class UpcomingLoad {
       );
 
   Map<String, dynamic> toJson() => {
-        'dockName': dockName,
+        if (dockName != null) 'dockName': dockName,
         'expectedDelivery': expectedDelivery.toUtc().toIso8601String(),
         'id': id,
         'loadType': loadType,
-        'referenceNumber': referenceNumber,
+        if (referenceNumber != null) 'referenceNumber': referenceNumber,
         'status': status,
       };
 }
@@ -16963,17 +18129,17 @@ class User {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'createdBy': createdBy,
+        if (active != null) 'active': active,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
         'emailAddress': emailAddress,
-        'firstName': firstName,
+        if (firstName != null) 'firstName': firstName,
         'id': id,
-        'lastName': lastName,
-        'password': password,
+        if (lastName != null) 'lastName': lastName,
+        if (password != null) 'password': password,
         'role': role,
-        'updatedAt': updatedAt?.toUtc().toIso8601String(),
-        'updatedBy': updatedBy,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
         'username': username,
       };
 }
@@ -17020,12 +18186,12 @@ class UserAccount {
 
   Map<String, dynamic> toJson() => {
         'active': active,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
         'emailAddress': emailAddress,
-        'firstName': firstName,
+        if (firstName != null) 'firstName': firstName,
         'id': id,
-        'lastLoginAt': lastLoginAt?.toUtc().toIso8601String(),
-        'lastName': lastName,
+        if (lastLoginAt != null) 'lastLoginAt': lastLoginAt?.toUtc().toIso8601String(),
+        if (lastName != null) 'lastName': lastName,
         'locked': locked,
         'role': role,
         'username': username,
@@ -17183,13 +18349,13 @@ class ValuationRow {
       );
 
   Map<String, dynamic> toJson() => {
-        'lotId': lotId,
+        if (lotId != null) 'lotId': lotId,
         'method': method,
         'name': name,
         'qty': qty,
         'sku': sku,
-        'unitCost': unitCost,
-        'value': value,
+        if (unitCost != null) 'unitCost': unitCost,
+        if (value != null) 'value': value,
         'warehouse': warehouse,
         'warehouseId': warehouseId,
       };
@@ -17292,14 +18458,14 @@ class VelocityRow {
         'classLocked': classLocked,
         'computedAt': computedAt,
         'computedClass': computedClass,
-        'itemName': itemName,
+        if (itemName != null) 'itemName': itemName,
         'orders': orders,
         'pickLines': pickLines,
         'rank': rank,
         'shareBefore': shareBefore,
         'sku': sku,
         'units': units,
-        'value': value,
+        if (value != null) 'value': value,
         'warehouseId': warehouseId,
         'windowDays': windowDays,
       };
@@ -17442,7 +18608,7 @@ class VendorAccuracy {
         'unitsOver': unitsOver,
         'unitsReceived': unitsReceived,
         'unitsShort': unitsShort,
-        'vendorCompanyId': vendorCompanyId,
+        if (vendorCompanyId != null) 'vendorCompanyId': vendorCompanyId,
         'vendorName': vendorName,
       };
 }
@@ -17466,8 +18632,8 @@ class VendorPackingList {
       );
 
   Map<String, dynamic> toJson() => {
-        'shipFrom': shipFrom?.toJson(),
-        'shipTo': shipTo?.toJson(),
+        if (shipFrom != null) 'shipFrom': shipFrom?.toJson(),
+        if (shipTo != null) 'shipTo': shipTo?.toJson(),
         'vendorReturn': vendorReturn.toJson(),
       };
 }
@@ -17544,24 +18710,24 @@ class VendorReturn {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrierId': carrierId,
-        'carrierName': carrierName,
-        'closedAt': closedAt?.toUtc().toIso8601String(),
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'creditAmount': creditAmount,
+        if (carrierId != null) 'carrierId': carrierId,
+        if (carrierName != null) 'carrierName': carrierName,
+        if (closedAt != null) 'closedAt': closedAt?.toUtc().toIso8601String(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (creditAmount != null) 'creditAmount': creditAmount,
         'id': id,
         'lines': lines.map((e) => e.toJson()).toList(),
-        'loadId': loadId,
-        'note': note,
+        if (loadId != null) 'loadId': loadId,
+        if (note != null) 'note': note,
         'qty': qty,
         'rtvNumber': rtvNumber,
-        'shipDate': shipDate?.toUtc().toIso8601String(),
-        'shippedAt': shippedAt?.toUtc().toIso8601String(),
+        if (shipDate != null) 'shipDate': shipDate?.toUtc().toIso8601String(),
+        if (shippedAt != null) 'shippedAt': shippedAt?.toUtc().toIso8601String(),
         'status': status,
         'value': value,
         'vendorId': vendorId,
-        'vendorName': vendorName,
-        'vendorRmaNumber': vendorRmaNumber,
+        if (vendorName != null) 'vendorName': vendorName,
+        if (vendorRmaNumber != null) 'vendorRmaNumber': vendorRmaNumber,
         'warehouseId': warehouseId,
       };
 }
@@ -17598,12 +18764,12 @@ class VendorReturnDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrierId': carrierId,
+        if (carrierId != null) 'carrierId': carrierId,
         'lines': lines.map((e) => e.toJson()).toList(),
-        'note': note,
-        'shipDate': shipDate?.toUtc().toIso8601String(),
+        if (note != null) 'note': note,
+        if (shipDate != null) 'shipDate': shipDate?.toUtc().toIso8601String(),
         'vendorId': vendorId,
-        'vendorRmaNumber': vendorRmaNumber,
+        if (vendorRmaNumber != null) 'vendorRmaNumber': vendorRmaNumber,
         'warehouseId': warehouseId,
       };
 }
@@ -17663,19 +18829,19 @@ class VendorReturnLine {
 
   Map<String, dynamic> toJson() => {
         'id': id,
-        'itemName': itemName,
-        'lotCode': lotCode,
+        if (itemName != null) 'itemName': itemName,
+        if (lotCode != null) 'lotCode': lotCode,
         'lotId': lotId,
-        'note': note,
-        'pickId': pickId,
-        'pickStatus': pickStatus,
+        if (note != null) 'note': note,
+        if (pickId != null) 'pickId': pickId,
+        if (pickStatus != null) 'pickStatus': pickStatus,
         'qty': qty,
         'reason': reason,
         'serials': serials,
         'sku': sku,
-        'sourceRef': sourceRef,
-        'storageName': storageName,
-        'unitCost': unitCost,
+        if (sourceRef != null) 'sourceRef': sourceRef,
+        if (storageName != null) 'storageName': storageName,
+        if (unitCost != null) 'unitCost': unitCost,
       };
 }
 
@@ -17704,9 +18870,9 @@ class VendorReturnLineDto {
 
   Map<String, dynamic> toJson() => {
         'lotId': lotId,
-        'note': note,
-        'qty': qty,
-        'reason': reason,
+        if (note != null) 'note': note,
+        if (qty != null) 'qty': qty,
+        if (reason != null) 'reason': reason,
       };
 }
 
@@ -17727,7 +18893,7 @@ class VendorReturnStatusDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'creditAmount': creditAmount,
+        if (creditAmount != null) 'creditAmount': creditAmount,
         'status': status,
       };
 }
@@ -17796,7 +18962,52 @@ class VendorReturnsReportRow {
         'units': units,
         'valueShipped': valueShipped,
         'vendorId': vendorId,
-        'vendorName': vendorName,
+        if (vendorName != null) 'vendorName': vendorName,
+      };
+}
+
+class Warehouse {
+  final bool? active;
+  final int? addressId;
+  final DateTime? createdAt;
+  final int? createdBy;
+  /// Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+  final int id;
+  final String name;
+  final DateTime? updatedAt;
+  final int? updatedBy;
+
+  const Warehouse({
+    this.active,
+    this.addressId,
+    this.createdAt,
+    this.createdBy,
+    required this.id,
+    required this.name,
+    this.updatedAt,
+    this.updatedBy,
+  });
+
+  factory Warehouse.fromJson(Map<String, dynamic> json) => Warehouse(
+        active: json['active'] == null ? null : json['active'] as bool,
+        addressId: json['addressId'] == null ? null : (json['addressId'] as num).toInt(),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        name: json['name'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (active != null) 'active': active,
+        if (addressId != null) 'addressId': addressId,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
+        'id': id,
+        'name': name,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
       };
 }
 
@@ -17826,6 +19037,51 @@ class WarehouseDockSettings {
         'docks': docks.map((e) => e.toJson()).toList(),
         'timeZone': timeZone,
         'warehouseId': warehouseId,
+      };
+}
+
+class WarehouseDto {
+  final bool? active;
+  final AddressDto? address;
+  final DateTime? createdAt;
+  final int? createdBy;
+  /// Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+  final int id;
+  final String name;
+  final DateTime? updatedAt;
+  final int? updatedBy;
+
+  const WarehouseDto({
+    this.active,
+    this.address,
+    this.createdAt,
+    this.createdBy,
+    required this.id,
+    required this.name,
+    this.updatedAt,
+    this.updatedBy,
+  });
+
+  factory WarehouseDto.fromJson(Map<String, dynamic> json) => WarehouseDto(
+        active: json['active'] == null ? null : json['active'] as bool,
+        address: json['address'] == null ? null : AddressDto.fromJson(json['address'] as Map<String, dynamic>),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        name: json['name'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (active != null) 'active': active,
+        if (address != null) 'address': address?.toJson(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
+        'id': id,
+        'name': name,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
       };
 }
 
@@ -17860,11 +19116,59 @@ class WarehouseLayout {
 
   Map<String, dynamic> toJson() => {
         'docks': docks.map((e) => e.toJson()).toList(),
-        'layoutHeight': layoutHeight,
-        'layoutVersionId': layoutVersionId,
-        'layoutWidth': layoutWidth,
+        if (layoutHeight != null) 'layoutHeight': layoutHeight,
+        if (layoutVersionId != null) 'layoutVersionId': layoutVersionId,
+        if (layoutWidth != null) 'layoutWidth': layoutWidth,
         'storage': storage.map((e) => e.toJson()).toList(),
         'warehouseId': warehouseId,
+      };
+}
+
+class WarehouseSummary {
+  final bool? active;
+  final String address;
+  final int? addressId;
+  final DateTime? createdAt;
+  final int? createdBy;
+  final int id;
+  final String name;
+  final DateTime? updatedAt;
+  final int? updatedBy;
+
+  const WarehouseSummary({
+    this.active,
+    required this.address,
+    this.addressId,
+    this.createdAt,
+    this.createdBy,
+    required this.id,
+    required this.name,
+    this.updatedAt,
+    this.updatedBy,
+  });
+
+  factory WarehouseSummary.fromJson(Map<String, dynamic> json) => WarehouseSummary(
+        active: json['active'] == null ? null : json['active'] as bool,
+        address: json['address'] as String,
+        addressId: json['addressId'] == null ? null : (json['addressId'] as num).toInt(),
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        id: (json['id'] as num).toInt(),
+        name: json['name'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (active != null) 'active': active,
+        'address': address,
+        if (addressId != null) 'addressId': addressId,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
+        'id': id,
+        'name': name,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
       };
 }
 
@@ -17931,21 +19235,21 @@ class Wave {
 
   Map<String, dynamic> toJson() => {
         'clusterSize': clusterSize,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'cutoffAt': cutoffAt?.toUtc().toIso8601String(),
-        'finishedAt': finishedAt?.toUtc().toIso8601String(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (cutoffAt != null) 'cutoffAt': cutoffAt?.toUtc().toIso8601String(),
+        if (finishedAt != null) 'finishedAt': finishedAt?.toUtc().toIso8601String(),
         'id': id,
         'name': name,
         'orders': orders,
-        'releasedAt': releasedAt?.toUtc().toIso8601String(),
-        'releasedByName': releasedByName,
+        if (releasedAt != null) 'releasedAt': releasedAt?.toUtc().toIso8601String(),
+        if (releasedByName != null) 'releasedByName': releasedByName,
         'status': status,
         'strategy': strategy,
         'tasksDone': tasksDone,
         'tasksLeft': tasksLeft,
         'tasksShort': tasksShort,
         'tasksTotal': tasksTotal,
-        'templateId': templateId,
+        if (templateId != null) 'templateId': templateId,
         'warehouseId': warehouseId,
       };
 }
@@ -18009,12 +19313,12 @@ class WaveDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'clusterSize': clusterSize,
-        'cutoffAt': cutoffAt?.toUtc().toIso8601String(),
-        'name': name,
-        'rules': rules?.toJson(),
-        'strategy': strategy,
-        'templateId': templateId,
+        if (clusterSize != null) 'clusterSize': clusterSize,
+        if (cutoffAt != null) 'cutoffAt': cutoffAt?.toUtc().toIso8601String(),
+        if (name != null) 'name': name,
+        if (rules != null) 'rules': rules?.toJson(),
+        if (strategy != null) 'strategy': strategy,
+        if (templateId != null) 'templateId': templateId,
       };
 }
 
@@ -18060,15 +19364,15 @@ class WaveOrder {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrierName': carrierName,
-        'customerName': customerName,
+        if (carrierName != null) 'carrierName': carrierName,
+        if (customerName != null) 'customerName': customerName,
         'lines': lines,
         'orderId': orderId,
         'orderNumber': orderNumber,
         'priority': priority,
         'qty': qty,
-        'requestedShipDate': requestedShipDate?.toUtc().toIso8601String(),
-        'shipMethod': shipMethod,
+        if (requestedShipDate != null) 'requestedShipDate': requestedShipDate?.toUtc().toIso8601String(),
+        if (shipMethod != null) 'shipMethod': shipMethod,
         'status': status,
       };
 }
@@ -18105,7 +19409,7 @@ class WaveOrderProgress {
         'status': status,
         'tasksLeft': tasksLeft,
         'tasksTotal': tasksTotal,
-        'toteScanCode': toteScanCode,
+        if (toteScanCode != null) 'toteScanCode': toteScanCode,
       };
 }
 
@@ -18165,7 +19469,7 @@ class WaveProgress {
 
   Map<String, dynamic> toJson() => {
         'done': done,
-        'key': key,
+        if (key != null) 'key': key,
         'left': left,
         'short': short,
         'total': total,
@@ -18210,13 +19514,13 @@ class WaveRules {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrierCompanyId': carrierCompanyId,
-        'maxLines': maxLines,
-        'maxOrders': maxOrders,
-        'maxPriority': maxPriority,
-        'orderIds': orderIds,
-        'shipBy': shipBy,
-        'shipMethod': shipMethod,
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
+        if (maxLines != null) 'maxLines': maxLines,
+        if (maxOrders != null) 'maxOrders': maxOrders,
+        if (maxPriority != null) 'maxPriority': maxPriority,
+        if (orderIds != null) 'orderIds': orderIds,
+        if (shipBy != null) 'shipBy': shipBy,
+        if (shipMethod != null) 'shipMethod': shipMethod,
         'warehouseId': warehouseId,
       };
 }
@@ -18267,16 +19571,16 @@ class WaveTemplate {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrierCompanyId': carrierCompanyId,
-        'clusterSize': clusterSize,
-        'cutoffTime': cutoffTime,
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
+        if (clusterSize != null) 'clusterSize': clusterSize,
+        if (cutoffTime != null) 'cutoffTime': cutoffTime,
         'id': id,
-        'maxLines': maxLines,
-        'maxOrders': maxOrders,
-        'maxPriority': maxPriority,
+        if (maxLines != null) 'maxLines': maxLines,
+        if (maxOrders != null) 'maxOrders': maxOrders,
+        if (maxPriority != null) 'maxPriority': maxPriority,
         'name': name,
-        'shipMethod': shipMethod,
-        'shipWithinDays': shipWithinDays,
+        if (shipMethod != null) 'shipMethod': shipMethod,
+        if (shipWithinDays != null) 'shipWithinDays': shipWithinDays,
         'strategy': strategy,
         'warehouseId': warehouseId,
       };
@@ -18324,16 +19628,16 @@ class WaveTemplateDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'carrierCompanyId': carrierCompanyId,
-        'clusterSize': clusterSize,
-        'cutoffTime': cutoffTime,
-        'maxLines': maxLines,
-        'maxOrders': maxOrders,
-        'maxPriority': maxPriority,
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
+        if (clusterSize != null) 'clusterSize': clusterSize,
+        if (cutoffTime != null) 'cutoffTime': cutoffTime,
+        if (maxLines != null) 'maxLines': maxLines,
+        if (maxOrders != null) 'maxOrders': maxOrders,
+        if (maxPriority != null) 'maxPriority': maxPriority,
         'name': name,
-        'shipMethod': shipMethod,
-        'shipWithinDays': shipWithinDays,
-        'strategy': strategy,
+        if (shipMethod != null) 'shipMethod': shipMethod,
+        if (shipWithinDays != null) 'shipWithinDays': shipWithinDays,
+        if (strategy != null) 'strategy': strategy,
         'warehouseId': warehouseId,
       };
 }
@@ -18370,11 +19674,11 @@ class Webhook {
       );
 
   Map<String, dynamic> toJson() => {
-        'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
         'events': events,
         'id': id,
-        'lastDetail': lastDetail,
-        'lastStatus': lastStatus,
+        if (lastDetail != null) 'lastDetail': lastDetail,
+        if (lastStatus != null) 'lastStatus': lastStatus,
         'name': name,
         'url': url,
       };
@@ -18399,7 +19703,7 @@ class WebhookDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'events': events,
+        if (events != null) 'events': events,
         'name': name,
         'url': url,
       };
@@ -18487,19 +19791,19 @@ class WorkTask {
       );
 
   Map<String, dynamic> toJson() => {
-        'countId': countId,
+        if (countId != null) 'countId': countId,
         'detail': detail,
         'key': key,
         'kind': kind,
-        'loadId': loadId,
-        'location': location,
-        'palletId': palletId,
-        'pickId': pickId,
-        'scanCode': scanCode,
+        if (loadId != null) 'loadId': loadId,
+        if (location != null) 'location': location,
+        if (palletId != null) 'palletId': palletId,
+        if (pickId != null) 'pickId': pickId,
+        if (scanCode != null) 'scanCode': scanCode,
         'status': status,
-        'taskId': taskId,
+        if (taskId != null) 'taskId': taskId,
         'title': title,
-        'toteScanCode': toteScanCode,
+        if (toteScanCode != null) 'toteScanCode': toteScanCode,
       };
 }
 
@@ -18555,17 +19859,17 @@ class Worker {
       );
 
   Map<String, dynamic> toJson() => {
-        'active': active,
-        'addressId': addressId,
-        'createdAt': createdAt?.toUtc().toIso8601String(),
-        'createdBy': createdBy,
+        if (active != null) 'active': active,
+        if (addressId != null) 'addressId': addressId,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
         'defaultShiftNumber': defaultShiftNumber,
         'defaultWarehouseId': defaultWarehouseId,
-        'id': id,
-        'phoneNumber': phoneNumber,
+        if (id != null) 'id': id,
+        if (phoneNumber != null) 'phoneNumber': phoneNumber,
         'skills': skills,
-        'updatedAt': updatedAt?.toUtc().toIso8601String(),
-        'updatedBy': updatedBy,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
         'userId': userId,
       };
 }
@@ -18625,9 +19929,135 @@ class WorkerPin {
       );
 
   Map<String, dynamic> toJson() => {
-        'badgeCode': badgeCode,
+        if (badgeCode != null) 'badgeCode': badgeCode,
         'badgePin': badgePin,
         'deviceId': deviceId,
+      };
+}
+
+class WorkerSummary {
+  /// METADATA: Active flag
+  final bool? active;
+  final int? addressId;
+  /// Badge (QR) code for the worker
+  final String? badgeCode;
+  final String? city;
+  final String? country;
+  /// METADATA: Created at timestamp
+  final DateTime? createdAt;
+  /// METADATA: Created by user id
+  final int? createdBy;
+  final int defaultShiftNumber;
+  final int defaultWarehouseId;
+  final String emailAddress;
+  final String? firstName;
+  final int id;
+  final String? lastName;
+  final String? phoneNumber;
+  final String? postalCode;
+  final String? region;
+  final String? role;
+  final String shift;
+  final String skills;
+  final String? state;
+  final String? street1;
+  final String? street2;
+  /// METADATA: Updated at timestamp
+  final DateTime? updatedAt;
+  /// METADATA: Updated by user id
+  final int? updatedBy;
+  final int userId;
+  final String username;
+  final String warehouse;
+
+  const WorkerSummary({
+    this.active,
+    this.addressId,
+    this.badgeCode,
+    this.city,
+    this.country,
+    this.createdAt,
+    this.createdBy,
+    required this.defaultShiftNumber,
+    required this.defaultWarehouseId,
+    required this.emailAddress,
+    this.firstName,
+    required this.id,
+    this.lastName,
+    this.phoneNumber,
+    this.postalCode,
+    this.region,
+    this.role,
+    required this.shift,
+    required this.skills,
+    this.state,
+    this.street1,
+    this.street2,
+    this.updatedAt,
+    this.updatedBy,
+    required this.userId,
+    required this.username,
+    required this.warehouse,
+  });
+
+  factory WorkerSummary.fromJson(Map<String, dynamic> json) => WorkerSummary(
+        active: json['active'] == null ? null : json['active'] as bool,
+        addressId: json['addressId'] == null ? null : (json['addressId'] as num).toInt(),
+        badgeCode: json['badgeCode'] == null ? null : json['badgeCode'] as String,
+        city: json['city'] == null ? null : json['city'] as String,
+        country: json['country'] == null ? null : json['country'] as String,
+        createdAt: json['createdAt'] == null ? null : DateTime.parse(json['createdAt'] as String),
+        createdBy: json['createdBy'] == null ? null : (json['createdBy'] as num).toInt(),
+        defaultShiftNumber: (json['defaultShiftNumber'] as num).toInt(),
+        defaultWarehouseId: (json['defaultWarehouseId'] as num).toInt(),
+        emailAddress: json['emailAddress'] as String,
+        firstName: json['firstName'] == null ? null : json['firstName'] as String,
+        id: (json['id'] as num).toInt(),
+        lastName: json['lastName'] == null ? null : json['lastName'] as String,
+        phoneNumber: json['phoneNumber'] == null ? null : json['phoneNumber'] as String,
+        postalCode: json['postalCode'] == null ? null : json['postalCode'] as String,
+        region: json['region'] == null ? null : json['region'] as String,
+        role: json['role'] == null ? null : json['role'] as String,
+        shift: json['shift'] as String,
+        skills: json['skills'] as String,
+        state: json['state'] == null ? null : json['state'] as String,
+        street1: json['street1'] == null ? null : json['street1'] as String,
+        street2: json['street2'] == null ? null : json['street2'] as String,
+        updatedAt: json['updatedAt'] == null ? null : DateTime.parse(json['updatedAt'] as String),
+        updatedBy: json['updatedBy'] == null ? null : (json['updatedBy'] as num).toInt(),
+        userId: (json['userId'] as num).toInt(),
+        username: json['username'] as String,
+        warehouse: json['warehouse'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        if (active != null) 'active': active,
+        if (addressId != null) 'addressId': addressId,
+        if (badgeCode != null) 'badgeCode': badgeCode,
+        if (city != null) 'city': city,
+        if (country != null) 'country': country,
+        if (createdAt != null) 'createdAt': createdAt?.toUtc().toIso8601String(),
+        if (createdBy != null) 'createdBy': createdBy,
+        'defaultShiftNumber': defaultShiftNumber,
+        'defaultWarehouseId': defaultWarehouseId,
+        'emailAddress': emailAddress,
+        if (firstName != null) 'firstName': firstName,
+        'id': id,
+        if (lastName != null) 'lastName': lastName,
+        if (phoneNumber != null) 'phoneNumber': phoneNumber,
+        if (postalCode != null) 'postalCode': postalCode,
+        if (region != null) 'region': region,
+        if (role != null) 'role': role,
+        'shift': shift,
+        'skills': skills,
+        if (state != null) 'state': state,
+        if (street1 != null) 'street1': street1,
+        if (street2 != null) 'street2': street2,
+        if (updatedAt != null) 'updatedAt': updatedAt?.toUtc().toIso8601String(),
+        if (updatedBy != null) 'updatedBy': updatedBy,
+        'userId': userId,
+        'username': username,
+        'warehouse': warehouse,
       };
 }
 
@@ -18649,8 +20079,8 @@ class WorkerTasksDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'kinds': kinds,
-        'zones': zones,
+        if (kinds != null) 'kinds': kinds,
+        if (zones != null) 'zones': zones,
       };
 }
 
@@ -18726,14 +20156,14 @@ class YardDock {
   Map<String, dynamic> toJson() => {
         'direction': direction,
         'id': id,
-        'mapHeight': mapHeight,
-        'mapWidth': mapWidth,
-        'mapX': mapX,
-        'mapY': mapY,
+        if (mapHeight != null) 'mapHeight': mapHeight,
+        if (mapWidth != null) 'mapWidth': mapWidth,
+        if (mapX != null) 'mapX': mapX,
+        if (mapY != null) 'mapY': mapY,
         'name': name,
-        'scanCode': scanCode,
-        'trailerId': trailerId,
-        'trailerNumber': trailerNumber,
+        if (scanCode != null) 'scanCode': scanCode,
+        if (trailerId != null) 'trailerId': trailerId,
+        if (trailerNumber != null) 'trailerNumber': trailerNumber,
       };
 }
 
@@ -18763,10 +20193,10 @@ class YardMoveDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'note': note,
-        'priority': priority,
-        'toDockId': toDockId,
-        'toSpotId': toSpotId,
+        if (note != null) 'note': note,
+        if (priority != null) 'priority': priority,
+        if (toDockId != null) 'toDockId': toDockId,
+        if (toSpotId != null) 'toSpotId': toSpotId,
         'trailerId': trailerId,
       };
 }
@@ -18817,15 +20247,15 @@ class YardSpot {
 
   Map<String, dynamic> toJson() => {
         'id': id,
-        'mapHeight': mapHeight,
-        'mapWidth': mapWidth,
-        'mapX': mapX,
-        'mapY': mapY,
+        if (mapHeight != null) 'mapHeight': mapHeight,
+        if (mapWidth != null) 'mapWidth': mapWidth,
+        if (mapX != null) 'mapX': mapX,
+        if (mapY != null) 'mapY': mapY,
         'name': name,
-        'scanCode': scanCode,
+        if (scanCode != null) 'scanCode': scanCode,
         'spotType': spotType,
-        'trailerId': trailerId,
-        'trailerNumber': trailerNumber,
+        if (trailerId != null) 'trailerId': trailerId,
+        if (trailerNumber != null) 'trailerNumber': trailerNumber,
         'warehouseId': warehouseId,
       };
 }
@@ -18863,13 +20293,13 @@ class YardSpotDto {
       );
 
   Map<String, dynamic> toJson() => {
-        'mapHeight': mapHeight,
-        'mapWidth': mapWidth,
-        'mapX': mapX,
-        'mapY': mapY,
+        if (mapHeight != null) 'mapHeight': mapHeight,
+        if (mapWidth != null) 'mapWidth': mapWidth,
+        if (mapX != null) 'mapX': mapX,
+        if (mapY != null) 'mapY': mapY,
         'name': name,
-        'scanCode': scanCode,
-        'spotType': spotType,
+        if (scanCode != null) 'scanCode': scanCode,
+        if (spotType != null) 'spotType': spotType,
       };
 }
 
@@ -18964,28 +20394,28 @@ class YardTrailer {
 
   Map<String, dynamic> toJson() => {
         'arrivedAt': arrivedAt.toUtc().toIso8601String(),
-        'arrivedVisitId': arrivedVisitId,
-        'carrierCompanyId': carrierCompanyId,
-        'carrierName': carrierName,
-        'departedAt': departedAt?.toUtc().toIso8601String(),
-        'departedVisitId': departedVisitId,
+        if (arrivedVisitId != null) 'arrivedVisitId': arrivedVisitId,
+        if (carrierCompanyId != null) 'carrierCompanyId': carrierCompanyId,
+        if (carrierName != null) 'carrierName': carrierName,
+        if (departedAt != null) 'departedAt': departedAt?.toUtc().toIso8601String(),
+        if (departedVisitId != null) 'departedVisitId': departedVisitId,
         'detentionMinutes': detentionMinutes,
-        'dockId': dockId,
-        'dockName': dockName,
+        if (dockId != null) 'dockId': dockId,
+        if (dockName != null) 'dockName': dockName,
         'dwellMinutes': dwellMinutes,
         'freeHours': freeHours,
         'id': id,
         'loads': loads.map((e) => e.toJson()).toList(),
         'location': location,
-        'moveTaskId': moveTaskId,
-        'moveTo': moveTo,
-        'movedAt': movedAt?.toUtc().toIso8601String(),
-        'note': note,
-        'sealNumber': sealNumber,
-        'spotName': spotName,
+        if (moveTaskId != null) 'moveTaskId': moveTaskId,
+        if (moveTo != null) 'moveTo': moveTo,
+        if (movedAt != null) 'movedAt': movedAt?.toUtc().toIso8601String(),
+        if (note != null) 'note': note,
+        if (sealNumber != null) 'sealNumber': sealNumber,
+        if (spotName != null) 'spotName': spotName,
         'state': state,
         'trailerNumber': trailerNumber,
         'warehouseId': warehouseId,
-        'yardSpotId': yardSpotId,
+        if (yardSpotId != null) 'yardSpotId': yardSpotId,
       };
 }

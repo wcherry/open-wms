@@ -5,10 +5,6 @@ pub struct Config {
     /// Minutes between runs of the rules engine (`POLLING_INTERVAL_MIN`, e.g. `60` or `1h`).
     pub polling_interval_min: i64,
     pub jwt_secret: String,
-    /// How long a login token is valid, in minutes (`JWT_EXPIRED_IN`, e.g. `12h`, `720m`, `720`).
-    pub jwt_expires_in_min: i64,
-    /// Max-age of the login cookie, in minutes (`JWT_MAXAGE`).
-    pub jwt_maxage_min: i64,
     /// Browser origins allowed to call the API cross-origin (`ALLOWED_ORIGINS`, comma-separated).
     /// The app's own origin is always allowed.
     pub allowed_origins: Vec<String>,
@@ -37,6 +33,38 @@ pub struct Config {
     pub oidc: Option<OidcConfig>,
     /// Parcel shipping through EasyPost, when `PARCEL_API_KEY` is set (design.md §17.9).
     pub parcel: Option<ParcelConfig>,
+    /// Let webhooks go to internal addresses (`ALLOW_PRIVATE_WEBHOOKS`, default false), for
+    /// on-site integrations (design.md §24.2).
+    pub allow_private_webhooks: bool,
+    /// Where archived history and ledger rows go (`ARCHIVE_DIR`; default an `archive` folder next
+    /// to the SQLite database file), one database per tenant and year (design.md §24.3).
+    pub archive_dir: std::path::PathBuf,
+    /// Mobile push through Firebase Cloud Messaging (design.md §24.5): set when `FCM_CREDENTIALS`
+    /// names a service account file. Without it nothing is pushed.
+    pub push: Option<crate::push::PushConfig>,
+    /// The control database: tenants and platform admins (`CONTROL_DATABASE_URL`; default
+    /// `control.db` beside the default tenant's database). design.md §24.6.
+    pub control_database_url: String,
+    /// Where a tenant created without a database URL gets its SQLite file (`TENANT_DATA_DIR`;
+    /// default the default tenant's folder).
+    pub tenant_data_dir: std::path::PathBuf,
+    /// A tenant's idle connections close after this long (`TENANT_IDLE_MINUTES`, default 30).
+    pub tenant_idle: std::time::Duration,
+}
+
+/// The folder of the default tenant's SQLite file, else `.`.
+pub fn data_dir(database_url: &str) -> std::path::PathBuf {
+    default_archive_dir(database_url).parent().map(|p| p.to_path_buf()).filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| std::path::PathBuf::from("."))
+}
+
+/// The default archive folder: beside the default tenant's SQLite file, else `./archive`.
+pub fn default_archive_dir(database_url: &str) -> std::path::PathBuf {
+    let path = database_url.strip_prefix("sqlite://").or_else(|| database_url.strip_prefix("sqlite:")).unwrap_or("");
+    let path = path.split('?').next().unwrap_or("");
+    match std::path::Path::new(path).parent() {
+        Some(dir) if !path.is_empty() && !path.starts_with(':') => dir.join("archive"),
+        _ => std::path::PathBuf::from("archive"),
+    }
 }
 
 /// The parcel provider's account. The key stays in `.env`, never in git.
@@ -86,6 +114,9 @@ pub struct OidcConfig {
     pub label: String,
     /// Create a `user`-role account for a verified email with no account (`OIDC_AUTO_CREATE`).
     pub auto_create: bool,
+    /// Accept ID tokens without checking their signature (`OIDC_SKIP_SIGNATURE_CHECK`, default
+    /// false): only for a provider whose keys can't be read. Logged as a warning at startup.
+    pub skip_signature_check: bool,
 }
 
 impl OidcConfig {
@@ -100,12 +131,10 @@ impl OidcConfig {
             redirect_url: need("OIDC_REDIRECT_URL"),
             label: var("OIDC_LABEL").unwrap_or_else(|| "Sign in with SSO".to_string()),
             auto_create: env_flag("OIDC_AUTO_CREATE", false),
+            skip_signature_check: env_flag("OIDC_SKIP_SIGNATURE_CHECK", false),
         })
     }
 }
-
-/// Default token and cookie lifetime: a 12-hour shift.
-pub const DEFAULT_LOGIN_LIFETIME_MIN: i64 = 12 * 60;
 
 fn env_flag(name: &str, default: bool) -> bool {
     std::env::var(name)
@@ -163,16 +192,16 @@ fn polling_interval_min() -> i64 {
 
 impl Config {
     pub fn init() -> Config {
-        let duration = |name: &str| match std::env::var(name) {
-            Ok(v) => parse_duration_min(&v)
-                .unwrap_or_else(|| panic!("{name} must be a duration such as 720, 720m, 12h or 1d")),
-            Err(_) => DEFAULT_LOGIN_LIFETIME_MIN,
-        };
+        // Sessions are short access tokens with refresh tokens now (design.md §24.1), set by the
+        // access_token_minutes and refresh_*_hours/days settings.
+        for old in ["JWT_EXPIRED_IN", "JWT_MAXAGE"] {
+            if std::env::var(old).is_ok() {
+                log::warn!("{old} is no longer used: set access_token_minutes, refresh_web_hours and refresh_mobile_days in Settings");
+            }
+        }
         Config {
             database_url: std::env::var("DATABASE_URL").expect("DATABASE_URL must be set"),
             jwt_secret: std::env::var("JWT_SECRET").expect("JWT_SECRET must be set"),
-            jwt_expires_in_min: duration("JWT_EXPIRED_IN"),
-            jwt_maxage_min: duration("JWT_MAXAGE"),
             allowed_origins: parse_origins(&std::env::var("ALLOWED_ORIGINS").unwrap_or_default()),
             cookie_secure: env_flag("COOKIE_SECURE", true),
             polling_interval_min: polling_interval_min(),
@@ -188,6 +217,22 @@ impl Config {
             tenants: crate::tenancy::parse_tenants(&std::env::var("TENANTS").unwrap_or_default()).unwrap_or_else(|err| panic!("{err}")),
             oidc: OidcConfig::from_env(),
             parcel: ParcelConfig::from_env(),
+            allow_private_webhooks: env_flag("ALLOW_PRIVATE_WEBHOOKS", false),
+            archive_dir: std::env::var("ARCHIVE_DIR")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| default_archive_dir(&std::env::var("DATABASE_URL").unwrap_or_default())),
+            push: crate::push::PushConfig::from_env(),
+            control_database_url: std::env::var("CONTROL_DATABASE_URL").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| {
+                format!("sqlite://{}", data_dir(&std::env::var("DATABASE_URL").unwrap_or_default()).join("control.db").display())
+            }),
+            tenant_data_dir: std::env::var("TENANT_DATA_DIR")
+                .ok()
+                .filter(|v| !v.trim().is_empty())
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| data_dir(&std::env::var("DATABASE_URL").unwrap_or_default())),
+            tenant_idle: std::time::Duration::from_secs(60 * std::env::var("TENANT_IDLE_MINUTES").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(30).max(1)),
             smtp_from: std::env::var("SMTP_FROM").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| "OpenWMS <wms@localhost>".to_string()),
         }
     }
@@ -196,6 +241,16 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_archive_sits_beside_the_database() {
+        assert_eq!(default_archive_dir("sqlite:///data/open_wms.db"), std::path::PathBuf::from("/data/archive"));
+        assert_eq!(default_archive_dir("sqlite://data/wms.db?mode=rwc"), std::path::PathBuf::from("data/archive"));
+        assert_eq!(default_archive_dir("sqlite::memory:"), std::path::PathBuf::from("archive"));
+        assert_eq!(default_archive_dir("postgres://db/wms"), std::path::PathBuf::from("archive"));
+        assert_eq!(data_dir("sqlite:///data/open_wms.db"), std::path::PathBuf::from("/data"));
+        assert_eq!(data_dir("sqlite::memory:"), std::path::PathBuf::from("."));
+    }
 
     #[test]
     fn durations_parse_to_minutes() {

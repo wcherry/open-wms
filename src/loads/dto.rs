@@ -103,6 +103,8 @@ impl Into <Load> for LoadDto {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LotDto {
+    /// Always set in a response (design.md §24.4)
+    #[schema(value_type = i64)]
     pub id: Option<i64>,
     pub status: Option<String>,
     pub warehouse_id: Option<i64>,
@@ -173,9 +175,12 @@ impl From<&Lot> for LotDto {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PalletDto {
+    /// Always set in a response (design.md §24.4)
+    #[schema(value_type = i64)]
     pub id: Option<i64>,
     pub scan_code: String,
     #[serde(default)]
+    #[schema(required = true)]
     pub lots: Vec<LotDto>,
     pub warehouse_id: Option<i64>,
     pub load_id: Option<i64>,

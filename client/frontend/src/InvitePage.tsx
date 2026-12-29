@@ -1,13 +1,16 @@
 /** /invite/:token: a carrier user sets their password from the invitation link (design.md §19.1). */
 import React, { useState } from 'react';
 import { Alert, Box, Button, Paper, TextField, Typography } from '@mui/material';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { api, errorMessage } from './service';
 import { MIN_PASSWORD_LENGTH } from './auth';
 import type { Accepted } from './api-types';
 
 export default function InvitePage() {
   const { token = '' } = useParams();
+  // A new organization's first admin: the link names their tenant (design.md §24.6).
+  const [params] = useSearchParams();
+  const tenant = params.get('tenant') ?? '';
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const [error, setError] = useState('');
@@ -16,7 +19,7 @@ export default function InvitePage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    try { setDone(await api<Accepted>('POST', '/api/invitations/accept', { token, password })); } catch (err) { setError(errorMessage(err)); }
+    try { setDone(await api<Accepted>('POST', '/api/invitations/accept', { token, password }, tenant ? { 'X-Tenant': tenant } : {})); } catch (err) { setError(errorMessage(err)); }
   };
   return (
     <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
@@ -24,7 +27,7 @@ export default function InvitePage() {
         <Typography variant="h5" sx={{ mb: 2 }}>Set your password</Typography>
         {done ? (
           <>
-            <Alert severity="success" sx={{ mb: 2 }}>Your password is set. Sign in as {done.username}.</Alert>
+            <Alert severity="success" sx={{ mb: 2 }}>Your password is set. Sign in as {done.username}{tenant ? ` with organization ${tenant}` : ''}.</Alert>
             <Button variant="contained" component={Link} to="/login">Sign in</Button>
           </>
         ) : (

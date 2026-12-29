@@ -6,7 +6,7 @@ import { formatShortTime } from './helper';
 import { localeSettings } from './locale';
 import { addDays, localToday } from './zonedTime';
 import Page from './components/Page';
-import type { ShiftLoadSchedule } from './schema';
+import type { ShiftLoadSchedule } from './api-types';
 import { DataTable, DateField, EmptyState, ErrorAlert, Loading, PageHeader, Section, StatusChip, WarehouseSelect, useNotify, type Column } from './ui';
 
 type ScheduledLoad = ShiftLoadSchedule['loads'][number];
@@ -18,7 +18,7 @@ const columns: Column<ScheduledLoad>[] = [
   { id: 'dockName', header: 'Dock', cell: (l) => l.dockName ?? '—' },
   { id: 'expectedDelivery', header: 'Expected', cell: (l) => formatShortTime(l.expectedDelivery) },
   { id: 'numberOfPallets', header: 'Pallets', numeric: true },
-  { id: 'work', header: 'Work', cell: (l) => (l.startTime ? `${formatShortTime(l.startTime)}–${formatShortTime(l.endTime as Date)}` : 'Not scheduled') },
+  { id: 'work', header: 'Work', cell: (l) => (l.startTime ? `${formatShortTime(l.startTime)}–${l.endTime ? formatShortTime(l.endTime) : '…'}` : 'Not scheduled') },
   { id: 'workers', header: 'Workers', cell: (l) => (
     <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
       {l.workers.map((w) => (

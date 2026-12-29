@@ -208,6 +208,7 @@ pub async fn update_pin(user: &AuthenticatedUser, worker_id: &i64, pin: &WorkerP
                 .bind(id)
                 .execute(&mut *tx)
                 .await?;
+            crate::auth::sessions::revoke_user(&mut tx, user_id, crate::auth::sessions::reason::PIN_CHANGED).await?;
             // One badge per worker: retire any extra rows.
             query("UPDATE user_devices SET active = false, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND active AND id <> ?")
                 .bind(user.user_id)
