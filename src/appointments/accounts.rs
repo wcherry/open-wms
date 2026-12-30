@@ -3,7 +3,11 @@
 //! to set their password. SSO isn't offered to them. Deactivating the user, or the company,
 //! ends their access on the next request.
 
-use actix_web::{get, post, web, Error, HttpResponse};
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
+
+use actix_web::{get, post, web, Error, HttpRequest, HttpResponse};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -15,6 +19,39 @@ use crate::auth::rbac::{require, Permission, CARRIER};
 use crate::common::{db_time, AppState, FlowError, FlowResult, ServiceError};
 
 pub const INVITATION_HOURS: i64 = 72;
+/// Failed invitation links an address may try within `ACCEPT_WINDOW_SECS` before it gets 429s.
+pub const ACCEPT_MAX_FAILURES: u32 = 10;
+pub const ACCEPT_WINDOW_SECS: u64 = 15 * 60;
+
+/// Failed accepts per tenant and connecting address, in this server process.
+fn accept_failures() -> &'static Mutex<HashMap<String, (Instant, u32)>> {
+    static F: OnceLock<Mutex<HashMap<String, (Instant, u32)>>> = OnceLock::new();
+    F.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// The connecting address (not a forwarded header, which the caller could set). Behind a
+/// reverse proxy every caller shares the proxy's address, so the limit is then for everyone.
+fn accept_key(req: &HttpRequest, app: &AppState) -> String {
+    let ip = req.peer_addr().map(|a| a.ip().to_string()).unwrap_or_else(|| "unknown".to_string());
+    format!("{}|{ip}", app.tenant)
+}
+
+fn accept_blocked(key: &str) -> bool {
+    let f = accept_failures().lock().unwrap_or_else(|p| p.into_inner());
+    f.get(key).is_some_and(|(since, n)| since.elapsed().as_secs() < ACCEPT_WINDOW_SECS && *n >= ACCEPT_MAX_FAILURES)
+}
+
+fn accept_failed(key: &str) {
+    let mut f = accept_failures().lock().unwrap_or_else(|p| p.into_inner());
+    if f.len() > 10_000 {
+        f.retain(|_, (since, _)| since.elapsed().as_secs() < ACCEPT_WINDOW_SECS);
+    }
+    let entry = f.entry(key.to_string()).or_insert((Instant::now(), 0));
+    if entry.0.elapsed().as_secs() >= ACCEPT_WINDOW_SECS {
+        *entry = (Instant::now(), 0);
+    }
+    entry.1 += 1;
+}
 
 fn internal(e: impl std::fmt::Display) -> Error {
     ServiceError::InternalServerError(e.to_string()).into()
@@ -100,12 +137,16 @@ pub(crate) async fn invite(conn: &mut SqliteConnection, user_id: i64, by: i64) -
 }
 
 /// Emails the link, when email is set up. The address the link points at is the first allowed
-/// origin (the web app's address).
+/// origin (the web app's address); with none set the link would have no host, so nothing is sent
+/// and staff give the link themselves.
 async fn send(app: &AppState, to: &str, company: &str, token: &str, username: &str) -> bool {
     if app.config.smtp_url.is_none() {
         return false;
     }
-    let base = app.config.allowed_origins.first().map(|o| o.trim_end_matches('/').to_string()).unwrap_or_default();
+    let Some(base) = app.config.allowed_origins.first().map(|o| o.trim_end_matches('/').to_string()).filter(|b| !b.is_empty()) else {
+        log::warn!("Invitation not emailed: ALLOWED_ORIGINS is empty, so the link would have no host");
+        return false;
+    };
     let text = format!(
         "You have been given an account to book dock appointments for {company}.\n\nSet your password within {INVITATION_HOURS} hours: {base}/invite/{token}\n\nThen sign in as {username}.\n"
     );
@@ -221,22 +262,39 @@ pub async fn post_reinvite(path: web::Path<(i64, i64)>, user: AuthenticatedUser,
 
 /// Set a password from an invitation
 ///
-/// No sign-in. The link works once, within 72 hours; any other token gets the same 400.
+/// No sign-in. The link works once, within 72 hours; any other token gets the same 400. After
+/// `ACCEPT_MAX_FAILURES` bad links in 15 minutes an address gets 429s. Setting the password ends
+/// the user's other sign-ins.
 #[utoipa::path(post, tag = "Carrier portal", path = "/api/invitations/accept", request_body = AcceptDto,
-    responses((status = 200, body = Accepted), (status = 400, description = "The link is unknown, used or expired, or the password is too short")))]
+    responses(
+        (status = 200, body = Accepted),
+        (status = 400, description = "The link is unknown, used or expired, or the password is too short"),
+        (status = 429, description = "Too many bad links from this address; try again later"),
+    ))]
 #[post("/invitations/accept")]
-pub async fn post_accept(web::Json(dto): web::Json<AcceptDto>, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+pub async fn post_accept(req: HttpRequest, web::Json(dto): web::Json<AcceptDto>, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    let key = accept_key(&req, &app);
+    if accept_blocked(&key) {
+        log::warn!("Invitation accept refused for {key}: too many bad links");
+        return Err(ServiceError::TooManyRequests("Too many invalid links. Try again later.".to_string()).into());
+    }
     crate::auth::users::check_password(&dto.password)?;
+    let token_hash = hash(dto.token.trim());
+    let lookup = "SELECT i.id, u.id, u.username FROM user_invitations i JOIN users u ON u.id = i.user_id
+         WHERE i.token_hash = ? AND i.used_at IS NULL AND datetime(i.expires_at) > datetime('now') AND u.active";
+    let invalid = || {
+        accept_failed(&key);
+        Error::from(FlowError::Invalid("This link is no longer valid; ask the warehouse for a new one".to_string()))
+    };
+    // A bad link is turned away with a read, without taking the write lock.
+    let known: Option<(i64, i64, String)> = query_as(lookup).bind(&token_hash).fetch_optional(&app.pool).await.map_err(internal)?;
+    if known.is_none() {
+        return Err(invalid());
+    }
     let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
-    let found: Option<(i64, i64, String)> = query_as(
-        "SELECT i.id, u.id, u.username FROM user_invitations i JOIN users u ON u.id = i.user_id
-         WHERE i.token_hash = ? AND i.used_at IS NULL AND datetime(i.expires_at) > datetime('now') AND u.active",
-    )
-    .bind(hash(dto.token.trim()))
-    .fetch_optional(&mut *trans)
-    .await
-    .map_err(internal)?;
-    let (invitation, user_id, username) = found.ok_or_else(|| Error::from(FlowError::Invalid("This link is no longer valid; ask the warehouse for a new one".to_string())))?;
+    // Again inside the transaction: a second request with the same link may have just used it.
+    let found: Option<(i64, i64, String)> = query_as(lookup).bind(&token_hash).fetch_optional(&mut *trans).await.map_err(internal)?;
+    let (invitation, user_id, username) = found.ok_or_else(invalid)?;
     query("UPDATE user_invitations SET used_at = CURRENT_TIMESTAMP, accepted_at = CURRENT_TIMESTAMP WHERE id = ?").bind(invitation).execute(&mut *trans).await.map_err(internal)?;
     query("UPDATE users SET password = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(crate::auth::service::hash_secret(&dto.password))
@@ -245,6 +303,10 @@ pub async fn post_accept(web::Json(dto): web::Json<AcceptDto>, app: web::Data<Ap
         .await
         .map_err(internal)?;
     trans.commit().await.map_err(internal)?;
+    // A new link is how a forgotten or leaked password is replaced: end every earlier sign-in.
+    crate::auth::events::record(&app, Some(user_id), crate::auth::events::PASSWORD_RESET, false, None).await.map_err(internal)?;
+    crate::auth::sessions::revoke_user_now(&app.pool, user_id, crate::auth::sessions::reason::PASSWORD_CHANGED).await.map_err(internal)?;
+    log::info!("User {user_id} set their password from an invitation");
     Ok(HttpResponse::Ok().json(Accepted { username }))
 }
 
