@@ -1046,7 +1046,7 @@ pub async fn inspect(app: &AppState, dto: &InspectionDto, user_id: i64) -> FlowR
             user_id,
         )
         .await?;
-        query("UPDATE qc_inspections SET adjustment_id = ? WHERE id = ?").bind(adjustment.id).bind(id).execute(&app.pool).await?;
+        query("UPDATE qc_inspections SET adjustment_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(adjustment.id).bind(user_id).bind(id).execute(&app.pool).await?;
     }
     let mut conn = app.pool.acquire().await?;
     find_inspection(&mut conn, id).await

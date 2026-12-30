@@ -260,8 +260,9 @@ pub async fn check_face(conn: &mut SqliteConnection, face: &PickFace, urgent: bo
     }
     if let Some(task) = face.task_id {
         if urgent {
-            query("UPDATE work_tasks SET priority = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND priority > ?")
+            query("UPDATE work_tasks SET priority = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND priority > ?")
                 .bind(URGENT)
+                .bind(user_id)
                 .bind(task)
                 .bind(URGENT)
                 .execute(&mut *conn)

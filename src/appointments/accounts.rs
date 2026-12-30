@@ -238,8 +238,9 @@ pub async fn post_accept(web::Json(dto): web::Json<AcceptDto>, app: web::Data<Ap
     .map_err(internal)?;
     let (invitation, user_id, username) = found.ok_or_else(|| Error::from(FlowError::Invalid("This link is no longer valid; ask the warehouse for a new one".to_string())))?;
     query("UPDATE user_invitations SET used_at = CURRENT_TIMESTAMP, accepted_at = CURRENT_TIMESTAMP WHERE id = ?").bind(invitation).execute(&mut *trans).await.map_err(internal)?;
-    query("UPDATE users SET password = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+    query("UPDATE users SET password = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(crate::auth::service::hash_secret(&dto.password))
+        .bind(user_id)
         .bind(user_id)
         .execute(&mut *trans)
         .await

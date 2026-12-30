@@ -283,9 +283,10 @@ pub async fn nest(conn: &mut SqliteConnection, id: i64, parent_lpn: &str, user: 
     .execute(&mut *conn)
     .await?;
     // An empty pallet takes the load of what goes on it.
-    query("UPDATE pallets SET load_id = COALESCE(load_id, ?), warehouse_id = COALESCE(warehouse_id, ?) WHERE id = ?")
+    query("UPDATE pallets SET load_id = COALESCE(load_id, ?), warehouse_id = COALESCE(warehouse_id, ?), updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(child.load_id)
         .bind(child.warehouse_id)
+        .bind(user.user_id)
         .bind(parent.id)
         .execute(&mut *conn)
         .await?;

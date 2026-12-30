@@ -634,7 +634,7 @@ pub async fn remove_content(conn: &mut SqliteConnection, id: i64, content_id: Op
     }
     let empty: bool = query_scalar("SELECT NOT EXISTS(SELECT 1 FROM carton_contents WHERE carton_id = ?)").bind(id).fetch_one(&mut *conn).await?;
     if empty {
-        query("UPDATE cartons SET load_id = NULL WHERE id = ?").bind(id).execute(&mut *conn).await?;
+        query("UPDATE cartons SET load_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(user_id).bind(id).execute(&mut *conn).await?;
     }
     find_carton(conn, id).await
 }

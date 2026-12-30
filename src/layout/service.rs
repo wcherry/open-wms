@@ -550,9 +550,10 @@ pub async fn publish(id: i64, app: &AppState, user_id: i64) -> FlowResult<Publis
         }
     }
     place_links(warehouse_id, &objects, user_id, &mut tx).await?;
-    let walk_order = fill_walk_order(warehouse_id, &objects, &mut tx).await?;
+    let walk_order = fill_walk_order(warehouse_id, &objects, user_id, &mut tx).await?;
 
-    query("UPDATE layout_versions SET status = 'ARCHIVED', updated_at = CURRENT_TIMESTAMP WHERE warehouse_id = ? AND status = 'PUBLISHED'")
+    query("UPDATE layout_versions SET status = 'ARCHIVED', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE warehouse_id = ? AND status = 'PUBLISHED'")
+        .bind(user_id)
         .bind(warehouse_id)
         .execute(&mut *tx)
         .await?;
@@ -653,7 +654,7 @@ async fn update_slot(id: i64, s: &Slot, user_id: i64, conn: &mut SqliteConnectio
 
 /// Gives the locations on the plan their walk order: the serpentine through the aisles fills
 /// `pick_sequence`. Without aisles the walk order is left as it was.
-async fn fill_walk_order(warehouse_id: i64, objects: &[LayoutObject], conn: &mut SqliteConnection) -> FlowResult<i64> {
+async fn fill_walk_order(warehouse_id: i64, objects: &[LayoutObject], user_id: i64, conn: &mut SqliteConnection) -> FlowResult<i64> {
     let placed: Vec<i64> = objects
         .iter()
         .filter(|o| Kind::parse(&o.kind) == Some(Kind::Space))
@@ -672,7 +673,7 @@ async fn fill_walk_order(warehouse_id: i64, objects: &[LayoutObject], conn: &mut
         rows.into_iter().map(|(id, name, level, x, y)| super::paths::Place { id, name, level, at: (x as f64, y as f64) }).collect();
     let order = super::paths::serpentine(objects, &places);
     for (i, id) in order.iter().enumerate() {
-        query("UPDATE storage_space SET pick_sequence = ? WHERE id = ?").bind(i as i64 + 1).bind(id).execute(&mut *conn).await?;
+        query("UPDATE storage_space SET pick_sequence = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(i as i64 + 1).bind(user_id).bind(id).execute(&mut *conn).await?;
     }
     Ok(order.len() as i64)
 }
@@ -725,8 +726,9 @@ async fn place_links(warehouse_id: i64, objects: &[LayoutObject], user_id: i64, 
         }
     }
     let placed = serde_json::to_string(&docks_placed).unwrap_or_else(|_| "[]".to_string());
-    query("UPDATE docks SET map_x = NULL, map_y = NULL, map_width = NULL, map_height = NULL, layout_object_key = NULL
+    query("UPDATE docks SET map_x = NULL, map_y = NULL, map_width = NULL, map_height = NULL, layout_object_key = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP
         WHERE warehouse_id = ? AND layout_object_key IS NOT NULL AND id NOT IN (SELECT value FROM json_each(?))")
+        .bind(user_id)
         .bind(warehouse_id)
         .bind(placed)
         .execute(&mut *conn)
