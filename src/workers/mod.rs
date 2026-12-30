@@ -49,7 +49,7 @@ pub use service::{convert_user_punches, find_timeclocks};
         ("startWeek"=String, Query,description="Start of the week to get time sheets for")
     ),
     responses(
-        (status = 200, body=crate::dto::CreateResponseDto, description = "Successfully got time sheets for workers"),
+        (status = 200, body=Vec<TimesheetDto>, description = "Each worker's time sheet for the week"),
         (status = 403, description = "Needs the manage-workforce permission"),
     ),
     security(

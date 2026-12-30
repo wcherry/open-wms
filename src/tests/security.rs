@@ -146,12 +146,16 @@ async fn login_cookie_is_http_only_secure_and_same_site() {
     assert_eq!(cookie.secure(), Some(true));
     assert_eq!(cookie.same_site(), Some(actix_web::cookie::SameSite::Lax));
     assert_eq!(cookie.path(), Some("/"));
-    // test_config: JWT_MAXAGE = 90 minutes.
-    assert_eq!(cookie.max_age(), Some(actix_web::cookie::time::Duration::minutes(90)));
+    // The access cookie lasts as long as a web session (refresh_web_hours, 12), so an expired
+    // token still names the tenant when the app refreshes.
+    assert_eq!(cookie.max_age(), Some(actix_web::cookie::time::Duration::hours(12)));
+    // The refresh token is an HttpOnly cookie sent only to /api/auth, and not in the body.
+    let refresh = resp.response().cookies().find(|c| c.name() == "refresh_token").expect("refresh cookie");
+    assert_eq!((refresh.http_only(), refresh.secure(), refresh.path()), (Some(true), Some(true), Some("/api/auth")));
 }
 
 #[actix_web::test]
-async fn login_token_expires_after_jwt_expired_in() {
+async fn login_token_expires_after_access_token_minutes() {
     let state = test_state().await;
     let app = test_app(&state).await;
 
@@ -166,8 +170,9 @@ async fn login_token_expires_after_jwt_expired_in() {
     .unwrap()
     .claims;
 
-    // test_config: JWT_EXPIRED_IN = 60 minutes.
-    assert_eq!(claims.exp - claims.iat, 60 * 60);
+    // access_token_minutes defaults to 5.
+    assert_eq!(claims.exp - claims.iat, 5 * 60);
+    assert_eq!(claims.typ, "access");
 }
 
 #[actix_web::test]

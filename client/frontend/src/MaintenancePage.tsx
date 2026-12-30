@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { useWarehouses } from './queries';
 import { Box, Button, Stack, TextField, Typography } from '@mui/material';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import { useQuery } from '@tanstack/react-query';
-import { MaintenanceIssue, Warehouse, WorkerSummary } from './schema';
+import type { Mantainance as MaintenanceIssue, Warehouse, WorkerSummary } from './api-types';
 import { api, errorMessage } from './service';
 import Page from './components/Page';
 import {
@@ -71,7 +72,7 @@ function IssueDialog({ issue, workers, warehouseName, onClose }: {
   }, [issue]);
 
   if (!issue) return null;
-  const workerName = (id?: number) => {
+  const workerName = (id?: number | null) => {
     const w = workers.find((it) => it.id === id);
     return w ? `${w.firstName} ${w.lastName}` : id ? `Worker ${id}` : null;
   };
@@ -152,7 +153,7 @@ export default function MaintenancePage() {
   const [reporting, setReporting] = useState(false);
   const [selected, setSelected] = useState<MaintenanceIssue | null>(null);
 
-  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => api<Warehouse[]>('GET', '/api/warehouses') });
+  const warehouses = useWarehouses();
   const workers = useQuery({ queryKey: ['workers', 0], queryFn: () => api<WorkerSummary[]>('GET', '/api/warehouses/0/workers') });
   const issues = useQuery({
     queryKey: ['maintenance', warehouseId ?? 0, status ?? 'ALL'],
@@ -160,7 +161,7 @@ export default function MaintenancePage() {
   });
 
   const warehouseName = (id: number) => warehouses.data?.find((w) => w.id === id)?.name ?? `Warehouse ${id}`;
-  const workerName = (id?: number) => {
+  const workerName = (id?: number | null) => {
     const w = workers.data?.find((it) => it.id === id);
     return w ? `${w.firstName} ${w.lastName}` : '';
   };

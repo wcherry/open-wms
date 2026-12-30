@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:mobile/model.dart';
+import 'package:mobile/api_models.dart' show NotificationFeed;
+import 'package:mobile/api_views.dart';
+import 'package:mobile/api_models.dart' as api show Notification;
 
 /// The unread notifications (new exceptions the user subscribed to), refreshed every
 /// [pollEvery]. Real push needs FCM/APNs; until then the app polls (design.md §14.3).
@@ -46,7 +48,7 @@ class _NotificationsCardState extends State<NotificationsCard> {
     }
   }
 
-  Future<void> dismiss(AppNotification n) async {
+  Future<void> dismiss(api.Notification n) async {
     try {
       await widget.markRead(n.id);
       await refresh();

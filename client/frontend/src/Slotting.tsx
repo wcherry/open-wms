@@ -1,6 +1,7 @@
 /** Inventory → Slotting (design.md §20.3): what slotting knows, runs that propose moves, choosing
  * which to make, and their progress as MOVE tasks; location heights and weights from CSV. */
 import React, { useEffect, useState } from 'react';
+import { useWarehouses } from './queries';
 import {
   Box, Button, Chip, MenuItem, Paper, Stack, TextField, Typography,
 } from '@mui/material';
@@ -9,7 +10,7 @@ import { api } from './service';
 import { useAuth } from './auth';
 import Page from './components/Page';
 import type { Coverage, AttributesImportResult, SlottingMove, SlottingRun } from './api-types';
-import type { Warehouse } from './schema';
+import type { Warehouse } from './api-types';
 import { CsvImportDialog, DataTable, EmptyState, ErrorAlert, Loading, StatusChip, formatDateTime, humanize, useConfirm, useNotify, PageHeader, type Column, type RowKey } from './ui';
 
 function ImportDialog({ open, warehouseId, onClose, onDone }: { open: boolean; warehouseId: number; onClose: () => void; onDone: (n: number) => void }) {
@@ -92,7 +93,7 @@ export default function SlottingPage() {
   const notify = useNotify();
   const confirm = useConfirm();
   const manage = can('MANAGE_OPERATIONS');
-  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => api<Warehouse[]>('GET', '/api/warehouses') });
+  const warehouses = useWarehouses();
   useEffect(() => { if (!warehouseId && warehouses.data?.length) setWarehouseId(warehouses.data[0].id); }, [warehouses.data, warehouseId]);
   const coverage = useQuery({ queryKey: ['slotting-coverage', warehouseId], enabled: warehouseId > 0, queryFn: () => api<Coverage>('GET', `/api/slotting/coverage?warehouseId=${warehouseId}`) });
   const runs = useQuery({ queryKey: ['slotting-runs', warehouseId], enabled: warehouseId > 0, queryFn: () => api<SlottingRun[]>('GET', `/api/slotting/runs?warehouseId=${warehouseId}`) });

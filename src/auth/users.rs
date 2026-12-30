@@ -142,8 +142,8 @@ pub async fn create_user(dto: &NewUserDto, by: i64, pool: &SqlitePool) -> FlowRe
     if email_taken(pool, &email, 0).await? {
         return Err(FlowError::Conflict("Another user has that email address".to_string()));
     }
-    let id = query(
-        "INSERT INTO users (username, email_address, first_name, last_name, password, role, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO users (username, email_address, first_name, last_name, password, role, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(username)
     .bind(&email)
@@ -153,9 +153,9 @@ pub async fn create_user(dto: &NewUserDto, by: i64, pool: &SqlitePool) -> FlowRe
     .bind(&role)
     .bind(by)
     .bind(by)
-    .execute(pool)
+    .fetch_one(pool)
     .await?
-    .last_insert_rowid();
+    ;
     Ok(id)
 }
 
@@ -187,6 +187,9 @@ pub async fn set_active(id: i64, active: bool, by: i64, pool: &SqlitePool) -> Fl
         .bind(id)
         .execute(pool)
         .await?;
+    if !active {
+        super::sessions::revoke_user_now(pool, id, super::sessions::reason::DEACTIVATED).await?;
+    }
     Ok(())
 }
 
@@ -326,6 +329,7 @@ pub async fn put_user_password(path: web::Path<i64>, web::Json(body): web::Json<
         .await
         .map_err(FlowError::from)?;
     events::record(&app, Some(id), events::PASSWORD_RESET, false, None).await.map_err(FlowError::from)?;
+    super::sessions::revoke_user_now(&app.pool, id, super::sessions::reason::PASSWORD_CHANGED).await.map_err(FlowError::from)?;
     log::info!("User {by} set a new password for user {id}");
     Ok(done(id, "Password set"))
 }

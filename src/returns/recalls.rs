@@ -314,9 +314,9 @@ pub async fn save(conn: &mut SqliteConnection, id: Option<i64>, dto: &RecallDto,
             id
         }
         None => {
-            let id = query(
+            let id = sqlx::query_scalar::<_, i64>(
                 "INSERT INTO recalls (recall_number, sku, warehouse_id, source, severity, reason, disposition, external_ref, note, created_by, updated_by)
-                 VALUES ('RCL-NEW-' || hex(randomblob(8)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 VALUES ('RCL-NEW-' || hex(randomblob(8)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
             )
             .bind(sku)
             .bind(warehouse_id)
@@ -328,9 +328,9 @@ pub async fn save(conn: &mut SqliteConnection, id: Option<i64>, dto: &RecallDto,
             .bind(&note)
             .bind(user_id)
             .bind(user_id)
-            .execute(&mut *conn)
+            .fetch_one(&mut *conn)
             .await?
-            .last_insert_rowid();
+            ;
             query("UPDATE recalls SET recall_number = printf('RCL-%05d', id) WHERE id = ?").bind(id).execute(&mut *conn).await?;
             id
         }

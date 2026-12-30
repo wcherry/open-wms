@@ -9,7 +9,8 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:mobile/device_settings.dart';
-import 'package:mobile/model.dart';
+import 'package:mobile/api_models.dart' show LotDto;
+import 'package:mobile/api_views.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/screens/receive_screen.dart';
 import 'package:mobile/service.dart';
@@ -18,8 +19,8 @@ http.Response json(Object body, [int status = 200]) =>
     http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
 
 const lots = [
-  PalletLot(id: 701, sku: 'STRAW', itemQty: 10, status: 'INCOMING'),
-  PalletLot(id: 702, sku: 'BLUE', itemQty: 20, status: 'INCOMING'),
+  LotDto(id: 701, sku: 'STRAW', itemQty: 10, status: 'INCOMING'),
+  LotDto(id: 702, sku: 'BLUE', itemQty: 20, status: 'INCOMING'),
 ];
 
 Map<String, dynamic> scanned(String step, String status) => {
@@ -56,7 +57,7 @@ void main() {
       return json({'id': 70, 'message': 'Received 3 lots'});
     });
     final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
-    final message = await service.receivePallet(7, 70, counts: [const LotCount(lotId: 701, received: 8, damaged: 2, damageReason: 'Wet')]);
+    final message = await service.receivePallet(7, 70, counts: [lotCount(lotId: 701, received: 8, damaged: 2, damageReason: 'Wet')]);
     expect(message, contains('offline'));
     final queued = service.queue.items.single;
     expect((queued.method, queued.path, queued.description), ('PUT', '/api/loads/7/receive/70', 'Receive pallet 70 of load 7 (counted)'));
@@ -82,7 +83,7 @@ void main() {
     final client = MockClient((request) async {
       requests.add(request);
       if (request.url.path == '/api/pallets/scan/P-70') return json(scanned(received ? 'PUTAWAY' : 'RECEIVE', received ? 'RECEIVED' : 'INCOMING'));
-      if (request.url.path == '/api/pallets/70/putaway') return json({'id': 1, 'name': 'A1', 'scanCode': 'A1', 'capacity': 2, 'occupied': 0});
+      if (request.url.path == '/api/pallets/70/putaway') return json({'id': 1, 'name': 'A1', 'scanCode': 'A1', 'capacity': 2, 'occupied': 0, 'warehouseId': 1});
       if (request.url.path == '/api/loads/7/receive/70') {
         received = true;
         return json({'id': 70, 'message': 'Received 3 lots'});

@@ -1,11 +1,12 @@
 /** Customer orders, load planning and pick tasks (design.md §17.1–§17.3). */
 import React, { useEffect, useRef, useState } from 'react';
+import { useWarehouses } from './queries';
 import { Button, Grid, IconButton, Stack, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from '@mui/material';
 import { addDays, localToday } from './zonedTime';
 import { localeSettings } from './locale';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Warehouse } from './schema';
+import type { Warehouse } from './api-types';
 import { api } from './service';
 import { useAuth } from './auth';
 import Page from './components/Page';
@@ -33,13 +34,11 @@ function NewOrderDialog({ show, warehouses, onClose }: {
     shipToCity: '', shipToState: '', shipToPostalCode: '', deliveryInstructions: '', requestedShipDate: tomorrow(), priority: 3, shipMethod: '', lines: [emptyLine()],
   });
   const [form, setForm] = useState<OrderForm>(blank);
-  const [customers, setCustomers] = useState<CompanyOption[]>([]);
-  useEffect(() => {
-    if (show) {
-      setForm(blank());
-      api('GET', '/api/companies?type=CUSTOMER').then(setCustomers).catch(() => setCustomers([]));
-    }
-  }, [show]);
+  const customers = useQuery({
+    queryKey: ['companies', 'CUSTOMER'], enabled: show,
+    queryFn: () => api<CompanyOption[]>('GET', '/api/companies?type=CUSTOMER'),
+  }).data ?? [];
+  useEffect(() => { if (show) setForm(blank()); }, [show]);
   const set = (patch: Partial<OrderForm>) => setForm({ ...form, ...patch });
   const setLine = (i: number, patch: Partial<OrderForm['lines'][number]>) => set({ lines: form.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
   const text = (field: keyof OrderForm, label: string, xs = 6) => (
@@ -156,7 +155,7 @@ export default function OrdersPage() {
   const { can } = useAuth();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState(0);
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const warehouses = useWarehouses().data ?? [];
   const [warehouseId, setWarehouseId] = useState(0);
   const [status, setStatus] = useState('OPEN');
   const [search, setSearch] = useState('');
@@ -164,7 +163,6 @@ export default function OrdersPage() {
   const [open, setOpen] = useState<number | null>(null);
   const [error, setError] = useState<unknown>(null);
   const file = useRef<HTMLInputElement>(null);
-  useEffect(() => { api('GET', '/api/warehouses').then(setWarehouses).catch(() => setWarehouses([])); }, []);
 
   const statuses = status === 'OPEN' ? 'NEW,ALLOCATED,PICKING,PICKED,PACKED,PARTIALLY_SHIPPED,ON_HOLD' : status === 'ALL' ? '' : status;
   const params = new URLSearchParams({ warehouseId: String(warehouseId), pageSize: '200' });

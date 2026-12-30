@@ -1,9 +1,10 @@
 import React from 'react';
+import { useWarehouses } from '../queries';
 import { Autocomplete, Box, TextField, Typography } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../service';
 import type { ItemMatch } from '../api-types';
-import type { Storage, Warehouse } from '../schema';
+import type { Storage, Warehouse } from '../api-types';
 import { SelectField } from './SelectField';
 
 interface PickerCommon {
@@ -134,7 +135,7 @@ export interface WarehouseSelectProps extends PickerCommon {
 
 /** The warehouse filter, first in a page header's filters. */
 export function WarehouseSelect({ value, onChange, all, pickFirst, label = 'Warehouse', required, disabled, error, helperText, size = 'small', fullWidth }: WarehouseSelectProps) {
-  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => api<Warehouse[]>('GET', '/api/warehouses') });
+  const warehouses = useWarehouses();
   React.useEffect(() => {
     if (pickFirst && (value === null || value === 0) && warehouses.data?.length) onChange(warehouses.data[0].id ?? null);
   }, [pickFirst, value, warehouses.data, onChange]);

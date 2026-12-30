@@ -32,6 +32,30 @@ export interface Accepted {
   username: string;
 }
 
+// Address and contact information for a customer/vendor and/or warehouse
+export interface Address {
+  active?: boolean | null;
+  city: string;
+  contactEmail?: string | null;
+  contactFax?: string | null;
+  contactName?: string | null;
+  contactPhone?: string | null;
+  contactUrl?: string | null;
+  country: string;
+  createdAt?: string | null;
+  createdBy?: number | null;
+  id?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  postalCode: string;
+  region?: string | null;
+  state: string;
+  street1: string;
+  street2?: string | null;
+  updatedAt?: string | null;
+  updatedBy?: number | null;
+}
+
 // What address validation found.
 export interface AddressCheck {
   // Why not, or what was corrected
@@ -949,6 +973,14 @@ export interface CreatedApiKey {
   message: string;
 }
 
+export interface CreatedTenant {
+  // Whether the invitation was emailed (needs SMTP_URL)
+  emailed: boolean;
+  // The first admin's page to set a password (`/invite/<token>?tenant=<code>`). Shown once.
+  invitePath: string;
+  tenant: TenantInfo;
+}
+
 // A created webhook, with its signing secret: shown once.
 export interface CreatedWebhook {
   id: number;
@@ -1016,7 +1048,24 @@ export interface CycleCount {
 }
 
 // A count with its lines.
-export type CycleCountDetail = Record<string, unknown>;
+export interface CycleCountDetail {
+  countedAt?: string | null;
+  countedBy?: number | null;
+  countedByName?: string | null;
+  id: number;
+  lines: CycleCountLine[];
+  notes?: string | null;
+  // YYYY-MM-DD
+  scheduledFor: string;
+  // PENDING, COUNTED or CANCELLED
+  status: string;
+  storageId: number;
+  storageName: string;
+  storageScanCode: string;
+  // Lots whose counted quantity differs from the expected one (0 until counted)
+  variances: number;
+  warehouseId: number;
+}
 
 export interface CycleCountKpis {
   // Pending counts scheduled for today or earlier
@@ -1137,6 +1186,22 @@ export interface DispositionResult {
   putaway: PutawaySuggestion[];
   // The RMA closed because every unit has its disposition
   rmaClosed: boolean;
+}
+
+export interface Dock {
+  active?: boolean | null;
+  createdAt?: string | null;
+  createdBy?: number | null;
+  id: number;
+  mapHeight?: number | null;
+  mapWidth?: number | null;
+  // Where the dock is drawn on the warehouse map, in inches from the top-left corner
+  mapX?: number | null;
+  mapY?: number | null;
+  name: string;
+  updatedAt?: string | null;
+  updatedBy?: number | null;
+  warehouseId: number;
 }
 
 export interface DockClosure {
@@ -1261,6 +1326,27 @@ export interface DwellRow {
   // Still on site
   onSite: number;
   trailers: number;
+}
+
+export interface Exception {
+  // METADATA: Active flag
+  active?: boolean | null;
+  code: number;
+  // METADATA: Created by user id
+  createdBy?: number | null;
+  // Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+  id: number;
+  level: number;
+  message: string;
+  refId?: number | null;
+  status: string;
+  // METADATA: Created at timestamp
+  timestamp?: string | null;
+  // METADATA: Updated at timestamp
+  updatedAt?: string | null;
+  // METADATA: Updated by user id
+  updatedBy?: number | null;
+  warehouseId: number;
 }
 
 // An exception code, for the API (`GET /exceptions/codes`).
@@ -1652,6 +1738,36 @@ export interface ItemMatch {
   // Units in stock (not shipped, expired or removed), in all warehouses or the one asked for
   onHand: number;
   sku: string;
+}
+
+export interface ItemSummary {
+  // The item's ABC class in the warehouse (design.md §20.1); null for all warehouses or before a run
+  abcClass?: string | null;
+  // The soonest best-by date of the item's lots; none when no lot has one (non-perishables).
+  bestByDate?: string | null;
+  defaultUom?: string | null;
+  defaultUomDepth?: number | null;
+  defaultUomHeight?: number | null;
+  defaultUomWeight?: number | null;
+  defaultUomWidth?: number | null;
+  // Units on hold (design.md §16.4)
+  heldQty?: number;
+  id: number;
+  imageId?: string | null;
+  itemQty: number;
+  name: string;
+  numOfLots: number;
+  preferedVendorId?: number | null;
+  preferedWarehouseId?: number | null;
+  // The quantity in the item's units, e.g. "3 CS + 4 EA"
+  qtyDisplay?: string | null;
+  safetyStockQty?: number | null;
+  safteyStockReorderQty?: number | null;
+  sku: string;
+  tempertureMax?: number | null;
+  tempertureMin?: number | null;
+  // What one unit is worth, for the valuation report
+  unitCost?: number | null;
 }
 
 // One of an item's units.
@@ -2066,6 +2182,44 @@ export interface LiveWorker {
   userId: number;
 }
 
+export interface Load {
+  // METADATA: Active flag
+  active?: boolean | null;
+  actualDelivery?: string | null;
+  // The carrier company bringing or taking the load
+  carrierCompanyId?: number | null;
+  // The carrier's name, for display
+  carrierName?: string | null;
+  // When the load finished (status `COMPLETED`)
+  completedAt?: string | null;
+  // METADATA: Created at timestamp
+  createdAt?: string | null;
+  // METADATA: Created by user id
+  createdBy?: number | null;
+  customerAddressId?: number | null;
+  dockId?: number | null;
+  // The dock's name, for display
+  dockName?: string | null;
+  expectedDelivery: string;
+  // Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+  id: number;
+  // The statuses the load can move to next (see `status.rs`); filled in by the service
+  nextStatuses?: string[];
+  numberOfPallets?: number | null;
+  referenceNumber: string;
+  status: string;
+  type: string;
+  // METADATA: Updated at timestamp
+  updatedAt?: string | null;
+  // METADATA: Updated by user id
+  updatedBy?: number | null;
+  // The vendor sending a receiving load (design.md §19.2)
+  vendorCompanyId?: number | null;
+  // The vendor's name, for display
+  vendorName?: string | null;
+  warehouseId: number;
+}
+
 export interface LoadCarrierDto {
   // A carrier company, or null to clear
   carrierCompanyId?: number | null;
@@ -2246,13 +2400,31 @@ export interface LoginRequestDto {
 }
 
 export interface LoginResponseDto {
+  // Seconds until the access token expires: refresh before then.
+  expiresIn: number;
   // What the user may do (design.md §15.2)
   permissions: Permission[];
+  // The refresh token, for handhelds and other API clients; the web app gets it as an
+  // HttpOnly cookie instead (design.md §24.1).
+  refreshToken?: string | null;
   status: string;
   // The tenant the token is for
   tenant: string;
   token: string;
   user: User;
+}
+
+export interface Lot {
+  // Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+  id: number;
+  itemBestByDate?: string | null;
+  itemQty: number;
+  palletId: number;
+  scanCode?: string | null;
+  sku: string;
+  status: string;
+  storageId?: number | null;
+  warehouseId?: number | null;
 }
 
 // What arrived of one expected lot.
@@ -2277,7 +2449,8 @@ export interface LotDto {
   gtin?: string | null;
   // Why the lot is on hold, if it is (responses only; design.md §16.4)
   holds?: string[] | null;
-  id?: number | null;
+  // Always set in a response (design.md §24.4)
+  id: number;
   itemBestByDate?: string | null;
   // In `uom`, or the base unit; stored in the base unit
   itemQty: number;
@@ -2433,6 +2606,36 @@ export interface MeDto {
   user: User;
 }
 
+export interface MobileShift {
+  active: boolean;
+  createdAt: string;
+  createdBy: number;
+  endTime: string;
+  id: number;
+  shiftNumber: number;
+  startTime: string;
+  updatedAt: string;
+  updatedBy: number;
+  warehouseId: number;
+}
+
+export interface MobileWorker {
+  allowedEarlyClockInMin?: number | null;
+  clockIn?: string | null;
+  clockOut?: string | null;
+  defaultWarehouseId: number;
+  emailAddress: string;
+  firstName: string;
+  lastName: string;
+  nextOrCurrentShiftId?: number | null;
+  role: string;
+  shiftEnd?: string | null;
+  shiftStart?: string | null;
+  userId: number;
+  username: string;
+  workerId: number;
+}
+
 // A move done at once (`POST /inventory/moves`). Give exactly one of `lotId`, `palletId` or
 // `storageId` (everything stored in that location).
 export interface MoveDto {
@@ -2544,6 +2747,16 @@ export interface NewContainersDto {
 // Opens a draft: a copy of the published version, or of the version named.
 export interface NewDraftDto {
   fromVersionId?: number | null;
+}
+
+export interface NewTenantDto {
+  // The tenant's first admin, who gets an invitation to set a password
+  adminEmail: string;
+  // 1-32 lowercase letters, digits or dashes; what users type as their organization
+  code: string;
+  // A SQLite URL; empty: a new file `<code>.db` in TENANT_DATA_DIR
+  databaseUrl?: string | null;
+  name: string;
 }
 
 // A new user (`POST /api/users`).
@@ -2889,10 +3102,29 @@ export interface PackingView {
   warehouseId: number;
 }
 
-export interface PalletDto {
-  id?: number | null;
+export interface Pallet {
+  // METADATA: Active flag
+  active?: boolean | null;
+  // METADATA: Created at timestamp
+  createdAt?: string | null;
+  // METADATA: Created by user id
+  createdBy?: number | null;
+  // Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+  id: number;
   loadId?: number | null;
-  lots?: LotDto[];
+  scanCode: string;
+  // METADATA: Updated at timestamp
+  updatedAt?: string | null;
+  // METADATA: Updated by user id
+  updatedBy?: number | null;
+  warehouseId?: number | null;
+}
+
+export interface PalletDto {
+  // Always set in a response (design.md §24.4)
+  id: number;
+  loadId?: number | null;
+  lots: LotDto[];
   scanCode: string;
   warehouseId?: number | null;
 }
@@ -3218,6 +3450,20 @@ export interface PlannedLoad {
   qty: number;
 }
 
+export interface PlatformLoginDto {
+  // The 6-digit code from their authenticator app
+  code: string;
+  password: string;
+  username: string;
+}
+
+export interface PlatformSession {
+  // Seconds until it expires
+  expiresIn: number;
+  token: string;
+  username: string;
+}
+
 // A problem the check found. Errors block publishing; warnings don't.
 export interface Problem {
   // e.g. OVERLAP, OFF_FLOOR, NARROW_AISLE, DOCK_BLOCKED, NO_NAMING_TEMPLATE, DUPLICATE_NAME
@@ -3258,6 +3504,38 @@ export interface PublishResult {
   version: LayoutVersion;
   // Locations given a walk order (`pick_sequence`) from the aisles; 0 without aisles
   walkOrder: number;
+}
+
+export interface PunchTimeDto {
+  clockInTime: string;
+  clockOutTime?: string | null;
+  id: number;
+  timeWorked: number;
+}
+
+// The app's push token for this device (the `X-Device-Id` header).
+export interface PushDeviceDto {
+  // ANDROID or IOS
+  platform: string;
+  // The FCM registration token
+  pushToken: string;
+}
+
+// What the user wants pushed to their devices.
+export interface PushPreferences {
+  // Errors (level 0) on exceptions they subscribe to
+  exceptions: boolean;
+  // Their print jobs failing
+  printJobs: boolean;
+  // Tasks a supervisor assigns to them
+  tasks: boolean;
+}
+
+// Whether the server can push, and what the user chose.
+export interface PushSettings {
+  // False when the server has no FCM credentials: nothing is pushed
+  enabled: boolean;
+  preferences: PushPreferences;
 }
 
 // The storage location a pallet was put in.
@@ -3578,6 +3856,11 @@ export interface RecentException {
   level: number;
   message: string;
   warehouseId: number;
+}
+
+// A handheld or other API client sends its refresh token in the body; the web app's is a cookie.
+export interface RefreshDto {
+  refreshToken?: string | null;
 }
 
 // Finishing a refurbish (`PUT /returns/refurbish/{lotId}/complete`).
@@ -4210,7 +4493,22 @@ export interface RunDto {
 }
 
 // A pallet found by its scan code, with its lots and load.
-export type ScannedPallet = Record<string, unknown>;
+export interface ScannedPallet {
+  crossDock?: CrossDockPlan | null;
+  // When stock on it is held, what the floor should know, e.g. "QC hold: take it to quarantine" (design.md §16.4)
+  holdNote?: string | null;
+  // Always set in a response (design.md §24.4)
+  id: number;
+  loadId?: number | null;
+  loadStatus?: string | null;
+  loadType?: string | null;
+  lots: LotDto[];
+  // RECEIVE, PUTAWAY, CROSS_DOCK or NONE: what the floor should do with the pallet next
+  nextStep: string;
+  scanCode: string;
+  storage?: StorageLocation | null;
+  warehouseId?: number | null;
+}
 
 // The schedule for each worker
 export interface Schedule {
@@ -4352,6 +4650,13 @@ export interface ServerVersion {
   // The handheld asks to be updated when its build number is below this
   minMobileBuild: number;
   version: string;
+}
+
+export interface Setting {
+  id?: number | null;
+  name: string;
+  value: string;
+  warehouseId: number;
 }
 
 // A setting to save: global (`warehouseId` 0) or a warehouse's override.
@@ -4861,6 +5166,40 @@ export interface TaskPriorityDto {
   priority: number;
 }
 
+// A tenant as the platform console shows it: counts, not data.
+export interface TenantInfo {
+  code: string;
+  createdAt?: string | null;
+  databaseBytes?: number | null;
+  // Without any password
+  databaseUrl: string;
+  // The latest sign-in or token refresh
+  lastActivity?: string | null;
+  name: string;
+  // ACTIVE or SUSPENDED
+  status: string;
+  // Active users
+  users?: number | null;
+}
+
+export interface TimesheetDayDto {
+  date: string;
+  normalTimeWorked: number;
+  overtimeWorked: number;
+  punchTimes: PunchTimeDto[];
+  totalTimeHours: number;
+}
+
+export interface TimesheetDto {
+  days: TimesheetDayDto[];
+  fullName: string;
+  normalTimeWorked: number;
+  overtimeWorked: number;
+  totalTimeHours: number;
+  userId: number;
+  username: string;
+}
+
 // The totals of a receipt.
 export interface Totals {
   // A line is outside tolerance or damaged, or something unexpected arrived
@@ -5300,12 +5639,36 @@ export interface VendorReturnsReportRow {
   vendorName?: string | null;
 }
 
+export interface Warehouse {
+  active?: boolean | null;
+  addressId?: number | null;
+  createdAt?: string | null;
+  createdBy?: number | null;
+  // Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+  id: number;
+  name: string;
+  updatedAt?: string | null;
+  updatedBy?: number | null;
+}
+
 export interface WarehouseDockSettings {
   // Closures not yet over
   closures: DockClosure[];
   docks: DockSettings[];
   timeZone: string;
   warehouseId: number;
+}
+
+export interface WarehouseDto {
+  active?: boolean | null;
+  address?: AddressDto | null;
+  createdAt?: string | null;
+  createdBy?: number | null;
+  // Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+  id: number;
+  name: string;
+  updatedAt?: string | null;
+  updatedBy?: number | null;
 }
 
 // A warehouse's floor map: its size, and every storage space and dock (placed or not).
@@ -5318,6 +5681,18 @@ export interface WarehouseLayout {
   layoutWidth?: number | null;
   storage: MapStorage[];
   warehouseId: number;
+}
+
+export interface WarehouseSummary {
+  active?: boolean | null;
+  address: string;
+  addressId?: number | null;
+  createdAt?: string | null;
+  createdBy?: number | null;
+  id: number;
+  name: string;
+  updatedAt?: string | null;
+  updatedBy?: number | null;
 }
 
 export interface Wave {
@@ -5544,6 +5919,42 @@ export interface WorkerPin {
   // The id the mobile app shows in its Settings screen. Badge logins are accepted only from
   // this device; registering again moves the badge to the new device.
   deviceId: string;
+}
+
+export interface WorkerSummary {
+  // METADATA: Active flag
+  active?: boolean | null;
+  addressId?: number | null;
+  // Badge (QR) code for the worker
+  badgeCode?: string | null;
+  city?: string | null;
+  country?: string | null;
+  // METADATA: Created at timestamp
+  createdAt?: string | null;
+  // METADATA: Created by user id
+  createdBy?: number | null;
+  defaultShiftNumber: number;
+  defaultWarehouseId: number;
+  emailAddress: string;
+  firstName?: string | null;
+  id: number;
+  lastName?: string | null;
+  phoneNumber?: string | null;
+  postalCode?: string | null;
+  region?: string | null;
+  role?: string | null;
+  shift: string;
+  skills: string;
+  state?: string | null;
+  street1?: string | null;
+  street2?: string | null;
+  // METADATA: Updated at timestamp
+  updatedAt?: string | null;
+  // METADATA: Updated by user id
+  updatedBy?: number | null;
+  userId: number;
+  username: string;
+  warehouse: string;
 }
 
 // What a worker may be given (`PUT /tasks/workers/{id}`).

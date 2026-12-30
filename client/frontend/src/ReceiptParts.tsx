@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Box, Button, Checkbox, FormControlLabel, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material';
 import PrintIcon from '@mui/icons-material/Print';
 import DownloadIcon from '@mui/icons-material/Download';
 import type { ExtraResult, LotCountDto, ReceiptReport, VendorAccuracy } from './api-types';
-import { Load, Pallet, Warehouse } from './schema';
+import type { Load, PalletDto as Pallet, Warehouse } from './api-types';
 import { api, errorMessage } from './service';
 import { download } from './ReportsPage';
 import { DataTable, DateTime, ErrorAlert, NumberField, SelectField, StatusChip, type Column } from './ui';
@@ -17,7 +18,7 @@ export type CountRow = { lotId: number, sku: string, expected: number, received:
 export function countRows(pallet: Pallet): CountRow[] {
   return (pallet.lots ?? [])
     .filter((l) => l.status === 'INCOMING')
-    .map((l) => ({ lotId: l.id, sku: l.sku, expected: l.itemQty, received: String(l.itemQty), damaged: '0', reason: '', note: '' }));
+    .map((l) => ({ lotId: l.id!, sku: l.sku ?? '', expected: l.itemQty, received: String(l.itemQty), damaged: '0', reason: '', note: '' }));
 }
 
 /** The counts to send: every lot, as numbers; an empty field is 0. */
@@ -175,17 +176,18 @@ const emailLabel: Record<string, string> = { NONE: 'Not emailed', PENDING: 'Emai
 
 /** A completed receiving load's receipt report, with Print, CSV, Send and Acknowledge. */
 export function ReceiptReportView({ loadId, onChanged }: { loadId: number, onChanged?: () => void }) {
-  const [report, setReport] = useState<ReceiptReport | null>(null);
-  const [error, setError] = useState('');
+  const queryClient = useQueryClient();
+  const reportKey = ['receipt-report', loadId];
+  const query = useQuery({ queryKey: reportKey, queryFn: () => api<ReceiptReport>('GET', `/api/loads/${loadId}/receipt-report`) });
+  const report = query.data ?? null;
+  const [actionError, setError] = useState('');
+  const error = actionError || (query.error ? errorMessage(query.error) : '');
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    api<ReceiptReport>('GET', `/api/loads/${loadId}/receipt-report`).then(setReport).catch((e) => setError(errorMessage(e)));
-  }, [loadId]);
   const act = async (work: () => Promise<ReceiptReport>) => {
     setBusy(true);
     setError('');
     try {
-      setReport(await work());
+      queryClient.setQueryData(reportKey, await work());
       onChanged?.();
     } catch (e) {
       setError(errorMessage(e));
@@ -249,13 +251,12 @@ export function ReceiptReportView({ loadId, onChanged }: { loadId: number, onCha
 /** Per vendor and month: shipments and lines as expected, and the units off (design.md §19.2). */
 export function VendorAccuracyReport({ warehouses }: { warehouses: Warehouse[] }) {
   const [warehouseId, setWarehouseId] = useState<number | null>(null);
-  const [rows, setRows] = useState<VendorAccuracy[] | undefined>(undefined);
-  const [error, setError] = useState<unknown>(null);
-  useEffect(() => {
-    setRows(undefined);
-    setError(null);
-    api<VendorAccuracy[]>('GET', `/api/receipt-reports/vendor-accuracy${warehouseId ? `?warehouseId=${warehouseId}` : ''}`).then(setRows).catch(setError);
-  }, [warehouseId]);
+  const query = useQuery({
+    queryKey: ['vendor-accuracy', warehouseId],
+    queryFn: () => api<VendorAccuracy[]>('GET', `/api/receipt-reports/vendor-accuracy${warehouseId ? `?warehouseId=${warehouseId}` : ''}`),
+  });
+  const rows = query.data;
+  const error = query.error;
   const csv = () => {
     const head = 'vendor,month,shipments,shipments as expected,lines,lines as expected,line accuracy %,units expected,units received,short,over,damaged,not on ASN\n';
     const body = (rows ?? []).map((r) => [r.vendorName.includes(',') ? `"${r.vendorName}"` : r.vendorName, r.month, r.shipments, r.shipmentsAsExpected, r.lines, r.linesAsExpected,

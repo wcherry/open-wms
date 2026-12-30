@@ -69,7 +69,7 @@ Progress: Group B is done (design.md §16.1–§16.10); the steps and as-built n
 | **Inventory moves and transfers** | ✅ | P1 | Done (B2, design.md §16.5): moves by lot, pallet or location with the putaway checks, move tasks, transfers between warehouses on shipping and receiving loads, and mobile Move screens. |
 | **Replenishment (min/max pick faces)** | ✅ | P1 | Done (B6, design.md §16.6): pick faces with min/max, REPLENISH tasks from reserve by FEFO, urgent refills on a short pick, allocation preferring faces. Demand-based replenishment is still open (KI-82). |
 | **Inventory adjustments with reason codes** | 🆕 | P1 | Damage, found, lost, expired: an adjustment with a reason and an approval threshold, posted to history and sent to the ERP. Cycle-count acceptance becomes one kind of adjustment. |
-| **Holds, quarantine and QC** | 🟡 | P1 | Lots have statuses (EXPIRED, REMOVED), but there is no hold. Infor supports holds by lot, location or license plate, plus inbound QC sampling. Add holds with a reason (allocation and picking skip held stock), QC-on-receipt sampling rules per item or vendor, and release or reject. |
+| **Holds, quarantine and QC** | ✅ | P1 | Done (B4, design.md §16.4). Lots have statuses (EXPIRED, REMOVED), but there is no hold. Infor supports holds by lot, location or license plate, plus inbound QC sampling. Add holds with a reason (allocation and picking skip held stock), QC-on-receipt sampling rules per item or vendor, and release or reject. |
 | **Units of measure and packaging** | ✅ | P1 | Done (design.md §16.2). Items have one quantity unit. Add an each/inner/case/pallet hierarchy with conversions, GTINs per level, and receive/pick in any level. |
 | **Serial number tracking** | ✅ | P2 | Done (B8, design.md §16.8): FULL and OUTBOUND tracking, serials required at receipt, split moves and picks, SHIPPED on ship, lookup to the customer, serial counts. Packing, returns and handheld capture at receipt are still open (KI-85). |
 | **License plates (LPN) and containers** | ✅ | P2 | Done (B7, design.md §16.7): container types, cases and totes nested on pallets, SSCC-18 LPNs; receive, put away, move and hold a pallet of cases with one scan. Full-container picks and LPN labels are still open (KI-83). |
@@ -93,7 +93,7 @@ Planned: `roadmaps/group-d-dock-yard-inbound.md` (decisions made 2026-12-14). D1
 | Feature | Status | Pri | What other systems do / what to build |
 |---|---|---|---|
 | **Dock appointment scheduling** | ✅ | P1 | Done (design.md §19.1): dock directions, hours and closures, availability, booking by staff or by carriers in their own portal (invited carrier accounts), gate check-in matching with early/on time/late, exception 26 APPOINTMENT_NO_SHOW, on-time and dock-use reports. Before: Manhattan lists appointment scheduling with guard check-in; 3PL systems offer carrier/vendor time windows. Add appointment slots per dock and window (capacity rules), booking by staff or by carriers through a portal link, gate check-in matching the appointment, and on-time/late tracking (it can feed the existing dock rules). |
-| **Yard management** | 🆕 | P2 | Track where trailers sit in the yard (spots), yard moves (spot → door) as tasks, dwell time, and empty/loaded state. The gate check-in already records the trailer. |
+| **Yard management** | ✅ | P2 | Done (D3, design.md §19.3). Track where trailers sit in the yard (spots), yard moves (spot → door) as tasks, dwell time, and empty/loaded state. The gate check-in already records the trailer. |
 | **Inbound receipt with discrepancies** | 🟡 | P2 | Receiving checks pallets one by one. Add an overage/shortage/damage report against the ASN at load completion, with photos, sent back to the vendor/ERP. |
 | **Receiving labels on arrival** | 🟡 | P3 | Print LPN labels for unlabeled pallets at receipt (label printing exists for loads). |
 
@@ -153,14 +153,14 @@ Planned: `roadmaps/group-i-hardware-automation.md` (decisions made 2026-12-14; o
 Planned: `roadmaps/group-j-platform.md` (decisions made 2026-12-14; one PR).
 
 These come from the open items left by Phases 2–3 rather than from other systems:
-- Postgres port (KI-60; plan in design.md §15.10).
+- Postgres port (KI-60; plan in design.md §15.10). 🟡 Groundwork only (J7, design.md §24.7).
 - Webhook retries with backoff (KI-56). ✅ (A6, design.md §17.5); retention remains, in Group J's J1.
-- ID token signature check through JWKS (KI-53).
-- Real mobile push through FCM/APNs (KI-45).
-- History and delivery retention (KI-48, KI-56).
-- A tenant admin API (KI-54).
-- Immediate role revocation (KI-55).
-- Moving the remaining pages to generated types and React Query (KI-59).
+- ID token signature check through JWKS (KI-53). ✅ (Group J, design.md §24).
+- Real mobile push through FCM/APNs (KI-45). ✅ (Group J, design.md §24).
+- History and delivery retention (KI-48, KI-56). ✅ (Group J, design.md §24).
+- A tenant admin API (KI-54). ✅ (Group J, design.md §24).
+- Immediate role revocation (KI-55). ✅ (Group J, design.md §24).
+- Moving the remaining pages to generated types and React Query (KI-59). ✅ (Group J, design.md §24).
 
 ## K. End-to-end testing
 

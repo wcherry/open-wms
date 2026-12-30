@@ -6,6 +6,7 @@ pub mod domain;
 pub mod rbac;
 pub mod api_keys;
 pub mod users;
+pub mod sessions;
 
 use log::{info, warn};
 
@@ -50,32 +51,64 @@ fn token_cookie<'a>(value: String, max_age: ActixWebDuration, app_state: &AppSta
         .finish()
 }
 
-/// Issues a token for the user: as the `token` cookie (for the web app) and in the body
-/// (for the mobile app and other API clients, which send it as a bearer token).
-pub(crate) async fn login_response(mut user: User, app_state: &AppState) -> Result<HttpResponse, Error> {
+/// Which kind of client is signing in: a handheld (it names its device) or the web app.
+pub(crate) fn client_of(req: &actix_web::HttpRequest) -> (&'static str, Option<String>) {
+    match req.headers().get("x-device-id").and_then(|v| v.to_str().ok()).map(str::trim).filter(|v| !v.is_empty()) {
+        Some(device) => (sessions::MOBILE, Some(device.to_string())),
+        None => (sessions::WEB, None),
+    }
+}
+
+/// Signs the user in: starts a session (a refresh token family) and answers with its first
+/// access and refresh tokens (design.md §24.1).
+pub(crate) async fn login_response(user: User, app_state: &AppState, client: &str, device_id: Option<&str>) -> Result<HttpResponse, Error> {
+    let family = uuid::Uuid::new_v4().simple().to_string();
+    let mut conn = app_state.pool.acquire().await.map_err(internal)?;
+    let refresh = sessions::issue(&mut conn, app_state, user.id, &family, client, device_id).await.map_err(internal)?;
+    drop(conn);
+    info!("User {} logged in to tenant {}", user.username, app_state.tenant);
+    session_response(user, app_state, refresh, family, client, client == sessions::WEB).await
+}
+
+/// The answer to a sign-in or a refresh: a new access token for the user's current role, as the
+/// `token` cookie and in the body, and the refresh token, as an HttpOnly cookie for the web app
+/// (`web_cookie`) or in the body for other clients.
+pub(crate) async fn session_response(mut user: User, app_state: &AppState, refresh: String, family: String, client: &str, web_cookie: bool) -> Result<HttpResponse, Error> {
     let config = &app_state.config;
     let now = Utc::now();
+    let minutes = sessions::access_minutes(app_state);
     let claims = TokenClaims {
         sub: user.id.to_string(),
         role: user.role.clone(),
         tenant_id: app_state.tenant.clone(),
         iat: now.timestamp() as usize,
-        exp: (now + Duration::minutes(config.jwt_expires_in_min)).timestamp() as usize,
+        exp: (now + Duration::minutes(minutes)).timestamp() as usize,
+        typ: dto::ACCESS_TOKEN.to_string(),
+        sid: family,
     };
     let key = EncodingKey::from_secret(config.jwt_secret.as_ref()).map_err(internal)?;
     let token = encode(&Header::default(), &claims, &key).map_err(internal)?;
 
-    let cookie = token_cookie(token.clone(), ActixWebDuration::minutes(config.jwt_maxage_min), app_state);
+    // The access cookie outlives the token, so an expired one still names the tenant when the
+    // app refreshes.
+    let lifetime = sessions::refresh_lifetime(app_state, client);
+    let cookie_age = ActixWebDuration::seconds(lifetime.num_seconds());
     user.password = None;
-    info!("User {} logged in to tenant {}", user.username, app_state.tenant);
     let caller = AuthenticatedUser { user_id: user.id, role: user.role.clone(), api_key_id: None };
     let permissions = rbac::effective_permissions(&caller, &app_state.pool).await?;
-    Ok(HttpResponse::Ok().cookie(cookie).json(LoginResponseDto {
+    let mut response = HttpResponse::Ok();
+    response.cookie(token_cookie(token.clone(), cookie_age, app_state));
+    if web_cookie {
+        response.cookie(sessions::refresh_cookie(refresh.clone(), cookie_age, app_state));
+    }
+    Ok(response.json(LoginResponseDto {
         status: String::from("success"),
         token,
         user,
         permissions,
         tenant: app_state.tenant.clone(),
+        refresh_token: (!web_cookie).then_some(refresh),
+        expires_in: minutes * 60,
     }))
 }
 
@@ -141,6 +174,7 @@ pub async fn register_user_handler(
 )]
 #[post("/login")]
 async fn login_user_handler(
+    req: actix_web::HttpRequest,
     app_state: web::Data<AppState>,
     web::Json(body): web::Json<LoginRequestDto>,
 ) -> Result<HttpResponse, Error> {
@@ -165,7 +199,8 @@ async fn login_user_handler(
 
     let user = user.expect("verified a password, so the user exists");
     events::record(&app_state, Some(user.id), events::LOGIN, false, None).await.map_err(internal)?;
-    login_response(user, &app_state).await
+    let (client, device) = client_of(&req);
+    login_response(user, &app_state, client, device.as_deref()).await
 }
 
 ///
@@ -210,26 +245,38 @@ async fn pin_login_handler(
 
     let (user, _) = found.expect("verified a PIN, so the badge exists");
     events::record(&app_state, Some(user.id), events::LOGIN, true, Some(device)).await.map_err(internal)?;
-    login_response(user, &app_state).await
+    login_response(user, &app_state, sessions::MOBILE, Some(device)).await
 }
 
 ///
-/// Log out: clears the login cookie.
+/// Log out: ends this sign-in (its refresh tokens) and clears the cookies.
 ///
 #[utoipa::path(
     get,
     tag = "Authentication",
     path = "/api/logout",
     responses(
-        (status = 200, description = "Logged out; the token cookie is cleared"),
+        (status = 200, description = "Logged out; the session ends and the cookies are cleared"),
         (status = 401, description = "Not logged in"),
     )
 )]
 #[get("/logout")]
-async fn logout_handler(_: jwt_auth::AuthenticatedUser, app_state: web::Data<AppState>) -> Result<HttpResponse, Error> {
-    let cookie = token_cookie(String::new(), ActixWebDuration::ZERO, &app_state);
+async fn logout_handler(req: actix_web::HttpRequest, user: jwt_auth::AuthenticatedUser, app_state: web::Data<AppState>) -> Result<HttpResponse, Error> {
+    if let Some(sid) = jwt_auth::session_of(&req, &app_state) {
+        let mut conn = app_state.pool.acquire().await.map_err(internal)?;
+        sessions::revoke_family(&mut conn, &sid, sessions::reason::LOGOUT).await.map_err(internal)?;
+    } else if let Some(cookie) = req.cookie(sessions::REFRESH_COOKIE) {
+        sqlx::query("UPDATE refresh_tokens SET revoked_at = CURRENT_TIMESTAMP, revoked_reason = ? WHERE token_hash = ? AND user_id = ? AND revoked_at IS NULL")
+            .bind(sessions::reason::LOGOUT)
+            .bind(sessions::hash(cookie.value()))
+            .bind(user.user_id)
+            .execute(&app_state.pool)
+            .await
+            .map_err(internal)?;
+    }
     Ok(HttpResponse::Ok()
-        .cookie(cookie)
+        .cookie(token_cookie(String::new(), ActixWebDuration::ZERO, &app_state))
+        .cookie(sessions::refresh_cookie(String::new(), ActixWebDuration::ZERO, &app_state))
         .json(json!({"status": "success"})))
 }
 
@@ -351,6 +398,7 @@ pub async fn put_me(
 )]
 #[put("/me/password")]
 pub async fn put_my_password(
+    req: actix_web::HttpRequest,
     web::Json(body): web::Json<dto::PasswordChangeDto>,
     auth_user: AuthenticatedUser,
     app: web::Data<AppState>,
@@ -382,6 +430,16 @@ pub async fn put_my_password(
         .await
         .map_err(internal)?;
     events::record(&app, Some(id), events::PASSWORD_CHANGE, false, None).await.map_err(internal)?;
+    // Every other sign-in ends; this one keeps going.
+    let mut conn = app.pool.acquire().await.map_err(internal)?;
+    let keep = jwt_auth::session_of(&req, &app).unwrap_or_default();
+    sqlx::query("UPDATE refresh_tokens SET revoked_at = CURRENT_TIMESTAMP, revoked_reason = ? WHERE user_id = ? AND family_id <> ? AND revoked_at IS NULL")
+        .bind(sessions::reason::PASSWORD_CHANGED)
+        .bind(id)
+        .bind(keep)
+        .execute(&mut *conn)
+        .await
+        .map_err(internal)?;
     info!("User {id} changed their password");
     Ok(HttpResponse::Ok().json(crate::dto::CreateResponseDto { id, message: "Password changed".to_string() }))
 }
@@ -450,7 +508,9 @@ pub async fn put_user_role(
     if changed == 0 {
         return Err(ServiceError::NotFound(format!("User {id}")).into());
     }
-    Ok(HttpResponse::Ok().json(crate::dto::CreateResponseDto { id, message: format!("Role set to {role}; it applies from the user's next login") }))
+    sessions::revoke_user_now(&app.pool, id, sessions::reason::ROLE_CHANGED).await.map_err(internal)?;
+    let minutes = sessions::access_minutes(&app);
+    Ok(HttpResponse::Ok().json(crate::dto::CreateResponseDto { id, message: format!("Role set to {role}; the user signs in again within {minutes} minutes") }))
 }
 
 ///
@@ -519,5 +579,7 @@ pub fn configure(conf: &mut web::ServiceConfig) {
         .service(register_user_handler)
         .service(login_user_handler)
         .service(pin_login_handler)
-        .service(logout_handler);
+        .service(logout_handler)
+        .service(sessions::post_refresh)
+        .service(sessions::post_logout_everywhere);
 }

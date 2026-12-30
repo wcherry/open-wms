@@ -1,5 +1,7 @@
 import { useAppTheme } from './theme';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useWarehouses } from './queries';
 import { useSearchParams } from 'react-router';
 import {
   Alert, Box, Button, FormControl, FormControlLabel, Switch, InputLabel, MenuItem, Paper, Select, Stack, Tab, Table, TableBody, TableCell, TableHead,
@@ -9,7 +11,7 @@ import PrintIcon from '@mui/icons-material/Print';
 import DownloadIcon from '@mui/icons-material/Download';
 import { useAuth } from './auth';
 import type { Permission } from './api-types';
-import { Load, Manifest, ManifestAddress, Pallet, Storage, Valuation, Warehouse, WorkerSummary } from './schema';
+import type { Load, Manifest, ManifestAddress, PalletDto as Pallet, Storage, Valuation, Warehouse, WorkerSummary } from './api-types';
 import { api, errorMessage } from './service';
 import { formatShortDate, formatShortDateTime } from './helper';
 import BarCode from './components/BarCode';
@@ -71,16 +73,18 @@ function Labels({ warehouses, loads }: { warehouses: Warehouse[], loads: Load[] 
   const [kind, setKind] = useState<LabelKind>('pallets');
   const [warehouseId, setWarehouseId] = useState<number | null>(null);
   const [loadId, setLoadId] = useState(0);
-  const [pallets, setPallets] = useState<Pallet[]>([]);
-  const [locations, setLocations] = useState<Storage[]>([]);
-  const [workers, setWorkers] = useState<WorkerSummary[]>([]);
-
-  useEffect(() => { if (loadId) api('GET', `/api/loads/${loadId}/pallets`).then(setPallets).catch(() => setPallets([])); }, [loadId]);
-  useEffect(() => {
-    if (!warehouseId) return;
-    if (kind === 'locations') api('GET', `/api/warehouses/${warehouseId}/storage`).then(setLocations).catch(() => setLocations([]));
-    if (kind === 'badges') api('GET', `/api/warehouses/${warehouseId}/workers`).then(setWorkers).catch(() => setWorkers([]));
-  }, [kind, warehouseId]);
+  const pallets = useQuery({
+    queryKey: ['load-pallets', loadId], enabled: kind === 'pallets' && !!loadId,
+    queryFn: () => api<Pallet[]>('GET', `/api/loads/${loadId}/pallets`),
+  }).data ?? [];
+  const locations = useQuery({
+    queryKey: ['storage', warehouseId], enabled: kind === 'locations' && !!warehouseId,
+    queryFn: () => api<Storage[]>('GET', `/api/warehouses/${warehouseId}/storage`),
+  }).data ?? [];
+  const workers = useQuery({
+    queryKey: ['warehouse-workers', warehouseId], enabled: kind === 'badges' && !!warehouseId,
+    queryFn: () => api<WorkerSummary[]>('GET', `/api/warehouses/${warehouseId}/workers`),
+  }).data ?? [];
 
   const labels: React.ReactNode[] = kind === 'pallets'
     ? pallets.map((p) => (
@@ -137,13 +141,11 @@ function Labels({ warehouses, loads }: { warehouses: Warehouse[], loads: Load[] 
 function ValuationReport() {
   const [warehouseId, setWarehouseId] = useState<number | null>(null);
   const [byLot, setByLot] = useState(false);
-  const [valuation, setValuation] = useState<Valuation | null>(null);
-  const [error, setError] = useState<unknown>(null);
+  const [actionError, setError] = useState<unknown>(null);
   const query = `warehouseId=${warehouseId ?? 0}&byLot=${byLot}`;
-
-  useEffect(() => {
-    api<Valuation>('GET', `/api/reports/inventory-valuation?${query}`).then((v) => { setValuation(v); setError(null); }).catch(setError);
-  }, [query]);
+  const valuationQuery = useQuery({ queryKey: ['inventory-valuation', query], queryFn: () => api<Valuation>('GET', `/api/reports/inventory-valuation?${query}`) });
+  const valuation = valuationQuery.data ?? null;
+  const error = actionError ?? valuationQuery.error;
 
   return (
     <>
@@ -201,17 +203,13 @@ export function ReturnsReport() {
   const [start, setStart] = useState(first);
   const [end, setEnd] = useState(today);
   const [groupBy, setGroupBy] = useState<string>('reason');
-  const [rows, setRows] = useState<ReturnsReportRow[] | undefined>(undefined);
-  const [vendors, setVendors] = useState<VendorReturnsReport | null>(null);
-  const [error, setError] = useState<unknown>(null);
+  const [actionError, setError] = useState<unknown>(null);
   const query = `warehouseId=${warehouseId ?? 0}&from=${start}&to=${end}`;
-  useEffect(() => {
-    setRows(undefined);
-    Promise.all([
-      api<ReturnsReportRow[]>('GET', `/api/reports/returns?${query}&groupBy=${groupBy}`),
-      api<VendorReturnsReport>('GET', `/api/reports/vendor-returns?${query}`),
-    ]).then(([r, v]) => { setRows(r); setVendors(v); setError(null); }).catch(setError);
-  }, [query, groupBy]);
+  const rowsQuery = useQuery({ queryKey: ['returns-report', query, groupBy], queryFn: () => api<ReturnsReportRow[]>('GET', `/api/reports/returns?${query}&groupBy=${groupBy}`) });
+  const vendorsQuery = useQuery({ queryKey: ['vendor-returns-report', query], queryFn: () => api<VendorReturnsReport>('GET', `/api/reports/vendor-returns?${query}`) });
+  const rows = rowsQuery.data;
+  const vendors = vendorsQuery.data ?? null;
+  const error = actionError ?? rowsQuery.error ?? vendorsQuery.error;
   return (
     <>
       <Stack direction="row" spacing={2} className="no-print" sx={{ mb: 2, flexWrap: 'wrap', rowGap: 1 }}>
@@ -257,14 +255,12 @@ export function CogsReport() {
   const [warehouseId, setWarehouseId] = useState<number | null>(null);
   const [start, setStart] = useState(first);
   const [end, setEnd] = useState(today);
-  const [report, setReport] = useState<CostOfGoodsShipped | null>(null);
-  const [error, setError] = useState<unknown>(null);
+  const [actionError, setError] = useState<unknown>(null);
   const wid = warehouseId ?? 0;
   const query = `warehouseId=${wid}&startDate=${start}&endDate=${end}`;
-
-  useEffect(() => {
-    api<CostOfGoodsShipped>('GET', `/api/reports/cost-of-goods-shipped?${query}`).then((r) => { setReport(r); setError(null); }).catch(setError);
-  }, [query]);
+  const reportQuery = useQuery({ queryKey: ['cost-of-goods-shipped', query], queryFn: () => api<CostOfGoodsShipped>('GET', `/api/reports/cost-of-goods-shipped?${query}`) });
+  const report = reportQuery.data ?? null;
+  const error = actionError ?? reportQuery.error;
 
   // The total goes last, in bold; the columns don't sort so it stays there.
   const rows: CogsRow[] | undefined = report ? (report.rows.length > 0
@@ -393,20 +389,15 @@ export function ManifestView({ manifest }: { manifest: Manifest }) {
 function ManifestReport({ loads, initialLoadId, initialFormat }: { loads: Load[], initialLoadId: number, initialFormat: string }) {
   const [loadId, setLoadId] = useState(initialLoadId);
   const [format, setFormat] = useState(initialFormat === 'vics' ? 'vics' : 'simple');
-  const [manifest, setManifest] = useState<Manifest | null>(null);
-  const [bol, setBol] = useState<BillOfLading | null>(null);
-  const [error, setError] = useState('');
+  const [actionError, setError] = useState('');
   const shipping = loads.find((l) => l.id === loadId)?.type !== 'RECEIVING';
   const vics = format === 'vics' && shipping;
-
-  useEffect(() => {
-    setManifest(null);
-    setBol(null);
-    setError('');
-    if (!loadId) return;
-    if (vics) api<BillOfLading>('GET', `/api/loads/${loadId}/bol`).then(setBol).catch((e) => setError(errorMessage(e)));
-    else api<Manifest>('GET', `/api/loads/${loadId}/manifest`).then(setManifest).catch((e) => setError(errorMessage(e)));
-  }, [loadId, vics]);
+  const bolQuery = useQuery({ queryKey: ['bol', loadId], enabled: !!loadId && vics, queryFn: () => api<BillOfLading>('GET', `/api/loads/${loadId}/bol`) });
+  const manifestQuery = useQuery({ queryKey: ['manifest', loadId], enabled: !!loadId && !vics, queryFn: () => api<Manifest>('GET', `/api/loads/${loadId}/manifest`) });
+  const bol = vics ? bolQuery.data ?? null : null;
+  const manifest = vics ? null : manifestQuery.data ?? null;
+  const loadError = vics ? bolQuery.error : manifestQuery.error;
+  const error = actionError || (loadId && loadError ? errorMessage(loadError) : '');
 
   return (
     <>
@@ -450,13 +441,8 @@ export default function ReportsPage() {
   const allowed = (t: TabId) => !TAB_NEEDS[t] || can(TAB_NEEDS[t]!);
   const asked = params.get('tab') ?? '';
   const tab: TabId = (TABS as readonly string[]).includes(asked) && allowed(asked as TabId) ? asked as TabId : 'library';
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [loads, setLoads] = useState<Load[]>([]);
-
-  useEffect(() => {
-    api('GET', '/api/warehouses').then(setWarehouses).catch(() => setWarehouses([]));
-    api('GET', '/api/loads').then(setLoads).catch(() => setLoads([]));
-  }, []);
+  const warehouses = useWarehouses().data ?? [];
+  const loads = useQuery({ queryKey: ['loads'], queryFn: () => api<Load[]>('GET', '/api/loads') }).data ?? [];
 
   return (
     <Page>

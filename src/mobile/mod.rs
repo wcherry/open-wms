@@ -24,7 +24,7 @@ use service::{find_worker_info, update_worker_timecard, find_worker_shifts};
     tag = "Mobile",
     path = "/api/mobile/worker",    
     responses(
-        (status = 200, description = "Successfully returned info for worker profile mobile"),
+        (status = 200, body = crate::mobile::domain::MobileWorker, description = "The signed-in worker's profile and current shift"),
     ),
 )]
 #[get("/mobile/worker")]
@@ -52,7 +52,7 @@ pub async fn get_mobile_worker(
         ("daysMax"=i64,Query, description="Max days to return (default 7)"),
     ),
     responses(
-        (status = 200, description = "Successfully returned shifts for worker"),
+        (status = 200, body = Vec<crate::mobile::domain::MobileShift>, description = "The worker's shifts in the next `daysMax` days"),
     ),
 )]
 #[get("/mobile/worker/shifts")]

@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Autocomplete, Button, Stack, TextField, Typography } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
-import { AuthUser, Dictionary, Worker, WorkerSummary } from './schema';
+import type { User as AuthUser, Worker, WorkerSummary } from './api-types';
+
+/** Settings by warehouse, then by name. */
+type Dictionary<T> = Record<string, T>;
 import { api } from './service';
 import { formatPhoneNumberLive, getDict } from './helper';
 import { useAuth } from './auth';

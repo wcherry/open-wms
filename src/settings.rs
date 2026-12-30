@@ -10,7 +10,12 @@ use sqlx::{query, query_as, query_scalar};
 use utoipa::ToSchema;
 
 /// Settings whose value is a whole number of minutes, days or attempts.
-const NUMBER_SETTINGS: [&str; 21] = [
+const NUMBER_SETTINGS: [&str; 26] = [
+    "push_max_attempts",
+    "archive_run_hour",
+    "oidc_discovery_cache_minutes",
+    "access_token_minutes",
+    "refresh_web_hours",
     "kpi_cache_seconds",
     "report_attachment_max_mb",
     "reporting_requests_per_minute",

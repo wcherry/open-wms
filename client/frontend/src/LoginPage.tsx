@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { TextField, Button, Card, CardContent, Grid, CardHeader, Divider, Alert, Link, Stack } from '@mui/material';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AuthUser } from './schema';
+import type { User as AuthUser } from './api-types';
 import { api } from './service';
 import { useAuth } from './auth';
 import type { LoginResponseDto, MeDto, SsoConfig } from './api-types';

@@ -1,7 +1,7 @@
 /** Admin → Users: add users, edit them, change roles, disable and enable, set a new password and lift a lockout (design.md §15.2). Needs MANAGE_USERS. */
 import React from 'react';
 import { Button, FormControlLabel, IconButton, MenuItem, Select, Stack, Switch, TextField, Tooltip, Typography } from '@mui/material';
-import { Block, Edit, LockOpen, LockReset, PersonAdd, CheckCircleOutlined } from '@mui/icons-material';
+import { Block, Edit, LockOpen, LockReset, Logout, PersonAdd, CheckCircleOutlined } from '@mui/icons-material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from './service';
 import { MIN_PASSWORD_LENGTH, useAuth } from './auth';
@@ -111,9 +111,10 @@ export default function UsersPage() {
   const setActive = (u: UserAccount, active: boolean) =>
     action.mutate({ method: 'PUT', url: `/api/users/${u.id}/active`, body: { active } });
   const unlock = (u: UserAccount) => action.mutate({ method: 'POST', url: `/api/users/${u.id}/unlock` });
+  const logoutEverywhere = (u: UserAccount) => action.mutate({ method: 'POST', url: `/api/users/${u.id}/logout-everywhere` });
   const disable = async (u: UserAccount) => {
     if (await confirm({ title: `Disable ${u.username}?`, confirmLabel: 'Disable', cancelLabel: 'Cancel',
-      body: "They are logged out at once and can't log in by password, badge or single sign-on. API keys they created stop working. You can enable them again later." })) {
+      body: "They are logged out within a few minutes and can't log in by password, badge or single sign-on. API keys they created stop working. You can enable them again later." })) {
       setActive(u, false);
     }
   };
@@ -167,6 +168,11 @@ export default function UsersPage() {
                 <Tooltip title="Set a new password">
                   <IconButton aria-label={`Set a new password for ${u.username}`} onClick={() => setOpen({ kind: 'password', user: u })}><LockReset /></IconButton>
                 </Tooltip>
+                {u.active && !self && (
+                  <Tooltip title="Log out on every device">
+                    <IconButton aria-label={`Log ${u.username} out everywhere`} onClick={() => logoutEverywhere(u)} disabled={action.isPending}><Logout /></IconButton>
+                  </Tooltip>
+                )}
                 {u.locked && u.active && (
                   <Tooltip title="Unlock (after too many failed logins)">
                     <IconButton aria-label={`Unlock ${u.username}`} onClick={() => unlock(u)} disabled={action.isPending}><LockOpen /></IconButton>

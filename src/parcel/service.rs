@@ -325,9 +325,9 @@ pub async fn quote(app: &AppState, carton_id: i64, user_id: i64) -> FlowResult<R
         .bind(carton_id)
         .execute(&mut *trans)
         .await?;
-    let id = query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO parcel_shipments (warehouse_id, carton_id, order_id, provider, provider_shipment_id, status, rates, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, 'RATED', ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, 'RATED', ?, ?, ?) RETURNING id",
     )
     .bind(c.warehouse_id)
     .bind(carton_id)
@@ -337,9 +337,9 @@ pub async fn quote(app: &AppState, carton_id: i64, user_id: i64) -> FlowResult<R
     .bind(serde_json::to_string(&q.rates).expect("rates serialize"))
     .bind(user_id)
     .bind(user_id)
-    .execute(&mut *trans)
+    .fetch_one(&mut *trans)
     .await?
-    .last_insert_rowid();
+    ;
     trans.commit().await?;
 
     Ok(RateQuote {

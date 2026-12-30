@@ -1,9 +1,12 @@
 use serde::{Deserialize, Serialize};
 use sqlx::prelude::FromRow;
+use utoipa::ToSchema;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Pallet {
+    /// Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+    #[schema(value_type = i64)]
     pub id: Option<i64>,
     pub scan_code: String,
     pub load_id: Option<i64>,
@@ -20,9 +23,11 @@ pub struct Pallet {
     pub active: Option<bool>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Load {
+    /// Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+    #[schema(value_type = i64)]
     pub id: Option<i64>,
     #[serde(rename = "type")]
     pub load_type: String,
@@ -96,9 +101,11 @@ pub mod lot_status {
     pub const IN_STOCK_SQL: &str = "status NOT IN ('SHIPPED', 'EXPIRED', 'REMOVED')";
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Lot {
+    /// Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+    #[schema(value_type = i64)]
     pub id: Option<i64>,
     pub status: String,
     pub warehouse_id: Option<i64>,

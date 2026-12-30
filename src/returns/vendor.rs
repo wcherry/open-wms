@@ -334,9 +334,9 @@ pub async fn create(conn: &mut SqliteConnection, dto: &VendorReturnDto, user_id:
         };
         lines.push((line.lot_id, sku, qty, reason, candidate.and_then(|c| c.source_ref.clone()), note));
     }
-    let id = query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO vendor_returns (warehouse_id, rtv_number, vendor_id, vendor_rma_number, carrier_id, ship_date, status, note, created_by, updated_by)
-         VALUES (?, 'RTV-NEW-' || hex(randomblob(8)), ?, ?, ?, ?, 'DRAFT', ?, ?, ?)",
+         VALUES (?, 'RTV-NEW-' || hex(randomblob(8)), ?, ?, ?, ?, 'DRAFT', ?, ?, ?) RETURNING id",
     )
     .bind(dto.warehouse_id)
     .bind(dto.vendor_id)
@@ -346,9 +346,9 @@ pub async fn create(conn: &mut SqliteConnection, dto: &VendorReturnDto, user_id:
     .bind(clean(dto.note.as_deref(), 512, "The note")?)
     .bind(user_id)
     .bind(user_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid();
+    ;
     query("UPDATE vendor_returns SET rtv_number = printf('RTV-%05d', id) WHERE id = ?").bind(id).execute(&mut *conn).await?;
     for (lot, sku, qty, reason, source, note) in lines {
         query("INSERT INTO vendor_return_lines (vendor_return_id, lot_id, sku, qty, reason, source_ref, note, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
@@ -403,10 +403,10 @@ pub async fn change_status(conn: &mut SqliteConnection, id: i64, dto: &VendorRet
 /// DRAFT → PICKING: a shipping load with a line and a pick for exactly each named lot.
 async fn start_picking(conn: &mut SqliteConnection, v: &VendorReturn, user: &AuthenticatedUser) -> FlowResult<()> {
     let address: Option<i64> = query_scalar::<_, Option<i64>>("SELECT address_id FROM companies WHERE id = ?").bind(v.vendor_id).fetch_optional(&mut *conn).await?.flatten();
-    let load_id = query(
+    let load_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO loads (load_type, status, warehouse_id, reference_number, expected_delivery, vendor_return_id, carrier_company_id, customer_address_id,
             created_by, updated_by)
-         VALUES ('SHIPPING', 'SCHEDULED', ?, ?, COALESCE(?, CURRENT_TIMESTAMP), ?, ?, ?, ?, ?)",
+         VALUES ('SHIPPING', 'SCHEDULED', ?, ?, COALESCE(?, CURRENT_TIMESTAMP), ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(v.warehouse_id)
     .bind(&v.rtv_number)
@@ -416,34 +416,34 @@ async fn start_picking(conn: &mut SqliteConnection, v: &VendorReturn, user: &Aut
     .bind(address)
     .bind(user.user_id)
     .bind(user.user_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid();
+    ;
     for line in &v.lines {
         let (lot_qty, lot_status): (i64, String) = query_as("SELECT item_qty, status FROM lots WHERE id = ?").bind(line.lot_id).fetch_one(&mut *conn).await?;
         let free = lot_qty - crate::moves::service::reserved_qty(&mut *conn, line.lot_id, None).await?;
         if !["RECEIVED", "STORED"].contains(&lot_status.as_str()) || line.qty > free {
             return Err(FlowError::Conflict(format!("Lot {} no longer has {} free to send back ({free})", line.lot_id, line.qty)));
         }
-        let load_line = query("INSERT INTO load_lines (load_id, sku, qty, created_by, updated_by) VALUES (?, ?, ?, ?, ?)")
+        let load_line = sqlx::query_scalar::<_, i64>("INSERT INTO load_lines (load_id, sku, qty, created_by, updated_by) VALUES (?, ?, ?, ?, ?) RETURNING id")
             .bind(load_id)
             .bind(&line.sku)
             .bind(line.qty)
             .bind(user.user_id)
             .bind(user.user_id)
-            .execute(&mut *conn)
+            .fetch_one(&mut *conn)
             .await?
-            .last_insert_rowid();
-        let pick = query("INSERT INTO picks (load_id, load_line_id, lot_id, qty, status, created_by, updated_by) VALUES (?, ?, ?, ?, 'PENDING', ?, ?)")
+            ;
+        let pick = sqlx::query_scalar::<_, i64>("INSERT INTO picks (load_id, load_line_id, lot_id, qty, status, created_by, updated_by) VALUES (?, ?, ?, ?, 'PENDING', ?, ?) RETURNING id")
             .bind(load_id)
             .bind(load_line)
             .bind(line.lot_id)
             .bind(line.qty)
             .bind(user.user_id)
             .bind(user.user_id)
-            .execute(&mut *conn)
+            .fetch_one(&mut *conn)
             .await?
-            .last_insert_rowid();
+            ;
         query("UPDATE vendor_return_lines SET pick_id = ? WHERE id = ?").bind(pick).bind(line.id).execute(&mut *conn).await?;
     }
     query("UPDATE loads SET status = 'PICKING' WHERE id = ?").bind(load_id).execute(&mut *conn).await?;

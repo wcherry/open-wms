@@ -2,7 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:mobile/device_settings.dart';
-import 'package:mobile/model.dart';
+import 'package:mobile/api_models.dart' show ScannedPallet;
+import 'package:mobile/api_views.dart';
 import 'package:mobile/screens/receive_screen.dart';
 import 'package:mobile/screens/report_issue_screen.dart';
 import 'package:mobile/service.dart';
@@ -22,15 +23,15 @@ void main() {
       ],
       'storage': null,
     });
-    expect(pallet.nextStep, PalletStep.putaway);
+    expect(pallet.step, PalletStep.putaway);
     expect(pallet.lots.single.itemQty, 40);
     expect(pallet.storage, isNull);
 
     final stored = ScannedPallet.fromJson({
-      'id': 12, 'scanCode': 'P', 'loadId': 9, 'loadType': 'RECEIVING', 'loadStatus': 'COMPLETED', 'nextStep': 'NONE',
-      'storage': {'id': 1, 'name': 'Fresh Veggies', 'scanCode': '123-123-123', 'capacity': 4, 'occupied': 3, 'temperature': 36},
+      'id': 12, 'scanCode': 'P', 'loadId': 9, 'loadType': 'RECEIVING', 'loadStatus': 'COMPLETED', 'nextStep': 'NONE', 'lots': [],
+      'storage': {'id': 1, 'name': 'Fresh Veggies', 'scanCode': '123-123-123', 'capacity': 4, 'occupied': 3, 'temperature': 36, 'warehouseId': 1},
     });
-    expect(stored.nextStep, PalletStep.none);
+    expect(stored.step, PalletStep.none);
     expect(stored.lots, isEmpty);
     expect(stored.storage!.temperature, 36.0);
   });

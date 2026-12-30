@@ -1832,6 +1832,7 @@ dependencies = [
  "actix-rt",
  "actix-web",
  "argon2",
+ "aws-lc-rs",
  "base64 0.22.1",
  "chrono",
  "chrono-tz",

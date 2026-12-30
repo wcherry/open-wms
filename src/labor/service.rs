@@ -499,16 +499,16 @@ pub async fn start_activity(conn: &mut SqliteConnection, user: &crate::auth::jwt
         floor::pause(conn, id, user).await?;
     }
     let note = dto.note.as_ref().map(|n| n.trim().chars().take(255).collect::<String>()).filter(|n| !n.is_empty());
-    let id = query("INSERT INTO indirect_activities (user_id, warehouse_id, activity, note, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)")
+    let id = sqlx::query_scalar::<_, i64>("INSERT INTO indirect_activities (user_id, warehouse_id, activity, note, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING id")
         .bind(user.user_id)
         .bind(warehouse_id)
         .bind(&a)
         .bind(&note)
         .bind(user.user_id)
         .bind(user.user_id)
-        .execute(&mut *conn)
+        .fetch_one(&mut *conn)
         .await?
-        .last_insert_rowid();
+        ;
     back_at_work(conn, user.user_id, Some(id)).await?;
     find_activity(conn, id).await
 }
@@ -533,9 +533,9 @@ pub async fn end_activity(conn: &mut SqliteConnection, id: i64, user_id: i64, ma
 /// Records time already spent as an indirect activity (from the WORKER_IDLE exception).
 pub async fn record_activity(conn: &mut SqliteConnection, user_id: i64, warehouse_id: i64, a: &str, from: DateTime<Utc>, note: &str, by: i64) -> FlowResult<i64> {
     let a = activity(a)?;
-    Ok(query(
+    Ok(sqlx::query_scalar::<_, i64>(
         "INSERT INTO indirect_activities (user_id, warehouse_id, activity, started_at, ended_at, note, created_by, updated_by)
-         VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?) RETURNING id",
     )
     .bind(user_id)
     .bind(warehouse_id)
@@ -544,9 +544,9 @@ pub async fn record_activity(conn: &mut SqliteConnection, user_id: i64, warehous
     .bind(note)
     .bind(by)
     .bind(by)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid())
+    )
 }
 
 // ------------------------------------------------------------------------------ idle workers

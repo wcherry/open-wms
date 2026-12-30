@@ -263,6 +263,8 @@ pub enum ExceptionLevel {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Exception {
+    /// Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+    #[schema(value_type = i64)]
     pub id: Option<i64>,
     pub status: String,
     pub message: String,

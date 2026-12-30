@@ -9,7 +9,7 @@ import IntegrationsPage from './IntegrationsPage';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router';
 import ExceptionsPage from './ExceptionsPage';
 import InventoryPage from './InventoryPage';
-import { AuthUser } from './schema';
+import type { User as AuthUser } from './api-types';
 import ShipRecvPage from './ShipRecvPage';
 import LoginPage from './LoginPage';
 import LandingPage from './LandingPage';
@@ -56,6 +56,7 @@ import LoadSchedulePage from './LoadSchedulePage';
 import DockSchedulePage from './DockSchedulePage';
 import YardPage from './YardPage';
 import CarrierPortal from './CarrierPortal';
+import PlatformPage from './PlatformPage';
 import InvitePage from './InvitePage';
 
 function Shell() {
@@ -74,6 +75,8 @@ function Shell() {
   }
   const page = (element: React.ReactNode) => <RequireAuth>{element}</RequireAuth>;
   const only = (anyOf: Permission[], element: React.ReactNode) => <RequirePermission anyOf={anyOf}>{element}</RequirePermission>;
+
+  if (pathname === '/platform' || pathname.startsWith('/platform/')) return <PlatformPage />;
 
   if (carrier && !onLoginPage) {
     return (

@@ -305,10 +305,10 @@ pub async fn request_in(app: &AppState, conn: &mut SqliteConnection, dto: &Adjus
         app.get_setting_as_i64_or_default(lot.warehouse_id, "adjustment_approval_units", 100),
         app.get_setting_as_i64_or_default(lot.warehouse_id, "adjustment_approval_value", 1000),
     );
-    let id = query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO adjustments (warehouse_id, lot_id, sku, storage_id, qty_before, qty_delta, unit_cost, reason_code, note, status, ref_type, ref_id,
             requested_by, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_APPROVAL', ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING_APPROVAL', ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(lot.warehouse_id)
     .bind(dto.lot_id)
@@ -324,9 +324,9 @@ pub async fn request_in(app: &AppState, conn: &mut SqliteConnection, dto: &Adjus
     .bind(user_id)
     .bind(user_id)
     .bind(user_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid();
+    ;
     if pending {
         // The stock must allow it now too; it is checked again when approved.
         if lot.item_qty + dto.qty_delta < lot.allocated || !["RECEIVED", "STORED"].contains(&lot.status.as_str()) {
@@ -436,12 +436,12 @@ pub async fn record_posted(
     if qty_delta == 0 {
         return Ok(None);
     }
-    let id = query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO adjustments (warehouse_id, lot_id, sku, storage_id, qty_before, qty_delta, qty_after, unit_cost, reason_code, status,
             ref_type, ref_id, requested_by, decided_by, decided_at, posted_at, created_by, updated_by)
          SELECT l.warehouse_id, l.id, l.sku, ?, ?, ?, ?, (SELECT c.unit_cost FROM lot_costs_v c WHERE c.lot_id = l.id), ?, 'POSTED',
             ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?
-         FROM lots l LEFT JOIN items i ON i.sku = l.sku AND i.active WHERE l.id = ?",
+         FROM lots l LEFT JOIN items i ON i.sku = l.sku AND i.active WHERE l.id = ? RETURNING id",
     )
     .bind(storage_id)
     .bind(qty_before)
@@ -455,9 +455,9 @@ pub async fn record_posted(
     .bind(user_id)
     .bind(user_id)
     .bind(lot_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid();
+    ;
     Ok(Some(id))
 }
 

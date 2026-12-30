@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Box, Button, Stack, TextField } from '@mui/material';
 import { useQueryClient } from '@tanstack/react-query';
 import type { MeDto } from './api-types';
-import { api } from './service';
+import { api, errorMessage } from './service';
 import { MIN_PASSWORD_LENGTH, useAuth } from './auth';
 import { useHasAppearance } from './theme';
 import { AppearanceControls } from './AppearanceMenu';
@@ -113,6 +113,30 @@ function PasswordForm() {
   );
 }
 
+/** Ends every sign-in of the user, on every device; this one included. */
+function SessionsForm() {
+  const { session } = useAuth();
+  const notify = useNotify();
+  const [busy, setBusy] = React.useState(false);
+  const run = async () => {
+    if (!session) return;
+    setBusy(true);
+    try {
+      const done = await api<{ message: string }>('POST', `/api/users/${session.user.id}/logout-everywhere`);
+      notify(done.message);
+    } catch (err) {
+      notify.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Box>
+      <Button variant="outlined" onClick={run} disabled={busy}>Log out everywhere</Button>
+    </Box>
+  );
+}
+
 /** The logged-in user's own settings: name and email, password, and appearance. */
 export default function AccountSettingsPage() {
   const hasAppearance = useHasAppearance();
@@ -125,6 +149,9 @@ export default function AccountSettingsPage() {
         </Section>
         <Section title="Password" subtitle="You stay logged in on this device after changing it.">
           <PasswordForm />
+        </Section>
+        <Section title="Sessions" subtitle="Ends your sign-ins on every browser and handheld, this one included, within a few minutes.">
+          <SessionsForm />
         </Section>
         {hasAppearance && (
           <Section title="Appearance" subtitle="Saved in this browser.">

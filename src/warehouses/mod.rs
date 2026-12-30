@@ -23,7 +23,7 @@ pub use dto::*;
     tag = "Warehouse",
     path = "/api/warehouses/{warehouse_id}",    
     responses(
-        (status = 200, description = "Successfully returned a warehouse")
+        (status = 200, body = crate::warehouses::WarehouseDto, description = "The warehouse; `embed=address` adds its address")
     ),
 )]
 #[get("/warehouses/{warehouse_id:[0-9]+}")]

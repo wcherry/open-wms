@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, MenuItem, Select, Stack, TextField, Typography } from '@mui/material';
-import { Allocation, HistoryEntry, Load, LoadLine, Pallet, Pick, StorageLocation } from './schema';
+import type { Allocation, HistoryEntry, Load, LoadLine, PalletDto as Pallet, Pick, StorageLocation } from './api-types';
 import { api, errorMessage } from './service';
 import { ExtraPanel, ReceiptReportView, ReceivePanel } from './ReceiptParts';
 import { LabelDialog } from './LabelParts';
@@ -35,10 +36,17 @@ function palletStep(pallet: Pallet): 'RECEIVE' | 'PUTAWAY' | 'STORED' | 'EMPTY' 
 export default function LoadDetailsModal({ value, show, onClose, onChanged }: LoadDetailsModalProps) {
   const notify = useNotify();
   const confirm = useConfirm();
-  const [load, setLoad] = useState<Load | undefined>(value);
-  const [pallets, setPallets] = useState<Pallet[]>([]);
-  const [lines, setLines] = useState<LoadLine[]>([]);
-  const [picks, setPicks] = useState<Pick[]>([]);
+  const queryClient = useQueryClient();
+  const id = value?.id;
+  const active = show && !!value;
+  const loadQuery = useQuery({ queryKey: ['load', id], enabled: active, queryFn: () => api<Load>('GET', `/api/loads/${id}`) });
+  const load: Load | undefined = loadQuery.data ?? value;
+  const shippingLoad = active && load?.type === 'SHIPPING';
+  const pallets = useQuery({ queryKey: ['load', id, 'pallets'], enabled: active, queryFn: () => api<Pallet[]>('GET', `/api/loads/${id}/pallets`) }).data ?? [];
+  const linesQuery = useQuery({ queryKey: ['load', id, 'lines'], enabled: shippingLoad, queryFn: () => api<LoadLine[]>('GET', `/api/loads/${id}/lines`) });
+  const picksQuery = useQuery({ queryKey: ['load', id, 'picks'], enabled: shippingLoad, queryFn: () => api<Pick[]>('GET', `/api/loads/${id}/picks`) });
+  const lines = linesQuery.data ?? [];
+  const picks = picksQuery.data ?? [];
   const [shortages, setShortages] = useState<Allocation['shortages']>([]);
   const [error, setError] = useState('');
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
@@ -53,33 +61,16 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged }: Lo
   const [extra, setExtra] = useState(false);
   // Labelling a pallet that arrived without a usable bar code (design.md §19.4)
   const [labelling, setLabelling] = useState<Pallet | null>(null);
-  const [vendors, setVendors] = useState<{ id: number, name: string }[]>([]);
+  const vendors = useQuery({
+    queryKey: ['companies', 'VENDOR'], enabled: active && value?.type === 'RECEIVING',
+    queryFn: () => api<{ id: number, name: string }[]>('GET', '/api/companies?type=VENDOR'),
+  }).data ?? [];
 
-  const refresh = useCallback(async () => {
-    if (!value) return;
-    try {
-      const [fresh, palletList] = await Promise.all([
-        api<Load>('GET', `/api/loads/${value.id}`),
-        api<Pallet[]>('GET', `/api/loads/${value.id}/pallets`),
-      ]);
-      setLoad(fresh);
-      setPallets(palletList);
-      if (fresh.type === 'SHIPPING') {
-        const [lineList, pickList] = await Promise.all([
-          api<LoadLine[]>('GET', `/api/loads/${value.id}/lines`),
-          api<Pick[]>('GET', `/api/loads/${value.id}/picks`),
-        ]);
-        setLines(lineList);
-        setPicks(pickList);
-      }
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }, [value]);
+  /** Reloads the load and everything on it. */
+  const refresh = useCallback(() => queryClient.invalidateQueries({ queryKey: ['load', id] }), [queryClient, id]);
 
   useEffect(() => {
     if (show && value) {
-      setLoad(value);
       setError('');
       setShortages([]);
       setPutaway(null);
@@ -87,9 +78,6 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged }: Lo
       setExtra(false);
       setHistory(null);
       refresh();
-      if (value.type === 'RECEIVING') {
-        api<{ id: number, name: string }[]>('GET', '/api/companies?type=VENDOR').then((c) => setVendors(c ?? [])).catch(() => setVendors([]));
-      }
     }
   }, [show, value, refresh]);
 
@@ -222,10 +210,10 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged }: Lo
           ]} />
         </Box>
 
-        {load.nextStatuses?.length > 0 && (
+        {(load.nextStatuses ?? []).length > 0 && (
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
             <Typography variant="body2" sx={{ mr: 1 }}>Move to:</Typography>
-            {load.nextStatuses.map((status) => (
+            {(load.nextStatuses ?? []).map((status) => (
               <Button key={status} size="small" disabled={busy} variant={status === 'CANCELLED' ? 'outlined' : 'contained'}
                 color={status === 'CANCELLED' ? 'error' : 'primary'} onClick={() => moveTo(status)}>
                 {humanizeTitle(status)}
@@ -234,7 +222,7 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged }: Lo
           </Stack>
         )}
 
-        <ErrorAlert error={error || null} onClose={() => setError('')} sx={{ mb: 2 }} />
+        <ErrorAlert error={error || loadQuery.error || null} onClose={() => setError('')} sx={{ mb: 2 }} />
 
         {receiving && (
           <ReceivePanel key={receiving.id} load={load} pallet={receiving} onDone={received} onCancel={() => setReceiving(null)} />
@@ -298,7 +286,7 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged }: Lo
         )}
 
         <Section plain title="Pallets" actions={load.type !== 'SHIPPING' && open && !extra && <Button size="small" disabled={busy} onClick={() => setExtra(true)}>Unexpected item</Button>}>
-          <DataTable label="Pallets" rowKey={(p) => p.id} rows={pallets} empty="No pallets yet."
+          <DataTable label="Pallets" rowKey={(p) => p.id ?? p.scanCode} rows={pallets} empty="No pallets yet."
             columns={[
               { id: 'scanCode', header: 'Pallet' },
               { id: 'lots', header: 'Lots', cell: (p) => (p.lots ?? []).map((l) => `${l.itemQty} × ${l.sku}`).join(', ') },
@@ -317,7 +305,7 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged }: Lo
             } : undefined} />
         </Section>
 
-        {labelling && <LabelDialog loadId={load.id} pallet={labelling} onClose={() => setLabelling(null)} onLabelled={() => refresh()} />}
+        {labelling && <LabelDialog loadId={load.id} pallet={{ id: labelling.id!, scanCode: labelling.scanCode }} onClose={() => setLabelling(null)} onLabelled={() => refresh()} />}
 
         <Box sx={{ mt: 2 }}>
         <Section plain title="History" actions={history == null && (

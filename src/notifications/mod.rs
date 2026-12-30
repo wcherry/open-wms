@@ -11,7 +11,7 @@ use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, FlowError};
 use crate::dto::CreateResponseDto;
 
-pub use service::{exception_raised, NotificationFeed, Subscription, SubscriptionDto};
+pub use service::{exception_raised, Notification, NotificationFeed, Subscription, SubscriptionDto};
 pub use service::is_webhook_url;
 pub use service::is_email;
 pub(crate) use service::{send_email, send_email_with};
@@ -100,7 +100,7 @@ pub async fn post_subscription(
     user: AuthenticatedUser,
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
-    let id = add_subscription(&body, &user, &app_state.pool).await?;
+    let id = add_subscription(&body, &user, &app_state.pool, app_state.config.allow_private_webhooks).await?;
     Ok(HttpResponse::Ok().json(CreateResponseDto { id, message: "Subscribed".to_string() }))
 }
 

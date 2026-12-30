@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { Button } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
-import { Storage } from './schema';
+import type { Storage } from './api-types';
 import { api } from './service';
 import Page from './components/Page';
 import StorageDetailsModal from './StorageDetailsModal';

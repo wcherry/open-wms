@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { useWarehouses } from './queries';
 import { Button, Stack, TextField, Typography } from '@mui/material';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CycleCount, CycleCountDetail, Storage, Warehouse } from './schema';
+import type { CycleCount, CycleCountLine, Storage, Warehouse } from './api-types';
+
+/** A count with its lines (the server flattens the count into the object). */
+type CycleCountDetail = CycleCount & { lines: CycleCountLine[] };
 import { api } from './service';
 import Page from './components/Page';
 import { UnitSelect } from './ItemUnits';
@@ -166,7 +170,7 @@ export default function CycleCountsPage() {
   const [status, setStatus] = useState<string | null>('PENDING');
   const [scheduling, setScheduling] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
-  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => api<Warehouse[]>('GET', '/api/warehouses') });
+  const warehouses = useWarehouses();
   const counts = useQuery({
     queryKey: ['cycle-counts', warehouseId, status],
     queryFn: () => api<CycleCount[]>('GET', `/api/cycle-counts?warehouseId=${warehouseId ?? 0}${status ? `&status=${status}` : ''}`),

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, List, ListItem, ListItemButton, ListItemText, TextField, Typography } from '@mui/material';
-import { Exception, ExceptionCodeInfo, ResolveAction } from './schema';
+import type { Exception, ExceptionCodeInfo, ResolveAction } from './api-types';
 import { api } from './service';
 import { DateTime, DetailDialog, ErrorAlert, StatusChip, humanize } from './ui';
 
@@ -19,7 +20,6 @@ interface ExceptionsDetailsModalProps {
  * resolves the exception.
  */
 export default function ExceptionsDetailsModal({ value, onSubmit, onCancel, show, codes = [] }: ExceptionsDetailsModalProps) {
-  const [actions, setActions] = useState<ResolveAction[]>([]);
   const [selected, setSelected] = useState(-1);
   const [note, setNote] = useState('');
   const [error, setError] = useState<unknown>(null);
@@ -29,11 +29,13 @@ export default function ExceptionsDetailsModal({ value, onSubmit, onCancel, show
     setSelected(-1);
     setNote('');
     setError(null);
-    setActions([]);
-    if (show && value) {
-      api<ResolveAction[]>('GET', `/api/exceptions/${value.id}/actions`).then(setActions).catch(setError);
-    }
   }, [show, value]);
+  const actionsQuery = useQuery({
+    queryKey: ['exception-actions', value?.id],
+    enabled: show && !!value,
+    queryFn: () => api<ResolveAction[]>('GET', `/api/exceptions/${value!.id}/actions`),
+  });
+  const actions = actionsQuery.data ?? [];
 
   if (!value) return null;
   const code = codes.find((c) => c.code === value.code);
@@ -86,7 +88,7 @@ export default function ExceptionsDetailsModal({ value, onSubmit, onCancel, show
       ) : (
         <Alert severity="info">This exception is {humanize(value.status)}.</Alert>
       )}
-      <ErrorAlert error={error} onClose={() => setError(null)} sx={{ mt: 2 }} />
+      <ErrorAlert error={error ?? actionsQuery.error} onClose={() => setError(null)} sx={{ mt: 2 }} />
     </DetailDialog>
   );
 }

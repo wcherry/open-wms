@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api_models.dart' show AdjustmentReason;
-import '../model.dart';
+import 'package:mobile/api_models.dart' show ScannedPallet, LotDto;
 import '../service.dart';
 
 /// Adjusts stock with a reason (design.md §16.3): scan the pallet, choose the lot, add or
@@ -20,7 +20,7 @@ class _AdjustScreenState extends State<AdjustScreen> {
   final qty = TextEditingController();
   final note = TextEditingController();
   ScannedPallet? pallet;
-  PalletLot? lot;
+  LotDto? lot;
   List<AdjustmentReason> reasons = [];
   bool remove = true;
   String? reason;

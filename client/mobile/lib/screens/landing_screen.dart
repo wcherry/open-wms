@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:mobile/model.dart';
+import 'package:mobile/api_models.dart' show MobileWorker, MobileShift;
 import 'package:mobile/service.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile/components/notifications_card.dart';
@@ -20,8 +20,8 @@ class _LandingScreenState extends State<LandingScreen> {
 
   late Service service;
 
-  WorkerInfo? workerInfo;
-  List<Shift> shifts = [];
+  MobileWorker? workerInfo;
+  List<MobileShift> shifts = [];
   bool clockIn = true; 
   
   @override

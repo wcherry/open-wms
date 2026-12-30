@@ -20,7 +20,35 @@ pub fn spec() -> Value {
 }
 
 fn schemas(spec: &Value) -> BTreeMap<String, Value> {
-    spec["components"]["schemas"].as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default()
+    let raw: BTreeMap<String, Value> =
+        spec["components"]["schemas"].as_object().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
+    raw.iter().map(|(k, v)| (k.clone(), merge_all_of(v, &raw, 0))).collect()
+}
+
+/// A schema made of several parts (`allOf`, how utoipa writes `#[serde(flatten)]`) as one object
+/// with every part's properties, so the clients get one type with all the fields.
+fn merge_all_of(schema: &Value, all: &BTreeMap<String, Value>, depth: usize) -> Value {
+    let Some(parts) = schema["allOf"].as_array().filter(|a| a.len() > 1) else { return schema.clone() };
+    let mut properties = serde_json::Map::new();
+    let mut required: Vec<Value> = vec![];
+    for part in parts {
+        let part = match ref_name(part).and_then(|n| all.get(n)) {
+            Some(target) if depth < 8 => merge_all_of(target, all, depth + 1),
+            Some(_) => continue,
+            None => part.clone(),
+        };
+        if let Some(p) = part["properties"].as_object() {
+            properties.extend(p.iter().map(|(k, v)| (k.clone(), v.clone())));
+        }
+        if let Some(r) = part["required"].as_array() {
+            required.extend(r.iter().filter(|v| !required.contains(v)).cloned().collect::<Vec<_>>());
+        }
+    }
+    let mut merged = serde_json::json!({"type": "object", "properties": properties, "required": required});
+    if let Some(d) = schema.get("description") {
+        merged["description"] = d.clone();
+    }
+    merged
 }
 
 fn ref_name(schema: &Value) -> Option<&str> {
@@ -271,9 +299,12 @@ pub fn dart(spec: &Value) -> String {
             writeln!(out, "        {field}: {conv},").unwrap();
         }
         out.push_str("      );\n");
+        // A null field is left out: the server reads a missing field as null.
         out.push_str("\n  Map<String, dynamic> toJson() => {\n");
         for (json, field, t, nullable, _) in &fields {
-            writeln!(out, "        '{json}': {},", dart_to(t, field, *nullable && !matches!(t, DartType::Dynamic))).unwrap();
+            let optional = *nullable && !matches!(t, DartType::Dynamic);
+            let guard = if *nullable { format!("if ({field} != null) ") } else { String::new() };
+            writeln!(out, "        {guard}'{json}': {},", dart_to(t, field, optional)).unwrap();
         }
         out.push_str("      };\n}\n");
     }

@@ -299,6 +299,10 @@ async fn a_carrier_user_is_refused_every_staff_route() {
         if crate::auth::jwt_auth::carrier_may_call(path) {
             continue;
         }
+        // The platform console has its own sign-in, which refuses every tenant token (tests::tenants).
+        if path.starts_with("/api/platform/") {
+            continue;
+        }
         let uri = path.split('/').map(|p| if p.starts_with('{') { "1" } else { p }).collect::<Vec<_>>().join("/");
         for method in ops.as_object().unwrap().keys() {
             let req = match method.as_str() {

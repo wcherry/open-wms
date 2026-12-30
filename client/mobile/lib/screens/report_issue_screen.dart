@@ -60,7 +60,6 @@ class _ReportIssueScreenState extends State<ReportIssueScreen> {
     try {
       final worker = await widget.service.getMobileWorkerInfo();
       final warehouseId = worker.defaultWarehouseId;
-      if (warehouseId == null) throw Exception('Your worker record has no warehouse');
       final id = await widget.service.createMaintenanceIssue(
           warehouseId: warehouseId, issueType: issueType, priority: priority, description: description.text.trim());
       if (photo != null) await widget.service.uploadPhoto(id, photo!, photoType);

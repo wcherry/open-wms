@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api_models.dart' show MoveTask;
-import '../model.dart';
+import 'package:mobile/api_models.dart' show ScannedPallet, LotDto;
 import '../service.dart';
 
 /// Moves stock at once (design.md §16.5): scan the pallet, choose the lot, scan where it goes.
@@ -21,7 +21,7 @@ class _MoveScreenState extends State<MoveScreen> {
   final to = TextEditingController();
   final toPallet = TextEditingController();
   ScannedPallet? pallet;
-  PalletLot? lot;
+  LotDto? lot;
   String? error;
   /// Recalls in force on the chosen lot: it may only go to quarantine (design.md §18.4).
   String? recallWarning;
@@ -35,7 +35,7 @@ class _MoveScreenState extends State<MoveScreen> {
     super.dispose();
   }
 
-  void _choose(PalletLot? l) {
+  void _choose(LotDto? l) {
     lot = l;
     recallWarning = null;
     qty.text = l == null ? '' : '${l.itemQty}';

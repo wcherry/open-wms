@@ -612,9 +612,9 @@ pub async fn book(conn: &mut SqliteConnection, app: &AppState, booker: Booker, d
     let dock = choose_dock(conn, app, warehouse_id, dto.dock_id, direction, dto.starts_at, end, None, &load_ids).await?;
     let carrier = booker.company().or_else(|| loads.iter().find_map(|l| l.carrier_company_id));
     let reference = text(&dto.reference, 64).or_else(|| Some(loads[0].reference_number.clone()).filter(|r| !r.is_empty()));
-    let id = query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO dock_appointments (warehouse_id, dock_id, direction, starts_at, ends_at, carrier_company_id, reference, contact_email, note, status, booked_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'BOOKED', ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'BOOKED', ?, ?) RETURNING id",
     )
     .bind(warehouse_id)
     .bind(dock.id)
@@ -627,9 +627,9 @@ pub async fn book(conn: &mut SqliteConnection, app: &AppState, booker: Booker, d
     .bind(text(&dto.note, 512))
     .bind(booker.user_id())
     .bind(booker.user_id())
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid();
+    ;
     for l in &load_ids {
         query("INSERT INTO appointment_loads (appointment_id, load_id) VALUES (?, ?)").bind(id).bind(l).execute(&mut *conn).await?;
     }
@@ -1219,16 +1219,16 @@ pub async fn add_closure(conn: &mut SqliteConnection, warehouse_id: i64, dto: &D
             return Err(FlowError::Invalid(format!("Dock {dock_id} isn't an active dock of warehouse {warehouse_id}")));
         }
     }
-    Ok(query("INSERT INTO dock_closures (warehouse_id, dock_id, starts_at, ends_at, reason, created_by) VALUES (?, ?, ?, ?, ?, ?)")
+    Ok(sqlx::query_scalar::<_, i64>("INSERT INTO dock_closures (warehouse_id, dock_id, starts_at, ends_at, reason, created_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING id")
         .bind(warehouse_id)
         .bind(dock_id)
         .bind(db_time(dto.starts_at))
         .bind(db_time(dto.ends_at))
         .bind(text(&dto.reason, 256))
         .bind(by)
-        .execute(&mut *conn)
+        .fetch_one(&mut *conn)
         .await?
-        .last_insert_rowid())
+        )
 }
 
 /// The local day `date` (YYYY-MM-DD) in the warehouse, or today there.

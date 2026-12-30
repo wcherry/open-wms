@@ -171,7 +171,7 @@ pub async fn post_dock(
     let warehouse_id = path.into_inner();
     require_warehouse(warehouse_id, &app_state.pool).await?;
     let name = validate_dock(warehouse_id, None, &body, &app_state.pool).await?;
-    let id = query("INSERT INTO docks (name, warehouse_id, map_x, map_y, map_width, map_height, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    let id = sqlx::query_scalar::<_, i64>("INSERT INTO docks (name, warehouse_id, map_x, map_y, map_width, map_height, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
         .bind(&name)
         .bind(warehouse_id)
         .bind(body.map_x)
@@ -180,10 +180,10 @@ pub async fn post_dock(
         .bind(body.map_height)
         .bind(user.user_id)
         .bind(user.user_id)
-        .execute(&app_state.pool)
+        .fetch_one(&app_state.pool)
         .await
         .map_err(FlowError::from)?
-        .last_insert_rowid();
+        ;
     info!("User {} added dock {} ({}) to warehouse {}", user.user_id, id, name, warehouse_id);
     Ok(HttpResponse::Ok().json(CreateResponseDto { id, message: "Created new dock".to_string() }))
 }

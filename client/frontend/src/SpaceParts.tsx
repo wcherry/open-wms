@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from './service';
 import { useAuth } from './auth';
 import type { AbcReport, SpaceDay, Utilization, VelocityPage, VelocityRow, VelocityRun } from './api-types';
-import type { Warehouse } from './schema';
+import type { Warehouse } from './api-types';
 import { DataTable, ErrorAlert, SearchField, SelectField, StatusChip, formatDateTime, formatMoney, humanize, type Column } from './ui';
 
 async function download(url: string, fileName: string) {

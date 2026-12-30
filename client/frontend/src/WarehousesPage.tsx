@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Button } from '@mui/material';
 import { useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { WarehouseSummary } from './schema';
+import type { WarehouseSummary } from './api-types';
 import { api } from './service';
 import WarehouseCreateModal from './WarehouseCreateModel';
 import Page from './components/Page';

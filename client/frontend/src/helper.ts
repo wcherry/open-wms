@@ -1,4 +1,7 @@
-import { Dictionary, Schedule } from "./schema";
+import type { Schedule } from './api-types';
+
+/** Settings by warehouse, then by name. */
+export type Dictionary<T> = Record<string, T>;
 import { formatDate, formatDateTime, formatTime } from "./locale";
 
 // Dates and times show in the warehouse's time zone (see locale.ts).

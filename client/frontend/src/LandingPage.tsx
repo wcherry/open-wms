@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { Button, Chip, Grid, List, ListItem, ListItemButton, ListItemText, Stack } from '@mui/material';
-import { AuthUser } from './schema';
+import type { User as AuthUser } from './api-types';
 import type { Dashboard } from './api-types';
 import { api, errorMessage } from './service';
 import Page from './components/Page';
@@ -28,23 +29,20 @@ export function taskDetail(d: Dashboard): string {
 export default function LandingPage({ user }: { user: AuthUser | null }) {
   const nav = useNavigate();
   const [warehouseId, setWarehouseId] = useState(0);
-  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
-  const [error, setError] = useState('');
 
   useEffect(() => {
     if (user == null) nav('/login');
   }, [user]);
 
-  useEffect(() => {
-    if (user == null) return;
-    let live = true;
-    const load = () => api<Dashboard>('GET', `/api/dashboard?warehouseId=${warehouseId}`)
-      .then((d) => { if (live) { setDashboard(d); setError(''); } })
-      .catch((e) => { if (live) setError(errorMessage(e)); });
-    load();
-    const timer = window.setInterval(load, REFRESH_MS);
-    return () => { live = false; window.clearInterval(timer); };
-  }, [user, warehouseId]);
+  const dashboardQuery = useQuery({
+    queryKey: ['dashboard', warehouseId],
+    enabled: user != null,
+    queryFn: () => api<Dashboard>('GET', `/api/dashboard?warehouseId=${warehouseId}`),
+    refetchInterval: REFRESH_MS,
+    placeholderData: (previous) => previous,
+  });
+  const dashboard = dashboardQuery.data ?? null;
+  const error = dashboardQuery.error ? errorMessage(dashboardQuery.error) : '';
 
   if (user == null) return null;
   const d = dashboard;

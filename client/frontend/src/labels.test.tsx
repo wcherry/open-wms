@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
+import { renderWithQuery } from './testing';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { LabelDialog, PalletLabelView, PrintLabelsDialog, toJsBarcode } from './LabelParts';
@@ -78,7 +79,7 @@ test('new containers print their LPN labels together', async () => {
     const id = Number(c.url.split('/')[3]);
     return label({ palletId: id, lpn: `L${id}`, sku: null, qty: 0, lines: [], lotCode: null, bestBy: null, barcodes: [{ data: `00L${id}`, text: `(00) L${id}`, gs1: true }] });
   });
-  render(<PrintLabelsDialog ids={[5, 6]} onClose={() => {}} />);
+  renderWithQuery(<PrintLabelsDialog ids={[5, 6]} onClose={() => {}} />);
   await waitFor(() => expect(screen.getAllByTestId('pallet-label')).toHaveLength(2));
   expect(calls.map((c) => c.url)).toEqual(['/api/pallets/5/label', '/api/pallets/6/label']);
   expect(screen.getByText('(00) L6')).toBeInTheDocument();

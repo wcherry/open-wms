@@ -607,11 +607,11 @@ pub async fn create_order(conn: &mut SqliteConnection, dto: &OrderDto, user_id: 
     let checked = check(conn, dto).await?;
     duplicate(conn, dto.warehouse_id, &checked.order_number, 0).await?;
     let t = &checked.text;
-    let id = query(
+    let id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO orders (warehouse_id, order_number, customer_company_id, customer_po, ship_to_name, ship_to_address1, ship_to_address2,
             ship_to_city, ship_to_state, ship_to_postal_code, ship_to_country, ship_to_phone, ship_to_email, service_level, notes,
             delivery_instructions, requested_ship_date, requested_delivery_date, priority, ship_method, carrier_company_id, status, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, ?) RETURNING id",
     )
     .bind(dto.warehouse_id)
     .bind(&checked.order_number)
@@ -636,9 +636,9 @@ pub async fn create_order(conn: &mut SqliteConnection, dto: &OrderDto, user_id: 
     .bind(dto.carrier_company_id)
     .bind(user_id)
     .bind(user_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid();
+    ;
     insert_lines(conn, id, &checked, user_id).await?;
     Ok(id)
 }

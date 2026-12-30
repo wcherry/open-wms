@@ -108,10 +108,29 @@ fn from_token(token: &str, state: &AppState) -> Result<AuthenticatedUser, ActixW
     let key = DecodingKey::from_secret(state.config.jwt_secret.as_ref())
         .map_err(|_| actix_web::error::ErrorInternalServerError("invalid JWT secret"))?;
     let claims = decode::<TokenClaims>(token, &key, &Validation::default()).map_err(|_| unauthorized("Invalid token"))?.claims;
+    // Only access tokens (design.md §24.1): older long-lived tokens are refused.
+    if claims.typ != super::dto::ACCESS_TOKEN {
+        return Err(unauthorized("Invalid token"));
+    }
     // A token is only good for the tenant that issued it.
     if crate::tenancy::normalize(&claims.tenant_id) != state.tenant {
         return Err(unauthorized("Invalid token"));
     }
     let user_id = claims.sub.parse::<i64>().map_err(|_| unauthorized("Invalid token"))?;
     Ok(AuthenticatedUser { user_id, role: claims.role, api_key_id: None })
+}
+
+/// The claims of the request's token, checked for signature and tenant but not expiry: who an
+/// expired session belonged to (for logging out, and to pick the tenant before a refresh).
+pub fn claims_ignoring_expiry(token: &str, secret: &str) -> Option<TokenClaims> {
+    let key = DecodingKey::from_secret(secret.as_ref()).ok()?;
+    let mut validation = Validation::default();
+    validation.validate_exp = false;
+    decode::<TokenClaims>(token, &key, &validation).ok().map(|d| d.claims)
+}
+
+/// The sign-in (refresh token family) of the request's access token, if any.
+pub fn session_of(req: &HttpRequest, state: &AppState) -> Option<String> {
+    let claims = claims_ignoring_expiry(&token_from_request(req)?, &state.config.jwt_secret)?;
+    (crate::tenancy::normalize(&claims.tenant_id) == state.tenant && !claims.sid.is_empty()).then_some(claims.sid)
 }

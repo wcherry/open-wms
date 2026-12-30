@@ -136,10 +136,10 @@ async fn insert_version(
 ) -> FlowResult<i64> {
     let number = next_version_number(warehouse_id, conn).await?;
     let published = status == PUBLISHED;
-    Ok(query(
+    Ok(sqlx::query_scalar::<_, i64>(
         "INSERT INTO layout_versions (warehouse_id, version, status, units, floor_width, floor_depth, clear_height, note, based_on,
             published_by, published_at, created_by, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN CURRENT_TIMESTAMP END, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN CURRENT_TIMESTAMP END, ?, ?) RETURNING id",
     )
     .bind(warehouse_id)
     .bind(number)
@@ -154,9 +154,9 @@ async fn insert_version(
     .bind(published)
     .bind(user_id)
     .bind(user_id)
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?
-    .last_insert_rowid())
+    )
 }
 
 fn check_units(units: &str) -> FlowResult<()> {
@@ -827,7 +827,7 @@ pub async fn create_template(warehouse_id: i64, dto: &LayoutTemplateDto, pool: &
     if taken {
         return Err(FlowError::Conflict(format!("There is already a template called {name}")));
     }
-    Ok(query("INSERT INTO layout_templates (warehouse_id, name, kind, width, depth, height, props, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    Ok(sqlx::query_scalar::<_, i64>("INSERT INTO layout_templates (warehouse_id, name, kind, width, depth, height, props, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
         .bind(warehouse_id)
         .bind(name)
         .bind(&dto.kind)
@@ -836,9 +836,9 @@ pub async fn create_template(warehouse_id: i64, dto: &LayoutTemplateDto, pool: &
         .bind(dto.height)
         .bind(props.to_string())
         .bind(user_id)
-        .execute(pool)
+        .fetch_one(pool)
         .await?
-        .last_insert_rowid())
+        )
 }
 
 pub async fn delete_template(id: i64, pool: &SqlitePool) -> FlowResult<()> {

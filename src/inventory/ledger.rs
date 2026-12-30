@@ -425,63 +425,82 @@ const TRANSACTION_SELECT: &str = "SELECT t.id, t.warehouse_id, t.txn_type, t.sku
         t.from_status, t.to_status, t.reason_code, t.ref_type, t.ref_id, t.note, t.unit_cost, t.extended_cost,
         strftime('%Y-%m-%dT%H:%M:%SZ', t.created_at) AS created_at, t.created_by,
         NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), '') AS created_by_name
-    FROM inventory_transactions t
+    FROM {table} t
     LEFT JOIN storage_space fs ON fs.id = t.from_storage_id
     LEFT JOIN storage_space ts ON ts.id = t.to_storage_id
     LEFT JOIN users u ON u.id = t.created_by";
 
+/// The filter as SQL conditions on `t` and their parameters.
+fn filter_sql(filter: &TransactionFilter) -> (String, Vec<crate::retention::Bind>) {
+    use crate::retention::Bind;
+    let mut conditions = vec!["(? = 0 OR t.warehouse_id = ?)".to_string()];
+    let mut binds = vec![Bind::Int(filter.warehouse_id), Bind::Int(filter.warehouse_id)];
+    if let Some(sku) = &filter.sku {
+        conditions.push("t.sku = ?".into());
+        binds.push(Bind::Text(sku.clone()));
+    }
+    if let Some(lot_id) = filter.lot_id {
+        conditions.push("t.lot_id = ?".into());
+        binds.push(Bind::Int(lot_id));
+    }
+    if let Some(txn_type) = &filter.txn_type {
+        conditions.push("t.txn_type = ?".into());
+        binds.push(Bind::Text(txn_type.clone()));
+    }
+    if let Some(from) = &filter.from {
+        conditions.push("t.created_at >= ?".into());
+        binds.push(Bind::Text(from.clone()));
+    }
+    if let Some(to) = &filter.to {
+        conditions.push(format!("t.created_at < {}", crate::sql::plus_one_day("?")));
+        binds.push(Bind::Text(to.clone()));
+    }
+    (conditions.join(" AND "), binds)
+}
+
+fn bind_all<'q, O>(mut q: sqlx::query::QueryAs<'q, sqlx::Sqlite, O, <sqlx::Sqlite as sqlx::Database>::Arguments>, binds: &[crate::retention::Bind]) -> sqlx::query::QueryAs<'q, sqlx::Sqlite, O, <sqlx::Sqlite as sqlx::Database>::Arguments> {
+    for b in binds {
+        q = match b {
+            crate::retention::Bind::Int(v) => q.bind(*v),
+            crate::retention::Bind::Text(v) => q.bind(v.clone()),
+        };
+    }
+    q
+}
+
 /// The ledger rows matching the filter, newest first, a page at a time; with the total count.
 pub async fn find_transactions(pool: &SqlitePool, filter: &TransactionFilter, page: i64, page_size: i64) -> Result<(Vec<InventoryTransaction>, i64), DbError> {
-    let mut conditions = vec!["(? = 0 OR t.warehouse_id = ?)".to_string()];
-    if filter.sku.is_some() {
-        conditions.push("t.sku = ?".into());
-    }
-    if filter.lot_id.is_some() {
-        conditions.push("t.lot_id = ?".into());
-    }
-    if filter.txn_type.is_some() {
-        conditions.push("t.txn_type = ?".into());
-    }
-    if filter.from.is_some() {
-        conditions.push("t.created_at >= ?".into());
-    }
-    if filter.to.is_some() {
-        conditions.push("t.created_at < datetime(?, '+1 day')".into());
-    }
-    let where_sql = conditions.join(" AND ");
-
-    macro_rules! bind_filter {
-        ($q:expr) => {{
-            let mut q = $q.bind(filter.warehouse_id).bind(filter.warehouse_id);
-            if let Some(sku) = &filter.sku {
-                q = q.bind(sku);
-            }
-            if let Some(lot_id) = filter.lot_id {
-                q = q.bind(lot_id);
-            }
-            if let Some(txn_type) = &filter.txn_type {
-                q = q.bind(txn_type);
-            }
-            if let Some(from) = &filter.from {
-                q = q.bind(from);
-            }
-            if let Some(to) = &filter.to {
-                q = q.bind(to);
-            }
-            q
-        }};
-    }
-
-    let total: (i64,) = bind_filter!(query_as(dyn_sql(format!("SELECT COUNT(*) FROM inventory_transactions t WHERE {where_sql}"))))
+    let (where_sql, binds) = filter_sql(filter);
+    let total: (i64,) = bind_all(query_as(dyn_sql(format!("SELECT COUNT(*) FROM inventory_transactions t WHERE {where_sql}"))), &binds)
         .fetch_one(pool)
         .await?;
-    let rows: Vec<InventoryTransaction> =
-        bind_filter!(query_as(dyn_sql(format!("{TRANSACTION_SELECT} WHERE {where_sql} ORDER BY t.id DESC LIMIT ? OFFSET ?"))))
-            .bind(page_size)
-            .bind(page.max(0) * page_size)
-            .fetch_all(pool)
-            .await?;
+    let select = TRANSACTION_SELECT.replace("{table}", "inventory_transactions");
+    let rows: Vec<InventoryTransaction> = bind_all(query_as(dyn_sql(format!("{select} WHERE {where_sql} ORDER BY t.id DESC LIMIT ? OFFSET ?"))), &binds)
+        .bind(page_size)
+        .bind(page.max(0) * page_size)
+        .fetch_all(pool)
+        .await?;
     Ok((rows, total.0))
+}
+
+/// The same, with the rows moved to the archive (design.md §24.3): slower, as every archive file
+/// of the tenant is read. At most `cap` rows are considered.
+pub async fn find_transactions_with_archive(app: &crate::common::AppState, filter: &TransactionFilter, page: i64, page_size: i64, cap: i64) -> Result<(Vec<InventoryTransaction>, i64), DbError> {
+    if crate::retention::archive_years(app).is_empty() {
+        return find_transactions(&app.pool, filter, page, page_size).await;
+    }
+    let (mut rows, live_total) = find_transactions(&app.pool, filter, 0, cap).await?;
+    let (where_sql, mut binds) = filter_sql(filter);
+    binds.push(crate::retention::Bind::Int(cap));
+    let archived: Vec<InventoryTransaction> =
+        crate::retention::read_archive(app, "inventory_transactions", &format!("{TRANSACTION_SELECT} WHERE {where_sql} ORDER BY t.id DESC LIMIT ?"), &binds)
+            .await
+            .map_err(DbError::from)?;
+    let total = live_total + archived.len() as i64;
+    rows.extend(archived);
+    rows.sort_by(|a, b| b.id.cmp(&a.id));
+    let start = (page.max(0) * page_size) as usize;
+    Ok((rows.into_iter().skip(start).take(page_size as usize).collect(), total))
 }
 
 /// A SKU's stock on hand in one warehouse, from the ledger and from the lots (they should match).
@@ -519,7 +538,8 @@ pub async fn sku_ledger(pool: &SqlitePool, sku: &str, warehouse_id: i64, limit: 
     .await?;
 
     let mut transactions: Vec<InventoryTransaction> = query_as(dyn_sql(format!(
-        "{TRANSACTION_SELECT} WHERE t.sku = ? AND (? = 0 OR t.warehouse_id = ?) ORDER BY t.id DESC LIMIT ?"
+        "{} WHERE t.sku = ? AND (? = 0 OR t.warehouse_id = ?) ORDER BY t.id DESC LIMIT ?",
+        TRANSACTION_SELECT.replace("{table}", "inventory_transactions")
     )))
     .bind(sku)
     .bind(warehouse_id)

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
+import { useWarehouses } from './queries';
 import {
   Button, ButtonBase, Chip, Menu, MenuItem, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography,
 } from '@mui/material';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
-import { WorkerSummary, Warehouse, Schedule } from './schema';
+import type { WorkerSummary, Warehouse, Schedule } from './api-types';
 import { api, errorMessage } from './service';
 import { calcThisWeekEndDate, calcThisWeekStartDate } from './helper';
 import Page from './components/Page';
@@ -40,7 +41,7 @@ export default function SchedulePage() {
   const [dragged, setDragged] = useState<Cell | null>(null);
   const selectedWarehouse = warehouseId ?? 0;
 
-  const warehouses = useQuery({ queryKey: ['warehouses'], queryFn: () => api<Warehouse[]>('GET', '/api/warehouses') });
+  const warehouses = useWarehouses();
   const workers = useQuery({
     queryKey: ['workers', selectedWarehouse],
     queryFn: () => api<WorkerSummary[]>('GET', `/api/warehouses/${selectedWarehouse}/workers`),

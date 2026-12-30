@@ -6,7 +6,7 @@
 import React, { useState } from 'react';
 import { Alert, Box, Button, Chip, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { WarehouseLayout } from './schema';
+import type { WarehouseLayout } from './api-types';
 import { api, errorMessage } from './service';
 import { localeSettings } from './locale';
 import { addDays, localToday } from './zonedTime';

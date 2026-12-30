@@ -37,29 +37,40 @@ const CHANGED_BY: &str = "LEFT JOIN users u ON u.id = h.updated_by";
     params(
         ("entity" = String, Path, description = "pallets, lots, loads or orders"),
         ("id" = i64, Path, description = "Id of the record"),
+        ("includeArchive" = Option<bool>, Query, description = "Also versions moved to the archive (design.md §24.3); needs MANAGE_SETTINGS, and is slower"),
     ),
     responses(
         (status = 200, body = Vec<HistoryEntry>, description = "Oldest first; `detail` summarises the other columns"),
         (status = 400, description = "Unknown entity"),
+        (status = 403, description = "includeArchive without MANAGE_SETTINGS"),
     ),
 )]
 #[get("/history/{entity}/{id}")]
-pub async fn get_history(path: web::Path<(String, i64)>, _user: AuthenticatedUser, app_state: web::Data<AppState>) -> Result<HttpResponse, Error> {
+pub async fn get_history(
+    path: web::Path<(String, i64)>,
+    web::Query(query): web::Query<std::collections::HashMap<String, String>>,
+    user: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
     let (entity, id) = path.into_inner();
+    let include_archive = query.get("includeArchive").is_some_and(|v| v == "true");
+    if include_archive {
+        crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageSettings)?;
+    }
     let select = match entity.as_str() {
         "pallets" => format!(
             "SELECT h.version_id, {OPERATION} AS operation, h.version_at, h.updated_by AS changed_by,
                 CASE WHEN u.id IS NULL THEN NULL ELSE u.first_name || ' ' || u.last_name END AS changed_by_name,
                 CASE WHEN h.active THEN 'ACTIVE' ELSE 'INACTIVE' END AS status, h.warehouse_id,
                 'scan code ' || COALESCE(h.scan_code, '-') || ', load ' || COALESCE(h.load_id, '-') AS detail
-             FROM pallets_history h {CHANGED_BY} WHERE h.id = ? ORDER BY h.version_id"
+             FROM {{table}} h {CHANGED_BY} WHERE h.id = ? ORDER BY h.version_id"
         ),
         "lots" => format!(
             "SELECT h.version_id, {OPERATION} AS operation, h.version_at, h.updated_by AS changed_by,
                 CASE WHEN u.id IS NULL THEN NULL ELSE u.first_name || ' ' || u.last_name END AS changed_by_name,
                 h.status, h.warehouse_id,
                 h.item_qty || ' × ' || h.sku || ', pallet ' || COALESCE(h.pallet_id, '-') || ', location ' || COALESCE(h.storage_id, '-') AS detail
-             FROM lots_history h {CHANGED_BY} WHERE h.id = ? ORDER BY h.version_id"
+             FROM {{table}} h {CHANGED_BY} WHERE h.id = ? ORDER BY h.version_id"
         ),
         "loads" => format!(
             "SELECT h.version_id, {OPERATION} AS operation, h.version_at, h.updated_by AS changed_by,
@@ -67,7 +78,7 @@ pub async fn get_history(path: web::Path<(String, i64)>, _user: AuthenticatedUse
                 h.status, h.warehouse_id,
                 'dock ' || COALESCE(h.dock_id, '-') || ', expected ' || COALESCE(h.expected_delivery, '-')
                     || COALESCE(', arrived ' || h.actual_delivery, '') || COALESCE(', completed ' || h.completed_at, '') AS detail
-             FROM loads_history h {CHANGED_BY} WHERE h.id = ? ORDER BY h.version_id"
+             FROM {{table}} h {CHANGED_BY} WHERE h.id = ? ORDER BY h.version_id"
         ),
         "orders" => format!(
             "SELECT h.version_id, {OPERATION} AS operation, h.version_at, h.updated_by AS changed_by,
@@ -75,11 +86,19 @@ pub async fn get_history(path: web::Path<(String, i64)>, _user: AuthenticatedUse
                 h.status, h.warehouse_id,
                 'order ' || h.order_number || ', priority ' || h.priority || COALESCE(', ship by ' || h.requested_ship_date, '')
                     || COALESCE(', hold: ' || h.hold_reason, '') AS detail
-             FROM orders_history h {CHANGED_BY} WHERE h.id = ? ORDER BY h.version_id"
+             FROM {{table}} h {CHANGED_BY} WHERE h.id = ? ORDER BY h.version_id"
         ),
         other => return Err(FlowError::Invalid(format!("Unknown entity {other}; use pallets, lots, loads or orders")).into()),
     };
-    let entries: Vec<HistoryEntry> = query_as(sqlx::AssertSqlSafe(select)).bind(id).fetch_all(&app_state.pool).await.map_err(FlowError::from)?;
+    let table = format!("{entity}_history");
+    let mut entries: Vec<HistoryEntry> = query_as(sqlx::AssertSqlSafe(select.replace("{table}", &table))).bind(id).fetch_all(&app_state.pool).await.map_err(FlowError::from)?;
+    if include_archive {
+        let archived: Vec<HistoryEntry> = crate::retention::read_archive(&app_state, &table, &select, &[crate::retention::Bind::Int(id)])
+            .await
+            .map_err(|e| crate::common::ServiceError::InternalServerError(e))?;
+        entries.extend(archived);
+        entries.sort_by_key(|e| e.version_id);
+    }
     Ok(HttpResponse::Ok().json(entries))
 }
 

@@ -82,10 +82,10 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 
 | # | Sev | Problem |
 |---|---|---|
-| 45 | P3 | Mobile "push" notifications are the in-app feed, polled every minute while the landing screen is open. Real push needs FCM/APNs device tokens and a provider account. |
-| 46 | P3 | Webhooks are limited to admins and don't follow redirects, but the server will still POST to any http(s) URL an admin enters, including internal addresses. Block private and loopback ranges before letting other roles add webhooks. Since Phase 3 this needs MANAGE_INTEGRATIONS, and the same applies to integration webhooks (§15.6). |
+| 45 | P3 | Mobile "push" notifications are the in-app feed, polled every minute while the landing screen is open. Real push needs FCM/APNs device tokens and a provider account. **Fixed (J5, design.md §24.5)**: FCM push, optional; the Firebase app plugin still needs the deployment's Firebase project. |
+| 46 | P3 | Webhooks are limited to admins and don't follow redirects, but the server will still POST to any http(s) URL an admin enters, including internal addresses. Block private and loopback ranges before letting other roles add webhooks. Since Phase 3 this needs MANAGE_INTEGRATIONS, and the same applies to integration webhooks (§15.6). **Fixed (J3, design.md §24.2).** |
 | 47 | P3 | Seed 9000's demo exceptions all used code 9, which now means DOCK_IDLE. **Fixed** (seed 9003 gives them codes 3, 4 and 0 from their messages). |
-| 48 | P3 | `pallets_history`, `lots_history` and `loads_history` grow with every write and have no retention or archiving. |
+| 48 | P3 | `pallets_history`, `lots_history` and `loads_history` grow with every write and have no retention or archiving. **Fixed (J1, design.md §24.3).** |
 | 49 | P3 | Inventory valuation uses one `unit_cost` per item: there is no FIFO or average costing by lot or receipt. **Fixed (B10, design.md §16.10).** |
 | 50 | P3 | The rule thresholds are evaluated on each engine pass (`POLLING_INTERVAL_MIN`, default 60), so a pallet not put away after 120 minutes may be reported up to an hour later. |
 
@@ -96,21 +96,21 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | # | Sev | Problem |
 |---|---|---|
 | 52 | P3 | Times are stored as UTC without a zone marker, and the web formats them in the global `time_zone`, not a warehouse's override. The mobile app formats in the device's zone. |
-| 53 | P3 | Single sign-on checks the ID token's issuer, audience, expiry and nonce but not its signature (it comes straight from the token endpoint over TLS, which OpenID Connect allows). There is no JWKS check, no single logout, and the provider's discovery document is fetched on every sign-in. |
-| 54 | P3 | Tenants are fixed at startup (`TENANTS`); adding one needs a restart and there is no tenant admin API. Each tenant has its own pool of up to `MAX_DB_CONNECTIONS`. |
-| 55 | P3 | A role change applies at the user's next login: the role is in the token, which lasts up to `JWT_EXPIRED_IN` (12 h). Revoking access now means deactivating the user. |
-| 56 | P3 | Integration webhooks are sent once, with no retry or backoff, and `integration_deliveries` has no retention. **Fixed for retries** (A6: `integration_outbox`, backoff, dead deliveries; design.md §17.5). Neither table has a retention period yet. |
+| 53 | P3 | Single sign-on checks the ID token's issuer, audience, expiry and nonce but not its signature (it comes straight from the token endpoint over TLS, which OpenID Connect allows). There is no JWKS check, no single logout, and the provider's discovery document is fetched on every sign-in. **Fixed (J3, design.md §24.2).** |
+| 54 | P3 | Tenants are fixed at startup (`TENANTS`); adding one needs a restart and there is no tenant admin API. Each tenant has its own pool of up to `MAX_DB_CONNECTIONS`. **Fixed (J6, design.md §24.6).** |
+| 55 | P3 | A role change applies at the user's next login: the role is in the token, which lasts up to `JWT_EXPIRED_IN` (12 h). Revoking access now means deactivating the user. **Fixed (J2, design.md §24.1).** |
+| 56 | P3 | Integration webhooks are sent once, with no retry or backoff, and `integration_deliveries` has no retention. **Fixed for retries** (A6: `integration_outbox`, backoff, dead deliveries; design.md §17.5). Neither table has a retention period yet. **Retention fixed too (J1, design.md §24.3).** |
 | 57 | P3 | The mobile offline queue covers receive and putaway only; clock in/out, maintenance reports and scans still need the network. A replayed answer is keyed by device and request id, not by user. |
 | 58 | P3 | "Get next task" hands out picks and counts, but the mobile app has no pick or count screen yet: they are done on the web. **Fixed for picks** (A3: the Pick screen, design.md §17.3). **Fixed (F1):** the Count screen (design.md §21.1). |
-| 59 | P3 | The hand-written `schema.ts` and `model.dart` types remain for the older pages and screens; only new code uses the generated `api-types.ts` / `api_models.dart`. |
-| 60 | P3 | Database portability is groundwork only (design.md §15.10): SQLite is the only engine, and some SQLite-only SQL remains outside `sql.rs`. |
+| 59 | P3 | The hand-written `schema.ts` and `model.dart` types remain for the older pages and screens; only new code uses the generated `api-types.ts` / `api_models.dart`. **Fixed (J4, design.md §24.4).** |
+| 60 | P3 | Database portability is groundwork only (design.md §15.10): SQLite is the only engine, and some SQLite-only SQL remains outside `sql.rs`. **Partly fixed (J7, design.md §24.7)**: `RETURNING id` and a ratcheting guard; Postgres itself is still to do. |
 | 61 | P3 | Checking a truck in links its loads but doesn't move them (e.g. to AT_DOCK); the dock team still changes the load status. |
 
 ## Found while building Group B
 
 | # | Sev | Problem |
 |---|---|---|
-| 62 | P3 | The inventory ledger (`inventory_transactions`) has no retention or archiving, like the history tables (KI-48). It must be archived, never deleted, because it is the audit trail. |
+| 62 | P3 | The inventory ledger (`inventory_transactions`) has no retention or archiving, like the history tables (KI-48). It must be archived, never deleted, because it is the audit trail. **Fixed (J1, design.md §24.3).** |
 | 63 | P3 | Stock that existed before the ledger has only an opening balance, timed when the ledger started, so the ledger can't explain earlier movements. |
 | 64 | P3 | The mobile app has no unit picker: it has no quantity entry yet (receive and putaway take whole pallets). Putaway size checks use the item's base dimensions, not the unit a lot was received in. |
 | 65 | P3 | `items.default_uom` is still editable but only names the base unit when the item is created; afterwards the units come from `item_uoms`. |
@@ -132,7 +132,7 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 | 81 | P3 | Moves and transfers (B2): a whole-pallet move task doesn't reserve its stock, so allocation can pick from a pallet that is about to move (the pick task follows the lot when it moves). The web Move action is on the inventory dialog only, not on location views; the handheld moves one lot at a time (the API also moves a pallet or a location). A transfer can't be part-shipped or have its lines changed once picking starts; cancel it and make another. Transfers have no lot codes on their lines. |
 | 82 | P3 | Replenishment (B6): pick faces have no bulk CSV import (their fill levels are on the layout's pick-face overlay since L4, §25.7). A REPLENISH task moves one lot, so a face refilled from several small lots takes several tasks, one after another. An empty face may be overfilled by up to one `replenish_uom`. There is no demand-based (forecast) replenishment and no STAGING role. |
 | 83 | P3 | Containers (B7): capacity counts outermost containers only; there is no `capacity_type`, so a shelf can't count cases (decision D2, deferred). Picks are by lot: there is no full-container pick or ship of a case by its LPN. Packing cartons (A5) aren't CARTON containers. LPN labels can't be printed yet (the LPN is in the container view). **Fixed (D4)** for LPN labels: Inventory → Containers prints them (design.md §19.4). Unnesting a container doesn't check that its location has a free slot. Cross-docking a pallet covers only its own lots, not the cases on it. |
-| 84 | P3 | `pallets` has two sets of history triggers (migrations 0001 and 0007), so each pallet change writes two `pallets_history` rows with different `version_op` codes. Found while building B7; `lots` and `loads` have one set each. |
+| 84 | P3 | `pallets` has two sets of history triggers (migrations 0001 and 0007), so each pallet change writes two `pallets_history` rows with different `version_op` codes. Found while building B7; `lots` and `loads` have one set each. **Fixed (J1, migration 0045).** |
 | 85 | P3 | Serials (B8): registered on the web or API only; the handheld captures serials at pick, not at receipt, and ASN import doesn't take them. Packing doesn't check serials per carton, the shipment notice doesn't list them, and adjustments, disposals, cycle counts and transfers of a FULL item don't name serials (an adjusted-out unit keeps an IN_STOCK serial; the serial count shows it as missing). Returns (RETURNED) and scrapping (SCRAPPED) have no flow yet. Turning tracking to FULL with stock on hand needs that stock's serials registered by hand. |
 | 86 | P3 | Kitting (B9): stock already at the assembly location counts toward a work order but isn't reserved for it, so allocation or another order can take it before completion (completion then fails with what is short). The new kit or component lot goes on a new pallet without a room check. Serial-tracked components or kits aren't handled (their serials aren't consumed or created). Kits aren't built on demand for orders. |
 | 87 | P3 | Costing (B10): components from a broken kit take their item cost, not a share of the kit's. The purchase-order integration doesn't carry a cost to receipts. Changing a warehouse's method doesn't rebuild its averages, and ledger rows from before B10 have no cost. An AVERAGE receipt and a FIFO pick in the same SKU can't mix, since the method is per warehouse. |

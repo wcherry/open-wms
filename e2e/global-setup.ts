@@ -53,6 +53,23 @@ async function login(api: APIRequestContext, user: string, tenant: string) {
   return res.json();
 }
 
+/**
+ * Access tokens last 5 minutes by default (design.md §24.1); the saved states and bearer tokens
+ * must last the whole run, and a refresh from one spec's saved state would spend the token the
+ * next spec starts from. So the run's tenants keep access tokens for 4 hours; the refresh itself
+ * is checked by tests/auth/login.spec.ts.
+ */
+async function lengthenAccessTokens(tenant: string): Promise<void> {
+  const api = await request.newContext({ baseURL: BASE_URL });
+  const admin = await login(api, 'admin', tenant);
+  const res = await api.put('/api/settings', {
+    data: { warehouseId: 0, name: 'access_token_minutes', value: '240' },
+    headers: { Authorization: `Bearer ${admin.token}`, 'X-Tenant': tenant },
+  });
+  if (!res.ok()) throw new Error(`Setting access_token_minutes in ${tenant} failed: ${res.status()} ${await res.text()}`);
+  await api.dispose();
+}
+
 /** Users for the roles the demo data doesn't have. Already there (a reused stack) is fine. */
 async function createRoleUsers(adminToken: string): Promise<void> {
   const api = await request.newContext({ baseURL: BASE_URL, extraHTTPHeaders: { Authorization: `Bearer ${adminToken}` } });
@@ -96,6 +113,8 @@ export default async function globalSetup(): Promise<void> {
   }
   await waitForHealthy();
 
+  await lengthenAccessTokens('default');
+  await lengthenAccessTokens('beta');
   const api = await request.newContext({ baseURL: BASE_URL });
   const admin = await login(api, 'admin', 'default');
   await api.dispose();

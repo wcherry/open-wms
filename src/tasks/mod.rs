@@ -262,6 +262,10 @@ pub async fn put_assign(path: web::Path<i64>, web::Json(body): web::Json<AssignT
     let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
     let task = floor::assign(&mut trans, path.into_inner(), body.user_id, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
+    // Tell the worker's phone (design.md §24.5), unless they took it themselves.
+    if let Some(to) = body.user_id.filter(|to| *to != user.user_id) {
+        crate::push::notify(&app, to, crate::push::kind::TASK, "OpenWMS: new task", "A supervisor assigned you a task", &format!("/tasks/{}", task.id));
+    }
     Ok(HttpResponse::Ok().json(task))
 }
 

@@ -102,6 +102,10 @@ pub enum ServiceError {
 
     #[display("{}", _0)]
     BadGateway(String),
+
+    /// 503: a platform admin suspended the tenant (design.md §24.6)
+    #[display("This organization is suspended")]
+    Suspended,
 }
 
 impl ServiceError {
@@ -115,6 +119,7 @@ impl ServiceError {
             ServiceError::Conflict(_) => "CONFLICT",
             ServiceError::TooManyRequests(_) => "TOO_MANY_REQUESTS",
             ServiceError::BadGateway(_) => "BAD_GATEWAY",
+            ServiceError::Suspended => "SUSPENDED",
         }
     }
 }
@@ -131,12 +136,13 @@ impl ResponseError for ServiceError {
             ServiceError::Conflict(_) => StatusCode::CONFLICT,
             ServiceError::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
             ServiceError::BadGateway(_) => StatusCode::BAD_GATEWAY,
+            ServiceError::Suspended => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
 
     fn error_response(&self) -> HttpResponse {
         let status = self.status_code();
-        if status.is_server_error() {
+        if status.is_server_error() && !matches!(self, ServiceError::Suspended) {
             log::error!("Error reported: {}", self);
         } else {
             info!("Request failed ({}): {}", self.code(), self);

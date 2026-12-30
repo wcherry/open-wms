@@ -134,6 +134,8 @@ pub struct Schedule {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct Warehouse {
+    /// Always set on a stored row: the schema says so, for the clients (design.md §24.4)
+    #[schema(value_type = i64)]
     pub id: Option<i64>,
     pub name: String,
     pub address_id: Option<i64>,

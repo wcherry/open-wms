@@ -33,6 +33,8 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "nat
 # Integration webhooks (HMAC signatures) and API keys (SHA-256 hashes) — design.md §15
 sha2 = "0.10"
 hmac = "0.12"
+# HMAC-SHA1 for platform admins' TOTP codes (already built for jsonwebtoken)
+aws-lc-rs = "1"
 hex = "0.4"
 # Single sign-on: PKCE and URL building (design.md §15.3)
 base64 = "0.22"
@@ -45,6 +47,7 @@ rust_xlsxwriter = { version = "0.107.0", default-features = false }
 
 [dev-dependencies]
 actix-http = "3"
+# Signing test ID tokens with a key made at test time (already in the tree through jsonwebtoken).
 
 # Argon2 is very slow unoptimized; tests and local logins hash passwords and PINs.
 [profile.dev.package.argon2]

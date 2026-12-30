@@ -411,17 +411,17 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
             .bind(pick.lot_id)
             .execute(&mut *conn)
             .await?;
-        query("INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by, unit_cost)
-            SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, unit_cost FROM lots WHERE id = ?")
+        sqlx::query_scalar::<_, i64>("INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by, unit_cost)
+            SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, unit_cost FROM lots WHERE id = ? RETURNING id")
             .bind(lot_status::PICKED)
             .bind(pick.qty)
             .bind(pallet_id)
             .bind(user.user_id)
             .bind(user.user_id)
             .bind(pick.lot_id)
-            .execute(&mut *conn)
+            .fetch_one(&mut *conn)
             .await?
-            .last_insert_rowid()
+            
     };
 
     let order_id: Option<i64> = query_scalar("SELECT ol.order_id FROM picks p JOIN order_lines ol ON ol.id = p.order_line_id WHERE p.id = ?")

@@ -25,6 +25,9 @@ services:
       ALLOWED_ORIGINS: http://localhost:9080
       SMTP_URL: smtp://mailpit:1025
       SMTP_FROM: OpenWMS <wms@e2e.test>
+      # The webhook catcher is another container on this network (a private address), which
+      # webhooks may only reach when a deployment allows it (design.md §24.2).
+      ALLOW_PRIVATE_WEBHOOKS: "true"
       TZ: UTC
       RUST_LOG: info,sqlx=warn
     volumes:

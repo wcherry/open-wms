@@ -353,7 +353,7 @@ Codes 5 (reorder outside the WMS) and 8 (a person must move a truck) offer only 
 - Migration 0007 rebuilds `pallets_history` (the old MySQL-style trigger never worked) and adds `lots_history` and `loads_history`: each row is a full copy of the record with `version_id`, `version_op` (1 insert, 2 update, 3 delete) and `version_at`, written by AFTER INSERT/UPDATE/DELETE triggers. The old row is copied on delete.
 - Who: every write to loads, lots and pallets sets `updated_by` (and `updated_at`), so each version names the user; 0 is the system (rules, migrations).
 - `GET /history/{pallets|lots|loads}/{id}` returns the versions oldest first with the operation, time, user name, status, warehouse and a one-line summary. The load dialog on the web shows it under History.
-- The history tables have no retention limit yet (KI-48).
+- History tables are archived after `history_retention_days` (§24.3).
 
 
 ## 15. Platform and integration (Phase 3)
@@ -1200,6 +1200,100 @@ Each KPI is defined once, in `src/kpis/service.rs` (`DEFS`, decision D1), and **
 - **Reporting key:** role `reporting` (keys only: users can't be given it). The auth extractor refuses it on every path outside `/api/reporting`, as it does for carriers outside the portal. Other API keys may not read `/api/reporting`; a signed-in user may with MANAGE_INTEGRATIONS.
 - **API:** `GET /reporting/$metadata` (views, columns, keys, KPI definitions), `GET /reporting/{view}?warehouseId&since&page&format=csv` (10,000 rows a page in key order; `nextPage`, or `X-Next-Page` for CSV; `since` on each view's change column), `GET /reporting/kpis`. Each key may make `reporting_requests_per_minute` (60; 0 = no limit) requests a minute, else 429. Pages are read whole, not streamed (KI-129).
 - **Web:** Admin → Integrations: a key with role reporting, and what it may do.
+
+## 24. Platform (Group J)
+
+The platform carry-overs from the known issues (roadmap: `agent_docs/roadmaps/group-j-platform.md`).
+
+### 24.1 Sessions: short-lived access tokens (KI-55)
+
+- A sign-in gets an **access token** (JWT, `typ` "access", `access_token_minutes`, default 5) and a
+  **refresh token** (random, stored hashed in `refresh_tokens`, one family per sign-in, with the
+  device id for a handheld). Web refresh tokens last `refresh_web_hours`, mobile ones
+  `refresh_mobile_days`.
+- `POST /api/auth/refresh` rotates the pair; the new access token carries the user's current role.
+  A rotated token presented again revokes its whole family (it was copied).
+- A role change, deactivation, password or PIN change and "log out everywhere" revoke the user's
+  refresh tokens, so access ends within `access_token_minutes`. Logging out revokes the family.
+- Tokens without `typ` (the old 12-hour ones) are refused: **everyone signs in again once** after
+  the upgrade. `JWT_EXPIRED_IN` and `JWT_MAXAGE` are ignored, with a warning in the log.
+- The web client (`session.ts`) and the mobile client refresh on a 401 and retry once.
+
+### 24.2 SSO signature check and webhook address blocking (KI-53, KI-46)
+
+- The ID token's signature is checked against the provider's `jwks_uri` keys (RS256, ES256),
+  cached and re-read once on an unknown `kid`. `OIDC_SKIP_SIGNATURE_CHECK=true` turns it off.
+- Webhook URLs (`src/net_guard.rs`) may not resolve to loopback, private, CGNAT, link-local
+  (incl. cloud metadata), unique-local or unspecified addresses, checked on save and at each
+  delivery; the delivery connects to the checked address and never follows redirects.
+  `ALLOW_PRIVATE_WEBHOOKS=true` allows them (on-premises installs). **Existing webhooks to private
+  addresses stop being delivered** until that is set.
+
+### 24.3 Retention and archiving (KI-48, KI-56, KI-62)
+
+- Daily at `archive_run_hour`: history versions older than `history_retention_days`, and the ledger
+  rows of lots no longer on hand older than `ledger_retention_days`, move to
+  `<ARCHIVE_DIR>/<tenant>/<year>.db` (copied, verified by count and checksum, then removed).
+- Delivery logs, sent or dead outbox rows (webhooks, receipts, pushes), report runs and spent
+  refresh tokens are deleted after their `*_retention_days`.
+- History and ledger APIs read the archive with `includeArchive=true`.
+- KI-84: migration 0045 drops migration 0001's duplicate pallet history triggers.
+
+### 24.4 Generated types and React Query everywhere (KI-59)
+
+- `schema.ts` and `model.dart` are gone; web pages import `api-types.ts`, mobile screens
+  `api_models.dart` (plus `lib/api_views.dart` for derived getters).
+- The generator merges `allOf` (serde `flatten`) into one object and leaves null fields out of
+  Dart `toJson`. Ids the server always sends are required (`value_type = i64`).
+- Web data loading goes through React Query (`queries.ts` for shared queries such as
+  `useWarehouses`). `legacyGuard.test.ts` and `legacy_guard_test.dart` fail if the old types,
+  helpers, `api('GET'` inside a `useEffect`, or stray `fetch` calls come back.
+
+### 24.5 Mobile push (KI-45)
+
+- Optional: `FCM_CREDENTIALS` names a Google service account file (`FCM_API_URL` overrides the
+  endpoint, for tests). Without it the in-app feed works as before.
+- The app registers with `PUT /api/me/device` (needs `X-Device-Id`) into **`push_devices`**, one row
+  per user and device. *Deviation from the roadmap:* it does not reuse `user_devices`, which holds
+  one badge device per worker and is joined by the worker list.
+- `GET/PUT /api/me/push-preferences`: exceptions, tasks and print jobs, each on or off.
+- Pushes (title, short body, link; no warehouse data) go through `push_outbox` and are retried like
+  webhooks up to `push_max_attempts`; a token FCM reports unregistered is removed. Signing out or
+  revoked sessions clear the device's token.
+- Triggers: a level-0 exception for its IN_APP subscribers, and a task assigned by a supervisor.
+  Print jobs have no trigger yet (Group I hasn't landed).
+- The Firebase plugin and project files are **not** in the app yet: they need the deployment's
+  Firebase project. Until then the app uses `NoPushTokens` and the settings panel shows the
+  preferences only.
+
+### 24.6 Tenant admin (KI-54)
+
+- A **control database** (`CONTROL_DATABASE_URL`, default `control.db` next to the main database;
+  migrations in `migrations_control/`) lists tenants, platform admins and a `platform_audit` log.
+  `TENANTS` entries are added to it at startup; after that, tenants come from it.
+- **Platform admins** are created with `open-wms --create-platform-admin <username>` (password from
+  `PLATFORM_ADMIN_PASSWORD`), which prints a TOTP secret once. Sign-in (`POST /api/platform/login`)
+  needs the password and a fresh 6-digit code (RFC 6238, ±1 step, no reuse); five failures lock the
+  account for 15 minutes. Their token has `typ` "platform", lasts an hour, lives in an HttpOnly,
+  SameSite=Strict cookie scoped to `/api/platform`, and is refused by every tenant API; tenant
+  tokens are refused by the platform API.
+- `/api/platform` (outside tenant selection): list tenants (status, database size, active users,
+  last activity; never their data), create one (a new SQLite file in `TENANT_DATA_DIR` or a given
+  URL, migrated, with a first admin who gets an invitation link `/invite/<token>?tenant=<code>`,
+  emailed when SMTP is set up), suspend and resume. All without a restart.
+- A **suspended** tenant's requests get 503 `SUSPENDED` ("This organization is suspended") and its
+  rules engine and outboxes pause. The default tenant can't be suspended.
+- Tenant pools other than the default close idle connections after `TENANT_IDLE_MINUTES`
+  (default 30) and reopen on the next request.
+- The web console is at `/platform`: its own sign-in, no navigation bar.
+
+### 24.7 Postgres port (KI-60): groundwork only
+
+- Done: inserts that need the new id use `RETURNING id` (64 converted from `last_insert_rowid`).
+  `src/tests/sql_guard.rs` keeps a per-file count of SQLite-only SQL that may only go down
+  (`the_baseline_is_current` fails when a number can be lowered); 142 remain in 38 files.
+- **Not done:** Postgres migrations, choosing the engine from `DATABASE_URL`, a CI job on both
+  engines, and the SQLite to Postgres copy tool. SQLite remains the only engine.
 
 ## 25. Warehouse layout (L1 + L2)
 

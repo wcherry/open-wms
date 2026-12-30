@@ -66,6 +66,10 @@ mod containers;
 mod serials;
 mod kitting;
 mod costing;
+mod net_guard;
+mod push;
+mod platform;
+mod retention;
 mod waves;
 mod workers;
 
@@ -78,9 +82,6 @@ use actix_web::middleware::Logger;
 use actix_web::error::ErrorNotFound;
 use actix_web::{get, web, App, HttpRequest, HttpResponse, HttpServer, Responder, Result};
 use config::Config;
-use rules::RulesEngine;
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
-use std::str::FromStr;
 use std::time::Duration;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -88,8 +89,7 @@ use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 use log::info;
 
-use tokio::time::sleep;
-use common::{load_settings, AppState};
+use common::AppState;
 
 /// Serves the single-page frontend.
 ///
@@ -186,6 +186,8 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
         .app_data(web::QueryConfig::default().error_handler(|err, _| bad_request(err)))
         .app_data(web::JsonConfig::default().error_handler(|err, _| bad_request(err)));
 
+    // Platform admins' API first: its own sign-in, outside tenant selection (design.md §24.6).
+    cfg.configure(platform::configure);
     cfg.service(
         web::scope("/api")
             .wrap(actix_web::middleware::from_fn(mobile::work::replay))
@@ -238,6 +240,7 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
             .configure(docks::configure)
             .configure(cycle_counts::configure)
             .configure(notifications::configure)
+            .configure(push::configure)
             .configure(dashboard::configure)
             .configure(reports::configure)
             .configure(reports::library::configure)
@@ -255,36 +258,6 @@ pub fn configure_app(cfg: &mut web::ServiceConfig) {
     .route("/{filename:.*}", web::get().to(index));
 }
 
-/// Connects to a tenant's database (creating the file if needed), runs the migrations and loads
-/// its settings. Demo data goes only into the default tenant.
-async fn open_tenant(code: &str, database_url: &str, config: &Config) -> AppState {
-    info!("Tenant {code}: connecting to database at {database_url}");
-    let connect_options = SqliteConnectOptions::from_str(database_url)
-        .unwrap_or_else(|_| panic!("Invalid database URL for tenant {code}"))
-        .create_if_missing(true)
-        .foreign_keys(true);
-    let pool = SqlitePoolOptions::new()
-        .max_connections(config.max_db_connections)
-        .connect_with(connect_options)
-        .await
-        .unwrap_or_else(|err| panic!("Could not connect to the database of tenant {code}: {err}"));
-    let fresh_demo = db::run_migrations(&pool, config.seed_demo_data && code == tenancy::DEFAULT_TENANT)
-        .await
-        .unwrap_or_else(|err| panic!("Database migration failed for tenant {code}: {err}"));
-    // Test passwords for a new demo database, and a first admin for a tenant with no users.
-    if fresh_demo && let Some(password) = &config.demo_password {
-        let users = db::set_demo_passwords(&pool, password).await.expect("Could not set the demo passwords");
-        info!("Tenant {code}: gave {users} demo users DEMO_PASSWORD");
-    }
-    if let Some(password) = &config.initial_admin_password
-        && db::create_initial_admin(&pool, password).await.expect("Could not create the first admin")
-    {
-        info!("Tenant {code}: created user admin from INITIAL_ADMIN_PASSWORD");
-    }
-    let settings = load_settings(&pool).await.expect("Could not load settings");
-    AppState::new(pool, config.clone(), settings).for_tenant(code)
-}
-
 #[actix_web::main]
 async fn main() -> io::Result<()> {
     dotenv::dotenv().ok();
@@ -295,41 +268,49 @@ async fn main() -> io::Result<()> {
         return Ok(());
     }
     env_logger::init_from_env(env_logger::Env::new().default_filter_or("info"));
+    // `--create-platform-admin <username>`: add a platform admin (password from
+    // PLATFORM_ADMIN_PASSWORD), print their TOTP secret once, and stop (design.md §24.6).
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--create-platform-admin") {
+        let username = args.get(i + 1).cloned().unwrap_or_default();
+        let password = std::env::var("PLATFORM_ADMIN_PASSWORD").unwrap_or_default();
+        let config = Config::init();
+        let control = platform::Control::open(&config).await.map_err(io::Error::other)?;
+        let secret = control.create_admin(&username, &password).await.map_err(io::Error::other)?;
+        println!("Created platform admin {username}. Add this to their authenticator app (shown once):");
+        println!("  secret: {secret}");
+        println!("  {}", platform::totp::otpauth_uri("OpenWMS platform", &username, &secret));
+        return Ok(());
+    }
 
     let config = Config::init();
-    let polling_interval_min = config.polling_interval_min;
+    // Security checks are on unless turned off on purpose (design.md §24.2).
+    if config.allow_private_webhooks {
+        log::warn!("ALLOW_PRIVATE_WEBHOOKS is set: webhooks may be sent to internal addresses");
+    }
+    if config.oidc.as_ref().is_some_and(|o| o.skip_signature_check) {
+        log::warn!("OIDC_SKIP_SIGNATURE_CHECK is set: single sign-on accepts ID tokens without checking their signature");
+    }
     let port = config.port;
 
-    // One database per tenant: DATABASE_URL is the default tenant, TENANTS adds more.
-    let default_state = open_tenant(tenancy::DEFAULT_TENANT, &config.database_url, &config).await;
-    let mut states = vec![default_state.clone()];
-    for (code, url) in &config.tenants {
-        states.push(open_tenant(code, url, &config).await);
-    }
-    let registry = tenancy::TenantRegistry::new(states.clone());
-
-    for state in states {
-        // Webhook deliveries that failed are retried when due (design.md §17.5).
-        let outbox = state.clone();
-        tokio::spawn(async move {
-            loop {
-                sleep(Duration::from_secs(30)).await;
-                integrations::deliver_due(&outbox).await;
-                // Receipt reports to vendors, the same way (design.md §19.2).
-                receipts::service::deliver_due(&outbox).await;
-            }
-        });
-        let rules_engine = RulesEngine { app_state: state };
-        tokio::spawn(async move {
-            loop {
-                // Pick up settings changed in the database since the last run.
-                if let Err(err) = rules_engine.app_state.reload_settings().await {
-                    log::warn!("Could not reload settings for tenant {}: {err}", rules_engine.app_state.tenant);
-                }
-                rules_engine.run_perodic_rules().await;
-                sleep(Duration::from_secs(polling_interval_min as u64 * 60)).await;
-            }
-        });
+    // One database per tenant: DATABASE_URL is the default tenant; the others are in the
+    // control database (design.md §24.6), which TENANTS adds to at startup.
+    let open = |code: String, url: String, config: Config| async move {
+        tenancy::open_tenant(&code, &url, &config).await.unwrap_or_else(|err| panic!("{err}"))
+    };
+    let default_state = open(tenancy::DEFAULT_TENANT.to_string(), config.database_url.clone(), config.clone()).await;
+    let control = platform::Control::open(&config).await.unwrap_or_else(|err| panic!("{err}"));
+    control.add_env_tenants(&config.tenants).await.unwrap_or_else(|err| panic!("{err}"));
+    let registry = tenancy::TenantRegistry::default();
+    let default_data = registry.add(default_state.clone(), false);
+    tenancy::start_background(default_data, registry.clone());
+    for t in control.tenants().await.unwrap_or_else(|err| panic!("Could not read the tenants: {err}")) {
+        if t.code == tenancy::DEFAULT_TENANT {
+            continue;
+        }
+        let state = open(t.code.clone(), t.database_url.clone(), config.clone()).await;
+        let data = registry.add(state, t.status == platform::status::SUSPENDED);
+        tenancy::start_background(data, registry.clone());
     }
     let app_state = default_state;
 
@@ -339,6 +320,7 @@ async fn main() -> io::Result<()> {
         App::new()
             .app_data(web::Data::new(app_state.clone()))
             .app_data(web::Data::new(registry.clone()))
+            .app_data(web::Data::new(control.clone()))
             .wrap(cors)
             .wrap(Logger::default())
             .configure(configure_app)

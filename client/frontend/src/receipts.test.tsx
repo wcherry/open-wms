@@ -1,11 +1,12 @@
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
+import { renderWithQuery } from './testing';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { ExtraPanel, ReceiptReportView, ReceivePanel, VendorAccuracyReport, countProblem, countRows, countsToSend } from './ReceiptParts';
 import VendorReportEmailDialog from './VendorReportEmailDialog';
 import LoadDetailsModal from './LoadDetailsModal';
-import { Load, Pallet } from './schema';
+import type { Load, PalletDto as Pallet } from './api-types';
 import { ConfirmProvider, NotificationProvider } from './ui';
 
 vi.mock('./components/BarCode', () => ({ default: () => null }));
@@ -133,7 +134,7 @@ test('an unexpected item is received onto a new pallet', async () => {
 
 test('the receipt report shows the differences and can be acknowledged and sent', async () => {
   const calls = mockApi();
-  render(<ReceiptReportView loadId={7} />);
+  renderWithQuery(<ReceiptReportView loadId={7} />);
   expect(await screen.findByText(/1 of 2 lines as expected/)).toBeInTheDocument();
   expect(screen.getByText(/short 2, over 0, not on the ASN 3/)).toBeInTheDocument();
   expect(screen.getByText(/Berry Farms · Not emailed/)).toBeInTheDocument();
@@ -149,13 +150,13 @@ test('the receipt report shows the differences and can be acknowledged and sent'
 
 test('a load not yet completed has no report to show', async () => {
   mockApi({ 'GET /api/loads/7/receipt-report': { status: 404, body: { message: 'A receipt report for load 7 (it is made when a receiving load is completed)' } } });
-  render(<ReceiptReportView loadId={7} />);
+  renderWithQuery(<ReceiptReportView loadId={7} />);
   expect(await screen.findByText(/it is made when a receiving load is completed/)).toBeInTheDocument();
 });
 
 test('the load dialog receives through the panel and records unexpected items', async () => {
   const calls = mockApi();
-  render(<NotificationProvider><ConfirmProvider><LoadDetailsModal value={load} show onClose={() => {}} /></ConfirmProvider></NotificationProvider>);
+  renderWithQuery(<NotificationProvider><ConfirmProvider><LoadDetailsModal value={load} show onClose={() => {}} /></ConfirmProvider></NotificationProvider>);
   const row = (await screen.findByText('P-70')).closest('tr')!;
   await userEvent.click(within(row).getByRole('button', { name: 'Receive' }));
   expect(screen.getByText('Receive pallet P-70')).toBeInTheDocument();
@@ -167,7 +168,7 @@ test('the load dialog receives through the panel and records unexpected items', 
 
 test('vendor accuracy lists vendors by month', async () => {
   mockApi();
-  render(<VendorAccuracyReport warehouses={[{ id: 1, name: 'Fresno' } as any]} />);
+  renderWithQuery(<VendorAccuracyReport warehouses={[{ id: 1, name: 'Fresno' } as any]} />);
   const row = (await screen.findByText('Berry Farms')).closest('tr')!;
   expect(within(row).getByText('80%')).toBeInTheDocument();
   expect(within(row).getByText('2026-12')).toBeInTheDocument();
