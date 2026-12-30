@@ -37,6 +37,7 @@ COPY Cargo.toml Cargo.lock rust-toolchain.toml build.rs ./
 COPY .sqlx ./.sqlx
 # Migrations are embedded into the binary by sqlx::migrate!()
 COPY migrations ./migrations
+COPY migrations_control ./migrations_control
 COPY src ./src
 # Use the checked-in .sqlx query data instead of a live database
 ENV SQLX_OFFLINE=true
