@@ -452,6 +452,7 @@ use crate::sso;
         warehouses::get_all_workers_for_warehouse,
         warehouses::create_worker,
         warehouses::patch_worker,
+        warehouses::put_worker,
         warehouses::get_all_schedules,
 
         workers::get_all_timeclocks,

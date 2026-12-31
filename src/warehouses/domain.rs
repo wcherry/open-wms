@@ -41,6 +41,20 @@ pub struct Worker {
     pub active: Option<bool>,
 }
 
+/// A worker's own details (`PUT /api/workers/{id}`). Their name and email are the user account's.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkerUpdateDto {
+    #[serde(default)]
+    pub phone_number: Option<String>,
+    pub default_warehouse_id: i64,
+    /// 1 = morning, 2 = swing, 3 = overnight
+    pub default_shift_number: i32,
+    /// Comma-separated list of skills
+    #[serde(default)]
+    pub skills: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkerPin {

@@ -180,7 +180,7 @@ fields, unlinked location labels, low-contrast toggles and hints, a nameless pro
 | 116 | P3 | The handheld's badge login needs the camera: the scanner dialog has no typed entry, so a device without a camera (or a wedge scanner) can't sign in. The e2e handheld tests sign in through the same service call instead. The floor screens' scan fields do take typed scans. |
 | 117 | P3 | A notification subscription's test email is titled "[OpenWMS] Error in warehouse 0: Exception"; only the body says it is a test. |
 | 118 | P3 | A worker's open "Next task" claims the first task before they pick a zone, and a claimed task is offered first whatever the zone, so setting a zone afterwards doesn't change what they get until they skip or finish it. |
-| 119 | P3 | Items can only be created through the API (`POST /api/items`, CSV import or an integration): the web app has no page to add one. |
+| 119 | P3 | Items can only be created through the API (`POST /api/items`, CSV import or an integration): the web app has no page to add one. **Fixed (2026-12-30):** Inventory → Stock has a New item button (MANAGE_OPERATIONS) with SKU, name, base unit, cost, size, weight and temperature range; `POST /api/items` now refuses a SKU in use (409) or a bad value (400) with the reason instead of a 500. |
 | 120 | ✅ | Fixed: the handheld CI job (Linux desktop under xvfb) passed on its first run on `main` (2026-12-23). |
 | 121 | P3 | Every new location gets a cycle count due the next day, so the e2e stack accumulates count tasks as specs make locations. Harmless for the tests (they set their worker's zone), but it shows on the Tasks page of a long-lived dev stack. |
 
@@ -195,7 +195,7 @@ helpers, which swallow errors, moved to `api()`.
 | # | Sev | Problem |
 |---|---|---|
 | 122 | P3 | The M7 guard rails are tests (`ui/hygiene.test.ts`), not ESLint: there is no `jsx-a11y` lint. The stories' axe check and the E2E axe smoke cover accessibility meanwhile. Adding ESLint (flat config, `jsx-a11y` recommended, the same import rules) is open. |
-| 123 | P3 | A worker can't be edited: the server has no update route for workers (`POST /api/workers` always inserts), so the web dialog shows an existing worker read-only. Their name and email are the user account's (Admin → Users). |
+| 123 | P3 | A worker can't be edited: the server has no update route for workers (`POST /api/workers` always inserts), so the web dialog shows an existing worker read-only. Their name and email are the user account's (Admin → Users). **Fixed (2026-12-30):** `PUT /api/workers/{id}` (MANAGE_WORKFORCE) changes the phone, warehouse, shift and skills, and the worker dialog edits them; the name and email stay the user account's. |
 
 ## Found while building Group C (returns)
 

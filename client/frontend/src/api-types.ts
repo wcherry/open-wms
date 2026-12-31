@@ -5965,6 +5965,16 @@ export interface WorkerTasksDto {
   zones?: string[];
 }
 
+// A worker's own details (`PUT /api/workers/{id}`). Their name and email are the user account's.
+export interface WorkerUpdateDto {
+  // 1 = morning, 2 = swing, 3 = overnight
+  defaultShiftNumber: number;
+  defaultWarehouseId: number;
+  phoneNumber?: string | null;
+  // Comma-separated list of skills
+  skills?: string;
+}
+
 // The yard at a warehouse: its spots, its docks with the trailer on each, and the trailers.
 export interface Yard {
   docks: YardDock[];

@@ -157,7 +157,7 @@ async fn the_openapi_document_lists_every_route() {
         ("get", "/api/warehouses/{warehouse_id}/storage/{storage_id}"), ("put", "/api/warehouses/{warehouse_id}/storage/{storage_id}"),
         ("get", "/api/warehouses"), ("post", "/api/warehouses"), ("get", "/api/warehouses/summary"),
         ("get", "/api/warehouses/{warehouse_id}"), ("get", "/api/warehouses/{warehouse_id}/workers"),
-        ("post", "/api/workers"), ("patch", "/api/workers/{id}/pin"), ("get", "/api/workers/timeclocks"),
+        ("post", "/api/workers"), ("put", "/api/workers/{id}"), ("patch", "/api/workers/{id}/pin"), ("get", "/api/workers/timeclocks"),
         ("get", "/api/schedules"),
         ("get", "/api/exceptions/codes"),
         ("post", "/api/platform/login"), ("post", "/api/platform/logout"), ("get", "/api/platform/tenants"), ("post", "/api/platform/tenants"),
@@ -294,6 +294,38 @@ async fn a_worker_without_a_badge_gets_a_new_one() {
     let badge = body["badgeCode"].as_str().unwrap();
     assert_eq!(badge.len(), 32, "a new random badge code: {badge}");
     assert_eq!(badge_login(&app, badge, "13579", "phone-c").await, StatusCode::OK);
+}
+
+#[actix_web::test]
+async fn a_worker_can_be_changed() {
+    let state = test_state().await;
+    let worker_id: i64 = sqlx::query_scalar("INSERT INTO workers (user_id, default_warehouse_id, default_shift_number, skills) VALUES (6, 1, 1, '') RETURNING id")
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let put = |id: i64, body: Value| test::TestRequest::put().uri(&format!("/api/workers/{id}")).insert_header(bearer(&admin)).set_json(body).to_request();
+
+    // KI-123: the worker's own details change; the list shows them
+    let body = json!({ "phoneNumber": " 555-0100 ", "defaultWarehouseId": 2, "defaultShiftNumber": 3, "skills": "Forklift, , Pallet jack" });
+    expect_status(test::call_service(&app, put(worker_id, body)).await, StatusCode::OK).await;
+    let (phone, warehouse, shift, skills, by): (Option<String>, i64, i64, String, i64) =
+        sqlx::query_as("SELECT phone_number, default_warehouse_id, default_shift_number, skills, updated_by FROM workers WHERE id = ?")
+            .bind(worker_id)
+            .fetch_one(&state.pool)
+            .await
+            .unwrap();
+    assert_eq!((phone.as_deref(), warehouse, shift, skills.as_str(), by), (Some("555-0100"), 2, 3, "Forklift,Pallet jack", 1));
+
+    // Refused: a shift other than 1 to 3, an unknown warehouse, no such worker, or not a manager
+    for body in [json!({ "defaultWarehouseId": 2, "defaultShiftNumber": 4 }), json!({ "defaultWarehouseId": 999, "defaultShiftNumber": 1 })] {
+        expect_status(test::call_service(&app, put(worker_id, body)).await, StatusCode::BAD_REQUEST).await;
+    }
+    expect_status(test::call_service(&app, put(999_999, json!({ "defaultWarehouseId": 1, "defaultShiftNumber": 1 }))).await, StatusCode::NOT_FOUND).await;
+    let user = login_user(&app).await;
+    let req = test::TestRequest::put().uri(&format!("/api/workers/{worker_id}")).insert_header(bearer(&user)).set_json(json!({ "defaultWarehouseId": 1, "defaultShiftNumber": 1 }));
+    assert_eq!(test::call_service(&app, req.to_request()).await.status(), StatusCode::FORBIDDEN);
 }
 
 #[actix_web::test]

@@ -222,4 +222,13 @@ async fn item_sync_adds_units_and_keeps_the_others() {
     call(&app, test::TestRequest::post().uri("/api/items").set_json(json!({ "sku": "NEW-4", "name": "Forks", "defaultUom": "box" })), &admin, StatusCode::OK).await;
     let units = call(&app, test::TestRequest::get().uri("/api/items/NEW-4/uoms"), &user, StatusCode::OK).await;
     assert_eq!((units[0]["uomCode"].as_str(), units[0]["name"].as_str()), (Some("BX"), Some("box")));
+    // Refused with a reason, not a 500 (KI-119's form shows it)
+    let post = |body: Value| test::TestRequest::post().uri("/api/items").set_json(body);
+    let taken = call(&app, post(json!({ "sku": " NEW-4 ", "name": "Spoons" })), &admin, StatusCode::CONFLICT).await;
+    assert!(taken["message"].as_str().unwrap().contains("already an item"), "{taken}");
+    for bad in [json!({ "sku": " ", "name": "x" }), json!({ "sku": "NEW-5", "name": "" }), json!({ "sku": "NEW-5", "name": "x", "unitCost": -1 }),
+        json!({ "sku": "NEW-5", "name": "x", "tempertureMin": 40, "tempertureMax": 32 })] {
+        call(&app, post(bad), &admin, StatusCode::BAD_REQUEST).await;
+    }
+    call(&app, post(json!({ "sku": "NEW-5", "name": "x" })), &user, StatusCode::FORBIDDEN).await;
 }
