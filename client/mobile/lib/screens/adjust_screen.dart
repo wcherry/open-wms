@@ -1,15 +1,22 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../api_models.dart' show AdjustmentReason;
 import 'package:mobile/api_models.dart' show ScannedPallet, LotDto;
 import '../service.dart';
+import 'report_issue_screen.dart' show photoContentType;
 
 /// Adjusts stock with a reason (design.md §16.3): scan the pallet, choose the lot, add or
-/// remove a quantity, pick a reason. Large adjustments wait for a supervisor's approval.
+/// remove a quantity, pick a reason, and add a photo of the damage if there is one to show.
+/// Large adjustments wait for a supervisor's approval.
 class AdjustScreen extends StatefulWidget {
-  const AdjustScreen({super.key, required this.service});
+  const AdjustScreen({super.key, required this.service, this.picker});
 
   final Service service;
+  /// The camera; a fake in tests
+  final ImagePicker? picker;
 
   @override
   State<AdjustScreen> createState() => _AdjustScreenState();
@@ -26,6 +33,8 @@ class _AdjustScreenState extends State<AdjustScreen> {
   String? reason;
   String? error;
   bool busy = false;
+  Uint8List? photo;
+  String photoType = 'image/jpeg';
 
   @override
   void initState() {
@@ -67,6 +76,16 @@ class _AdjustScreenState extends State<AdjustScreen> {
     }
   }
 
+  Future<void> _takePhoto() async {
+    final picked = await (widget.picker ?? ImagePicker()).pickImage(source: ImageSource.camera, maxWidth: 1600, imageQuality: 80);
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    setState(() {
+      photo = bytes;
+      photoType = picked.mimeType ?? photoContentType(picked.name);
+    });
+  }
+
   Future<void> _adjust() async {
     final n = int.tryParse(qty.text.trim()) ?? 0;
     setState(() {
@@ -75,12 +94,25 @@ class _AdjustScreenState extends State<AdjustScreen> {
     });
     try {
       final a = await widget.service.adjustLot(lotId: lot!.id, qtyDelta: remove ? -n : n, reasonCode: reason!, note: note.text.trim());
+      // The photo goes with an adjustment made online; a queued one has no id yet (KI-79)
+      var photoNote = '';
+      if (photo != null) {
+        if (a == null) {
+          photoNote = '; the photo needs the network, so it wasn\'t sent';
+        } else {
+          try {
+            await widget.service.uploadAdjustmentPhoto(a.id, photo!, photoType);
+          } catch (e) {
+            photoNote = '; the photo didn\'t upload ($e)';
+          }
+        }
+      }
       if (!mounted) return;
-      final message = a == null
+      final message = (a == null
           ? 'Offline: the adjustment is queued'
           : a.status == 'POSTED'
               ? 'Adjusted ${a.sku} by ${a.qtyDelta}: ${a.qtyAfter} now'
-              : 'The adjustment of ${a.sku} waits for a supervisor\'s approval';
+              : 'The adjustment of ${a.sku} waits for a supervisor\'s approval') + photoNote;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       Navigator.of(context).pop();
     } catch (e) {
@@ -141,6 +173,11 @@ class _AdjustScreenState extends State<AdjustScreen> {
             ),
             const SizedBox(height: 12),
             TextField(controller: note, decoration: const InputDecoration(labelText: 'Note', border: OutlineInputBorder())),
+            const SizedBox(height: 12),
+            Row(children: [
+              OutlinedButton.icon(key: const Key('adjustPhoto'), onPressed: busy ? null : _takePhoto, icon: const Icon(Icons.photo_camera), label: const Text('Take photo')),
+              if (photo != null) const Padding(padding: EdgeInsets.only(left: 8), child: Icon(Icons.check_circle, color: Colors.green)),
+            ]),
           ],
           if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: const TextStyle(color: Colors.red))),
           const SizedBox(height: 16),

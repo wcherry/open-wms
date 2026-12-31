@@ -41,6 +41,8 @@ class _NextTaskScreenState extends State<NextTaskScreen> {
   @override
   void initState() {
     super.initState();
+    // The zone this worker chose last time on this handheld (KI-74)
+    zone = widget.service.settings.zoneFor(widget.service.userKey);
     _load();
   }
 
@@ -93,6 +95,7 @@ class _NextTaskScreenState extends State<NextTaskScreen> {
     );
     if (value != null) {
       setState(() => zone = value);
+      await widget.service.settings.saveZone(widget.service.userKey, value);
       _load();
     }
   }

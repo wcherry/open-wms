@@ -51,6 +51,19 @@ class DeviceSettings {
     await _prefs?.setString(_tenantKey, tenant);
   }
 
+  /// Zones chosen on this device, by user, when there is no saved store (tests)
+  final Map<String, String> _zones = {};
+
+  /// The zone [user] last chose on this device (KI-74); empty for all zones.
+  String zoneFor(String user) => user.isEmpty ? '' : (_prefs?.getString('zone:$user') ?? _zones[user] ?? '');
+
+  /// Remembers [user]'s zone on this device, so it is still set when the app opens again.
+  Future<void> saveZone(String user, String zone) async {
+    if (user.isEmpty) return;
+    _zones[user] = zone;
+    await _prefs?.setString('zone:$user', zone);
+  }
+
   /// A random version 4 UUID, from the platform's secure random source.
   static String newDeviceId([Random? random]) {
     final rng = random ?? Random.secure();
