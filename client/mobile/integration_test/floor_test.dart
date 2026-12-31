@@ -57,7 +57,7 @@ void main() {
   setUp(() async {
     settings = DeviceSettings.inMemory(hostName: baseUrl, deviceId: demoDevice);
     service = Service(settings, tokens: MemoryTokenStore());
-    // The login screen's badge scan needs a camera; the same call signs the worker in.
+    // Most tests start signed in; 'sign in at the login screen' goes through the screen.
     final auth = await service.loginByPinA(workerBadge, workerPin);
     await service.setToken(auth.token);
   });
@@ -66,6 +66,16 @@ void main() {
     await tester.pumpWidget(OpenWmsApp(settings: settings, service: service, loggedIn: true));
     await until(tester, find.byKey(const Key('nextTask')));
   }
+
+  testWidgets('sign in at the login screen by typing the badge (KI-116)', (tester) async {
+    final fresh = Service(settings, tokens: MemoryTokenStore());
+    await tester.pumpWidget(OpenWmsApp(settings: settings, service: fresh));
+    await until(tester, find.byKey(const Key('badgeCode')));
+    // The badge as a wedge scanner sends it: the code, then Enter, which moves to the PIN
+    await scan(tester, workerBadge, label: 'Badge');
+    await scan(tester, workerPin, label: 'Enter PIN');
+    await until(tester, find.byKey(const Key('nextTask')));
+  });
 
   testWidgets('receive a pallet and put it away', (tester) async {
     final sku = await stack.item(fresno);

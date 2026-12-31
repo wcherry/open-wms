@@ -21,13 +21,12 @@ class ScannerModal extends AlertDialog {
               // fit: BoxFit.contain,
             controller: scanner,
             onDetect: (capture) {
-              final List<Barcode> barcodes = capture.barcodes;
-              // final Uint8List? image = capture.image;
-              final barcode =  barcodes[0];
-              debugPrint('Barcode found! ${barcode.rawValue}');
-              qrCodeDetected(barcode.rawValue);
+              // The camera reports a code several times a second: take the first, close once.
+              final value = capture.barcodes.isEmpty ? null : capture.barcodes.first.rawValue;
+              final route = ModalRoute.of(context);
+              if (value == null || route == null || !route.isCurrent) return;
+              qrCodeDetected(value);
               Navigator.of(context).pop();
-            
             },
           ),
 

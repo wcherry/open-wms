@@ -136,6 +136,39 @@ void main() {
     expect(find.textContaining('needs build ${appBuild + 1}'), findsOneWidget);
   });
 
+  testWidgets('A badge can be typed or sent by a wedge scanner, and a refusal is shown (KI-116)', (tester) async {
+    final logins = <Map<String, dynamic>>[];
+    var accept = false;
+    final client = MockClient((request) async {
+      if (request.url.path == '/api/version') return json({'version': '1.0.0', 'minMobileBuild': appBuild});
+      if (request.url.path == '/api/pin/login') {
+        logins.add(jsonDecode(request.body) as Map<String, dynamic>);
+        if (!accept) return json({'status': 'fail', 'message': 'Invalid badge or PIN'}, 401);
+        return json({'status': 'success', 'token': 't', 'expiresIn': 900, 'permissions': <String>[], 'tenant': 'default',
+          'user': {'id': 2, 'username': 'jblack', 'emailAddress': 'j@example.com', 'role': 'user'}});
+      }
+      return json({});
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client);
+    await tester.pumpWidget(MaterialApp(home: LoginScreen(title: 'OpenWMS', service: service), routes: {'/start': (_) => const Text('Started')}));
+    await tester.pumpAndSettle();
+    // A wedge scanner types the code and presses Enter, which moves to the PIN
+    await tester.enterText(find.byKey(const Key('badgeCode')), ' 00000000-0000-4000-8000-000000000002 ');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pump();
+    await tester.enterText(find.byKey(const Key('badgePin')), '12345');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(logins.single['badgeCode'], '00000000-0000-4000-8000-000000000002');
+    expect(logins.single['badgePin'], '12345');
+    expect(find.byKey(const Key('signInFailed')), findsOneWidget);
+
+    accept = true;
+    await tester.tap(find.text('Submit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Started'), findsOneWidget);
+  });
+
   testWidgets('A current app signs in as usual', (tester) async {
     final client = MockClient((request) async => json({'version': '1.0.0', 'minMobileBuild': appBuild}));
     final service = Service(DeviceSettings.inMemory(), client: client);

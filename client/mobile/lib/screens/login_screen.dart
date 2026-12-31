@@ -17,9 +17,13 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  bool _scannerVisible = false;
-  String qrCode = '';
+  /// The badge, typed, sent by a wedge scanner (keys then Enter) or read by the camera (KI-116)
+  final badge = TextEditingController();
+  final pinFocus = FocusNode();
   String pin = '';
+  bool signingIn = false;
+  /// Why the last sign-in failed
+  String? failed;
   late Service service;
   /// Set when the server needs a newer app (design.md §21.1)
   String? tooOld;
@@ -45,18 +49,29 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (_) {}
   }
 
-  void onPressed() {
-    debugPrint('Button Pressed');
-    setState(() {
-      _scannerVisible = !_scannerVisible;
-    });
+  @override
+  void dispose() {
+    badge.dispose();
+    pinFocus.dispose();
+    super.dispose();
+  }
 
-    service.loginByPinA(qrCode, pin).then((value) {
-      debugPrint('Authenticated User: ${value.user.username}');
+  /// The server takes a PIN of 4 to 8 digits.
+  bool get ready => tooOld == null && !signingIn && badge.text.trim().isNotEmpty && pin.length >= 4 && pin.length <= 8;
+
+  Future<void> onPressed() async {
+    if (!ready) return;
+    setState(() { signingIn = true; failed = null; });
+    try {
+      final value = await service.loginByPinA(badge.text.trim(), pin);
       if (!mounted) return;
       LoginNotification(value.user, value.token).dispatch(context);
       Navigator.pushReplacementNamed(context, '/start');
-    });
+    } catch (_) {
+      if (mounted) setState(() => failed = 'That badge and PIN didn\'t sign in on this device. Check them, or ask a supervisor to register the badge here.');
+    } finally {
+      if (mounted) setState(() => signingIn = false);
+    }
   }
   
   @override
@@ -134,7 +149,29 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        FilledButton(onPressed: () => _dialogBuilder(context), child: const Text('Scan Badge')),
+        SizedBox(
+          width: 480,
+          child: TextField(
+            key: const Key('badgeCode'),
+            controller: badge,
+            autofocus: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.next,
+            onChanged: (_) => setState(() => failed = null),
+            onSubmitted: (_) => pinFocus.requestFocus(),
+            decoration: InputDecoration(
+              labelText: 'Badge',
+              hintText: 'Scan or type the badge',
+              suffixIcon: IconButton(
+                key: const Key('scanBadge'),
+                tooltip: 'Scan with the camera',
+                icon: const Icon(Icons.qr_code_scanner),
+                onPressed: () => _dialogBuilder(context),
+              ),
+            ),
+          ),
+        ),
         const SizedBox(height: 32),
         const Text(
           'Enter PIN',
@@ -147,13 +184,17 @@ class _LoginScreenState extends State<LoginScreen> {
         SizedBox(
           width: 180.0,
           child: 
-            TextField(              
+            TextField(
+          key: const Key('badgePin'),
+          focusNode: pinFocus,
+          obscureText: true,
+          onSubmitted: (_) => onPressed(),
           style: const TextStyle(
             fontSize: 32,
             fontWeight: FontWeight.bold,
             color: Colors.black,
           ),
-          maxLength: 4,
+          maxLength: 8,
           textAlign: TextAlign.center,
           keyboardType: TextInputType.number,
           onChanged: savePin,
@@ -166,7 +207,12 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),),
         const SizedBox(height: 16),
-        FilledButton(onPressed: tooOld == null && qrCode.length> 12 && pin.length ==4 ? onPressed : null, child: const Text('Submit')),
+        if (failed != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(failed!, key: const Key('signInFailed'), style: const TextStyle(color: Colors.red, fontSize: 18)),
+          ),
+        FilledButton(onPressed: ready ? onPressed : null, child: Text(signingIn ? 'Signing in…' : 'Submit')),
       ]),
       ),),),),
     );
@@ -174,13 +220,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void saveQrCode(String qrCode) {
     setState(() {
-      this.qrCode = qrCode;
+      badge.text = qrCode;
+      failed = null;
     });
+    pinFocus.requestFocus();
   }
 
   void savePin(String pin) {
     setState(() {
       this.pin = pin;
+      failed = null;
     });
   }
 
