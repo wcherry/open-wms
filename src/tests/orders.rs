@@ -366,3 +366,24 @@ async fn late_orders_raise_an_exception_with_fixes() {
     call(&app, test::TestRequest::put().uri(&format!("/api/exceptions/{ex}")).set_json(json!({ "actionId": 131, "refId": id })), &admin, StatusCode::OK).await;
     assert_eq!(scalar(&state, &format!("SELECT priority FROM orders WHERE id = {id}")).await, 1);
 }
+
+#[actix_web::test]
+async fn two_planners_at_once_plan_an_order_once() {
+    let state = test_state().await;
+    let order = scalar(&state, "SELECT id FROM orders WHERE order_number = 'SO-1001'").await;
+    let ordered = scalar(&state, &format!("SELECT SUM(qty_ordered) FROM order_lines WHERE order_id = {order} AND active")).await;
+    let admin = crate::auth::jwt_auth::AuthenticatedUser { user_id: 1, role: "admin".to_string(), api_key_id: None };
+    let dto = crate::orders::PlanLoadsDto {
+        warehouse_id: 1,
+        date: "2030-01-01".to_string(),
+        group_by: "customer".to_string(),
+        preview: false,
+        order_ids: vec![order],
+    };
+    // Both read what is left to plan before either writes, unless planning is one transaction (KI-68).
+    let (a, b) = tokio::join!(crate::orders::service::plan_loads(&state, &dto, &admin), crate::orders::service::plan_loads(&state, &dto, &admin));
+    let made: Vec<_> = a.unwrap().into_iter().chain(b.unwrap()).filter_map(|p| p.load_id).collect();
+    assert_eq!(made.len(), 1, "one load, the other planner found nothing left: {made:?}");
+    let planned = scalar(&state, &format!("SELECT SUM(ll.qty) FROM load_lines ll JOIN order_lines ol ON ol.id = ll.order_line_id WHERE ol.order_id = {order}")).await;
+    assert_eq!(planned, ordered);
+}

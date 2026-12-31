@@ -444,7 +444,9 @@ pub struct Placement {
 }
 
 /// Puts an arriving trailer at its appointment's dock when free, else in the best free spot (or
-/// nowhere, when none is). LOADED when it brings a receiving load, else EMPTY.
+/// nowhere, when none is). LOADED when it brings a receiving load, else EMPTY. At a dock its loads
+/// go to that dock, as with a yard move; the caller runs [`after_move`] once it has committed, so
+/// they go AT_DOCK too (KI-107).
 pub async fn arrive(conn: &mut SqliteConnection, a: &Arriving<'_>, by: i64) -> FlowResult<Placement> {
     let number = a.trailer_number.trim();
     if number.is_empty() || number.chars().count() > 64 {
@@ -498,6 +500,15 @@ pub async fn arrive(conn: &mut SqliteConnection, a: &Arriving<'_>, by: i64) -> F
     ;
     for load in a.load_ids {
         query("INSERT OR IGNORE INTO yard_trailer_loads (trailer_id, load_id) VALUES (?, ?)").bind(id).bind(load).execute(&mut *conn).await?;
+    }
+    if let Some(d) = dock_id {
+        query("UPDATE loads SET dock_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
+               WHERE id IN (SELECT load_id FROM yard_trailer_loads WHERE trailer_id = ?) AND status NOT IN ('COMPLETED', 'CANCELLED')")
+            .bind(d)
+            .bind(by)
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
     }
     Ok(Placement { trailer_id: id, trailer_number: number.to_string(), state: state.to_string(), dock_id, yard_spot_id: spot_id, location })
 }

@@ -1,10 +1,11 @@
--- Group C demo data (agent_docs/design.md §18): a returns cage and a refurbish bench in
+-- Group C demo data (agent_docs/design.md §18): a returns cage (chilled, as returns are checked
+-- for temperature like putaway, KI-126) and a refurbish bench in
 -- warehouse 1, a return checklist, Valley Berry Farms as the strawberries' vendor, and a graded
 -- item for restocking opened returns. (Shipped orders, RMAs, vendor returns and recalls are made
 -- in the app: the demo has nothing shipped yet.)
 
-INSERT INTO storage_space (name, storage_region, space_type, scan_code, warehouse_id, capacity, shelf_width, shelf_height, shelf_depth)
-SELECT 'Returns cage', 'DOCK', 'RETURNS', 'RET-1', 1, 6, 48, 60, 48
+INSERT INTO storage_space (name, storage_region, space_type, scan_code, warehouse_id, capacity, shelf_width, shelf_height, shelf_depth, temperture)
+SELECT 'Returns cage', 'DOCK', 'RETURNS', 'RET-1', 1, 6, 48, 60, 48, '36'
 WHERE NOT EXISTS (SELECT 1 FROM storage_space WHERE scan_code = 'RET-1');
 INSERT INTO storage_space (name, storage_region, space_type, scan_code, warehouse_id, capacity, shelf_width, shelf_height, shelf_depth)
 SELECT 'Refurbish bench', 'DOCK', 'REFURBISH', 'RFB-1', 1, 4, 48, 60, 48

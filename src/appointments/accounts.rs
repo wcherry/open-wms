@@ -137,14 +137,14 @@ pub(crate) async fn invite(conn: &mut SqliteConnection, user_id: i64, by: i64) -
 }
 
 /// Emails the link, when email is set up. The address the link points at is the first allowed
-/// origin (the web app's address); with none set the link would have no host, so nothing is sent
-/// and staff give the link themselves.
+/// (`Config::web_url`); with none set the link would have no host, so nothing is sent and staff
+/// give the link themselves.
 async fn send(app: &AppState, to: &str, company: &str, token: &str, username: &str) -> bool {
     if app.config.smtp_url.is_none() {
         return false;
     }
-    let Some(base) = app.config.allowed_origins.first().map(|o| o.trim_end_matches('/').to_string()).filter(|b| !b.is_empty()) else {
-        log::warn!("Invitation not emailed: ALLOWED_ORIGINS is empty, so the link would have no host");
+    let Some(base) = app.config.web_url() else {
+        log::warn!("Invitation not emailed: PUBLIC_URL and ALLOWED_ORIGINS are empty, so the link would have no host");
         return false;
     };
     let text = format!(

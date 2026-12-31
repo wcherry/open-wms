@@ -22,7 +22,8 @@ it against a local database with `cargo sqlx prepare` (sqlx-cli 0.9) and commit 
 The image contains the backend binary and the built web frontend, served together on port 8080.
 At runtime pass `DATABASE_URL` and `JWT_SECRET`, and mount a directory for the database.
 Optional: `JWT_EXPIRED_IN` and `JWT_MAXAGE` (login lifetime, default `12h`), `ALLOWED_ORIGINS`
-(other sites allowed to call the API from a browser) and `COOKIE_SECURE` (default `true`; the
+(other sites allowed to call the API from a browser), `PUBLIC_URL` (the web app's address for links in
+emails; default the first `ALLOWED_ORIGINS` origin) and `COOKIE_SECURE` (default `true`; the
 login cookie is then sent only over HTTPS, so serve the image behind TLS or set it to `false`). The database is created and migrated on first start, e.g.
 `docker run -p 8080:8080 -v open-wms-data:/data -e JWT_SECRET=... open-wms` (the image keeps the
 database on `/data` and has a health check on `/healthcheck`).

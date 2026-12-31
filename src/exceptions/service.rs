@@ -39,8 +39,8 @@ pub async fn add_unique_exception(ex: ExceptionDto, app_state: &AppState) -> Res
 }
 
 /// [`add_unique_exception`] inside the caller's transaction, for guards that must be recorded
-/// with the change that tripped them. Subscribers aren't notified (no pool outside the
-/// transaction); the exception shows on the list and the dashboard. Returns the new id.
+/// with the change that tripped them. The id is queued in `exception_outbox` in the same
+/// transaction, and [`notify_queued`] tells subscribers once it has committed. Returns the new id.
 pub async fn add_unique_in(conn: &mut sqlx::SqliteConnection, ex: &ExceptionDto) -> Result<Option<i64>, DbError> {
     let created_by = ex.created_by.unwrap_or(0);
     let result = query("INSERT INTO exceptions (status, warehouse_id, message, level, code, ref_id, created_by, updated_by)
@@ -63,7 +63,41 @@ pub async fn add_unique_in(conn: &mut sqlx::SqliteConnection, ex: &ExceptionDto)
         .bind(ex.ref_id)
         .execute(&mut *conn)
         .await?;
-    Ok((result.rows_affected() == 1).then(|| result.last_insert_rowid()))
+    if result.rows_affected() != 1 {
+        return Ok(None);
+    }
+    let id = result.last_insert_rowid();
+    query("INSERT INTO exception_outbox (exception_id) VALUES (?)").bind(id).execute(&mut *conn).await?;
+    Ok(Some(id))
+}
+
+/// Notifies the subscribers of exceptions raised inside transactions ([`add_unique_in`]) that
+/// have committed since the last call. Each is taken off the queue before it is sent, so two
+/// servers don't both send it. Returns how many were sent.
+pub async fn notify_queued(app_state: &AppState) -> usize {
+    let queued: Vec<i64> = match query_scalar("SELECT exception_id FROM exception_outbox ORDER BY exception_id LIMIT 200").fetch_all(&app_state.pool).await {
+        Ok(q) => q,
+        Err(e) => {
+            log::warn!("Couldn't read the exception outbox: {e}");
+            return 0;
+        }
+    };
+    let mut sent = 0;
+    for id in queued {
+        match query("DELETE FROM exception_outbox WHERE exception_id = ?").bind(id).execute(&app_state.pool).await {
+            Ok(r) if r.rows_affected() == 1 => {}
+            Ok(_) => continue,
+            Err(e) => {
+                log::warn!("Couldn't take exception {id} off the outbox: {e}");
+                continue;
+            }
+        }
+        // Resolved or removed in the meantime: nothing to tell.
+        let Ok(Some(ex)) = query_as::<_, Exception>("SELECT * FROM exceptions WHERE id = ? AND active").bind(id).fetch_optional(&app_state.pool).await else { continue };
+        crate::notifications::exception_raised(id, &ex, app_state).await;
+        sent += 1;
+    }
+    sent
 }
 
 /// Filters for the exception list.

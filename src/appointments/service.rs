@@ -208,6 +208,38 @@ async fn opening(conn: &mut SqliteConnection, tz: chrono_tz::Tz, dock_id: i64, d
     Ok(Ok(Some((open, close))))
 }
 
+/// Merges time windows that overlap or touch, in order.
+fn merge_windows(mut w: Vec<(DateTime<Utc>, DateTime<Utc>)>) -> Vec<(DateTime<Utc>, DateTime<Utc>)> {
+    w.sort();
+    let mut out: Vec<(DateTime<Utc>, DateTime<Utc>)> = Vec::new();
+    for (s, e) in w {
+        match out.last_mut() {
+            Some(last) if s <= last.1 => last.1 = last.1.max(e),
+            _ => out.push((s, e)),
+        }
+    }
+    out
+}
+
+/// Whether the dock is open for all of `[start, end)`: inside one stretch of opening windows,
+/// joining days (a night shift into the next morning, or two days open to midnight). The window
+/// of the day before counts, so a booking in the small hours of a closed day is inside the night
+/// shift that began the evening before (KI-102). `Ok(true)` when the dock has no hours.
+async fn open_through(conn: &mut SqliteConnection, tz: chrono_tz::Tz, dock_id: i64, start: DateTime<Utc>, end: DateTime<Utc>) -> FlowResult<bool> {
+    let (first, last) = (start.with_timezone(&tz).date_naive() - Duration::days(1), end.with_timezone(&tz).date_naive());
+    let mut windows = Vec::new();
+    let mut day = first;
+    while day <= last {
+        match opening(conn, tz, dock_id, day).await? {
+            Ok(None) => return Ok(true),
+            Ok(Some(w)) => windows.push(w),
+            Err(()) => {}
+        }
+        day += Duration::days(1);
+    }
+    Ok(merge_windows(windows).iter().any(|(o, c)| *o <= start && end <= *c))
+}
+
 /// `HH:MM` (00:00 to 24:00) as minutes after midnight.
 pub fn parse_hhmm(value: &str) -> Option<i64> {
     let (h, m) = value.trim().split_once(':')?;
@@ -257,14 +289,13 @@ pub async fn dock_conflict(
     }
     let tz = warehouse_tz(app, dock.warehouse_id);
     let day = start.with_timezone(&tz).date_naive();
-    match opening(conn, tz, dock.id, day).await? {
-        Ok(None) => {}
-        Ok(Some((open, close))) if open <= start && end <= close => {}
-        Ok(Some((open, close))) => {
-            let f = |t: DateTime<Utc>| t.with_timezone(&tz).format("%H:%M").to_string();
-            return Ok(Some(format!("Dock {} is open {} to {} that day", dock.name, f(open), f(close))));
-        }
-        Err(()) => return Ok(Some(format!("Dock {} is closed that day", dock.name))),
+    // Open the whole time (perhaps across midnight); else say when it is open that day.
+    if !open_through(conn, tz, dock.id, start, end).await? {
+        let f = |t: DateTime<Utc>| t.with_timezone(&tz).format("%H:%M").to_string();
+        return Ok(Some(match opening(conn, tz, dock.id, day).await? {
+            Ok(Some((open, close))) => format!("Dock {} is open {} to {} that day", dock.name, f(open), f(close)),
+            _ => format!("Dock {} is closed that day", dock.name),
+        }));
     }
     let closure: Option<Option<String>> = query_scalar(
         "SELECT reason FROM dock_closures WHERE active AND warehouse_id = ? AND dock_id IN (0, ?)
@@ -1055,7 +1086,8 @@ pub struct DockDayUse {
     pub utilization: Option<f64>,
 }
 
-/// Booked hours against open hours per dock and local day (closures not taken off).
+/// Booked hours against open hours per dock and local day. Closures (the dock's own and the
+/// warehouse's) are taken off the open hours (KI-102).
 pub async fn dock_utilization(conn: &mut SqliteConnection, app: &AppState, warehouse_id: i64, from: NaiveDate, to: NaiveDate) -> FlowResult<Vec<DockDayUse>> {
     if to < from || (to - from).num_days() > 62 {
         return Err(FlowError::Invalid("Ask for up to two months, from before to".to_string()));
@@ -1082,7 +1114,21 @@ pub async fn dock_utilization(conn: &mut SqliteConnection, app: &AppState, wareh
             .fetch_all(&mut *conn)
             .await?;
             let seconds: i64 = booked.iter().map(|(s, e)| ((*e).min(open_end) - (*s).max(open_start)).num_seconds().max(0)).sum();
-            let open = (open_end - open_start).num_seconds().max(0) as f64 / 3600.0;
+            let closures: Vec<(DateTime<Utc>, DateTime<Utc>)> = query_as(
+                "SELECT starts_at, ends_at FROM dock_closures WHERE active AND warehouse_id = ? AND dock_id IN (0, ?)
+                   AND datetime(starts_at) < datetime(?) AND datetime(ends_at) > datetime(?)",
+            )
+            .bind(warehouse_id)
+            .bind(dock.id)
+            .bind(db_time(open_end))
+            .bind(db_time(open_start))
+            .fetch_all(&mut *conn)
+            .await?;
+            let closed: i64 = merge_windows(closures.into_iter().map(|(s, e)| (s.max(open_start), e.min(open_end))).filter(|(s, e)| s < e).collect())
+                .iter()
+                .map(|(s, e)| (*e - *s).num_seconds())
+                .sum();
+            let open = ((open_end - open_start).num_seconds() - closed).max(0) as f64 / 3600.0;
             let booked_h = seconds as f64 / 3600.0;
             out.push(DockDayUse {
                 dock_id: dock.id,

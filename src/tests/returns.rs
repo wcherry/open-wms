@@ -112,6 +112,11 @@ async fn an_rma_is_capped_at_what_shipped_and_receipts_wait_on_hold() {
     let line_id = rma["lines"][0]["id"].as_i64().unwrap();
     let elsewhere = json!({ "lines": [{ "rmaLineId": line_id, "qty": 1, "condition": "SEALED", "toStorageScanCode": "123-123-123" }] });
     call(&app, test::TestRequest::post().uri(&format!("/api/rmas/{id}/receipts")).set_json(elsewhere), &admin, StatusCode::BAD_REQUEST).await;
+    // Strawberries (32..40°) don't go in a returns cage that is too warm (KI-126).
+    sqlx::query("UPDATE storage_space SET temperture = '70' WHERE scan_code = 'RET-1'").execute(&state.pool).await.unwrap();
+    let refused = receive(&app, &admin, &rma, 1, StatusCode::BAD_REQUEST).await;
+    assert!(refused["message"].as_str().unwrap().contains("Returns cage is 70°"), "{refused}");
+    sqlx::query("UPDATE storage_space SET temperture = '36' WHERE scan_code = 'RET-1'").execute(&state.pool).await.unwrap();
     let result = receive(&app, &admin, &rma, 1, StatusCode::OK).await;
     assert_eq!(result["rma"]["status"], "RECEIVED");
 }
@@ -362,9 +367,15 @@ async fn a_recall_holds_its_lots_finds_the_customers_and_tracks_recovery() {
     let held_lot = scalar(&state, "SELECT l.id FROM lots l WHERE l.scan_code = 'LOT-A' AND l.status = 'STORED' AND l.item_qty > 0 AND l.rma_receipt_id IS NULL ORDER BY l.id LIMIT 1").await;
     sqlx::query("INSERT INTO storage_space (name, storage_region, space_type, scan_code, warehouse_id, capacity, shelf_width, shelf_height, shelf_depth, temperture)
          VALUES ('Cold spare', 'Produce', 'SHELF', 'COLD-2', 1, 4, 48, 48, 48, '32°F-40°F')").execute(&state.pool).await.unwrap();
+    sqlx::query("INSERT INTO notification_subscriptions (user_id, channel, warehouse_id, max_level) VALUES (2, 'IN_APP', 0, 0)").execute(&state.pool).await.unwrap();
     let mv = json!({ "lotId": held_lot, "toStorageScanCode": "COLD-2" });
     call(&app, test::TestRequest::post().uri("/api/inventory/moves").set_json(mv), &admin, StatusCode::OK).await;
-    assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM exceptions WHERE code = 25 AND ref_id = {held_lot}")).await, 1);
+    let ex25 = scalar(&state, &format!("SELECT id FROM exceptions WHERE code = 25 AND ref_id = {held_lot}")).await;
+    // Its subscribers hear of it once the move has committed (KI-125), once.
+    assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM notifications WHERE exception_id = {ex25}")).await, 0);
+    assert_eq!(crate::exceptions::notify_queued(&state).await, 1);
+    assert_eq!(crate::exceptions::notify_queued(&state).await, 0);
+    assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM notifications WHERE exception_id = {ex25} AND user_id = 2")).await, 1);
     let _ = order;
 }
 

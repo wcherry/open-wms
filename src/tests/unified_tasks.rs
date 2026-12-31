@@ -191,6 +191,35 @@ async fn the_queue_goes_by_priority_then_lateness_then_kind_then_nearness() {
 }
 
 #[actix_web::test]
+async fn choosing_a_zone_puts_back_a_task_the_queue_claimed_elsewhere() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let user = login_user(&app).await;
+    let admin = login_admin(&app).await;
+    clear_moves(&state).await;
+    let regions: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT MIN(id), storage_region FROM storage_space WHERE warehouse_id = 1 AND active AND storage_region IS NOT NULL GROUP BY storage_region ORDER BY storage_region LIMIT 2",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .unwrap();
+    let [(a, _), (b, zone_b)] = regions.as_slice() else { panic!("the demo data has two regions") };
+    let in_a = open_task(&state, "MOVE", 1, None, Some(*a)).await;
+    let in_b = open_task(&state, "MOVE", 3, None, Some(*b)).await;
+    // Before choosing a zone the queue hands them the urgent one, in A
+    assert_eq!(next_id(&app, "MOVE", &user).await, Some(in_a));
+    // Choosing B puts it back, not started, and gives them B's (KI-118)
+    let in_zone = |z: &str| test::TestRequest::get().uri(&format!("/api/mobile/tasks/next?warehouseId=1&kinds=MOVE&zone={}", z.replace(' ', "%20")));
+    let got = call(&app, in_zone(zone_b), &user, StatusCode::OK).await;
+    assert_eq!(got["taskId"].as_i64(), Some(in_b), "{got}");
+    assert_eq!(text(&state, &format!("SELECT status FROM work_tasks WHERE id = {in_a}")).await, "OPEN");
+    // A task a supervisor gives them stays theirs whatever the zone
+    exec(&state, &format!("UPDATE work_tasks SET status = 'DONE' WHERE id = {in_b}")).await;
+    call(&app, test::TestRequest::put().uri(&format!("/api/tasks/{in_a}/assign")).set_json(json!({ "userId": 2 })), &admin, StatusCode::OK).await;
+    assert_eq!(call(&app, in_zone(zone_b), &user, StatusCode::OK).await["taskId"].as_i64(), Some(in_a));
+}
+
+#[actix_web::test]
 async fn held_and_skipped_tasks_are_passed_over() {
     let state = test_state().await;
     let app = test_app(&state).await;

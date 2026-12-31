@@ -6,7 +6,7 @@
 mod broken_flows;
 mod cleanup;
 mod data_correctness;
-mod harness;
+pub(crate) mod harness;
 mod mobile;
 mod robustness;
 mod security;
