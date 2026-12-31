@@ -454,8 +454,9 @@ async fn complete(conn: &mut SqliteConnection, wo: &KitWorkOrder, user: &Authent
     let txn = if wo.direction == BUILD { ledger::txn_type::KIT_BUILD } else { ledger::txn_type::KIT_BREAK };
     let cause = ledger::Cause::new(txn, ledger::ref_type::KIT_WORK_ORDER, wo.id, user.user_id).note(format!("{} {} {}", wo.direction.to_lowercase(), wo.qty, wo.kit_sku));
     ledger::record(&mut *conn, &cause, &before, &after).await?;
-    query("UPDATE kit_work_orders SET result_lot_id = ? WHERE id = ?")
+    query("UPDATE kit_work_orders SET result_lot_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(if wo.direction == BUILD { new_lots.first().copied() } else { None })
+        .bind(user.user_id)
         .bind(wo.id)
         .execute(&mut *conn)
         .await?;

@@ -107,7 +107,7 @@ async fn put_discard(path: web::Path<i64>, user: AuthenticatedUser, app: web::Da
 async fn post_location_attributes(web::Json(body): web::Json<LocationAttributesDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
     let mut trans = crate::db::begin_write(&app.pool).await.map_err(internal)?;
-    let result = service::import_attributes(&mut trans, &body).await?;
+    let result = service::import_attributes(&mut trans, &body, user.user_id).await?;
     trans.commit().await.map_err(internal)?;
     Ok(HttpResponse::Ok().json(result))
 }

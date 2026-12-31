@@ -446,7 +446,7 @@ async fn start_picking(conn: &mut SqliteConnection, v: &VendorReturn, user: &Aut
             ;
         query("UPDATE vendor_return_lines SET pick_id = ? WHERE id = ?").bind(pick).bind(line.id).execute(&mut *conn).await?;
     }
-    query("UPDATE loads SET status = 'PICKING' WHERE id = ?").bind(load_id).execute(&mut *conn).await?;
+    query("UPDATE loads SET status = 'PICKING', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(user.user_id).bind(load_id).execute(&mut *conn).await?;
     query("UPDATE vendor_returns SET status = 'PICKING', load_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'DRAFT'")
         .bind(load_id)
         .bind(user.user_id)

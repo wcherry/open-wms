@@ -355,7 +355,7 @@ pub async fn replace_units(conn: &mut SqliteConnection, sku: &str, target: Vec<I
             .execute(&mut *conn)
             .await?;
     }
-    query("UPDATE item_uoms SET is_base = false, gtin = NULL WHERE item_id = ? AND active").bind(id).execute(&mut *conn).await?;
+    query("UPDATE item_uoms SET is_base = false, gtin = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE item_id = ? AND active").bind(user_id).bind(id).execute(&mut *conn).await?;
     for unit in &target {
         let updated = query(
             "UPDATE item_uoms SET name = ?, qty_in_base = ?, is_base = ?, gtin = ?, weight = ?, height = ?, width = ?, depth = ?,

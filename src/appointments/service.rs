@@ -571,8 +571,9 @@ async fn apply_to_loads(conn: &mut SqliteConnection, appointment_id: i64, dock_i
             .bind(id)
             .execute(&mut *conn)
             .await?;
-        query("UPDATE exceptions SET status = 'RESOLVED', resolve_note = ?, updated_at = CURRENT_TIMESTAMP WHERE code IN (?, ?) AND ref_id = ? AND status = 'NEW' AND active")
+        query("UPDATE exceptions SET status = 'RESOLVED', resolve_note = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE code IN (?, ?) AND ref_id = ? AND status = 'NEW' AND active")
             .bind(format!("Booked in appointment {appointment_id}"))
+            .bind(by)
             .bind(ExceptionCode::LoadOverdue as i32)
             .bind(ExceptionCode::NoDockAvailable as i32)
             .bind(id)

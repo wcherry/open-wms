@@ -663,7 +663,7 @@ pub async fn change_status(conn: &mut SqliteConnection, id: i64, to: &str, note:
             complete_load(&mut *conn, load, user_id).await?;
         } else {
             query("UPDATE loads SET rma_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(user_id).bind(load).execute(&mut *conn).await?;
-            query("UPDATE rmas SET load_id = NULL WHERE id = ?").bind(id).execute(&mut *conn).await?;
+            query("UPDATE rmas SET load_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(user_id).bind(id).execute(&mut *conn).await?;
         }
     }
     find_rma(conn, id).await
@@ -875,7 +875,7 @@ pub async fn receive_in(app: &AppState, conn: &mut SqliteConnection, id: i64, dt
         .fetch_one(&mut *conn)
         .await?
         ;
-        query("UPDATE lots SET rma_receipt_id = ? WHERE id = ?").bind(receipt).bind(lot_id).execute(&mut *conn).await?;
+        query("UPDATE lots SET rma_receipt_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(receipt).bind(user.user_id).bind(lot_id).execute(&mut *conn).await?;
 
         // In, at the cost it shipped at (the average moves as for a receipt).
         let after = ledger::snapshot(&mut *conn, &[lot_id]).await?;

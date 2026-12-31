@@ -222,6 +222,9 @@ async fn stale_moves_are_skipped_limits_and_coverage_hold_and_attributes_import(
         sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT level_height, max_weight, slottable, pick_sequence FROM storage_space WHERE id = {}", l.f1))).fetch_one(&state.pool).await.unwrap();
     assert_eq!((h, w, s, p), (Some(12.0), Some(500.0), false, Some(4)));
     assert_eq!(scalar(&state, "SELECT COUNT(*) FROM storage_space WHERE name = 'F2' AND warehouse_id = 3 AND level_height IS NULL AND slottable AND pick_sequence = 5").await, 1);
+    // The import is recorded against the user who ran it (issue #5)
+    let admin_id = scalar(&state, &format!("SELECT id FROM users WHERE username = '{ADMIN_USERNAME}'")).await;
+    assert_eq!(scalar(&state, &format!("SELECT updated_by FROM storage_space WHERE id = {}", l.f1)).await, admin_id);
 }
 
 #[actix_web::test]

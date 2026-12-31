@@ -260,7 +260,7 @@ pub async fn check_in(dto: &CheckInDto, user: &AuthenticatedUser, app: &AppState
         query("INSERT INTO container_loads (container_id, load_id) VALUES (?, ?)").bind(id).bind(load_id).execute(&mut *trans).await?;
         // A carrier given at the gate fills in a load that has none.
         if let Some(carrier) = dto.carrier_company_id {
-            query("UPDATE loads SET carrier_company_id = ? WHERE id = ? AND carrier_company_id IS NULL").bind(carrier).bind(load_id).execute(&mut *trans).await?;
+            query("UPDATE loads SET carrier_company_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND carrier_company_id IS NULL").bind(carrier).bind(user.user_id).bind(load_id).execute(&mut *trans).await?;
         }
         let dock: Option<String> = query_scalar("SELECT d.name FROM loads l JOIN docks d ON d.id = l.dock_id WHERE l.id = ?").bind(load_id).fetch_optional(&mut *trans).await?;
         if let Some(dock) = dock {

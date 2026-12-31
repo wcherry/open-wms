@@ -615,20 +615,22 @@ pub async fn release_wave(conn: &mut SqliteConnection, id: i64, user: &Authentic
     // Tasks allocated before the wave join it, unless someone already has them.
     let ids = orders.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
     query(sql(format!(
-        "UPDATE work_tasks SET wave_id = ?, updated_at = CURRENT_TIMESTAMP
+        "UPDATE work_tasks SET wave_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
          WHERE kind = 'PICK' AND active AND status = 'OPEN' AND wave_id IS NULL AND order_id IN ({ids})"
     )))
     .bind(id)
+    .bind(user.user_id)
     .execute(&mut *conn)
     .await?;
     if wave.strategy == "BATCH" {
         query(
             "UPDATE work_tasks SET group_id = (SELECT MIN(t2.id) FROM work_tasks t2 WHERE t2.wave_id = work_tasks.wave_id AND t2.load_id = work_tasks.load_id
-                    AND t2.lot_id = work_tasks.lot_id AND t2.status = 'OPEN' AND t2.active)
+                    AND t2.lot_id = work_tasks.lot_id AND t2.status = 'OPEN' AND t2.active), updated_by = ?, updated_at = CURRENT_TIMESTAMP
              WHERE wave_id = ? AND status = 'OPEN' AND active
                AND (SELECT COUNT(*) FROM work_tasks t2 WHERE t2.wave_id = work_tasks.wave_id AND t2.load_id = work_tasks.load_id
                     AND t2.lot_id = work_tasks.lot_id AND t2.status = 'OPEN' AND t2.active) > 1",
         )
+        .bind(user.user_id)
         .bind(id)
         .execute(&mut *conn)
         .await?;

@@ -321,7 +321,8 @@ pub async fn confirm(conn: &mut SqliteConnection, id: i64, dto: &ConfirmTaskDto,
     let mut serials = dto.serials.clone();
     for member in members {
         let t = live_task(conn, member, user).await?;
-        query("UPDATE work_tasks SET assigned_to = ?, started_at = COALESCE(started_at, CURRENT_TIMESTAMP) WHERE id = ?")
+        query("UPDATE work_tasks SET assigned_to = ?, started_at = COALESCE(started_at, CURRENT_TIMESTAMP), updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+            .bind(user.user_id)
             .bind(user.user_id)
             .bind(member)
             .execute(&mut *conn)
@@ -373,7 +374,7 @@ pub async fn short(conn: &mut SqliteConnection, id: i64, dto: &ShortTaskDto, use
     // A short pick is per order: a BATCH group comes apart, and its other tasks stay the picker's.
     let grouped: Option<i64> = query_scalar("SELECT group_id FROM work_tasks WHERE id = ?").bind(id).fetch_optional(&mut *conn).await?.flatten();
     if let Some(group) = grouped {
-        query("UPDATE work_tasks SET group_id = NULL WHERE group_id = ?").bind(group).execute(&mut *conn).await?;
+        query("UPDATE work_tasks SET group_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE group_id = ?").bind(user.user_id).bind(group).execute(&mut *conn).await?;
     }
     let task = live_task(conn, id, user).await?;
     let reason = dto.reason.trim();

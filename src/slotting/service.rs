@@ -1019,7 +1019,7 @@ pub struct AttributesImportResult {
 }
 
 /// Sets location attributes from CSV; all or nothing.
-pub async fn import_attributes(conn: &mut SqliteConnection, dto: &LocationAttributesDto) -> FlowResult<AttributesImportResult> {
+pub async fn import_attributes(conn: &mut SqliteConnection, dto: &LocationAttributesDto, user_id: i64) -> FlowResult<AttributesImportResult> {
     let mut lines = dto.csv.lines().filter(|l| !l.trim().is_empty());
     let header: Vec<String> = lines.next().unwrap_or("").split(',').map(|h| h.trim().trim_matches('"').to_ascii_lowercase()).collect();
     let col = |name: &str| header.iter().position(|h| h == name);
@@ -1080,7 +1080,7 @@ pub async fn import_attributes(conn: &mut SqliteConnection, dto: &LocationAttrib
     }
     for (id, sets) in &updates {
         for (c, v) in sets {
-            query(sqlx::AssertSqlSafe(format!("UPDATE storage_space SET {c} = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"))).bind(v).bind(id).execute(&mut *conn).await?;
+            query(sqlx::AssertSqlSafe(format!("UPDATE storage_space SET {c} = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"))).bind(v).bind(user_id).bind(id).execute(&mut *conn).await?;
         }
     }
     Ok(AttributesImportResult { updated: updates.len() as i64, errors })
