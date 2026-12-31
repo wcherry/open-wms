@@ -6,9 +6,34 @@ import { api, errorMessage } from './service';
 import { ExtraPanel, ReceiptReportView, ReceivePanel } from './ReceiptParts';
 import { LabelDialog } from './LabelParts';
 import BarCode from './components/BarCode';
+import { useAuth } from './auth';
 import {
-  DataTable, DateTime, DetailDialog, ErrorAlert, KeyValueList, Section, StatusChip, formatDay, humanize, humanizeTitle, useConfirm, useNotify, type Column,
+  DataTable, DateTime, DetailDialog, ErrorAlert, FormDialog, KeyValueList, LocationPicker, Section, StatusChip, formatDay, humanize, humanizeTitle, useConfirm, useNotify,
+  type Column,
 } from './ui';
+
+/** Puts a picked pick's stock back in a location (KI-67): off the outbound pallet, stored again. */
+export function PutBackDialog({ pick, loadId, warehouseId, onClose }: { pick: Pick | null; loadId: number; warehouseId: number; onClose: (done: boolean) => void }) {
+  const notify = useNotify();
+  const [location, setLocation] = useState<{ id: number | null; scanCode: string; name: string }>({ id: null, scanCode: '', name: '' });
+  useEffect(() => { if (pick) setLocation({ id: null, scanCode: '', name: '' }); }, [pick]);
+  const save = async () => {
+    await api('PUT', `/api/loads/${loadId}/picks/${pick!.id}/unpick`, { toStorageScanCode: location.scanCode });
+    notify(`Put ${pick!.qty} × ${pick!.sku} back in ${location.name}`);
+    onClose(true);
+  };
+  return (
+    <FormDialog open={pick !== null} onClose={() => onClose(false)} title={pick ? `Put back ${pick.qty} × ${pick.sku}` : ''}
+      submitLabel="Put back" onSubmit={save} closeOnSuccess={false} submitDisabled={!location.scanCode}>
+      <Typography variant="body2">
+        It comes off pallet {pick?.palletScanCode ?? 'the outbound pallet'} onto a new pallet in the location you choose, and is stored again.
+        The order no longer counts it as picked, so it can be picked again or cancelled.
+      </Typography>
+      <LocationPicker warehouseId={warehouseId} value={location.id} required size="medium" fullWidth label="Back to"
+        onChange={(id, s) => setLocation({ id, scanCode: s?.scanCode ?? '', name: s?.name ?? '' })} />
+    </FormDialog>
+  );
+}
 
 interface LoadDetailsModalProps {
   value: Load | undefined;
@@ -54,6 +79,9 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged }: Lo
   // Putaway in progress: the pallet, the suggested location and the scanned code.
   const [putaway, setPutaway] = useState<{ pallet: Pallet, suggestion?: StorageLocation, code: string } | null>(null);
   const [pickPallet, setPickPallet] = useState<Record<number, string>>({});
+  // A picked pick being put back (KI-67)
+  const [puttingBack, setPuttingBack] = useState<Pick | null>(null);
+  const { can } = useAuth();
   // Serials of a serialized item, one per unit (design.md §16.8)
   const [pickSerials, setPickSerials] = useState<Record<number, string>>({});
   // Receiving a pallet, with counts if the quantity differs, or stock not on the ASN (design.md §19.2)
@@ -274,12 +302,16 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged }: Lo
             <Section plain title="Pick list">
               <DataTable label="Pick list" rowKey={(p) => p.id} rows={picks} empty="No picks yet: allocate stock to build the pick list."
                 columns={pickColumns}
-                actions={open ? (pick) => pick.status === 'PENDING' && (
+                actions={load.status !== 'COMPLETED' ? (pick) => (open && pick.status === 'PENDING' ? (
                   <Stack direction="row" spacing={1}>
                     <Button size="small" variant="contained" disabled={busy || !pickPallet[pick.id]} onClick={() => confirmPick(pick)}>Picked</Button>
                     <Button size="small" color="error" disabled={busy} onClick={() => cancelPick(pick)}>Cancel</Button>
                   </Stack>
-                ) : undefined} />
+                ) : pick.status === 'PICKED' && can('MANAGE_OPERATIONS') ? (
+                  <Button size="small" disabled={busy} onClick={() => setPuttingBack(pick)}>Put back</Button>
+                ) : null) : undefined} />
+              <PutBackDialog pick={puttingBack} loadId={load.id!} warehouseId={load.warehouseId ?? 0}
+                onClose={(done) => { setPuttingBack(null); if (done) { refresh(); onChanged?.(); } }} />
             </Section>
             </Box>
           </>

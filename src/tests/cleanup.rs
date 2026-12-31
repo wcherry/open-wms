@@ -139,7 +139,7 @@ async fn the_openapi_document_lists_every_route() {
         ("put", "/api/loads/{load_id}/receive/{pallet_id}"), ("get", "/api/loads/{load_id}/pallets"),
         ("get", "/api/loads/{id}"), ("put", "/api/loads/{id}/status"),
         ("get", "/api/loads/{id}/lines"), ("get", "/api/loads/{id}/picks"), ("post", "/api/loads/{id}/picks"),
-        ("put", "/api/loads/{id}/picks/{pick_id}"), ("delete", "/api/loads/{id}/picks/{pick_id}"),
+        ("put", "/api/loads/{id}/picks/{pick_id}"), ("put", "/api/loads/{id}/picks/{pick_id}/unpick"), ("delete", "/api/loads/{id}/picks/{pick_id}"),
         ("get", "/api/pallets/scan/{scan_code}"), ("get", "/api/pallets/{id}/putaway"), ("put", "/api/pallets/{id}/putaway"),
         ("get", "/api/warehouses/{id}/docks"), ("post", "/api/warehouses/{id}/docks"),
         ("put", "/api/warehouses/{warehouse_id}/docks/{dock_id}"), ("delete", "/api/warehouses/{warehouse_id}/docks/{dock_id}"),

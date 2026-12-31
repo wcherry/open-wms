@@ -61,8 +61,11 @@ pub mod txn_type {
     /// Stock left for its vendor on a vendor return (design.md §18.3); not a SHIP.
     pub const RTV: &str = "RTV";
 
-    pub const ALL: [&str; 17] =
-        [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE, ADJUST, HOLD, RELEASE, TRANSFER_OUT, TRANSFER_IN, KIT_BUILD, KIT_BREAK, RETURN, RETURN_REGRADE, RTV];
+    /// Picked stock was put back in a location before it shipped (KI-67): the PICK undone.
+    pub const UNPICK: &str = "UNPICK";
+
+    pub const ALL: [&str; 18] =
+        [RECEIVE, PUTAWAY, MOVE, PICK, SHIP, COUNT, DISPOSE, ADJUST, HOLD, RELEASE, TRANSFER_OUT, TRANSFER_IN, KIT_BUILD, KIT_BREAK, RETURN, RETURN_REGRADE, RTV, UNPICK];
 }
 
 /// What a transaction points at (`ref_type`).

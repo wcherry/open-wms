@@ -142,6 +142,7 @@ use crate::sso;
         picking::get_load_picks,
         picking::post_allocate_picks,
         picking::put_confirm_pick,
+        picking::put_unpick,
         picking::delete_pick,
         orders::get_orders,
         orders::get_order,

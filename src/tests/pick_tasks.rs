@@ -309,3 +309,59 @@ async fn a_pallet_waiting_to_move_whole_is_not_allocated() {
     call(&app, cancel, &admin, StatusCode::OK).await;
     call(&app, test::TestRequest::post().uri("/api/tasks/moves").set_json(json!({ "lotId": soon, "qty": 5 })), &admin, StatusCode::OK).await;
 }
+
+#[actix_web::test]
+async fn picked_stock_is_put_back_and_the_order_can_then_be_cancelled() {
+    // KI-67: an order of 70 strawberries picked onto OUT-1 (the 60 lot whole, 10 split off the
+    // next); it can't be cancelled until both are put back
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let (load, orders) = super::packing::picked(&state, &app, &admin, &[("UNPICK-1", 70, 70)]).await;
+    let order = orders[0];
+    let location = text(&state, "SELECT scan_code FROM storage_space WHERE warehouse_id = 1 AND name = 'Fresh Veggies'").await;
+    let pick_of = |qty: i64| format!("SELECT id FROM picks WHERE load_id = {load} AND qty = {qty} AND status = 'PICKED'");
+    let (whole, part) = (scalar(&state, &pick_of(60)).await, scalar(&state, &pick_of(10)).await);
+    let cancel = || test::TestRequest::put().uri(&format!("/api/orders/{order}/status")).set_json(json!({ "action": "CANCEL", "reason": "Customer changed their mind" }));
+    let refused = call(&app, cancel(), &admin, StatusCode::CONFLICT).await;
+    assert!(refused["message"].as_str().unwrap().contains("put its picks back"), "{refused}");
+
+    let unpick = |id: i64, to: &str| test::TestRequest::put().uri(&format!("/api/loads/{load}/picks/{id}/unpick")).set_json(json!({ "toStorageScanCode": to }));
+    // Not by a worker, nor to a location that doesn't exist
+    let picker = login_user(&app).await;
+    call(&app, unpick(whole, &location), &picker, StatusCode::FORBIDDEN).await;
+    call(&app, unpick(whole, "NO-SUCH-PLACE"), &admin, StatusCode::NOT_FOUND).await;
+    // Packed in a carton: take it out first
+    let lot = scalar(&state, &format!("SELECT picked_lot_id FROM picks WHERE id = {whole}")).await;
+    let carton = scalar(&state, &format!("INSERT INTO cartons (warehouse_id, order_id, load_id, status) VALUES (1, {order}, {load}, 'OPEN') RETURNING id")).await;
+    let content = scalar(&state, &format!(
+        "INSERT INTO carton_contents (carton_id, pick_id, order_line_id, lot_id, sku, qty) SELECT {carton}, id, order_line_id, {lot}, '{STRAWBERRIES}', 60 FROM picks WHERE id = {whole} RETURNING id"
+    )).await;
+    let packed = call(&app, unpick(whole, &location), &admin, StatusCode::CONFLICT).await;
+    assert!(packed["message"].as_str().unwrap().contains("take it out of the carton"), "{packed}");
+    sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM carton_contents WHERE id = {content}"))).execute(&state.pool).await.unwrap();
+
+    // Put back: stored in Fresh Veggies on a new pallet, the pick cancelled, the ledger says so
+    let back = call(&app, unpick(whole, &location), &admin, StatusCode::OK).await;
+    assert_eq!(back["status"], "CANCELLED", "{back}");
+    let (status, at, pallet): (String, String, String) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT l.status, ss.scan_code, p.scan_code FROM lots l JOIN storage_space ss ON ss.id = l.storage_id JOIN pallets p ON p.id = l.pallet_id WHERE l.id = {lot}"
+    )))
+    .fetch_one(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!((status.as_str(), at.as_str()), ("STORED", location.as_str()));
+    assert!(pallet.starts_with("UP-"), "{pallet}");
+    assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM inventory_transactions WHERE txn_type = 'UNPICK' AND ref_id = {whole} AND lot_id = {lot}")).await, 1);
+    // Once is enough
+    call(&app, unpick(whole, &location), &admin, StatusCode::BAD_REQUEST).await;
+    // Still 10 picked: still refused
+    call(&app, cancel(), &admin, StatusCode::CONFLICT).await;
+    call(&app, unpick(part, &location), &admin, StatusCode::OK).await;
+    super::moves::ledger_ok(&state).await;
+
+    // Nothing picked now: the order is cancelled, and the stock is free to allocate again
+    call(&app, cancel(), &admin, StatusCode::OK).await;
+    let on_hand = scalar(&state, &format!("SELECT COALESCE(SUM(item_qty), 0) FROM lots WHERE sku = '{STRAWBERRIES}' AND status = 'STORED' AND storage_id = (SELECT id FROM storage_space WHERE scan_code = '{location}')")).await;
+    assert_eq!(on_hand, 110, "the 60 and the 50 (40 left + 10 put back) are all stored again");
+}

@@ -257,6 +257,7 @@ Code: `src/loads/status.rs`, `src/receiving/`, `src/picking/`, `src/docks/`, `sr
 - `POST /loads/{id}/picks` allocates each line's unallocated quantity from `STORED` or `RECEIVED` lots in the load's warehouse that haven't expired, earliest best-by date first (lots without a date last; stored before received). Available quantity is the lot quantity minus its pending picks, so two loads can't allocate the same stock. It returns the new picks and any shortages, and moves a SCHEDULED load to PICKING.
 - `PUT /loads/{id}/picks/{pickId} {palletScanCode}` confirms a pick onto an outbound pallet, created on the load if the code is new (409 if the code belongs to another load). A pick for the whole lot moves the lot onto the pallet; otherwise the lot is split and the picked part becomes a new `PICKED` lot.
 - `DELETE /loads/{id}/picks/{pickId}` (admin) cancels a pending pick and releases its stock.
+- `PUT /loads/{id}/picks/{pickId}/unpick {toStorageScanCode}` (MANAGE_OPERATIONS, KI-67) puts a picked pick back: its lot comes off the outbound pallet onto a new pallet (`UP-{id}`) in the location, STORED again, its serials IN_STOCK (event UNPICKED), and the pick is CANCELLED, so the order no longer counts it as picked. One UNPICK ledger row (ref PICK). Refused once the load has shipped, while the pick is packed in a carton (take it out first), when the lot no longer holds just the pick, or where it can't go (room, temperature, size; held stock only to quarantine). Works on a cancelled load, whose picked stock otherwise had nowhere to go. Velocity doesn't count a pick that was put back. The web app has it as **Put back** on a load's pick list.
 
 ### 13.4 Docks and the floor map
 - Docks: names of 1–12 characters, unique among a warehouse's active docks. Removing a dock is a soft delete (`active = false`) and is refused (409) while it has open loads, so history keeps its dock.
@@ -635,7 +636,7 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
 ### 16.8 Serial number tracking (B8)
 - Migration `0023_serials.sql`; code `src/serials/`; tests `src/tests/serials.rs`, `client/frontend/src/serials.test.tsx`, the serialized pick test in `client/mobile/test/platform_test.dart`.
 - **`items.serial_tracking`:** NONE (default), OUTBOUND (serials captured when picked) or FULL (every unit from receipt). Set with `PUT /items/{sku}/serial-tracking` (MANAGE_OPERATIONS); it applies from then on.
-- **`serials`** (one row per unit, unique per SKU): status EXPECTED (registered on a lot not yet received), IN_STOCK, PICKED, SHIPPED (RETURNED and SCRAPPED are reserved); the lot says where it is; `order_id` and `load_id` once picked. **`serial_events`** keeps each serial's history (REGISTERED, RECEIVED, MOVED, PICKED, SHIPPED) with what did it (lot, pallet, pick or load).
+- **`serials`** (one row per unit, unique per SKU): status EXPECTED (registered on a lot not yet received), IN_STOCK, PICKED, SHIPPED (RETURNED and SCRAPPED are reserved); the lot says where it is; `order_id` and `load_id` once picked. **`serial_events`** keeps each serial's history (REGISTERED, RECEIVED, MOVED, PICKED, UNPICKED, SHIPPED) with what did it (lot, pallet, pick or load).
 - **FULL items:**
   - Serials are registered on the lot (`POST /serials {lotId, serials}`, floor work): EXPECTED on an incoming lot, IN_STOCK on stock already on hand; never more than the lot's units; a serial already known is a 409.
   - Receiving a pallet needs one EXPECTED serial per unit of each FULL lot on it (400 "needs N serials"); they become IN_STOCK.
@@ -716,7 +717,7 @@ The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay th
   - `PUT /orders/{id}/status {action, reason}`:
     - HOLD: a NEW or ALLOCATED order. Its pending picks are released.
     - RELEASE: back to the status its lines give it.
-    - CANCEL: releases pending picks and takes the order off loads that haven't left. Refused while something is picked but not shipped.
+    - CANCEL: releases pending picks and takes the order off loads that haven't left. Refused while something is picked but not shipped: put the picks back first (unpick, above).
   - `POST /orders/import?warehouseId` takes CSV, one row per line. The order details come from the first row; customers and carriers are matched by name or id. Orders already present are skipped, and the file is all-or-nothing.
   - Lists and the detail view need any login; changes need MANAGE_OPERATIONS.
 - **Events:** `order.created`, `order.status_changed` and `order.cancelled`.

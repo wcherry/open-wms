@@ -5381,6 +5381,12 @@ export interface UnbookedLoad {
   type: string;
 }
 
+// Where a picked pick's stock goes back (KI-67).
+export interface UnpickDto {
+  // The storage location it goes back to
+  toStorageScanCode: string;
+}
+
 export interface UpcomingLoad {
   dockName?: string | null;
   expectedDelivery: string;

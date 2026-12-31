@@ -129,6 +129,8 @@ pub async fn movements(conn: &mut SqliteConnection, warehouse_id: i64, window_da
          LEFT JOIN picks p ON p.id = t.ref_id
          LEFT JOIN order_lines ol ON ol.id = p.order_line_id
          WHERE t.warehouse_id = ? AND t.txn_type = 'PICK' AND t.ref_type = 'PICK' AND t.created_at >= datetime('now', ?)
+           -- A pick put back (KI-67) was not demand
+           AND NOT EXISTS (SELECT 1 FROM inventory_transactions u WHERE u.txn_type = 'UNPICK' AND u.ref_type = 'PICK' AND u.ref_id = t.ref_id)
          GROUP BY t.sku",
     )
     .bind(warehouse_id)
