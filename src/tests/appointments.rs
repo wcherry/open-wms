@@ -412,3 +412,35 @@ async fn the_gate_matches_appointments_and_no_shows_replace_overdue() {
     call(&app, test::TestRequest::put().uri(&format!("/api/loads/{late}/status")).set_json(json!({"status": "CANCELLED"})), &admin, StatusCode::OK).await;
     assert_eq!(text(&state, &format!("SELECT status FROM dock_appointments WHERE id = {}", a_late["id"])).await, "CANCELLED");
 }
+
+#[actix_web::test]
+async fn an_invitation_ends_earlier_sign_ins_and_bad_links_are_limited_per_address() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let company = scalar(&state, "SELECT id FROM companies WHERE name = 'Demo Freight Lines'").await;
+    let (user_id, _) = carrier_user(&app, &state, &admin, company, "limits@example.com").await;
+    let live = format!("SELECT COUNT(*) FROM refresh_tokens WHERE user_id = {user_id} AND revoked_at IS NULL");
+    assert!(scalar(&state, &live).await > 0, "signed in");
+
+    let reinvite = || test::TestRequest::post().uri(&format!("/api/companies/{company}/users/{user_id}/invite"));
+    let token_of = |v: &Value| v["invitePath"].as_str().unwrap().trim_start_matches("/invite/").to_string();
+    let accept = |token: &str, from: &str| {
+        test::TestRequest::post().uri("/api/invitations/accept").peer_addr(from.parse().unwrap()).set_json(json!({"token": token, "password": TEST_PASSWORD})).to_request()
+    };
+
+    // A new link replaces the password and ends every earlier sign-in
+    let token = token_of(&call(&app, reinvite(), &admin, StatusCode::OK).await);
+    expect_status(test::call_service(&app, accept(&token, "203.0.113.7:5000")).await, StatusCode::OK).await;
+    assert_eq!(scalar(&state, &live).await, 0);
+    assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM auth_events WHERE user_id = {user_id} AND type = 'PASSWORD_RESET'")).await, 2, "one per accepted link");
+
+    // Ten bad links from one address, then it is refused, even with a good link
+    for _ in 0..crate::appointments::accounts::ACCEPT_MAX_FAILURES {
+        expect_status(test::call_service(&app, accept("not-a-token", "203.0.113.8:5000")).await, StatusCode::BAD_REQUEST).await;
+    }
+    let token = token_of(&call(&app, reinvite(), &admin, StatusCode::OK).await);
+    expect_status(test::call_service(&app, accept(&token, "203.0.113.8:5001")).await, StatusCode::TOO_MANY_REQUESTS).await;
+    // Another address isn't held up
+    expect_status(test::call_service(&app, accept(&token, "203.0.113.9:5000")).await, StatusCode::OK).await;
+}
