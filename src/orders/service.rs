@@ -719,7 +719,8 @@ async fn release_pending_picks(conn: &mut SqliteConnection, order_id: i64, load_
 ///
 /// - HOLD: a NEW or ALLOCATED order; its pending picks are released so others can use the stock.
 /// - RELEASE: an order on hold goes back to the status its lines give it.
-/// - CANCEL: anything not shipped, unless something is picked and not yet shipped. Pending picks
+/// - CANCEL: anything not shipped, unless something is picked and not yet shipped (put it back
+///   first: [`crate::picking::service::unpick`], KI-67). Pending picks
 ///   are released and the order comes off the loads that haven't left.
 pub async fn act_on_order(conn: &mut SqliteConnection, id: i64, dto: &OrderActionDto, user_id: i64) -> FlowResult<OrderChange> {
     let order = find_order(conn, id).await?;
@@ -766,7 +767,7 @@ pub async fn act_on_order(conn: &mut SqliteConnection, id: i64, dto: &OrderActio
             }
             if order.qty_picked > order.qty_shipped {
                 return Err(FlowError::Conflict(format!(
-                    "Order {} has {} picked that hasn't shipped; take it off the outbound pallets first",
+                    "Order {} has {} picked that hasn't shipped; put its picks back first (Unpick on the load's picks)",
                     order.order_number,
                     order.qty_picked - order.qty_shipped
                 )));

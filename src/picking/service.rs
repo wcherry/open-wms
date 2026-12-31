@@ -460,6 +460,113 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
     Ok(pick)
 }
 
+/// Puts a picked pick back (KI-67): its stock comes off the outbound pallet onto a new pallet in
+/// the location scanned, STORED again, and the pick is CANCELLED, so the order no longer counts it
+/// as picked (and can be cancelled or picked again). Refused once the load has shipped, while the
+/// pick is packed in a carton (take it out first), or where the stock can't go (room,
+/// temperature, size, holds). Works on a cancelled load too, whose picked stock had nowhere to go.
+pub async fn unpick(load_id: i64, pick_id: i64, to_storage_scan_code: &str, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<Pick> {
+    let mut trans = crate::db::begin_write(&app_state.pool).await?;
+    let pick = unpick_in(&mut trans, load_id, pick_id, to_storage_scan_code, user).await?;
+    let changes = crate::orders::service::refresh_load_orders(&mut trans, load_id, user.user_id).await?;
+    trans.commit().await?;
+    crate::orders::service::emit_changes(app_state, &changes);
+    Ok(pick)
+}
+
+/// [`unpick`] in the caller's transaction; the caller refreshes the orders.
+pub async fn unpick_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64, to_storage_scan_code: &str, user: &AuthenticatedUser) -> FlowResult<Pick> {
+    use crate::receiving::service::{is_quarantine, item_needs, unfit_reason};
+    let load = find_load(load_id, &mut *conn).await?;
+    if load.load_type != SHIPPING {
+        return Err(FlowError::Invalid(format!("Load {load_id} is a {} load; only shipping loads are picked", load.load_type)));
+    }
+    if load.status == LoadStatus::Completed.as_str() {
+        return Err(FlowError::Invalid(format!("Load {load_id} has shipped; take the stock back as a return")));
+    }
+    let row: Option<(String, i64, Option<i64>)> = query_as("SELECT status, qty, picked_lot_id FROM picks WHERE id = ? AND load_id = ? AND active")
+        .bind(pick_id)
+        .bind(load_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let (status, qty, picked_lot) = row.ok_or_else(|| FlowError::NotFound(format!("Pick {pick_id} on load {load_id}")))?;
+    if status != "PICKED" {
+        return Err(FlowError::Invalid(format!("Pick {pick_id} is {status}; only a picked pick is put back")));
+    }
+    let lot_id = picked_lot.ok_or_else(|| FlowError::Invalid(format!("Pick {pick_id} has no picked lot")))?;
+    let packed: Option<String> = query_scalar(
+        "SELECT COALESCE(c.scan_code, 'carton ' || c.id) FROM carton_contents cc JOIN cartons c ON c.id = cc.carton_id WHERE cc.pick_id = ? LIMIT 1",
+    )
+    .bind(pick_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(carton) = packed {
+        return Err(FlowError::Conflict(format!("Pick {pick_id} is packed in {carton}; take it out of the carton first")));
+    }
+    let (lot_qty, lot_status_now, warehouse_id, sku): (i64, String, Option<i64>, String) =
+        query_as("SELECT item_qty, status, warehouse_id, sku FROM lots WHERE id = ? AND active").bind(lot_id).fetch_one(&mut *conn).await?;
+    let sharing: i64 = query_scalar("SELECT COUNT(*) FROM picks WHERE picked_lot_id = ? AND status = 'PICKED' AND active AND id <> ?")
+        .bind(lot_id)
+        .bind(pick_id)
+        .fetch_one(&mut *conn)
+        .await?;
+    if lot_status_now != lot_status::PICKED || lot_qty != qty || sharing > 0 {
+        return Err(FlowError::Invalid(format!(
+            "Lot {lot_id} no longer holds just this pick ({lot_qty} {lot_status_now}); fix it with a cycle count"
+        )));
+    }
+    let warehouse_id = warehouse_id.unwrap_or(load.warehouse_id);
+    let dest = crate::moves::service::location_by_scan(&mut *conn, warehouse_id, to_storage_scan_code).await?;
+    if dest.space_type.as_deref() == Some("CROSS_DOCK") {
+        return Err(FlowError::Invalid(format!("{} is a cross-dock lane: it takes only cross-docked stock", dest.name)));
+    }
+    // Room for one more pallet, the temperature and the size
+    let needs = item_needs(&[sku.clone()], &mut *conn).await?;
+    if let Some(reason) = unfit_reason(&dest, &needs) {
+        return Err(FlowError::Invalid(format!("It can't go there: {reason}")));
+    }
+    // Held stock (a vendor return's) goes back to quarantine; other stock doesn't
+    let held = !crate::quality::service::held_reasons(&mut *conn, &[lot_id]).await?.is_empty();
+    if held && !is_quarantine(&dest) && crate::quality::service::has_quarantine(&mut *conn, warehouse_id).await? {
+        return Err(FlowError::Conflict("It is on hold: it can only go back to a quarantine location".to_string()));
+    }
+    if !held && is_quarantine(&dest) {
+        return Err(FlowError::Invalid(format!("{} is a quarantine location: only held stock goes there", dest.name)));
+    }
+
+    let before = ledger::snapshot(&mut *conn, &[lot_id]).await?;
+    let (pallet_id, pallet_code) = crate::moves::service::new_pallet(&mut *conn, warehouse_id, "UP", user).await?;
+    query("UPDATE lots SET status = ?, pallet_id = ?, storage_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind(lot_status::STORED)
+        .bind(pallet_id)
+        .bind(dest.id)
+        .bind(user.user_id)
+        .bind(lot_id)
+        .execute(&mut *conn)
+        .await?;
+    // Its serials are in stock again, no longer the order's
+    let serials: Vec<i64> = query_scalar("SELECT id FROM serials WHERE lot_id = ? AND status = 'PICKED'").bind(lot_id).fetch_all(&mut *conn).await?;
+    for id in serials {
+        query("UPDATE serials SET status = 'IN_STOCK', load_id = NULL, order_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+            .bind(user.user_id)
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
+        crate::serials::service::record_event(&mut *conn, id, "UNPICKED", Some(lot_id), ("PICK", pick_id), user.user_id).await?;
+    }
+    query("UPDATE picks SET status = 'CANCELLED', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .bind(user.user_id)
+        .bind(pick_id)
+        .execute(&mut *conn)
+        .await?;
+    let after = ledger::snapshot(&mut *conn, &[lot_id]).await?;
+    let cause = ledger::Cause::new(ledger::txn_type::UNPICK, ledger::ref_type::PICK, pick_id, user.user_id)
+        .note(format!("Load {load_id}; put back in {} on pallet {pallet_code}", dest.name));
+    ledger::record(&mut *conn, &cause, &before, &after).await?;
+    crate::tasks::service::sync_pick_tasks(&mut *conn, user.user_id).await?;
+    find_pick(pick_id, &mut *conn).await?.ok_or_else(|| FlowError::NotFound(format!("Pick {pick_id}")))
+}
+
 /// Cancels a pending pick, releasing its stock for other loads.
 pub async fn cancel_pick(load_id: i64, pick_id: i64, user: &AuthenticatedUser, app_state: &AppState) -> FlowResult<()> {
     let pool = &app_state.pool;

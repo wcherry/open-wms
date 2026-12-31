@@ -18075,6 +18075,24 @@ class UnbookedLoad {
       };
 }
 
+/// Where a picked pick's stock goes back (KI-67).
+class UnpickDto {
+  /// The storage location it goes back to
+  final String toStorageScanCode;
+
+  const UnpickDto({
+    required this.toStorageScanCode,
+  });
+
+  factory UnpickDto.fromJson(Map<String, dynamic> json) => UnpickDto(
+        toStorageScanCode: json['toStorageScanCode'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'toStorageScanCode': toStorageScanCode,
+      };
+}
+
 class UpcomingLoad {
   final String? dockName;
   final DateTime expectedDelivery;

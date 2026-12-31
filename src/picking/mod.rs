@@ -14,6 +14,14 @@ use crate::dto::CreateResponseDto;
 pub use service::{allocate_in, confirm_in, find_lines, Allocation, LoadLine, Pick, Shortage};
 use service::*;
 
+/// Where a picked pick's stock goes back (KI-67).
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct UnpickDto {
+    /// The storage location it goes back to
+    pub to_storage_scan_code: String,
+}
+
 /// The outbound pallet a pick goes onto.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -129,6 +137,43 @@ pub async fn put_confirm_pick(
     Ok(HttpResponse::Ok().json(pick))
 }
 
+/// Put a picked pick back
+///
+/// Its stock comes off the outbound pallet onto a new pallet in the location scanned, stored
+/// again, and the pick is cancelled: the order no longer counts it as picked, so it can be
+/// cancelled or picked again (KI-67). Not once the load has shipped, nor while the pick is
+/// packed in a carton. Works on a cancelled load too. Needs MANAGE_OPERATIONS.
+#[utoipa::path(
+    put,
+    tag = "Shipping",
+    path = "/api/loads/{id}/picks/{pick_id}/unpick",
+    params(
+        ("id" = i64, Path, description = "Id of the load"),
+        ("pick_id" = i64, Path, description = "Id of the pick"),
+    ),
+    request_body = UnpickDto,
+    responses(
+        (status = 200, body = Pick, description = "The pick, now CANCELLED, its stock stored"),
+        (status = 400, description = "The pick isn't picked, the load has shipped, or the stock can't go there"),
+        (status = 403, description = "The caller may not manage operations"),
+        (status = 404, description = "No such pick on the load, or no such location"),
+        (status = 409, description = "The pick is packed in a carton, or held stock must go to quarantine"),
+    ),
+)]
+#[put("/loads/{id}/picks/{pick_id}/unpick")]
+pub async fn put_unpick(
+    path: web::Path<(i64, i64)>,
+    web::Json(body): web::Json<UnpickDto>,
+    user: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    crate::auth::rbac::require(&user, crate::auth::rbac::Permission::ManageOperations)?;
+    let (load_id, pick_id) = path.into_inner();
+    let pick = unpick(load_id, pick_id, &body.to_storage_scan_code, &user, &app_state).await?;
+    info!("User {} put back pick {pick_id} ({} of {}) from load {load_id} in {}", user.user_id, pick.qty, pick.sku, body.to_storage_scan_code.trim());
+    Ok(HttpResponse::Ok().json(pick))
+}
+
 /// Cancel a pending pick
 ///
 /// Releases the stock; allocating again picks it up from the best lot available then. Admin only.
@@ -160,5 +205,6 @@ pub fn configure(conf: &mut web::ServiceConfig) {
         .service(get_load_picks)
         .service(post_allocate_picks)
         .service(put_confirm_pick)
+        .service(put_unpick)
         .service(delete_pick);
 }
