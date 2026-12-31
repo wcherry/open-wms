@@ -505,19 +505,36 @@ pub async fn next_task(
         return Ok(None);
     }
     let allowed = allowed.join(",");
-    let mine: Option<i64> = query_scalar(sql(format!(
-        "SELECT COALESCE(t.group_id, t.id) FROM work_tasks t
+    let mine: Vec<(i64, String, Option<String>, Option<String>)> = query_as(sql(format!(
+        "SELECT COALESCE(t.group_id, t.id), t.status, t.zone, s.storage_region FROM work_tasks t
+         LEFT JOIN storage_space s ON s.id = COALESCE(t.from_storage_id, t.to_storage_id)
          WHERE t.active AND t.warehouse_id = ? AND t.assigned_to = ? AND t.status IN ('ASSIGNED', 'IN_PROGRESS') AND NOT t.held
            AND instr(',' || ? || ',', ',' || t.kind || ',') > 0
-         ORDER BY t.status <> 'IN_PROGRESS', t.priority, t.due_at IS NULL, t.due_at, t.id LIMIT 1"
+         ORDER BY t.status <> 'IN_PROGRESS', t.priority, t.due_at IS NULL, t.due_at, t.id"
     )))
     .bind(warehouse_id)
     .bind(user.user_id)
     .bind(&allowed)
-    .fetch_optional(&mut *conn)
+    .fetch_all(&mut *conn)
     .await?;
-    if mine.is_some() {
-        return Ok(mine);
+    for (id, status, task_zone, region) in mine {
+        // A task the queue claimed for them outside the zone they now chose, not yet started,
+        // goes back to the queue (KI-118); one a supervisor gave them stays theirs.
+        let elsewhere = zone.is_some_and(|z| task_zone.as_deref().or(region.as_deref()).is_some_and(|r| r != z));
+        if !(elsewhere && status == task_status::ASSIGNED && claimed_by_queue(conn, id, user.user_id).await?) {
+            return Ok(Some(id));
+        }
+        query(
+            "UPDATE work_tasks SET status = 'OPEN', assigned_to = NULL, claimed_at = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP
+             WHERE (id = ? OR group_id = ?) AND status = 'ASSIGNED' AND assigned_to = ?",
+        )
+        .bind(user.user_id)
+        .bind(id)
+        .bind(id)
+        .bind(user.user_id)
+        .execute(&mut *conn)
+        .await?;
+        record(conn, id, event::REASSIGNED, user.user_id, Some(format!("Back to the queue: outside zone {}", zone.unwrap_or_default()))).await?;
     }
 
     let zones: Vec<String> = query_scalar("SELECT region FROM worker_zones WHERE user_id = ?").bind(user.user_id).fetch_all(&mut *conn).await?;
@@ -575,6 +592,16 @@ pub async fn next_task(
         }
     }
     Ok(None)
+}
+
+/// Whether the task's latest event is the queue claiming it for the user (not a supervisor's
+/// assignment).
+async fn claimed_by_queue(conn: &mut SqliteConnection, task_id: i64, user_id: i64) -> Result<bool, sqlx::Error> {
+    let last: Option<(String, Option<i64>)> = query_as("SELECT event, user_id FROM work_task_events WHERE task_id = ? ORDER BY id DESC LIMIT 1")
+        .bind(task_id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    Ok(last.is_some_and(|(e, u)| e == event::CLAIMED && u == Some(user_id)))
 }
 
 // ------------------------------------------------------------------------------ changing

@@ -407,7 +407,10 @@ async fn email_invitation(state: &AppState, to: &str, organization: &str, path: 
     if state.config.smtp_url.is_none() {
         return false;
     }
-    let base = state.config.allowed_origins.first().map(|o| o.trim_end_matches('/').to_string()).unwrap_or_default();
+    let Some(base) = state.config.web_url() else {
+        log::warn!("Tenant invitation not emailed: PUBLIC_URL and ALLOWED_ORIGINS are empty, so the link would have no host");
+        return false;
+    };
     let text = format!(
         "OpenWMS is ready for {organization}.\n\nSet your password within {} hours: {base}{path}\n\nThen sign in as {to}.\n",
         crate::appointments::accounts::INVITATION_HOURS

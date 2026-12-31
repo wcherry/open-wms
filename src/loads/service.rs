@@ -234,30 +234,45 @@ async fn validate_new_load(create: &CreateLoadDto, conn: &mut SqliteConnection) 
 /// Saves the load with its pallets and lots (receiving) or lines (shipping) and assigns a free
 /// dock, all in one transaction. New loads are `SCHEDULED`. If no dock is free, the load is
 /// saved without one and a "no dock available" exception is raised after the commit.
-pub async fn save_load(user: &AuthenticatedUser, mut create: CreateLoadDto, app_state: &AppState) -> FlowResult<(i64, Option<i64>)> {
-    create.load.load_type = create.load.load_type.trim().to_ascii_uppercase();
+pub async fn save_load(user: &AuthenticatedUser, create: CreateLoadDto, app_state: &AppState) -> FlowResult<(i64, Option<i64>)> {
     let mut trans = crate::db::begin_write(&app_state.pool).await?;
-    to_base_units(&mut create, &mut trans).await?;
-    validate_new_load(&create, &mut trans).await?;
+    let saved = save_load_in(user, create, app_state, &mut trans).await?;
+    trans.commit().await?;
+    announce_new_load(user, &saved, app_state).await?;
+    Ok((saved.load.id.unwrap_or_default(), saved.dock_id))
+}
+
+/// A load made by [`save_load_in`], for [`announce_new_load`] once its transaction commits.
+pub struct SavedLoad {
+    pub load: Load,
+    pub dock_id: Option<i64>,
+}
+
+/// [`save_load`] inside the caller's transaction: the load, its pallets, lots and lines, and its
+/// dock. Call [`announce_new_load`] after the commit.
+pub async fn save_load_in(user: &AuthenticatedUser, mut create: CreateLoadDto, app_state: &AppState, trans: &mut SqliteConnection) -> FlowResult<SavedLoad> {
+    create.load.load_type = create.load.load_type.trim().to_ascii_uppercase();
+    to_base_units(&mut create, &mut *trans).await?;
+    validate_new_load(&create, &mut *trans).await?;
 
     let mut load: Load = LoadDto::into(create.load);
     load.status = LoadStatus::Scheduled.to_string();
     load.dock_id = None;
     load.number_of_pallets = Some(create.pallets.len() as i64);
 
-    let load_id = insert_load(user, &load, &mut trans).await?;
+    let load_id = insert_load(user, &load, &mut *trans).await?;
     load.id = Some(load_id);
 
     for mut pallet in create.pallets {
         pallet.scan_code = pallet.scan_code.trim().to_string();
         pallet.warehouse_id = Some(load.warehouse_id);
         pallet.load_id = Some(load_id);
-        let pallet_id = insert_pallet(user, &pallet.clone().into(), &mut trans).await?;
+        let pallet_id = insert_pallet(user, &pallet.clone().into(), &mut *trans).await?;
         for lot in &pallet.lots {
             let mut lot = lot.clone();
             lot.pallet_id = Some(pallet_id);
             lot.warehouse_id = Some(load.warehouse_id);
-            save_lot(user, &lot, &mut trans).await?;
+            save_lot(user, &lot, &mut *trans).await?;
         }
     }
 
@@ -273,7 +288,7 @@ pub async fn save_load(user: &AuthenticatedUser, mut create: CreateLoadDto, app_
             .await?;
     }
 
-    let dock_id = compute_dock_for_load(&load, app_state, &mut trans).await?;
+    let dock_id = compute_dock_for_load(&load, app_state, &mut *trans).await?;
     if let Some(dock_id) = dock_id {
         load.dock_id = Some(dock_id);
         query("UPDATE loads SET dock_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
@@ -283,9 +298,13 @@ pub async fn save_load(user: &AuthenticatedUser, mut create: CreateLoadDto, app_
             .execute(&mut *trans)
             .await?;
     }
+    Ok(SavedLoad { load, dock_id })
+}
 
-    trans.commit().await?;
-
+/// What follows a new load once it has committed: the no-dock exception and the integration event.
+pub async fn announce_new_load(user: &AuthenticatedUser, saved: &SavedLoad, app_state: &AppState) -> FlowResult<()> {
+    let (load, dock_id) = (&saved.load, saved.dock_id);
+    let load_id = load.id.unwrap_or_default();
     if dock_id.is_none() {
         let ex = ExceptionDto::new(
             format!("No dock available for load {}", load_id),
@@ -302,7 +321,7 @@ pub async fn save_load(user: &AuthenticatedUser, mut create: CreateLoadDto, app_
         "loadId": load_id, "type": load.load_type, "warehouseId": load.warehouse_id, "referenceNumber": load.reference_number,
         "expectedDelivery": load.expected_delivery, "dockId": dock_id, "carrierCompanyId": load.carrier_company_id,
     }));
-    Ok((load_id, dock_id))
+    Ok(())
 }
 
 async fn save_lot(user: &AuthenticatedUser, lot: &super::LotDto, conn: &mut SqliteConnection) -> IdResult {

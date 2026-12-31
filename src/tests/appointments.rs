@@ -444,3 +444,40 @@ async fn an_invitation_ends_earlier_sign_ins_and_bad_links_are_limited_per_addre
     // Another address isn't held up
     expect_status(test::call_service(&app, accept(&token, "203.0.113.9:5000")).await, StatusCode::OK).await;
 }
+
+#[actix_web::test]
+async fn a_night_shift_runs_into_a_closed_morning_and_closures_come_off_open_hours() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    setup(&state).await;
+    let night = (Utc::now() + Duration::days(3)).date_naive();
+    let (day, morning) = (night.to_string(), (night + Duration::days(1)).to_string());
+    // Dock 8 works one night a week, 22:00 to 06:00; the next day has no hours of its own
+    let weekday = chrono::Datelike::weekday(&night).num_days_from_monday();
+    let hours = json!([{"weekday": weekday, "opens": "22:00", "closes": "06:00"}]);
+    call(&app, test::TestRequest::put().uri("/api/docks/8/settings").set_json(json!({"direction": "INBOUND", "hours": hours})), &admin, StatusCode::OK).await;
+
+    // The small hours of the closed day are the end of the night shift (KI-102)
+    let avail = call(&app, test::TestRequest::get().uri(&format!("/api/docks/availability?warehouseId=3&date={morning}&direction=INBOUND&minutes=30")), &admin, StatusCode::OK).await;
+    assert_eq!(slots(&avail, 8), ["00:00", "00:30", "01:00", "01:30", "02:00", "02:30", "03:00", "03:30", "04:00", "04:30", "05:00", "05:30"]);
+    let l = load(&state, "RECEIVING", "PO-N", None).await;
+    let across = json!({"loadIds": [l], "startsAt": at(&day, "23:30"), "dockId": 8, "minutes": 60});
+    let a = call(&app, test::TestRequest::post().uri("/api/dock-appointments").set_json(across), &admin, StatusCode::CREATED).await;
+    assert_eq!(a["endsAt"].as_str().unwrap(), at(&morning, "00:30"), "across midnight");
+    let late = json!({"loadIds": [l], "startsAt": at(&morning, "06:00")});
+    let r = call(&app, test::TestRequest::put().uri(&format!("/api/dock-appointments/{}", a["id"])).set_json(late), &admin, StatusCode::CONFLICT).await;
+    assert!(r["message"].as_str().unwrap().contains("closed that day"), "{r}");
+
+    // An hour's closure comes off the night's 8 open hours
+    call(
+        &app,
+        test::TestRequest::post().uri("/api/warehouses/3/dock-closures").set_json(json!({"dockId": 8, "startsAt": at(&day, "22:00"), "endsAt": at(&day, "23:00"), "reason": "Cleaning"})),
+        &admin,
+        StatusCode::CREATED,
+    )
+    .await;
+    let used = call(&app, test::TestRequest::get().uri(&format!("/api/reports/dock-utilization?warehouseId=3&from={day}&to={day}")), &admin, StatusCode::OK).await;
+    let d8 = used.as_array().unwrap().iter().find(|d| d["dockId"] == 8).unwrap();
+    assert_eq!((d8["openHours"].as_f64(), d8["bookedHours"].as_f64()), (Some(7.0), Some(1.0)), "{d8}");
+}

@@ -8,6 +8,9 @@ pub struct Config {
     /// Browser origins allowed to call the API cross-origin (`ALLOWED_ORIGINS`, comma-separated).
     /// The app's own origin is always allowed.
     pub allowed_origins: Vec<String>,
+    /// The web app's address for links in emails (`PUBLIC_URL`, e.g. `https://wms.example.com`);
+    /// default the first of `allowed_origins`. See `web_url`.
+    pub public_url: Option<String>,
     /// Send the login cookie only over HTTPS (`COOKIE_SECURE`, default true). Set it to false
     /// for local development over plain HTTP.
     pub cookie_secure: bool,
@@ -159,6 +162,14 @@ pub fn parse_duration_min(value: &str) -> Option<i64> {
     (number > 0).then_some(number * factor)
 }
 
+impl Config {
+    /// The web app's address for links in emails, without a trailing slash: `PUBLIC_URL`, else
+    /// the first allowed origin. None when neither is set: a link would have no host.
+    pub fn web_url(&self) -> Option<&str> {
+        self.public_url.as_deref().or(self.allowed_origins.first().map(String::as_str)).filter(|u| !u.is_empty())
+    }
+}
+
 /// Splits `ALLOWED_ORIGINS` into origins, without trailing slashes.
 pub fn parse_origins(value: &str) -> Vec<String> {
     value
@@ -203,6 +214,7 @@ impl Config {
             database_url: std::env::var("DATABASE_URL").expect("DATABASE_URL must be set"),
             jwt_secret: std::env::var("JWT_SECRET").expect("JWT_SECRET must be set"),
             allowed_origins: parse_origins(&std::env::var("ALLOWED_ORIGINS").unwrap_or_default()),
+            public_url: parse_origins(&std::env::var("PUBLIC_URL").unwrap_or_default()).into_iter().next(),
             cookie_secure: env_flag("COOKIE_SECURE", true),
             polling_interval_min: polling_interval_min(),
             max_db_connections: std::env::var("MAX_DB_CONNECTIONS").unwrap_or("200".to_string()).parse()
@@ -241,6 +253,17 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn email_links_use_the_public_url_else_the_first_origin() {
+        let mut c = crate::tests::harness::test_config();
+        assert_eq!(c.web_url(), Some("https://allowed.example"));
+        c.public_url = Some("https://wms.example".to_string());
+        assert_eq!(c.web_url(), Some("https://wms.example"));
+        c.public_url = None;
+        c.allowed_origins.clear();
+        assert_eq!(c.web_url(), None, "no host: no link");
+    }
 
     #[test]
     fn the_archive_sits_beside_the_database() {

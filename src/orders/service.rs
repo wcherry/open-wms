@@ -956,11 +956,18 @@ pub fn parcel_load_reference(day: chrono::NaiveDate) -> String {
     format!("PARCEL {}", day.format("%Y-%m-%d"))
 }
 
-/// Plans parcel orders onto the warehouse's parcel load for the day: the open one (SCHEDULED
-/// or PICKING) if there is one, else a new one due at the end of the day. Returns its id.
-async fn plan_parcel_load(app_state: &AppState, warehouse_id: i64, day: chrono::NaiveDate, order_ids: &[i64], user: &AuthenticatedUser) -> FlowResult<i64> {
+/// Plans parcel orders onto the warehouse's parcel load for the day, in the caller's
+/// transaction: the open one (SCHEDULED or PICKING) if there is one, else a new one due at the
+/// end of the day. Returns its id, and the new load to announce after the commit.
+async fn plan_parcel_load(
+    trans: &mut SqliteConnection,
+    app_state: &AppState,
+    warehouse_id: i64,
+    day: chrono::NaiveDate,
+    order_ids: &[i64],
+    user: &AuthenticatedUser,
+) -> FlowResult<(i64, Option<crate::loads::SavedLoad>)> {
     let reference = parcel_load_reference(day);
-    let mut trans = crate::db::begin_write(&app_state.pool).await?;
     let open: Option<i64> = query_scalar(
         "SELECT id FROM loads WHERE active AND warehouse_id = ? AND load_type = 'SHIPPING' AND reference_number = ? AND status IN ('SCHEDULED', 'PICKING')
          ORDER BY id LIMIT 1",
@@ -970,19 +977,15 @@ async fn plan_parcel_load(app_state: &AppState, warehouse_id: i64, day: chrono::
     .fetch_optional(&mut *trans)
     .await?;
     if let Some(id) = open {
-        plan_onto_load(&mut trans, id, &PlanOrdersDto { order_ids: order_ids.to_vec(), lines: vec![] }, user.user_id).await?;
-        trans.commit().await?;
-        return Ok(id);
+        plan_onto_load(&mut *trans, id, &PlanOrdersDto { order_ids: order_ids.to_vec(), lines: vec![] }, user.user_id).await?;
+        return Ok((id, None));
     }
-    drop(trans);
     let mut lines = Vec::new();
-    let mut conn = app_state.pool.acquire().await?;
     for &id in order_ids {
-        for l in unplanned_lines(&mut conn, id).await?.into_iter().filter(|l| l.remaining > 0) {
+        for l in unplanned_lines(&mut *trans, id).await?.into_iter().filter(|l| l.remaining > 0) {
             lines.push(crate::loads::LoadLineDto { sku: l.sku, qty: l.remaining, gtin: None, uom: None, order_line_id: Some(l.order_line_id) });
         }
     }
-    drop(conn);
     let load = crate::loads::LoadDto {
         id: None,
         load_type: SHIPPING.to_string(),
@@ -1002,8 +1005,8 @@ async fn plan_parcel_load(app_state: &AppState, warehouse_id: i64, day: chrono::
         updated_by: None,
         active: None,
     };
-    let (id, _) = crate::loads::save_load(user, crate::loads::CreateLoadDto { load, pallets: vec![], lines }, app_state).await?;
-    Ok(id)
+    let saved = crate::loads::save_load_in(user, crate::loads::CreateLoadDto { load, pallets: vec![], lines }, app_state, &mut *trans).await?;
+    Ok((saved.load.id.unwrap_or_default(), Some(saved)))
 }
 
 /// Suggest (and optionally create) loads for a day's open orders.
@@ -1046,7 +1049,16 @@ pub async fn plan_loads(app_state: &AppState, dto: &PlanLoadsDto, user: &Authent
         "ship_method" | "shipmethod" => "COALESCE(o.ship_method, '–')",
         other => return Err(FlowError::Invalid(format!("groupBy must be carrier, customer or ship_method: {other}"))),
     };
-    let mut conn = app_state.pool.acquire().await?;
+    // Planning reads what is left to plan and makes the loads in one write transaction, so two
+    // planners at once can't both plan the same order (KI-68): the second waits, then finds it
+    // planned. A preview only reads.
+    let mut write = if dto.preview { None } else { Some(crate::db::begin_write(&app_state.pool).await?) };
+    let mut read = if dto.preview { Some(app_state.pool.acquire().await?) } else { None };
+    let conn: &mut SqliteConnection = match (write.as_mut(), read.as_mut()) {
+        (Some(t), _) => t,
+        (None, Some(c)) => c,
+        (None, None) => unreachable!("one of the two is set"),
+    };
     // Parcel orders all go on the warehouse's parcel load for the day, whatever the grouping
     // (the carrier is chosen per carton when it is labeled; design.md §17.9).
     let rows: Vec<(i64, String, String, Option<i64>, Option<chrono::DateTime<chrono::Utc>>)> = query_as(sql(format!(
@@ -1075,7 +1087,7 @@ pub async fn plan_loads(app_state: &AppState, dto: &PlanLoadsDto, user: &Authent
     }
     let mut groups: BTreeMap<String, Group> = BTreeMap::new();
     for (id, number, key, carrier, ship_date) in rows {
-        let lines: Vec<Unplanned> = unplanned_lines(&mut conn, id).await?.into_iter().filter(|l| l.remaining > 0).collect();
+        let lines: Vec<Unplanned> = unplanned_lines(&mut *conn, id).await?.into_iter().filter(|l| l.remaining > 0).collect();
         if lines.is_empty() {
             continue;
         }
@@ -1088,13 +1100,15 @@ pub async fn plan_loads(app_state: &AppState, dto: &PlanLoadsDto, user: &Authent
             (a, b) => a.or(b),
         };
     }
-    drop(conn);
 
     let mut planned = Vec::new();
+    let mut made: Vec<crate::loads::SavedLoad> = Vec::new();
     for (key, g) in groups {
         let mut load_id = None;
         if !dto.preview && key == PARCEL_GROUP {
-            load_id = Some(plan_parcel_load(app_state, dto.warehouse_id, day, &g.orders.iter().map(|o| o.0).collect::<Vec<_>>(), user).await?);
+            let (id, new) = plan_parcel_load(&mut *conn, app_state, dto.warehouse_id, day, &g.orders.iter().map(|o| o.0).collect::<Vec<_>>(), user).await?;
+            made.extend(new);
+            load_id = Some(id);
         } else if !dto.preview {
             let carrier = g.carriers.first().copied().flatten().filter(|c| g.carriers.iter().all(|x| *x == Some(*c)));
             let expected = g.earliest.unwrap_or_else(|| day.and_hms_opt(12, 0, 0).unwrap().and_utc());
@@ -1123,8 +1137,9 @@ pub async fn plan_loads(app_state: &AppState, dto: &PlanLoadsDto, user: &Authent
                 .map(|l| crate::loads::LoadLineDto { sku: l.sku.clone(), qty: l.remaining, gtin: None, uom: None, order_line_id: Some(l.order_line_id) })
                 .collect();
             let create = crate::loads::CreateLoadDto { load, pallets: vec![], lines };
-            let (id, _) = crate::loads::save_load(user, create, app_state).await?;
-            load_id = Some(id);
+            let saved = crate::loads::save_load_in(user, create, app_state, &mut *conn).await?;
+            load_id = saved.load.id;
+            made.push(saved);
         }
         planned.push(PlannedLoad {
             group: key,
@@ -1133,6 +1148,12 @@ pub async fn plan_loads(app_state: &AppState, dto: &PlanLoadsDto, user: &Authent
             qty: g.lines.iter().map(|l| l.remaining).sum(),
             load_id,
         });
+    }
+    if let Some(trans) = write {
+        trans.commit().await?;
+        for saved in &made {
+            crate::loads::announce_new_load(user, saved, app_state).await?;
+        }
     }
     Ok(planned)
 }

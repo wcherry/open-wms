@@ -268,6 +268,11 @@ pub async fn check_in(dto: &CheckInDto, user: &AuthenticatedUser, app: &AppState
         }
     }
     trans.commit().await?;
+    // A trailer put straight at its dock is there: its loads go AT_DOCK, as after a yard move (KI-61, KI-107).
+    if let Some(t) = trailer.as_ref().filter(|t| t.dock_id.is_some()) {
+        let moved = crate::yard::service::Moved { trailer_id: t.trailer_id, message: String::new(), dock_id: t.dock_id };
+        crate::yard::service::after_move(app, &moved, user).await?;
+    }
     let mut message = if docks.is_empty() { format!("Checked in {plate}") } else { format!("Checked in {plate}; go to {}", docks.join(", ")) };
     match (arrival.appointment_id, arrival.minutes) {
         (Some(a), Some(m)) => {
