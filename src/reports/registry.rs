@@ -476,7 +476,7 @@ pub async fn rows(app: &AppState, user: &AuthenticatedUser, r: &Report, params: 
             with_total(objects(json(&rep.rows)?), json(&rep.total)?, "label")
         }
         "dock_utilization" => objects(json(&crate::appointments::service::dock_utilization(&mut conn, app, wh, from, to).await?)?),
-        "yard_dwell" => objects(json(&crate::yard::service::dwell_report(&mut conn, wh, from, to).await?)?),
+        "yard_dwell" => objects(json(&crate::yard::service::dwell_report(&mut conn, wh, from, to, crate::common::warehouse_tz(app, wh)).await?)?),
         "labor_performance" => {
             let q = crate::labor::service::PerformanceQuery {
                 warehouse_id: wh,

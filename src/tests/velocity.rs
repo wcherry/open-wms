@@ -220,3 +220,21 @@ async fn the_daily_job_runs_once_a_day() {
     let note: String = sqlx::query_scalar("SELECT note FROM job_runs WHERE job = 'VELOCITY'").fetch_one(&state.pool).await.unwrap();
     assert!(note.ends_with("SKUs"), "{note}");
 }
+
+#[actix_web::test]
+async fn a_new_location_waits_an_interval_for_its_first_count() {
+    // KI-121: never counted, made today, holding stock: not due; made 40 days ago: due (base 30)
+    let state = test_state().await;
+    let mut ids = Vec::new();
+    for (name, age) in [("NEW-LOC", 0), ("OLD-LOC", 40)] {
+        let id = exec(&state, &format!(
+            "INSERT INTO storage_space (name, storage_region, space_type, scan_code, warehouse_id, shelf_width, shelf_height, shelf_depth, capacity, created_at)
+             VALUES ('{name}', 'VEL', 'SHELF', '{name}', 3, 10, 10, 10, 1, datetime('now', '-{age} days'))"
+        )).await;
+        exec(&state, &format!("INSERT INTO lots (status, warehouse_id, sku, item_qty, storage_id) VALUES ('STORED', 3, '1000-1000-01', 5, {id})")).await;
+        ids.push(id);
+    }
+    crate::cycle_counts::schedule_due_counts(&state).await.unwrap();
+    let pending = |id: i64| format!("SELECT COUNT(*) FROM cycle_counts WHERE storage_id = {id} AND status = 'PENDING'");
+    assert_eq!((scalar(&state, &pending(ids[0])).await, scalar(&state, &pending(ids[1])).await), (0, 1));
+}

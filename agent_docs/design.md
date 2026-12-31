@@ -849,7 +849,7 @@ The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay th
   - The rules (`WaveRules`) narrow them: carrier, ship method, ship-by day, priority up to, max orders, max lines, or a list of order ids.
   - The most urgent come first (priority, then requested ship date); max orders and max lines stop the list.
   - `POST /waves/preview` shows the orders, lines, units and estimated picks; `POST /waves` saves a PLANNED wave of them (400 when none match).
-- **Templates** (`wave_templates`) save rules with a strategy, a cutoff time (HH:MM, UTC) and a cluster size. "Ships within N days" becomes a ship-by day when the wave is made. A wave from a template takes its name, strategy, cutoff (that day) and cluster size unless the request gives its own.
+- **Templates** (`wave_templates`) save rules with a strategy, a cutoff time (HH:MM on the warehouse's clock, its `time_zone`) and a cluster size. "Ships within N days" becomes a ship-by day when the wave is made. A wave from a template takes its name, strategy, cutoff (that day) and cluster size unless the request gives its own.
 - **Release** (`PUT /waves/{id}/release`, MANAGE_OPERATIONS; 409 unless PLANNED):
   - allocates each of the wave's loads for the wave's orders only (other orders on the same load are left alone);
   - the orders' pick tasks join the wave: new ones from the task sync, open ones already there by an update;

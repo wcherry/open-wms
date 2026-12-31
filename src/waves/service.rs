@@ -96,7 +96,7 @@ pub struct WaveTemplate {
     pub max_priority: Option<i64>,
     pub max_orders: Option<i64>,
     pub max_lines: Option<i64>,
-    /// HH:MM
+    /// HH:MM on the warehouse's clock (its `time_zone`)
     pub cutoff_time: Option<String>,
     pub cluster_size: Option<i64>,
 }
@@ -272,8 +272,9 @@ pub async fn delete_template(conn: &mut SqliteConnection, id: i64, user_id: i64)
     Ok(())
 }
 
-/// A template's rules for a wave on `day`, and its cutoff that day (UTC).
-fn template_rules(t: &WaveTemplate, day: NaiveDate) -> (WaveRules, Option<DateTime<Utc>>) {
+/// A template's rules for a wave on `day` (the warehouse's date), and its cutoff that day: the
+/// template's HH:MM on the warehouse's clock, as UTC (KI-74).
+fn template_rules(t: &WaveTemplate, day: NaiveDate, tz: chrono_tz::Tz) -> (WaveRules, Option<DateTime<Utc>>) {
     let rules = WaveRules {
         warehouse_id: t.warehouse_id,
         carrier_company_id: t.carrier_company_id,
@@ -284,7 +285,7 @@ fn template_rules(t: &WaveTemplate, day: NaiveDate) -> (WaveRules, Option<DateTi
         max_lines: t.max_lines,
         order_ids: None,
     };
-    let cutoff = t.cutoff_time.as_deref().and_then(time_of_day).and_then(|m| day.and_hms_opt(m / 60, m % 60, 0)).map(|d| d.and_utc());
+    let cutoff = t.cutoff_time.as_deref().and_then(time_of_day).and_then(|m| day.and_hms_opt(m / 60, m % 60, 0)).map(|d| crate::common::local_to_utc(tz, d));
     (rules, cutoff)
 }
 
@@ -404,10 +405,16 @@ pub async fn resolve(conn: &mut SqliteConnection, dto: &WaveDto) -> FlowResult<(
         Some(id) => Some(find_template(conn, id).await?),
         None => None,
     };
-    let today = Utc::now().date_naive();
     let (rules, cutoff) = match (&dto.rules, &template) {
         (Some(r), _) => (r.clone(), None),
-        (None, Some(t)) => template_rules(t, today),
+        (None, Some(t)) => {
+            let zone: Option<String> = query_scalar("SELECT value FROM settings WHERE name = 'time_zone' AND warehouse_id IN (?, 0) ORDER BY warehouse_id DESC LIMIT 1")
+                .bind(t.warehouse_id)
+                .fetch_optional(&mut *conn)
+                .await?;
+            let tz = zone.as_deref().and_then(crate::common::parse_time_zone).unwrap_or(chrono_tz::UTC);
+            template_rules(t, Utc::now().with_timezone(&tz).date_naive(), tz)
+        }
         (None, None) => return Err(FlowError::Invalid("Give rules or a templateId".to_string())),
     };
     let strategy = check_strategy(dto.strategy.as_deref().or(template.as_ref().map(|t| t.strategy.as_str())).unwrap_or("DISCRETE"))?;
@@ -800,8 +807,11 @@ mod tests {
             cluster_size: None,
         };
         let day = NaiveDate::from_ymd_opt(2026, 12, 13).unwrap();
-        let (rules, cutoff) = template_rules(&t, day);
+        let (rules, cutoff) = template_rules(&t, day, chrono_tz::UTC);
         assert_eq!((rules.ship_by, rules.carrier_company_id, rules.max_orders), (NaiveDate::from_ymd_opt(2026, 12, 14), Some(4), Some(20)));
         assert_eq!(cutoff.unwrap().to_rfc3339(), "2026-12-13T15:00:00+00:00");
+        // 15:00 in Fresno is 23:00 UTC in December (KI-74)
+        let (_, cutoff) = template_rules(&t, day, chrono_tz::America::Los_Angeles);
+        assert_eq!(cutoff.unwrap().to_rfc3339(), "2026-12-13T23:00:00+00:00");
     }
 }

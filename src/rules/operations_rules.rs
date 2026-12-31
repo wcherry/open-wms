@@ -441,16 +441,21 @@ async fn rtv_pending_stale(app_state: &AppState) -> Result<usize, DbError> {
     raise(app_state, exceptions).await
 }
 
-/// Tasks in progress longer than `task_stalled_minutes` since they were started or resumed
-/// (design.md §21.1). Raised once per task.
+/// Tasks in progress longer than `task_stalled_minutes` since they were started or resumed, or
+/// paused that long and still claimed (design.md §21.1, KI-95). Raised once per task.
 async fn task_stalled(app_state: &AppState) -> Result<usize, DbError> {
     let mut conn = app_state.pool.acquire().await?;
     let stalled = crate::tasks::floor::stalled(&mut conn, |wh| app_state.get_setting_as_i64_or_default(wh, "task_stalled_minutes", 30)).await?;
     drop(conn);
     let exceptions = stalled
         .into_iter()
-        .map(|(id, warehouse_id, title, who, minutes)| {
-            ExceptionDto::new(format!("{title} (task {id}) has been in progress with {who} for {minutes} minutes"), warehouse_id, ExceptionLevel::Warning, ExceptionCode::TaskStalled, id)
+        .map(|s| {
+            let message = if s.paused {
+                format!("{} (task {}) has been paused by {} for {} minutes and is still theirs: reassign it if they have gone", s.title, s.id, s.who, s.minutes)
+            } else {
+                format!("{} (task {}) has been in progress with {} for {} minutes", s.title, s.id, s.who, s.minutes)
+            };
+            ExceptionDto::new(message, s.warehouse_id, ExceptionLevel::Warning, ExceptionCode::TaskStalled, s.id)
         })
         .collect();
     raise(app_state, exceptions).await

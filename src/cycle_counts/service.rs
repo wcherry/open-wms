@@ -379,7 +379,7 @@ pub async fn schedule_recount(id: i64, user: &AuthenticatedUser, pool: &SqlitePo
 }
 
 /// Schedules a count for today of every location holding stock that hasn't been counted within
-/// its interval and has no pending count. The interval is the shortest of the ABC classes of
+/// its interval (one never counted, within the interval since it was made) and has no pending count. The interval is the shortest of the ABC classes of
 /// the SKUs stored there (`cycle_count_interval_days_a`, `_b`, `_c`, design.md §20.1; 0 leaves a
 /// class out); SKUs without a class, or class N, use `cycle_count_interval_days`, which at 0 turns
 /// counting off for the warehouse. Returns how many counts were scheduled.
@@ -397,19 +397,22 @@ pub async fn schedule_due_counts(app_state: &AppState) -> Result<u64, sqlx::Erro
             .map(|(c, suffix)| (c, app_state.get_setting_as_i64_or_default(warehouse_id, &format!("cycle_count_interval_days{suffix}"), interval)))
             .collect();
         // Each location with stock: the classes there and the days since its last count
-        let candidates: Vec<(i64, Option<String>, Option<i64>)> = query_as(
+        let age = crate::sql::hours_between("ss.created_at", crate::sql::NOW);
+        let candidates: Vec<(i64, Option<String>, Option<i64>)> = query_as(sqlx::AssertSqlSafe(format!(
             "SELECT ss.id,
                 (SELECT GROUP_CONCAT(DISTINCT COALESCE(v.abc_class, 'N')) FROM lots l
                  LEFT JOIN item_velocity v ON v.warehouse_id = ss.warehouse_id AND v.sku = l.sku
                  WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active),
-                (SELECT CAST(julianday(date('now')) - julianday(date(MAX(cc.counted_at))) AS INTEGER) FROM cycle_counts cc
-                 WHERE cc.storage_id = ss.id AND cc.active AND cc.status = 'COUNTED')
+                -- Never counted: since the location was made, so a new one waits an interval (KI-121)
+                COALESCE((SELECT CAST(julianday(date('now')) - julianday(date(MAX(cc.counted_at))) AS INTEGER) FROM cycle_counts cc
+                 WHERE cc.storage_id = ss.id AND cc.active AND cc.status = 'COUNTED'),
+                 {age} / 24)
             FROM storage_space ss
             WHERE ss.warehouse_id = ? AND ss.active
               AND EXISTS (SELECT 1 FROM lots l WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active)
               AND NOT EXISTS (SELECT 1 FROM cycle_counts cc WHERE cc.storage_id = ss.id AND cc.active AND cc.status = 'PENDING')
-            ORDER BY ss.id",
-        )
+            ORDER BY ss.id"
+        )))
         .bind(warehouse_id)
         .fetch_all(&app_state.pool)
         .await?;

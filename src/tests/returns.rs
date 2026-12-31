@@ -409,3 +409,33 @@ async fn a_date_range_recall_with_nothing_out_closes_and_keeps_its_holds() {
     assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM inventory_holds WHERE recall_id = {id} AND status = 'ACTIVE'")).await, 1);
     assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM exceptions WHERE code = 33 AND ref_id = {id} AND status = 'NEW'")).await, 0);
 }
+
+#[actix_web::test]
+async fn a_lot_split_off_keeps_its_received_date_for_recalls() {
+    // KI-124: a lot received in January, then part of it split off in December
+    let state = test_state().await;
+    let pallet: i64 = scalar(&state, "SELECT MIN(id) FROM pallets").await;
+    let lot: i64 = sqlx::query_scalar("INSERT INTO lots (warehouse_id, sku, item_qty, scan_code, status, pallet_id, created_at) VALUES (1, ?, 10, 'LOT-J', 'STORED', ?, '2026-01-05 09:00:00') RETURNING id")
+        .bind(STRAWBERRIES)
+        .bind(pallet)
+        .fetch_one(&state.pool)
+        .await
+        .unwrap();
+    let mut conn = crate::db::begin_write(&state.pool).await.unwrap();
+    let part = crate::moves::service::split_lot(&mut conn, lot, 4, "STORED", pallet, None, 1).await.unwrap();
+    conn.commit().await.unwrap();
+    let received = |id: i64| format!("SELECT date(received_at) FROM lot_received_v WHERE lot_id = {id}");
+    let (whole, split): (String, String) = (
+        sqlx::query_scalar(sqlx::AssertSqlSafe(received(lot))).fetch_one(&state.pool).await.unwrap(),
+        sqlx::query_scalar(sqlx::AssertSqlSafe(received(part))).fetch_one(&state.pool).await.unwrap(),
+    );
+    assert_eq!((whole.as_str(), split.as_str()), ("2026-01-05", "2026-01-05"));
+
+    // A hold on stock received in January covers both
+    sqlx::query("INSERT INTO inventory_holds (scope_type, warehouse_id, sku, date_field, date_from, date_to, reason, status, placed_by) VALUES ('SKU_DATE_RANGE', 0, ?, 'RECEIVED', '2026-01-01', '2026-01-31', 'RECALL', 'ACTIVE', 1)")
+        .bind(STRAWBERRIES)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    assert_eq!(scalar(&state, &format!("SELECT COUNT(DISTINCT lot_id) FROM lot_holds_v WHERE lot_id IN ({lot}, {part})")).await, 2);
+}

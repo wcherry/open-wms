@@ -1311,7 +1311,7 @@ export interface DraftDto {
   units: string;
 }
 
-// Dwell and detention for one carrier in one month (by arrival, UTC).
+// Dwell and detention for one carrier in one month (by arrival, on the warehouse's clock).
 export interface DwellRow {
   avgDwellHours: number;
   carrierCompanyId?: number | null;
@@ -5799,7 +5799,7 @@ export interface WaveRules {
 export interface WaveTemplate {
   carrierCompanyId?: number | null;
   clusterSize?: number | null;
-  // HH:MM
+  // HH:MM on the warehouse's clock (its `time_zone`)
   cutoffTime?: string | null;
   id: number;
   maxLines?: number | null;

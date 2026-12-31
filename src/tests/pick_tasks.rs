@@ -286,3 +286,26 @@ async fn supervisors_assign_and_reprioritise_tasks() {
     let names: Vec<&str> = pickers.as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
     assert!(names.contains(&"Jack Black") && !names.contains(&"Harold Warehouse"), "{names:?}");
 }
+
+#[actix_web::test]
+async fn a_pallet_waiting_to_move_whole_is_not_allocated() {
+    // KI-81: DEMO-S-0002 (the 60 expiring first) is to move whole; allocation takes the 50 on
+    // DEMO-S-0001 instead, and part of its lot can't be moved separately meanwhile.
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let pallet = scalar(&state, "SELECT id FROM pallets WHERE scan_code = 'DEMO-S-0002'").await;
+    let soon = scalar(&state, &format!("SELECT id FROM lots WHERE pallet_id = {pallet} AND sku = '{STRAWBERRIES}'")).await;
+    let task = call(&app, test::TestRequest::post().uri("/api/tasks/moves").set_json(json!({ "palletId": pallet })), &admin, StatusCode::OK).await;
+    call(&app, test::TestRequest::post().uri("/api/tasks/moves").set_json(json!({ "lotId": soon, "qty": 5 })), &admin, StatusCode::CONFLICT).await;
+
+    let load = scalar(&state, "SELECT id FROM loads WHERE reference_number = 'DEMO-SHIP-1'").await;
+    call(&app, test::TestRequest::post().uri(&format!("/api/loads/{load}/picks")), &admin, StatusCode::OK).await;
+    assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM picks WHERE load_id = {load} AND lot_id = {soon} AND active")).await, 0);
+    assert_eq!(scalar(&state, &format!("SELECT COALESCE(SUM(qty), 0) FROM picks WHERE load_id = {load} AND active")).await, 50);
+
+    // Once the move is cancelled, the pallet's stock is free again
+    let cancel = test::TestRequest::put().uri(&format!("/api/tasks/{}/cancel", task["id"]));
+    call(&app, cancel, &admin, StatusCode::OK).await;
+    call(&app, test::TestRequest::post().uri("/api/tasks/moves").set_json(json!({ "lotId": soon, "qty": 5 })), &admin, StatusCode::OK).await;
+}
