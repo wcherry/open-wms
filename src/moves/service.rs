@@ -163,14 +163,21 @@ async fn source_lots(conn: &mut SqliteConnection, source: Source) -> FlowResult<
     Ok(lots)
 }
 
-/// How much of a lot is taken: pending picks and live move or replenish tasks (except `task_id`).
+/// How much of a lot is taken: pending picks and live move or replenish tasks (except `task_id`),
+/// and all of it while a live move takes its pallet whole (KI-81).
 pub async fn reserved_qty(conn: &mut SqliteConnection, lot_id: i64, task_id: Option<i64>) -> FlowResult<i64> {
     Ok(query_scalar(sql(format!(
         "SELECT COALESCE((SELECT SUM(qty) FROM picks WHERE lot_id = ? AND status = 'PENDING' AND active), 0)
               + COALESCE((SELECT SUM(COALESCE(t.qty, 0)) FROM work_tasks t WHERE t.lot_id = ? AND t.kind IN ('MOVE', 'REPLENISH')
-                    AND t.status IN {LIVE} AND t.active AND t.id IS NOT ?), 0)"
+                    AND t.status IN {LIVE} AND t.active AND t.id IS NOT ?), 0)
+              + COALESCE((SELECT l.item_qty FROM lots l WHERE l.id = ? AND EXISTS (
+                    SELECT 1 FROM work_tasks t WHERE t.lot_id IS NULL AND t.pallet_id IS NOT NULL AND t.kind = 'MOVE'
+                      AND t.status IN {LIVE} AND t.active AND t.id IS NOT ?
+                      AND l.pallet_id IN (SELECT pt.pallet_id FROM pallet_tree_v pt WHERE pt.root_id = t.pallet_id))), 0)"
     )))
     .bind(lot_id)
+    .bind(lot_id)
+    .bind(task_id)
     .bind(lot_id)
     .bind(task_id)
     .fetch_one(conn)
@@ -218,7 +225,7 @@ pub async fn new_pallet(conn: &mut SqliteConnection, warehouse_id: i64, prefix: 
 }
 
 /// Splits `qty` off a lot into a new lot with the given status, pallet and location; returns the
-/// new lot's id. The new lot keeps the lot code, best-by date and cost.
+/// new lot's id. The new lot keeps the lot code, best-by date, cost and received time (KI-124).
 pub async fn split_lot(
     conn: &mut SqliteConnection,
     lot_id: i64,
@@ -239,8 +246,10 @@ pub async fn split_lot(
         return Err(FlowError::Conflict(format!("Lot {lot_id} no longer has more than {qty}")));
     }
     let new_id = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, storage_id, created_by, updated_by, unit_cost, rma_receipt_id)
-         SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, ?, unit_cost, rma_receipt_id FROM lots WHERE id = ? RETURNING id",
+        "INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, storage_id, created_by, updated_by, unit_cost, rma_receipt_id, received_at)
+         SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, ?, unit_cost, rma_receipt_id,
+             (SELECT v.received_at FROM lot_received_v v WHERE v.lot_id = lots.id)
+         FROM lots WHERE id = ? RETURNING id",
     )
     .bind(status)
     .bind(qty)

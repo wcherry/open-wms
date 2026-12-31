@@ -249,6 +249,10 @@ pub async fn allocate_in(
                     -- Being moved by a live move, replenish or kit task (design.md §16.5)
                     - COALESCE((SELECT SUM(COALESCE(t.qty, l.item_qty)) FROM work_tasks t WHERE t.lot_id = l.id AND t.kind IN ('MOVE', 'REPLENISH')
                         AND t.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') AND t.active), 0)
+                    -- On a pallet a live move takes whole: all of it (KI-81)
+                    - CASE WHEN EXISTS (SELECT 1 FROM work_tasks t WHERE t.lot_id IS NULL AND t.pallet_id IS NOT NULL AND t.kind = 'MOVE'
+                        AND t.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') AND t.active
+                        AND l.pallet_id IN (SELECT pt.pallet_id FROM pallet_tree_v pt WHERE pt.root_id = t.pallet_id)) THEN l.item_qty ELSE 0 END
                     -- Reported missing by a short pick, until the location is counted (design.md §17.3)
                     - COALESCE((SELECT SUM(t.short_qty) FROM work_tasks t WHERE t.lot_id = l.id AND t.status = 'SHORT' AND t.active
                         AND NOT EXISTS (SELECT 1 FROM cycle_counts c WHERE c.storage_id = l.storage_id AND c.status = 'COUNTED'
@@ -411,8 +415,10 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
             .bind(pick.lot_id)
             .execute(&mut *conn)
             .await?;
-        sqlx::query_scalar::<_, i64>("INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by, unit_cost)
-            SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, unit_cost FROM lots WHERE id = ? RETURNING id")
+        // The picked part keeps the lot's received time, for recalls by received date (KI-124)
+        sqlx::query_scalar::<_, i64>("INSERT INTO lots (status, warehouse_id, sku, item_best_by_date, item_qty, scan_code, pallet_id, created_by, updated_by, unit_cost, received_at)
+            SELECT ?, warehouse_id, sku, item_best_by_date, ?, scan_code, ?, ?, ?, unit_cost, (SELECT v.received_at FROM lot_received_v v WHERE v.lot_id = lots.id)
+            FROM lots WHERE id = ? RETURNING id")
             .bind(lot_status::PICKED)
             .bind(pick.qty)
             .bind(pallet_id)

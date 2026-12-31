@@ -197,7 +197,7 @@ async fn put_free_hours(path: web::Path<i64>, web::Json(body): web::Json<FreeHou
 
 /// Yard dwell and detention
 ///
-/// Per carrier and month of arrival (UTC): trailers, still on site, average and longest dwell,
+/// Per carrier and month of arrival (the warehouse's days): trailers, still on site, average and longest dwell,
 /// trailers detained and detention hours (time past the carrier's free time).
 #[utoipa::path(get, tag = "Yard", path = "/api/reports/yard-dwell",
     params(
@@ -210,11 +210,12 @@ async fn put_free_hours(path: web::Path<i64>, web::Json(body): web::Json<FreeHou
 #[get("/reports/yard-dwell")]
 async fn get_dwell(web::Query(q): web::Query<HashMap<String, String>>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {
     require(&user, Permission::ManageOperations)?;
-    let to = date(&q, "to", Utc::now().date_naive())?;
-    let from = date(&q, "from", to - Duration::days(89))?;
     let warehouse_id = query_i64(&q, "warehouseId", 1)?;
+    let tz = crate::common::warehouse_tz(&app, warehouse_id);
+    let to = date(&q, "to", Utc::now().with_timezone(&tz).date_naive())?;
+    let from = date(&q, "from", to - Duration::days(89))?;
     let mut conn = app.pool.acquire().await.map_err(internal)?;
-    let rows = service::dwell_report(&mut conn, warehouse_id, from, to).await?;
+    let rows = service::dwell_report(&mut conn, warehouse_id, from, to, tz).await?;
     if wants_csv(&q) {
         return Ok(csv_response(&format!("yard-dwell-{from}-to-{to}.csv"), service::dwell_csv(&rows)));
     }

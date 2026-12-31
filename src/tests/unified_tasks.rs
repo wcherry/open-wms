@@ -343,3 +343,21 @@ async fn the_server_version_needs_no_sign_in() {
     assert_eq!(body["minMobileBuild"], crate::mobile::MIN_MOBILE_BUILD);
     assert!(!body["version"].as_str().unwrap().is_empty());
 }
+
+#[actix_web::test]
+async fn a_task_paused_and_left_is_reported_stalled() {
+    // KI-95: paused 45 minutes ago and still claimed; another paused 5 minutes ago; one resumed after its pause
+    let state = test_state().await;
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        ids.push(scalar(&state, "INSERT INTO work_tasks (warehouse_id, kind, status, assigned_to, priority, created_by, updated_by) VALUES (1, 'MOVE', 'ASSIGNED', 2, 3, 1, 1) RETURNING id").await);
+    }
+    for (id, ago) in [(ids[0], 45), (ids[1], 5), (ids[2], 50)] {
+        exec(&state, &format!("INSERT INTO work_task_events (task_id, event, user_id, at) VALUES ({id}, 'PAUSED', 2, datetime('now', '-{ago} minutes'))")).await;
+    }
+    exec(&state, &format!("INSERT INTO work_task_events (task_id, event, user_id, at) VALUES ({}, 'REASSIGNED', 1, datetime('now', '-40 minutes'))", ids[2])).await;
+    let mut conn = state.pool.acquire().await.unwrap();
+    let stalled = crate::tasks::floor::stalled(&mut conn, |_| 30).await.unwrap();
+    let ours: Vec<(i64, bool, i64)> = stalled.iter().filter(|s| ids.contains(&s.id)).map(|s| (s.id, s.paused, s.minutes)).collect();
+    assert_eq!(ours, vec![(ids[0], true, 45)]);
+}

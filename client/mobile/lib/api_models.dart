@@ -4449,7 +4449,7 @@ class DraftDto {
       };
 }
 
-/// Dwell and detention for one carrier in one month (by arrival, UTC).
+/// Dwell and detention for one carrier in one month (by arrival, on the warehouse's clock).
 class DwellRow {
   final double avgDwellHours;
   final int? carrierCompanyId;
@@ -19528,7 +19528,7 @@ class WaveRules {
 class WaveTemplate {
   final int? carrierCompanyId;
   final int? clusterSize;
-  /// HH:MM
+  /// HH:MM on the warehouse's clock (its `time_zone`)
   final String? cutoffTime;
   final int id;
   final int? maxLines;

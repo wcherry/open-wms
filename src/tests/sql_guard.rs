@@ -49,7 +49,7 @@ const BASELINE: &[(&str, usize)] = &[
     ("src/velocity/service.rs", 5),
     ("src/warehouses/service.rs", 2),
     ("src/workers/service.rs", 2),
-    ("src/yard/service.rs", 13),
+    ("src/yard/service.rs", 12),
 ];
 
 fn count(text: &str) -> usize {

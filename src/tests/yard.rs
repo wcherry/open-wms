@@ -326,3 +326,17 @@ async fn detention_counts_from_the_carriers_free_time_and_a_move_to_a_dock_resol
     let body = String::from_utf8(test::read_body(csv).await.to_vec()).unwrap();
     assert!(body.starts_with("carrier,month,trailers") && body.contains("Demo Freight Lines"), "{body}");
 }
+
+#[actix_web::test]
+async fn the_dwell_report_counts_months_on_the_warehouse_clock() {
+    // KI-108: in at 03:00 UTC on 1 January is 19:00 on 31 December in California
+    let state = test_state().await;
+    exec(&state, "INSERT INTO yard_trailers (warehouse_id, trailer_number, arrived_at, departed_at) VALUES (3, 'TZ-1', '2026-01-01 03:00:00', '2026-01-01 04:00:00')").await;
+    let mut conn = state.pool.acquire().await.unwrap();
+    let day = |d: u32, m: u32, y: i32| chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap();
+    let mine = |rows: Vec<crate::yard::service::DwellRow>| rows.into_iter().map(|r| (r.month, r.trailers, r.max_dwell_hours)).collect::<Vec<_>>();
+    let la = crate::yard::service::dwell_report(&mut conn, 3, day(1, 12, 2025), day(31, 12, 2025), chrono_tz::America::Los_Angeles).await.unwrap();
+    assert_eq!(mine(la), vec![("2025-12".to_string(), 1, 1.0)]);
+    let utc = crate::yard::service::dwell_report(&mut conn, 3, day(1, 12, 2025), day(31, 12, 2025), chrono_tz::UTC).await.unwrap();
+    assert!(utc.is_empty());
+}

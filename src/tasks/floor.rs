@@ -909,23 +909,43 @@ pub async fn set_worker(conn: &mut SqliteConnection, user_id: i64, dto: &WorkerT
 
 // ------------------------------------------------------------------------------ stalled tasks
 
-/// Tasks in progress longer than `task_stalled_minutes` since they were started or resumed:
-/// (task id, warehouse id, title, who, minutes).
-pub async fn stalled(conn: &mut SqliteConnection, minutes_for: impl Fn(i64) -> i64) -> Result<Vec<(i64, i64, String, String, i64)>, sqlx::Error> {
-    let rows: Vec<(i64, i64, String, String, i64)> = query_as(
-        "SELECT t.id, t.warehouse_id, t.kind, COALESCE(u.first_name || ' ' || u.last_name, 'someone'),
+/// A task held up: in progress, or paused and still the worker's.
+pub struct Stalled {
+    pub id: i64,
+    pub warehouse_id: i64,
+    pub title: String,
+    pub who: String,
+    pub minutes: i64,
+    /// Paused (and still claimed) rather than in progress (KI-95)
+    pub paused: bool,
+}
+
+/// Tasks in progress longer than `task_stalled_minutes` since they were started or resumed, and
+/// tasks paused that long and still claimed (KI-95: a worker who pauses and walks away holds the
+/// task until someone notices).
+pub async fn stalled(conn: &mut SqliteConnection, minutes_for: impl Fn(i64) -> i64) -> Result<Vec<Stalled>, sqlx::Error> {
+    let paused_minutes = crate::sql::minutes_between("p.at", crate::sql::NOW);
+    let rows: Vec<(i64, i64, String, i64, bool)> = query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT t.id, t.warehouse_id, COALESCE(u.first_name || ' ' || u.last_name, 'someone'),
             CAST((julianday('now') - julianday(COALESCE((SELECT MAX(e.at) FROM work_task_events e WHERE e.task_id = t.id AND e.event IN ('STARTED', 'RESUMED')),
-                t.started_at, t.updated_at))) * 1440 AS INTEGER)
+                t.started_at, t.updated_at))) * 1440 AS INTEGER), 0
          FROM work_tasks t LEFT JOIN users u ON u.id = t.assigned_to
-         WHERE t.active AND t.status = 'IN_PROGRESS'",
-    )
+         WHERE t.active AND t.status = 'IN_PROGRESS'
+         UNION ALL
+         SELECT t.id, t.warehouse_id, COALESCE(u.first_name || ' ' || u.last_name, 'someone'),
+            {paused_minutes}, 1
+         FROM work_tasks t
+         JOIN work_task_events p ON p.id = (SELECT e.id FROM work_task_events e WHERE e.task_id = t.id ORDER BY e.at DESC, e.id DESC LIMIT 1)
+         LEFT JOIN users u ON u.id = t.assigned_to
+         WHERE t.active AND t.status = 'ASSIGNED' AND t.assigned_to IS NOT NULL AND p.event = 'PAUSED'"
+    )))
     .fetch_all(&mut *conn)
     .await?;
     let mut out = Vec::new();
-    for (id, warehouse_id, _, who, minutes) in rows {
+    for (id, warehouse_id, who, minutes, paused) in rows {
         if minutes > minutes_for(warehouse_id) {
             let title = find_task(conn, id).await.map(|t| t.title).unwrap_or_else(|_| format!("Task {id}"));
-            out.push((id, warehouse_id, title, who, minutes));
+            out.push(Stalled { id, warehouse_id, title, who, minutes, paused });
         }
     }
     Ok(out)

@@ -939,7 +939,7 @@ pub async fn set_free_hours(conn: &mut SqliteConnection, company_id: i64, hours:
 
 // ------------------------------------------------------------------------------ reports
 
-/// Dwell and detention for one carrier in one month (by arrival, UTC).
+/// Dwell and detention for one carrier in one month (by arrival, on the warehouse's clock).
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DwellRow {
@@ -958,28 +958,56 @@ pub struct DwellRow {
     pub detention_hours: f64,
 }
 
-pub async fn dwell_report(conn: &mut SqliteConnection, warehouse_id: i64, from: NaiveDate, to: NaiveDate) -> FlowResult<Vec<DwellRow>> {
+/// Dwell and detention per carrier and month of arrival. `from`, `to` and the months are the
+/// warehouse's days (`tz`), not UTC ones (KI-108): a trailer in at 20:00 on 31 December in
+/// California counts in December.
+pub async fn dwell_report(conn: &mut SqliteConnection, warehouse_id: i64, from: NaiveDate, to: NaiveDate, tz: chrono_tz::Tz) -> FlowResult<Vec<DwellRow>> {
     if to < from {
         return Err(FlowError::Invalid("to is before from".to_string()));
     }
-    Ok(query_as(
-        "WITH d AS (
-            SELECT t.carrier_company_id, COALESCE(co.name, t.carrier_name, 'No carrier') AS carrier_name, strftime('%Y-%m', t.arrived_at) AS month,
-                   t.departed_at IS NULL AS on_site,
-                   (julianday(COALESCE(t.departed_at, CURRENT_TIMESTAMP)) - julianday(t.arrived_at)) * 24 AS dwell,
-                   COALESCE(co.detention_free_hours, 2) AS free
-            FROM yard_trailers t LEFT JOIN companies co ON co.id = t.carrier_company_id
-            WHERE t.warehouse_id = ? AND date(t.arrived_at) BETWEEN ? AND ?)
-         SELECT carrier_company_id, carrier_name, month, COUNT(*) AS trailers, COALESCE(SUM(on_site), 0) AS on_site,
-                ROUND(AVG(dwell), 1) AS avg_dwell_hours, ROUND(MAX(dwell), 1) AS max_dwell_hours,
-                COALESCE(SUM(dwell > free), 0) AS detained, ROUND(COALESCE(SUM(MAX(0, dwell - free)), 0), 1) AS detention_hours
-         FROM d GROUP BY carrier_company_id, carrier_name, month ORDER BY month DESC, carrier_name",
+    // A day either side in UTC covers every zone; the exact days are checked below.
+    let trailers: Vec<(Option<i64>, String, chrono::NaiveDateTime, bool, f64, f64)> = query_as(
+        "SELECT t.carrier_company_id, COALESCE(co.name, t.carrier_name, 'No carrier'), datetime(t.arrived_at),
+                t.departed_at IS NULL,
+                (julianday(COALESCE(t.departed_at, CURRENT_TIMESTAMP)) - julianday(t.arrived_at)) * 24,
+                CAST(COALESCE(co.detention_free_hours, 2) AS REAL)
+         FROM yard_trailers t LEFT JOIN companies co ON co.id = t.carrier_company_id
+         WHERE t.warehouse_id = ? AND date(t.arrived_at) BETWEEN date(?, '-1 day') AND date(?, '+1 day')",
     )
     .bind(warehouse_id)
     .bind(from.to_string())
     .bind(to.to_string())
     .fetch_all(conn)
-    .await?)
+    .await?;
+    let round = |v: f64| (v * 10.0).round() / 10.0;
+    let mut groups: std::collections::BTreeMap<(String, String, Option<i64>), (DwellRow, f64)> = std::collections::BTreeMap::new();
+    for (carrier_id, carrier_name, arrived, on_site, dwell, free) in trailers {
+        let local = arrived.and_utc().with_timezone(&tz).date_naive();
+        if local < from || local > to {
+            continue;
+        }
+        let month = local.format("%Y-%m").to_string();
+        // Newest month first, then by carrier name
+        let key = (format!("{:06}", 999_999 - local.format("%Y%m").to_string().parse::<i64>().unwrap_or(0)), carrier_name.clone(), carrier_id);
+        let (row, total) = groups.entry(key).or_insert_with(|| {
+            (DwellRow { carrier_company_id: carrier_id, carrier_name, month, trailers: 0, on_site: 0, avg_dwell_hours: 0.0, max_dwell_hours: 0.0, detained: 0, detention_hours: 0.0 }, 0.0)
+        });
+        row.trailers += 1;
+        row.on_site += on_site as i64;
+        row.max_dwell_hours = row.max_dwell_hours.max(dwell);
+        row.detained += (dwell > free) as i64;
+        row.detention_hours += (dwell - free).max(0.0);
+        *total += dwell;
+    }
+    Ok(groups
+        .into_values()
+        .map(|(mut row, total)| {
+            row.avg_dwell_hours = round(total / row.trailers as f64);
+            row.max_dwell_hours = round(row.max_dwell_hours);
+            row.detention_hours = round(row.detention_hours);
+            row
+        })
+        .collect())
 }
 
 pub fn dwell_csv(rows: &[DwellRow]) -> String {

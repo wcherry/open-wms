@@ -303,6 +303,24 @@ pub(crate) async fn send_email_with(
     mailer.send(message).await.map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// An exception's email subject; a subscription's test (no exception) says it is one (KI-117).
+fn email_subject(exception_id: Option<i64>, warehouse_id: i64, level: &str, code: &str) -> String {
+    let warehouse = if warehouse_id == 0 { "every warehouse".to_string() } else { format!("warehouse {warehouse_id}") };
+    match exception_id {
+        None => format!("[OpenWMS] Test notification for {warehouse}"),
+        Some(_) => format!("[OpenWMS] {level} in {warehouse}: {code}"),
+    }
+}
+
+#[cfg(test)]
+mod subject_tests {
+    #[test]
+    fn a_test_email_says_it_is_a_test() {
+        assert_eq!(super::email_subject(None, 0, "Error", "Exception"), "[OpenWMS] Test notification for every warehouse");
+        assert_eq!(super::email_subject(Some(4), 2, "Warning", "Pallet not put away"), "[OpenWMS] Warning in warehouse 2: Pallet not put away");
+    }
+}
+
 /// Sends one email or webhook notification and records the attempt.
 async fn deliver(app_state: &AppState, sub: &Subscription, exception_id: Option<i64>, ex: &Exception) -> Result<(), String> {
     let target = sub.target.clone().unwrap_or_default();
@@ -311,7 +329,7 @@ async fn deliver(app_state: &AppState, sub: &Subscription, exception_id: Option<
         channel::EMAIL => {
             let code = ExceptionCode::from_i32(ex.code).map(|c| c.description()).unwrap_or("Exception");
             let level = if ex.level == 0 { "Error" } else { "Warning" };
-            let subject = format!("[OpenWMS] {level} in warehouse {}: {code}", ex.warehouse_id);
+            let subject = email_subject(exception_id, ex.warehouse_id, level, code);
             let text = format!("{}\n\nException {} (code {}, ref {}).\n", ex.message, exception_id.unwrap_or_default(), ex.code, ex.ref_id.unwrap_or_default());
             send_email(app_state, &target, &subject, text).await
         }
