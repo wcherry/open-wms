@@ -38,6 +38,20 @@ class Service {
   var refreshToken = '';
 
   /// Saves the token so the next launch skips the login (design.md §15.8).
+  /// Who is signed in, for what this device remembers per user: the tenant and the token's
+  /// subject (the user id). Empty when there is no readable token.
+  String get userKey {
+    final parts = token.split('.');
+    if (parts.length != 3) return '';
+    try {
+      final claims = jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1])))) as Map<String, dynamic>;
+      final sub = claims['sub']?.toString() ?? '';
+      return sub.isEmpty ? '' : '${settings.tenant}:$sub';
+    } catch (_) {
+      return '';
+    }
+  }
+
   Future<void> setToken(String value) async {
     token = value;
     await tokens.write(value);
@@ -596,6 +610,13 @@ class Service {
           if (note != null && note.isNotEmpty) 'note': note,
         }));
     return QcInspection.fromJson(_decode(response) as Map<String, dynamic>);
+  }
+
+  /// Attaches a photo (JPEG, PNG or WebP) to an adjustment (KI-79). Online only.
+  Future<void> uploadAdjustmentPhoto(int adjustmentId, Uint8List bytes, String contentType) async {
+    final response = await _client.put(Uri.parse('$hostName/api/inventory/adjustments/$adjustmentId/photo'),
+        headers: {..._headers, "Content-Type": contentType}, body: bytes);
+    _decode(response);
   }
 
   /// Attaches a photo (JPEG, PNG or WebP) to an inspection.

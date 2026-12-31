@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:mobile/api_models.dart';
@@ -19,6 +21,17 @@ import 'package:mobile/screens/receive_screen.dart';
 import 'package:mobile/screens/pick_screen.dart';
 import 'package:mobile/service.dart';
 import 'package:mobile/token_store.dart';
+
+/// A camera that returns a small JPEG at once.
+class FakePicker extends ImagePicker {
+  @override
+  Future<XFile?> pickImage({required ImageSource source, double? maxWidth, double? maxHeight, int? imageQuality,
+      CameraDevice preferredCameraDevice = CameraDevice.rear, bool requestFullMetadata = true}) async =>
+      XFile.fromData(Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0]), name: 'damage.jpg', mimeType: 'image/jpeg');
+}
+
+/// An unsigned token whose subject is [userId], as the server's tokens carry it.
+String tokenFor(int userId) => 'x.${base64Url.encode(utf8.encode(jsonEncode({'sub': '$userId'}))).replaceAll('=', '')}.y';
 
 http.Response json(Object body, [int status = 200]) =>
     http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
@@ -333,6 +346,77 @@ void main() {
     await tester.pumpAndSettle();
     expect(body, {'lotId': 1, 'qtyDelta': -3, 'reasonCode': 'DAMAGED'});
     expect(find.text('Adjusted S by -3: 37 now'), findsOneWidget);
+  });
+
+  testWidgets('An adjustment takes a photo of the damage (KI-79)', (tester) async {
+    final photos = <String>[];
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('/adjustment-reasons')) {
+        return json([{'code': 'DAMAGED', 'description': 'Damaged', 'direction': 'OUT', 'requiresApproval': false, 'active': true}]);
+      }
+      if (request.url.path.endsWith('/photo')) {
+        photos.add('${request.method} ${request.url.path} ${request.headers['Content-Type']} ${request.bodyBytes.length}');
+        return json({'id': 7, 'warehouseId': 1, 'lotId': 1, 'sku': 'S', 'qtyBefore': 40, 'qtyDelta': -3, 'qtyAfter': 37, 'reasonCode': 'DAMAGED',
+          'status': 'POSTED', 'requestedBy': 2, 'hasPhoto': true});
+      }
+      if (request.method == 'POST') {
+        return json({'id': 7, 'warehouseId': 1, 'lotId': 1, 'sku': 'S', 'qtyBefore': 40, 'qtyDelta': -3, 'qtyAfter': 37, 'reasonCode': 'DAMAGED',
+          'status': 'POSTED', 'requestedBy': 2, 'hasPhoto': false});
+      }
+      return json({
+        'id': 4, 'scanCode': 'P-1', 'loadId': 2, 'loadType': 'RECEIVING', 'loadStatus': 'COMPLETED',
+        'lots': [{'id': 1, 'sku': 'S', 'itemQty': 40, 'status': 'STORED'}], 'nextStep': 'NONE',
+      });
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+        body: TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AdjustScreen(service: service, picker: FakePicker()))),
+            child: const Text('go'))))));
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('palletScan')), 'P-1');
+    await tester.tap(find.text('Find'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('qty')), '3');
+    await tester.tap(find.text('Reason'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Damaged').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('adjustPhoto')));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    await tester.tap(find.text('Adjust'));
+    await tester.pumpAndSettle();
+    expect(photos, ['PUT /api/inventory/adjustments/7/photo image/jpeg 4']);
+    expect(find.text('Adjusted S by -3: 37 now'), findsOneWidget);
+  });
+
+  testWidgets('A picker\'s zone is remembered on the handheld, per user (KI-74)', (tester) async {
+    final zones = <String>[];
+    final client = MockClient((request) async {
+      zones.add(request.url.queryParameters['zone'] ?? '');
+      return http.Response('', 204);
+    });
+    final settings = DeviceSettings.inMemory();
+    final service = Service(settings, client: client, queue: OfflineQueue.inMemory());
+    await service.setToken(tokenFor(2));
+    await tester.pumpWidget(MaterialApp(home: NextTaskScreen(service: service, warehouseId: 1)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('zoneButton')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('zone')), 'COLD');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    // The app opens again: the same worker gets their zone; another worker gets all zones
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(MaterialApp(home: NextTaskScreen(service: service, warehouseId: 1)));
+    await tester.pumpAndSettle();
+    expect(find.text('COLD'), findsOneWidget);
+    await service.setToken(tokenFor(3));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(MaterialApp(home: NextTaskScreen(service: service, warehouseId: 1)));
+    await tester.pumpAndSettle();
+    expect(zones, ['', 'COLD', 'COLD', '']);
   });
 
   testWidgets('A QC inspection answers the checklist, and receiving shows the hold', (tester) async {
