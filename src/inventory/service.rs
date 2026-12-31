@@ -28,8 +28,33 @@ pub async fn _add_to_inventory(user: &AuthenticatedUser, lot: &LotDto, conn: &mu
     Ok(result.last_insert_rowid())
 }
 
-pub async fn save_item(user: AuthenticatedUser, body: Item, app_state: &AppState) -> Result<i64, DbError> {
+/// Adds an item (`POST /items`, the web app's New item form). Refused with the reason: no SKU or
+/// name, a SKU in use, a negative size, weight or cost, or a temperature range upside down.
+pub async fn save_item(user: AuthenticatedUser, mut body: Item, app_state: &AppState) -> crate::common::FlowResult<i64> {
+    use crate::common::FlowError;
+    body.sku = body.sku.trim().to_string();
+    body.name = body.name.trim().to_string();
+    body.default_uom = body.default_uom.as_deref().map(str::trim).filter(|u| !u.is_empty()).map(str::to_string);
+    if body.sku.is_empty() || body.sku.chars().count() > 64 {
+        return Err(FlowError::Invalid("The SKU is 1 to 64 characters".to_string()));
+    }
+    if body.name.is_empty() || body.name.chars().count() > 256 {
+        return Err(FlowError::Invalid("The name is 1 to 256 characters".to_string()));
+    }
+    let sizes = [body.default_uom_weight, body.default_uom_height, body.default_uom_width, body.default_uom_depth, body.unit_cost];
+    if sizes.iter().flatten().any(|v| !v.is_finite() || *v < 0.0) {
+        return Err(FlowError::Invalid("Sizes, weight and cost can't be below 0".to_string()));
+    }
+    if let (Some(min), Some(max)) = (body.temperture_min, body.temperture_max) {
+        if min > max {
+            return Err(FlowError::Invalid("The lowest temperature is above the highest".to_string()));
+        }
+    }
     let mut conn: sqlx::Transaction<'_, sqlx::Sqlite> = crate::db::begin_write(&app_state.pool).await?;
+    let taken: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM items WHERE sku = ?)").bind(&body.sku).fetch_one(&mut *conn).await?;
+    if taken {
+        return Err(FlowError::Conflict(format!("SKU {} is already an item", body.sku)));
+    }
     let result = query(
         "INSERT INTO items 
         (prefered_warehouse_id,sku,name,default_uom,safety_stock_qty,saftey_stock_reorder_qty,prefered_vendor_id,default_uom_weight,default_uom_height,default_uom_width,default_uom_depth,temperture_max,temperture_min,unit_cost, created_by, updated_by) 

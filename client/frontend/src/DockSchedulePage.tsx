@@ -147,6 +147,54 @@ function BookDialog({ warehouseId, date, settings, onClose }: {
 
 // ------------------------------------------------------------------------------ the day grid
 
+const toMin = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + (m || 0); };
+
+/**
+ * The minutes of `date` (local, 0–1440) a dock takes no appointments (KI-102): outside its
+ * weekly hours, counting last night's shift that runs past midnight, and in its closures.
+ * Merged and sorted; empty when open all day.
+ */
+export function closedSpans(
+  dock: Pick<WarehouseDockSettings['docks'][number], 'dockId' | 'hours'>, closures: WarehouseDockSettings['closures'], date: string, tz: string,
+): { from: number; to: number; reason: string }[] {
+  const weekday = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const spans: { from: number; to: number; reason: string }[] = [];
+  if (dock.hours.length > 0) {
+    const open: [number, number][] = [];
+    const today = dock.hours.find((h) => h.weekday === weekday);
+    if (today) {
+      const o = toMin(today.opens), c = toMin(today.closes);
+      open.push(c <= o ? [o, 1440] : [o, c]);
+    }
+    const yesterday = dock.hours.find((h) => h.weekday === (weekday + 6) % 7);
+    if (yesterday && toMin(yesterday.closes) <= toMin(yesterday.opens)) open.push([0, toMin(yesterday.closes)]);
+    open.sort((a, b) => a[0] - b[0]);
+    let at = 0;
+    for (const [o, c] of open) {
+      if (o > at) spans.push({ from: at, to: o, reason: 'Closed' });
+      at = Math.max(at, c);
+    }
+    if (at < 1440) spans.push({ from: at, to: 1440, reason: 'Closed' });
+  }
+  for (const c of closures) {
+    if (c.dockId !== 0 && c.dockId !== dock.dockId) continue;
+    const s = localParts(c.startsAt, tz), e = localParts(c.endsAt, tz);
+    if (s.date > date || e.date < date) continue;
+    const from = s.date < date ? 0 : s.minutes, to = e.date > date ? 1440 : e.minutes;
+    if (to > from) spans.push({ from, to, reason: c.reason ? `Closure: ${c.reason}` : 'Closure' });
+  }
+  spans.sort((a, b) => a.from - b.from);
+  const merged: typeof spans = [];
+  for (const s of spans) {
+    const last = merged[merged.length - 1];
+    if (last && s.from <= last.to) {
+      last.to = Math.max(last.to, s.to);
+      if (!last.reason.includes(s.reason)) last.reason = `${last.reason}; ${s.reason}`;
+    } else merged.push({ ...s });
+  }
+  return merged;
+}
+
 function DayView({ warehouseId, settings, setError }: { warehouseId: number; settings: WarehouseDockSettings; setError: (e: unknown) => void }) {
   const { status } = useAppTheme().tokens;
   const { can } = useAuth();
@@ -205,6 +253,13 @@ function DayView({ warehouseId, settings, setError }: { warehouseId: number; set
                   const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
                   if (id) move(id, d.dockId, (e.clientX - box.left) / PX_PER_MIN);
                 }}>
+                {closedSpans(d, settings.closures, date, tz).map((c) => (
+                  <Box key={c.from} data-testid={`closed-${d.dockId}`} title={`${c.reason} ${hhmm(c.from)}–${hhmm(c.to % 1440)}`}
+                    sx={{
+                      position: 'absolute', top: 0, bottom: 0, left: c.from * PX_PER_MIN, width: (c.to - c.from) * PX_PER_MIN, pointerEvents: 'none',
+                      backgroundImage: (t) => `repeating-linear-gradient(135deg, ${t.palette.action.disabledBackground} 0 6px, transparent 6px 12px)`,
+                    }} />
+                ))}
                 {list.filter((a) => a.dockId === d.dockId).map((a) => {
                   const start = localParts(a.startsAt, tz);
                   const left = start.date < date ? 0 : start.minutes;

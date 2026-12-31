@@ -8,7 +8,7 @@ use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, ServiceError, start_of_this_week, end_of_this_week, query_date, query_i64};
 use crate::dto::CreateResponseDto;
 use actix_web::web::Query;
-use actix_web::{get, patch, post, web, Error, HttpResponse};
+use actix_web::{get, patch, post, put, web, Error, HttpResponse};
 use log::info;
 
 use service::*;
@@ -238,6 +238,41 @@ pub async fn create_worker(
     }))
 }
 
+/// Change a worker
+///
+/// Their phone, warehouse, shift and skills. Their name and email are the user account's
+/// (Admin → Users). Needs MANAGE_WORKFORCE.
+#[utoipa::path(
+    put,
+    tag = "Warehouses",
+    path = "/api/workers/{id}",
+    params(("id" = i64, Path, description = "Id of the worker")),
+    request_body = WorkerUpdateDto,
+    responses(
+        (status = 200, body = CreateResponseDto),
+        (status = 400, description = "An unknown warehouse, a shift other than 1 to 3, or a field too long"),
+        (status = 403, description = "The caller may not manage the workforce"),
+        (status = 404, description = "No active worker with that id"),
+    ),
+)]
+#[put("/workers/{id}")]
+pub async fn put_worker(
+    path: web::Path<i64>,
+    web::Json(body): web::Json<WorkerUpdateDto>,
+    auth: AuthenticatedUser,
+    app_state: web::Data<AppState>,
+) -> Result<HttpResponse, Error> {
+    crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageWorkforce)?;
+    let id = path.into_inner();
+    update_worker(&auth, id, &body, &app_state.pool).await.map_err(|err| match err {
+        WorkerUpdateError::NoWorker => ServiceError::NotFound(format!("Worker {id}")),
+        WorkerUpdateError::Invalid(message) => ServiceError::BadRequest(message),
+        WorkerUpdateError::Db(err) => ServiceError::InternalServerError(err.to_string()),
+    })?;
+    info!("User {} changed worker {id}", auth.user_id);
+    Ok(HttpResponse::Ok().json(CreateResponseDto { id, message: String::from("Saved the worker") }))
+}
+
 #[utoipa::path(
     post,
     tag = "Warehouses",
@@ -277,5 +312,6 @@ pub fn configure(conf: &mut web::ServiceConfig) {
         .service(get_all_schedules)
         .service(patch_worker)
         .service(create_worker)
+        .service(put_worker)
         .service(create_warehouse);
 }

@@ -71,12 +71,17 @@ pub async fn get_all_inventory_for_item(
 
 /// Define a new item
 ///
+/// Gets a base unit from `defaultUom`. Needs MANAGE_OPERATIONS.
 #[utoipa::path(
     post,
     tag = "Inventory",
-    path = "/api/items",    
+    path = "/api/items",
+    request_body = Item,
     responses(
-        (status = 200, description = "Successfully added an item")
+        (status = 200, body = CreateResponseDto, description = "Successfully added an item"),
+        (status = 400, description = "No SKU or name, a negative size, weight or cost, or a temperature range upside down"),
+        (status = 403, description = "The caller may not manage operations"),
+        (status = 409, description = "The SKU is already an item"),
     ),
 )]
 #[post("/items")]
@@ -86,9 +91,7 @@ pub async fn post_item(
     app_state: web::Data<AppState>,
 ) -> Result<HttpResponse, Error> {
     crate::auth::rbac::require(&auth, crate::auth::rbac::Permission::ManageOperations)?;
-    let item_id = save_item(auth, body, &app_state)
-        .await
-        .map_err(|err| ServiceError::InternalServerError(err.to_string()))?;
+    let item_id = save_item(auth, body, &app_state).await.map_err(ServiceError::from)?;
 
     info!("Created item with  {}", item_id);
     Ok(HttpResponse::Ok().json(CreateResponseDto {

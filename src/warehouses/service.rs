@@ -128,6 +128,54 @@ pub async fn save_worker(user: &AuthenticatedUser, worker: &Worker, pool: &Sqlit
     Ok(result.last_insert_rowid())
 }
 
+/// Why a worker can't be changed.
+pub enum WorkerUpdateError {
+    NoWorker,
+    Invalid(String),
+    Db(sqlx::Error),
+}
+
+impl From<sqlx::Error> for WorkerUpdateError {
+    fn from(e: sqlx::Error) -> Self {
+        WorkerUpdateError::Db(e)
+    }
+}
+
+/// Changes an active worker's phone, warehouse, shift and skills (KI-123).
+pub async fn update_worker(user: &AuthenticatedUser, id: i64, dto: &WorkerUpdateDto, pool: &SqlitePool) -> Result<(), WorkerUpdateError> {
+    if !(1..=3).contains(&dto.default_shift_number) {
+        return Err(WorkerUpdateError::Invalid("The shift is 1 (morning), 2 (swing) or 3 (overnight)".to_string()));
+    }
+    let phone = dto.phone_number.as_deref().map(str::trim).filter(|p| !p.is_empty());
+    if phone.is_some_and(|p| p.chars().count() > 32) {
+        return Err(WorkerUpdateError::Invalid("The phone number is up to 32 characters".to_string()));
+    }
+    let skills = dto.skills.split(',').map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(",");
+    if skills.chars().count() > 512 {
+        return Err(WorkerUpdateError::Invalid("The skills are up to 512 characters".to_string()));
+    }
+    let warehouse: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM warehouses WHERE id = ? AND active)").bind(dto.default_warehouse_id).fetch_one(pool).await?;
+    if !warehouse {
+        return Err(WorkerUpdateError::Invalid(format!("Unknown warehouse {}", dto.default_warehouse_id)));
+    }
+    let changed = query(
+        "UPDATE workers SET phone_number = ?, default_warehouse_id = ?, default_shift_number = ?, skills = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ? AND active",
+    )
+    .bind(phone)
+    .bind(dto.default_warehouse_id)
+    .bind(dto.default_shift_number)
+    .bind(skills)
+    .bind(user.user_id)
+    .bind(id)
+    .execute(pool)
+    .await?;
+    if changed.rows_affected() == 0 {
+        return Err(WorkerUpdateError::NoWorker);
+    }
+    Ok(())
+}
+
 /// A schedule row is one worker's active assignment to one shift (`shift_workers` joined to
 /// `shifts`). Removed assignments are kept with `active = false` (timeclock rows refer to them).
 const SCHEDULE_COLUMNS: &str = "sw.id, s.warehouse_id, s.shift_id, sw.worker_id,

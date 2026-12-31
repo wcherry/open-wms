@@ -20084,6 +20084,37 @@ class WorkerTasksDto {
       };
 }
 
+/// A worker's own details (`PUT /api/workers/{id}`). Their name and email are the user account's.
+class WorkerUpdateDto {
+  /// 1 = morning, 2 = swing, 3 = overnight
+  final int defaultShiftNumber;
+  final int defaultWarehouseId;
+  final String? phoneNumber;
+  /// Comma-separated list of skills
+  final String? skills;
+
+  const WorkerUpdateDto({
+    required this.defaultShiftNumber,
+    required this.defaultWarehouseId,
+    this.phoneNumber,
+    this.skills,
+  });
+
+  factory WorkerUpdateDto.fromJson(Map<String, dynamic> json) => WorkerUpdateDto(
+        defaultShiftNumber: (json['defaultShiftNumber'] as num).toInt(),
+        defaultWarehouseId: (json['defaultWarehouseId'] as num).toInt(),
+        phoneNumber: json['phoneNumber'] == null ? null : json['phoneNumber'] as String,
+        skills: json['skills'] == null ? null : json['skills'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'defaultShiftNumber': defaultShiftNumber,
+        'defaultWarehouseId': defaultWarehouseId,
+        if (phoneNumber != null) 'phoneNumber': phoneNumber,
+        if (skills != null) 'skills': skills,
+      };
+}
+
 /// The yard at a warehouse: its spots, its docks with the trailer on each, and the trailers.
 class Yard {
   final List<YardDock> docks;

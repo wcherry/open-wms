@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { vi } from 'vitest';
 import { AuthProvider, isLoginPath } from './auth';
-import DockSchedulePage, { arrivalLabel, hoursRows, snap } from './DockSchedulePage';
+import DockSchedulePage, { arrivalLabel, closedSpans, hoursRows, snap } from './DockSchedulePage';
 import CarrierPortal, { freeTimes } from './CarrierPortal';
 import InvitePage from './InvitePage';
 import CarrierUsersDialog from './CarrierUsersDialog';
@@ -82,6 +82,30 @@ function show(element: React.ReactNode, who: object = user, permissions = ['MANA
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('closed hours on the schedule (KI-102)', () => {
+  const tz = 'America/Los_Angeles';
+  it('shades outside the hours, with last night\'s shift running into the morning', () => {
+    // 2026-12-29 is a Tuesday (weekday 1); Monday's shift runs 22:00 to 05:30
+    const dock = { dockId: 8, hours: [{ weekday: 0, opens: '22:00', closes: '05:30' }, { weekday: 1, opens: '08:00', closes: '17:00' }] };
+    expect(closedSpans(dock, [], '2026-12-29', tz)).toEqual([
+      { from: 330, to: 480, reason: 'Closed' }, { from: 1020, to: 1440, reason: 'Closed' },
+    ]);
+    // A weekday missing is closed all day; no hours at all is open all day
+    expect(closedSpans(dock, [], '2026-12-31', tz)).toEqual([{ from: 0, to: 1440, reason: 'Closed' }]);
+    expect(closedSpans({ dockId: 8, hours: [] }, [], '2026-12-31', tz)).toEqual([]);
+  });
+  it('adds the closures of the dock or of every dock, clipped to the day', () => {
+    const closures = [
+      { id: 1, warehouseId: 1, dockId: 0, startsAt: zonedToUtc('2026-12-28', '20:00', tz), endsAt: zonedToUtc('2026-12-29', '02:00', tz), reason: 'Stocktake' },
+      { id: 2, warehouseId: 1, dockId: 9, startsAt: zonedToUtc('2026-12-29', '10:00', tz), endsAt: zonedToUtc('2026-12-29', '11:00', tz) },
+      { id: 3, warehouseId: 1, dockId: 8, startsAt: zonedToUtc('2026-12-29', '12:00', tz), endsAt: zonedToUtc('2026-12-29', '13:00', tz) },
+    ];
+    expect(closedSpans({ dockId: 8, hours: [] }, closures, '2026-12-29', tz)).toEqual([
+      { from: 0, to: 120, reason: 'Closure: Stocktake' }, { from: 720, to: 780, reason: 'Closure' },
+    ]);
+  });
+});
 
 describe('zoned times', () => {
   it('converts a warehouse wall-clock time to UTC and back, across daylight saving', () => {

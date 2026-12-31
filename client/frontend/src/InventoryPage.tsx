@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
+import { Button } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import InventoryDetailsModal from './InventoryDetailsModal';
+import NewItemDialog from './NewItemDialog';
+import { useAuth } from './auth';
 import type { ItemSummary as Inventory } from './api-types';
 import { api } from './service';
 import Page from './components/Page';
@@ -24,6 +27,8 @@ export default function InventoryPage() {
   const [warehouseId, setWarehouseId] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Inventory | null>(null);
+  const [adding, setAdding] = useState(false);
+  const { can } = useAuth();
 
   const inventory = useQuery({
     queryKey: ['inventory', warehouseId ?? 0],
@@ -35,8 +40,9 @@ export default function InventoryPage() {
   return (
     <Page>
       <InventoryDetailsModal value={selected} show={selected !== null} onCancel={() => setSelected(null)} />
+      <NewItemDialog show={adding} onClose={() => setAdding(false)} />
       <RecallBanner />
-      <PageHeader title="Inventory">
+      <PageHeader title="Inventory" actions={can('MANAGE_OPERATIONS') && <Button variant="contained" onClick={() => setAdding(true)}>New item</Button>}>
         <WarehouseSelect value={warehouseId} onChange={setWarehouseId} all="All warehouses" />
         <SearchField value={search} onChange={setSearch} placeholder="SKU or name" />
       </PageHeader>
