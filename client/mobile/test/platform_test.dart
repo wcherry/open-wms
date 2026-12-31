@@ -12,6 +12,7 @@ import 'package:mobile/api_models.dart';
 import 'package:mobile/device_settings.dart';
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/screens/adjust_screen.dart';
+import 'package:mobile/screens/put_back_screen.dart';
 import 'package:mobile/screens/inspect_screen.dart';
 import 'package:mobile/screens/move_screen.dart';
 import 'package:mobile/screens/build_pallet_screen.dart';
@@ -417,6 +418,51 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: NextTaskScreen(service: service, warehouseId: 1)));
     await tester.pumpAndSettle();
     expect(zones, ['', 'COLD', 'COLD', '']);
+  });
+
+  testWidgets('Picked stock is put back from its outbound pallet (KI-67)', (tester) async {
+    final calls = <String>[];
+    var allowed = false;
+    Map<String, dynamic> pick(int id, String sku, int qty, String status, String pallet) =>
+        {'id': id, 'loadId': 9, 'loadLineId': 1, 'lotId': id + 100, 'sku': sku, 'qty': qty, 'status': status, 'palletScanCode': pallet, 'crossDocked': false};
+    final client = MockClient((request) async {
+      calls.add('${request.method} ${request.url.path}${request.method == 'PUT' ? ' ${request.body}' : ''}');
+      if (request.url.path.startsWith('/api/pallets/scan/')) {
+        return json({'id': 4, 'scanCode': 'OUT-1', 'loadId': 9, 'loadType': 'SHIPPING', 'loadStatus': 'PICKING', 'lots': [], 'nextStep': 'NONE'});
+      }
+      if (request.url.path == '/api/loads/9/picks') {
+        return json([pick(31, 'JAM-1', 12, 'PICKED', 'OUT-1'), pick(32, 'JAM-2', 5, 'PENDING', 'OUT-1'), pick(33, 'JAM-3', 4, 'PICKED', 'OUT-2')]);
+      }
+      if (request.url.path.endsWith('/unpick')) {
+        if (!allowed) return json({'status': 'fail', 'code': 'FORBIDDEN', 'message': 'Forbidden'}, 403);
+        return json(pick(31, 'JAM-1', 12, 'CANCELLED', 'OUT-1'));
+      }
+      return json({});
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+        body: TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PutBackScreen(service: service))), child: const Text('go'))))));
+    await tester.tap(find.text('go'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('outboundPallet')), 'OUT-1');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    // Only the picked pick on this pallet is offered, and chosen as the only one
+    expect(find.byKey(const ValueKey('pick-31')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pick-32')), findsNothing);
+    expect(find.byKey(const ValueKey('pick-33')), findsNothing);
+    await tester.enterText(find.byKey(const Key('backTo')), 'DRY-1');
+    await tester.pump();
+    await tester.tap(find.text('Put back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Putting stock back needs a supervisor (manage operations)'), findsOneWidget);
+
+    allowed = true;
+    await tester.tap(find.text('Put back'));
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c.startsWith('PUT')).last, 'PUT /api/loads/9/picks/31/unpick {"toStorageScanCode":"DRY-1"}');
+    expect(find.text('Put 12 × JAM-1 back in DRY-1'), findsOneWidget);
+    expect(find.byType(PutBackScreen), findsNothing);
   });
 
   testWidgets('A QC inspection answers the checklist, and receiving shows the hold', (tester) async {

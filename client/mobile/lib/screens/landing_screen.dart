@@ -133,6 +133,12 @@ class _LandingScreenState extends State<LandingScreen> {
                 label: const Text('Adjust stock'),
               ),
               OutlinedButton.icon(
+                key: const Key('putBack'),
+                onPressed: () => Navigator.of(context).pushNamed('/putBack'),
+                icon: const Icon(Icons.undo),
+                label: const Text('Put back picked'),
+              ),
+              OutlinedButton.icon(
                 onPressed: () => Navigator.of(context).pushNamed('/move'),
                 icon: const Icon(Icons.open_with),
                 label: const Text('Move stock'),
