@@ -3683,6 +3683,7 @@ class Dashboard {
   final LoadKpis outbound;
   /// The latest open exceptions
   final List<RecentException> recentExceptions;
+  final ReturnKpis returns;
   /// Open tasks of each kind that has any
   final List<TaskKindKpis> tasks;
   /// The next open loads, soonest first
@@ -3698,6 +3699,7 @@ class Dashboard {
     required this.inventory,
     required this.outbound,
     required this.recentExceptions,
+    required this.returns,
     required this.tasks,
     required this.upcomingLoads,
     required this.warehouseId,
@@ -3712,6 +3714,7 @@ class Dashboard {
         inventory: InventoryKpis.fromJson(json['inventory'] as Map<String, dynamic>),
         outbound: LoadKpis.fromJson(json['outbound'] as Map<String, dynamic>),
         recentExceptions: (json['recentExceptions'] as List<dynamic>).map((e) => RecentException.fromJson(e as Map<String, dynamic>)).toList(),
+        returns: ReturnKpis.fromJson(json['returns'] as Map<String, dynamic>),
         tasks: (json['tasks'] as List<dynamic>).map((e) => TaskKindKpis.fromJson(e as Map<String, dynamic>)).toList(),
         upcomingLoads: (json['upcomingLoads'] as List<dynamic>).map((e) => UpcomingLoad.fromJson(e as Map<String, dynamic>)).toList(),
         warehouseId: (json['warehouseId'] as num).toInt(),
@@ -3726,6 +3729,7 @@ class Dashboard {
         'inventory': inventory.toJson(),
         'outbound': outbound.toJson(),
         'recentExceptions': recentExceptions.map((e) => e.toJson()).toList(),
+        'returns': returns.toJson(),
         'tasks': tasks.map((e) => e.toJson()).toList(),
         'upcomingLoads': upcomingLoads.map((e) => e.toJson()).toList(),
         'warehouseId': warehouseId,
@@ -14156,6 +14160,34 @@ class ReturnDisposition {
         if (value != null) 'value': value,
         if (vendorId != null) 'vendorId': vendorId,
         if (vendorName != null) 'vendorName': vendorName,
+      };
+}
+
+/// Returns work in hand (KI-128)
+class ReturnKpis {
+  /// Returned lots waiting for a disposition decision
+  final int awaitingDisposition;
+  /// RMAs open or partly received
+  final int openRmas;
+  /// Recalls in force (active or recovering), the warehouse's and every warehouse's
+  final int recalls;
+
+  const ReturnKpis({
+    required this.awaitingDisposition,
+    required this.openRmas,
+    required this.recalls,
+  });
+
+  factory ReturnKpis.fromJson(Map<String, dynamic> json) => ReturnKpis(
+        awaitingDisposition: (json['awaitingDisposition'] as num).toInt(),
+        openRmas: (json['openRmas'] as num).toInt(),
+        recalls: (json['recalls'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'awaitingDisposition': awaitingDisposition,
+        'openRmas': openRmas,
+        'recalls': recalls,
       };
 }
 

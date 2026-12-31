@@ -1094,6 +1094,7 @@ export interface Dashboard {
   outbound: LoadKpis;
   // The latest open exceptions
   recentExceptions: RecentException[];
+  returns: ReturnKpis;
   // Open tasks of each kind that has any
   tasks: TaskKindKpis[];
   // The next open loads, soonest first
@@ -4208,6 +4209,16 @@ export interface ReturnDisposition {
   value?: number | null;
   vendorId?: number | null;
   vendorName?: string | null;
+}
+
+// Returns work in hand (KI-128)
+export interface ReturnKpis {
+  // Returned lots waiting for a disposition decision
+  awaitingDisposition: number;
+  // RMAs open or partly received
+  openRmas: number;
+  // Recalls in force (active or recovering), the warehouse's and every warehouse's
+  recalls: number;
 }
 
 // A returned lot waiting for its disposition.

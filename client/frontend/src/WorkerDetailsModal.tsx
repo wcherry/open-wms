@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Autocomplete, Button, Stack, TextField, Typography } from '@mui/material';
+import { Autocomplete, Button, Stack, Tab, Tabs, TextField, Typography } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import type { User as AuthUser, Worker, WorkerSummary, WorkerUpdateDto } from './api-types';
 
@@ -8,6 +8,7 @@ type Dictionary<T> = Record<string, T>;
 import { api } from './service';
 import { formatPhoneNumberLive, getDict } from './helper';
 import { useAuth } from './auth';
+import { PerformanceView } from './LaborPage';
 import { DetailDialog, FormDialog, KeyValueList, SelectField, WarehouseSelect, useNotify } from './ui';
 
 const SKILLS = ['Forklift', 'Pallet jack', 'Maintenance'];
@@ -57,10 +58,12 @@ function WorkerForm({ value, show, onClose, onRegister }: WorkerDetailsModalProp
   const [warehouseId, setWarehouseId] = useState<number | null>(null);
   const [shift, setShift] = useState<number | null>(1);
   const [skills, setSkills] = useState<string[]>([]);
+  const [tab, setTab] = useState<'details' | 'performance'>('details');
   const users = useQuery({ queryKey: ['users', 'workers'], enabled: show && !editing, queryFn: () => api<AuthUser[]>('GET', '/api/users?filter=workers') });
   const settings = useQuery({ queryKey: ['settings', 'warehouse'], enabled: show, queryFn: () => api<Dictionary<Dictionary<string>>>('GET', '/api/settings/warehouse') });
   useEffect(() => {
     if (!show) return;
+    setTab('details');
     setUserId(value?.userId ?? null);
     setPhone(value?.phoneNumber ?? '');
     setWarehouseId(value?.defaultWarehouseId ?? null);
@@ -94,7 +97,14 @@ function WorkerForm({ value, show, onClose, onRegister }: WorkerDetailsModalProp
   return (
     <FormDialog open={show} onClose={() => onClose(false)} title={value ? `Worker ${value.username}` : 'Add a worker'}
       submitLabel={value ? 'Save worker' : 'Add worker'} onSubmit={save} closeOnSuccess={false}
-      submitDisabled={!userId || !warehouseId || !shift}>
+      submitDisabled={!userId || !warehouseId || !shift} maxWidth={value ? 'md' : 'sm'}>
+      {value && (
+        <Tabs value={tab} onChange={(_, t) => setTab(t)} aria-label="Worker">
+          <Tab value="details" label="Details" />
+          <Tab value="performance" label="Performance" />
+        </Tabs>
+      )}
+      {value && tab === 'performance' ? <PerformanceView warehouseId={0} manage={false} userId={value.userId} /> : <>
       {value ? (
         <Typography>
           {[value.firstName, value.lastName].filter(Boolean).join(' ') || value.username} · {value.emailAddress}
@@ -123,6 +133,7 @@ function WorkerForm({ value, show, onClose, onRegister }: WorkerDetailsModalProp
       ) : (
         <Typography variant="caption" color="text.secondary">Register the worker's handheld from the list once they are added.</Typography>
       )}
+      </>}
     </FormDialog>
   );
 }

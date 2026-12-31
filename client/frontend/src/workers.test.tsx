@@ -8,6 +8,8 @@ import { AuthProvider, type Session } from './auth';
 import { ConfirmProvider, NotificationProvider } from './ui';
 import WorkerDetailsModal from './WorkerDetailsModal';
 import type { WorkerSummary } from './api-types';
+import { LocalizationProvider } from '@mui/x-date-pickers';
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 
 type Call = { url: string; method: string; body?: any };
 
@@ -15,6 +17,8 @@ const worker: WorkerSummary = {
   id: 7, userId: 6, username: 'hware', emailAddress: 'h@example.com', firstName: 'Hal', lastName: 'Ware', role: 'user',
   phoneNumber: '555-0100', defaultShiftNumber: 1, shift: 'Morning', defaultWarehouseId: 1, warehouse: 'Fresno', skills: 'Forklift',
 };
+
+const perf = { key: '2026-12-30', label: '2026-12-30', tasks: 12, units: 340, lines: 20, timedTasks: 12, shorts: 1, refusedScans: 0, directSeconds: 3600, earnedSeconds: 3960, performance: 110 };
 
 function mockApi() {
   const calls: Call[] = [];
@@ -24,6 +28,7 @@ function mockApi() {
     calls.push({ url, method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body });
     const body = url.startsWith('/api/warehouses') ? [{ id: 1, name: 'Fresno' }, { id: 2, name: 'Reno' }]
       : url.startsWith('/api/workers/7') ? { id: 7, message: 'Saved the worker' }
+      : url.startsWith('/api/labor/performance') ? { from: '2026-12-24', to: '2026-12-30', groupBy: 'day', rows: [perf], total: perf }
       : {};
     return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
   });
@@ -36,7 +41,7 @@ const session = (permissions: string[]): Session => ({
 
 const show = (ui: React.ReactNode, permissions: string[]) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <MemoryRouter><AuthProvider initial={session(permissions)}><NotificationProvider><ConfirmProvider>{ui}</ConfirmProvider></NotificationProvider></AuthProvider></MemoryRouter>
+    <LocalizationProvider dateAdapter={AdapterDayjs}><MemoryRouter><AuthProvider initial={session(permissions)}><NotificationProvider><ConfirmProvider>{ui}</ConfirmProvider></NotificationProvider></AuthProvider></MemoryRouter></LocalizationProvider>
   </QueryClientProvider>,
 );
 
@@ -66,4 +71,13 @@ test('without MANAGE_WORKFORCE a worker is only shown', () => {
   show(<WorkerDetailsModal value={worker} show onClose={() => undefined} />, []);
   expect(screen.queryByRole('button', { name: 'Save worker' })).toBeNull();
   expect(screen.getByText('555-0100')).toBeInTheDocument();
+});
+
+test('a worker\'s Performance tab shows their own numbers (KI-99)', async () => {
+  const calls = mockApi();
+  show(<WorkerDetailsModal value={worker} show onClose={() => undefined} />, ['MANAGE_WORKFORCE']);
+  await userEvent.click(screen.getByRole('tab', { name: 'Performance' }));
+  expect(await screen.findByRole('cell', { name: '340' })).toBeInTheDocument();
+  expect(calls.some((c) => c.url.startsWith('/api/labor/performance') && c.url.includes('userId=6') && c.url.includes('groupBy=day'))).toBe(true);
+  expect(screen.queryByLabelText('Phone number')).toBeNull();
 });
