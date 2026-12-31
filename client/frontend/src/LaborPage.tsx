@@ -98,12 +98,13 @@ const GROUPS = [
   { value: 'day', label: 'Day' },
 ];
 
-function PerformanceView({ warehouseId, manage }: { warehouseId: number, manage: boolean }) {
+/** Performance and utilization; with `userId`, one worker's (the Workers dialog's Performance tab, KI-99). */
+export function PerformanceView({ warehouseId, manage, userId }: { warehouseId: number, manage: boolean, userId?: number }) {
   const [today] = useState(() => localToday(localeSettings().timeZone));
   const [from, setFrom] = useState(addDays(today, -6));
   const [to, setTo] = useState(today);
   const [groupBy, setGroupBy] = useState(manage ? 'worker' : 'day');
-  const query = `warehouseId=${warehouseId}&from=${from}&to=${to}&groupBy=${groupBy}`;
+  const query = `warehouseId=${warehouseId}&from=${from}&to=${to}&groupBy=${groupBy}${userId ? `&userId=${userId}` : ''}`;
   const report = useQuery({
     queryKey: ['labor', 'performance', query],
     queryFn: () => api<PerformanceReport>('GET', `/api/labor/performance?${query}`),

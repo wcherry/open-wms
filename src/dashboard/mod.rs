@@ -125,6 +125,18 @@ pub struct RecentException {
     pub created_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
+/// Returns work in hand (KI-128)
+#[derive(Debug, Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReturnKpis {
+    /// RMAs open or partly received
+    pub open_rmas: i64,
+    /// Returned lots waiting for a disposition decision
+    pub awaiting_disposition: i64,
+    /// Recalls in force (active or recovering), the warehouse's and every warehouse's
+    pub recalls: i64,
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Dashboard {
@@ -136,6 +148,7 @@ pub struct Dashboard {
     pub inventory: InventoryKpis,
     pub workers: WorkerKpis,
     pub cycle_counts: CycleCountKpis,
+    pub returns: ReturnKpis,
     /// Open tasks of each kind that has any
     pub tasks: Vec<TaskKindKpis>,
     /// The next open loads, soonest first
@@ -292,6 +305,19 @@ pub async fn build_dashboard(warehouse_id: i64, app_state: &AppState) -> Result<
         .await?,
     };
 
+    let returns = ReturnKpis {
+        open_rmas: count("SELECT COUNT(*) FROM rmas WHERE status IN ('OPEN', 'PARTIALLY_RECEIVED') AND (? = 0 OR warehouse_id = ?)", w, pool).await?,
+        awaiting_disposition: count(
+            "SELECT COUNT(*) FROM inventory_holds h JOIN lots l ON l.id = h.scope_id
+             WHERE h.status = 'ACTIVE' AND h.active AND h.scope_type = 'LOT' AND h.reason = 'RETURN_PENDING'
+               AND l.active AND l.status IN ('RECEIVED', 'STORED') AND (? = 0 OR l.warehouse_id = ?)",
+            w,
+            pool,
+        )
+        .await?,
+        recalls: count("SELECT COUNT(*) FROM recalls WHERE active AND status IN ('ACTIVE', 'RECOVERING') AND (? = 0 OR warehouse_id IN (0, ?))", w, pool).await?,
+    };
+
     let upcoming_loads = query_as("SELECT l.id, l.load_type, l.status, l.reference_number, d.name AS dock_name, l.expected_delivery
         FROM loads l LEFT JOIN docks d ON d.id = l.dock_id
         WHERE l.active AND l.status NOT IN ('COMPLETED', 'CANCELLED') AND (? = 0 OR l.warehouse_id = ?)
@@ -321,6 +347,7 @@ pub async fn build_dashboard(warehouse_id: i64, app_state: &AppState) -> Result<
         inventory,
         workers,
         cycle_counts,
+        returns,
         tasks,
         upcoming_loads,
         recent_exceptions,

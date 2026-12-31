@@ -78,11 +78,14 @@ export default function LandingPage({ user }: { user: AuthUser | null }) {
               hint={`${formatNumber(d.inventory.units)} units in ${formatNumber(d.inventory.lots)} lots`} /></Grid>
             <Grid size={tile(3)}><StatTile label="Awaiting putaway" value={d.inventory.awaitingPutaway} hint="pallets received" /></Grid>
             <Grid size={tile(3)}><StatTile label="Cycle counts due" value={d.cycleCounts.due} hint={`${d.cycleCounts.pending} pending`} onClick={() => nav('/cycle-counts')} /></Grid>
-            <Grid size={tile(4)}><StatTile label="On shift now" value={d.workers.onShift} hint={`${d.workers.clockedIn} clocked in`} onClick={() => nav('/schedule')} /></Grid>
-            <Grid size={tile(4)}><StatTile label="Workers busy" value={d.workers.busy} tone={d.workers.idle ? 'warning' : undefined}
+            <Grid size={tile(3)}><StatTile label="On shift now" value={d.workers.onShift} hint={`${d.workers.clockedIn} clocked in`} onClick={() => nav('/schedule')} /></Grid>
+            <Grid size={tile(3)}><StatTile label="Workers busy" value={d.workers.busy} tone={d.workers.idle ? 'warning' : undefined}
               hint={`${d.workers.idle} idle of ${d.workers.clockedIn} clocked in`} onClick={() => nav('/labor')} /></Grid>
-            <Grid size={tile(4)}><StatTile label="Open tasks" value={openTasks(d)} tone={d.tasks.some((t) => t.late) ? 'warning' : undefined}
+            <Grid size={tile(3)}><StatTile label="Open tasks" value={openTasks(d)} tone={d.tasks.some((t) => t.late) ? 'warning' : undefined}
               hint={taskDetail(d)} onClick={() => nav('/tasks')} /></Grid>
+            <Grid size={tile(3)}><StatTile label="Returns to decide" value={d.returns.awaitingDisposition}
+              tone={d.returns.recalls ? 'danger' : d.returns.awaitingDisposition ? 'warning' : undefined}
+              hint={`${d.returns.openRmas} open RMA${d.returns.openRmas === 1 ? '' : 's'}${d.returns.recalls ? ` · ${d.returns.recalls} recall${d.returns.recalls === 1 ? '' : 's'} in force` : ''}`} onClick={() => nav('/returns')} /></Grid>
           </Grid>
           <DashboardKpis warehouseId={warehouseId} />
           <Grid container spacing={2}>

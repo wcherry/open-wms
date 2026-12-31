@@ -103,6 +103,12 @@ async fn an_rma_is_capped_at_what_shipped_and_receipts_wait_on_hold() {
     // A returned lot can't be picked: allocation skips held stock.
     assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM picks WHERE lot_id = {lot}")).await, 0);
     no_ledger_mismatch(&state).await;
+    // The dashboard counts the open RMA and the lot waiting for a decision (KI-128)
+    let d = call(&app, test::TestRequest::get().uri("/api/dashboard?warehouseId=1"), &admin, StatusCode::OK).await;
+    let open = scalar(&state, "SELECT COUNT(*) FROM rmas WHERE warehouse_id = 1 AND status IN ('OPEN', 'PARTIALLY_RECEIVED')").await;
+    assert!(open >= 1, "{d}");
+    assert_eq!(d["returns"]["openRmas"].as_i64(), Some(open), "{d}");
+    assert!(d["returns"]["awaitingDisposition"].as_i64().unwrap() >= 1, "{d}");
 
     // Over-receipt is refused unless the setting allows it; cancelling with receipts is refused.
     receive(&app, &admin, &rma, 2, StatusCode::BAD_REQUEST).await;
