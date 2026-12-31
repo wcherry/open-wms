@@ -108,6 +108,8 @@ async fn check_in_places_trailers_and_drivers_drop_and_hook_them() {
     assert_eq!(v1["trailer"]["dockId"], 8, "{v1}");
     assert_eq!(v1["trailer"]["state"], "LOADED");
     assert!(v1["message"].as_str().unwrap().contains("trailer T1: Dock"), "{v1}");
+    // At the dock from the gate: the load is there and AT_DOCK, as after a yard move (KI-61, KI-107)
+    assert_eq!(text(&state, &format!("SELECT status || ' ' || dock_id FROM loads WHERE id = {inbound}")).await, "AT_DOCK 8");
     // Without one: the staging spot first, then parking, then nowhere
     let v2 = check_in(&app, &admin, json!({"plateNumber": "A 2", "trailerNumber": "T2"}), StatusCode::OK).await;
     assert_eq!((v2["trailer"]["yardSpotId"].as_i64(), v2["trailer"]["state"].as_str()), (Some(staging), Some("EMPTY")), "{v2}");

@@ -67,6 +67,7 @@ pub fn test_config() -> Config {
         polling_interval_min: 60,
         jwt_secret: TEST_JWT_SECRET.to_string(),
         allowed_origins: vec!["https://allowed.example".to_string()],
+        public_url: None,
         cookie_secure: true,
         max_db_connections: 4,
         port: 0,

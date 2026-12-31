@@ -534,10 +534,6 @@ async fn user_as(conn: &mut SqliteConnection, id: i64) -> FlowResult<Option<(Aut
     Ok(row.map(|(role, email)| (AuthenticatedUser { user_id: id, role, api_key_id: None }, email.filter(|e| e.contains('@')))))
 }
 
-/// Base address of the web app for download links: the first allowed origin, if any.
-fn web_base(app: &AppState) -> String {
-    app.config.allowed_origins.first().cloned().unwrap_or_default()
-}
 
 /// Runs a schedule now: builds the file as its owner, sends it to the recipients allowed to see
 /// it, and records the run. Returns the run.
@@ -612,11 +608,14 @@ async fn build_and_send(app: &AppState, conn: &mut SqliteConnection, s: &ReportS
             .execute(&mut *conn)
             .await
             .map_err(|e| e.to_string())?;
-        text.push_str(&format!(
-            "\nThe file is too big to attach ({:.1} MB). Sign in and download it once, within 7 days:\n{}/reports/downloads/{token}\n",
-            data.len() as f64 / 1_048_576.0,
-            web_base(app)
-        ));
+        let size = data.len() as f64 / 1_048_576.0;
+        // Without the web app's address a bare path is no link: say where to find it instead.
+        text.push_str(&match app.config.web_url() {
+            Some(base) => format!("\nThe file is too big to attach ({size:.1} MB). Sign in and download it once, within 7 days:\n{base}/reports/downloads/{token}\n"),
+            None => format!(
+                "\nThe file is too big to attach ({size:.1} MB). Sign in to OpenWMS and open /reports/downloads/{token} to download it once, within 7 days.\n"
+            ),
+        });
     }
     let subject = format!("Report: {}", view.name);
     let mut failures = Vec::new();

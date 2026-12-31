@@ -971,7 +971,8 @@ pub async fn on_return(conn: &mut SqliteConnection, receipt_ids: &[i64]) -> Flow
 }
 
 /// Recalled stock moved somewhere other than quarantine (from the move, in its transaction):
-/// exception 25. It should never happen; it is the guard.
+/// exception 25. It should never happen; it is the guard. Subscribers hear of it once the move
+/// commits (`exception_outbox`).
 pub async fn guard_moved(conn: &mut SqliteConnection, lot_id: i64, warehouse_id: i64, to: &str, user_id: i64) -> FlowResult<()> {
     let recalls = for_lot(&mut *conn, lot_id).await?;
     let names: Vec<String> = recalls.iter().map(|r| r.1.clone()).collect();

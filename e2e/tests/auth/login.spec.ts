@@ -68,6 +68,9 @@ test('an expired access token is refreshed without signing in again', async ({ p
   const refresh = (await context.cookies()).find((c) => c.name === 'refresh_token');
   expect(refresh?.httpOnly).toBe(true);
   expect(refresh?.path).toBe('/api/auth');
+  // Leave the dashboard first: a tile still loading would get the 401 and refresh on its own,
+  // before the wait below starts listening.
+  await page.goto('about:blank');
   // The access token is gone (as if it expired): the next call is refused, refreshed and retried.
   const others = (await context.cookies()).filter((c) => c.name !== 'token');
   await context.clearCookies();

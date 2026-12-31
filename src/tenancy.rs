@@ -196,6 +196,8 @@ pub fn start_background(state: web::Data<AppState>, registry: TenantRegistry) {
             crate::receipts::service::deliver_due(&outbox).await;
             // Mobile pushes, the same way (design.md §24.5).
             crate::push::deliver_due(&outbox).await;
+            // Exceptions raised inside a transaction, once it has committed (KI-125).
+            crate::exceptions::notify_queued(&outbox).await;
         }
     });
     let polling = std::time::Duration::from_secs(state.config.polling_interval_min.max(1) as u64 * 60);

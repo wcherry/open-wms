@@ -829,6 +829,11 @@ pub async fn receive_in(app: &AppState, conn: &mut SqliteConnection, id: i64, dt
                 if !matches!(space_type.as_deref(), Some(RETURNS_SPACE) | Some(crate::quality::service::QUARANTINE)) {
                     return Err(FlowError::Invalid(format!("{} isn't a returns or quarantine location: a return waits on hold there", loc.name)));
                 }
+                // The same room, temperature and size checks as putaway (KI-126).
+                let needs = crate::receiving::service::item_needs(std::slice::from_ref(&rl.sku), &mut *conn).await?;
+                if let Some(reason) = crate::receiving::service::unfit_reason(&loc, &needs) {
+                    return Err(FlowError::Invalid(format!("It can't go there: {reason}")));
+                }
                 Some(loc.id)
             }
             None => None,
