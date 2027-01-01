@@ -137,7 +137,7 @@ function CountDialog({ countId, onClose }: { countId: number | null, onClose: (c
           <Typography variant="body2" color="text.secondary">
             Scheduled for {formatDay(d.scheduledFor)}
             {d.countedByName ? ` · counted by ${d.countedByName}` : ''}
-            {d.countedAt ? <> on <DateTime value={d.countedAt as unknown as string} /></> : ''}
+            {d.countedAt ? <> on <DateTime value={d.countedAt as unknown as string} warehouseId={d.warehouseId} /></> : ''}
             {pending ? ' · count what is on the shelf; the expected quantities show once the count is submitted' : ''}
           </Typography>
           <DataTable label="Lots in the location" columns={columns} rows={d.lines} rowKey={(l) => l.lotId}

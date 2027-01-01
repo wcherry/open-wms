@@ -4,7 +4,7 @@ import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/mate
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './service';
 import { useAuth } from './auth';
-import { localeSettings } from './locale';
+import { timeZoneFor } from './locale';
 import { localToday } from './zonedTime';
 import { canCancel, canHold, canPlan } from './orders';
 import type { HistoryEntry, OrderDetail, PlannedLoad, Rma } from './api-types';
@@ -88,11 +88,11 @@ export default function OrderDetailsModal({ orderId, onClose }: {
   const loadColumns: Column<OnLoad>[] = [
     { id: 'loadId', header: 'Load', cell: (l) => `Load ${l.loadId} ${l.referenceNumber ?? ''}` },
     { id: 'status', header: 'Status', cell: (l) => <StatusChip status={l.status} kind="load" /> },
-    { id: 'expectedDelivery', header: 'Expected', cell: (l) => <DateTime value={l.expectedDelivery} /> },
+    { id: 'expectedDelivery', header: 'Expected', cell: (l) => <DateTime value={l.expectedDelivery} warehouseId={order?.warehouseId} /> },
     { id: 'qty', header: 'Quantity', numeric: true },
   ];
   const historyColumns: Column<HistoryEntry>[] = [
-    { id: 'versionAt', header: 'When', cell: (h) => <DateTime value={h.versionAt} /> },
+    { id: 'versionAt', header: 'When', cell: (h) => <DateTime value={h.versionAt} warehouseId={h.warehouseId} /> },
     { id: 'status', header: 'Status', cell: (h) => <StatusChip status={h.status} kind="order" /> },
     { id: 'changedByName', header: 'By', cell: (h) => h.changedByName ?? 'system' },
     { id: 'detail', header: 'What changed', cell: (h) => h.detail ?? '' },
@@ -146,7 +146,7 @@ export default function OrderDetailsModal({ orderId, onClose }: {
                 <Button disabled={loadId === ''} onClick={() => run(() => api('POST', `/api/loads/${loadId}/orders`, { orderIds: [order.id] }), `Planned onto load ${loadId}`)}>Add</Button>
                 <Button onClick={() => run(async () => {
                   const planned = await api<PlannedLoad[]>('POST', '/api/orders/plan', {
-                    warehouseId: order.warehouseId, date: localToday(localeSettings().timeZone), groupBy: 'carrier', orderIds: [order.id],
+                    warehouseId: order.warehouseId, date: localToday(timeZoneFor(order.warehouseId)), groupBy: 'carrier', orderIds: [order.id],
                   });
                   if (!planned.length) throw new Error('Nothing left to plan');
                 }, 'Planned onto a new load')}>New load</Button>

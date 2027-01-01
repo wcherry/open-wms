@@ -81,7 +81,7 @@ export default function SerialsPage() {
                 { id: 'serial', header: 'Serial', sortable: true },
                 { id: 'status', header: 'Status', cell: (s) => <StatusChip status={s.status} /> },
                 { id: 'where', header: 'Where', cell: where },
-                { id: 'shippedAt', header: 'Shipped', cell: (s) => <DateTime value={s.shippedAt} /> },
+                { id: 'shippedAt', header: 'Shipped', cell: (s) => <DateTime value={s.shippedAt} warehouseId={s.warehouseId} /> },
               ]} />
           </Section>
         )}

@@ -68,7 +68,7 @@ export default function ExceptionsDetailsModal({ value, onSubmit, onCancel, show
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
         {code ? `${code.name} — ${code.description}` : `Code ${value.code}`}
         {value.refId ? ` · ${code?.refKind ? humanize(code.refKind) : 'ref'} ${value.refId}` : ''}
-        {value.timestamp && <> · raised <DateTime value={value.timestamp as unknown as string} /></>}
+        {value.timestamp && <> · raised <DateTime value={value.timestamp as unknown as string} warehouseId={value.warehouseId} /></>}
       </Typography>
       {open ? (
         <>

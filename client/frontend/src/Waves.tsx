@@ -1,5 +1,6 @@
 /** Waves for supervisors (design.md §17.6): plan a wave of orders from a template or rules,
  * preview it, release it to the floor, and watch it by zone and picker. */
+import { timeZoneFor } from './locale';
 import React, { useState } from 'react';
 import { Box, Button, Grid, Stack, TextField, Typography } from '@mui/material';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -109,7 +110,7 @@ function Planner({ warehouseId, templates, onDone }: { warehouseId: number; temp
             none={form.templateId === '' ? 'Discrete' : "The template's"} options={strategyOptions} />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
-          <DateTimeField fullWidth label="Cutoff" value={form.cutoffAt || null} onChange={(v) => set({ cutoffAt: v ?? '' })} />
+          <DateTimeField fullWidth label="Cutoff" value={form.cutoffAt || null} onChange={(v) => set({ cutoffAt: v ?? '' })} timeZone={timeZoneFor(warehouseId)} />
         </Grid>
         {form.templateId === '' && (
           <>
@@ -271,7 +272,7 @@ export default function Waves({ warehouseId }: Props) {
     { id: 'strategy', header: 'Strategy', cell: (w) => humanizeTitle(w.strategy) },
     { id: 'status', header: 'Status', cell: (w) => <StatusChip status={w.status} kind="wave" /> },
     { id: 'orders', header: 'Orders', numeric: true, sortable: true },
-    { id: 'cutoffAt', header: 'Cutoff', sortable: true, sortValue: (w) => w.cutoffAt ?? null, cell: (w) => <DateTime value={w.cutoffAt} /> },
+    { id: 'cutoffAt', header: 'Cutoff', sortable: true, sortValue: (w) => w.cutoffAt ?? null, cell: (w) => <DateTime value={w.cutoffAt} warehouseId={w.warehouseId} /> },
     { id: 'progress', header: 'Progress', cell: (w) => (w.status === 'PLANNED' ? '' : <Progress done={w.tasksDone} short={w.tasksShort} total={w.tasksTotal} of="picks" />) },
   ];
 

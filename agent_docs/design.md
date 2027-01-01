@@ -425,6 +425,7 @@ Phase 3 of `features-suggested.md`. Migration `0008_platform_integration.sql`; d
 - `time_zone` is an IANA name (migration 0008 maps the old `PST`/`EST`/... values; default `UTC`) and `country_code` a locale such as `en-US`; both are validated when set, globally or per warehouse.
 - The server interprets shift times (`shift_N_start_time`/`_end_time`) as wall-clock times in the warehouse's zone, DST included (`common::default_shift_windows`), so the exceptions page's current/prior-shift timeframe follows local shifts. The dashboard's "today" is the warehouse's local day.
 - The web app formats every date and time in the global `time_zone` and `country_code` (`locale.ts`), not the browser's zone (KI-43).
+- A warehouse's own `time_zone` applies to its records (KI-52): `locale.ts` reads every warehouse's override, and `<DateTime warehouseId>` and `formatDateTime(value, warehouseId)` use it; a time with no warehouse (users, API keys, tenants) shows in the global zone. Times typed for a warehouse (a load's expected time, a wave's cutoff) are read on its clock. The API sends every time as UTC with its `Z` marker. The handheld shows times in the device's zone, which on the floor is the warehouse's.
 
 ### 15.10 Web app and database groundwork
 - React Query (`@tanstack/react-query`) caches server data (30 s fresh, refetch on focus, no retries on 4xx); the new pages, the nav badge and `/me` use it. Existing pages move over as they are touched.

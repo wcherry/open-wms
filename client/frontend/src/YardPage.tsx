@@ -129,7 +129,7 @@ export default function YardPage() {
     { id: 'state', header: 'State', cell: (t) => <StatusChip status={t.state} kind="trailer" /> },
     { id: 'location', header: 'Where', sortable: true },
     { id: 'loads', header: 'Loads', cell: (t) => t.loads.map((l) => <StatusChip key={l.id} status={l.status} kind="load" sx={{ mr: 0.5 }} label={`${l.referenceNumber || `#${l.id}`} · ${humanize(l.status)}`} />) },
-    { id: 'arrivedAt', header: 'Arrived', cell: (t) => <DateTime value={t.arrivedAt} /> },
+    { id: 'arrivedAt', header: 'Arrived', cell: (t) => <DateTime value={t.arrivedAt} warehouseId={t.warehouseId} /> },
     { id: 'dwellMinutes', header: 'Waiting', sortable: true, cell: (t) => hoursMinutes(t.dwellMinutes) },
     { id: 'detentionMinutes', header: 'Detention', sortable: true, cell: (t) => (t.detentionMinutes > 0 ? hoursMinutes(t.detentionMinutes) : `${t.freeHours} h free`) },
     { id: 'move', header: 'Move', cell: (t) => (t.moveTaskId

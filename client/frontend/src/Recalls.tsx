@@ -227,7 +227,7 @@ function RecallDialog({ id, onClose, onEdit }: { id: number | null; onClose: () 
             { label: 'Reason', value: r.reason }, { label: 'Severity', value: humanize(r.severity) }, { label: 'Source', value: humanize(r.source) },
             { label: 'Stock becomes', value: humanize(r.disposition) }, { label: 'Covers', value: r.scopes.map(scopeLabel).join('; ') },
             { label: 'Warehouse', value: r.warehouseId ? `#${r.warehouseId}` : 'Every warehouse' },
-            { label: 'Activated', value: r.openedAt ? <DateTime value={r.openedAt} /> : '—' }, { label: 'Reference', value: r.externalRef ?? '—' },
+            { label: 'Activated', value: r.openedAt ? <DateTime value={r.openedAt} warehouseId={r.warehouseId} /> : '—' }, { label: 'Reference', value: r.externalRef ?? '—' },
           ]} />
           {trace.data && <TraceView trace={trace.data} />}
           {r.status !== 'DRAFT' && <CustomersTable recall={r} onChanged={refresh} />}

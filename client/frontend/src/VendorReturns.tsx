@@ -97,7 +97,7 @@ function VendorReturnDialog({ v, onClose, onChanged }: { v: VendorReturn | null;
       <KeyValueList items={[
         { label: "Vendor's RMA", value: v.vendorRmaNumber ?? '—', mono: true }, { label: 'Load', value: v.loadId ? `#${v.loadId}` : '—' },
         { label: 'Units', value: v.qty }, { label: 'Value', value: money(v.value) },
-        { label: 'Shipped', value: v.shippedAt ? <DateTime value={v.shippedAt} /> : '—' }, { label: 'Credit', value: money(v.creditAmount) },
+        { label: 'Shipped', value: v.shippedAt ? <DateTime value={v.shippedAt} warehouseId={v.warehouseId} /> : '—' }, { label: 'Credit', value: money(v.creditAmount) },
       ]} />
       <DataTable label="Lines" rows={v.lines} rowKey={(l) => l.id} empty="No lines."
         columns={[

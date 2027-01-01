@@ -91,8 +91,8 @@ function HoldsTab() {
     { id: 'reason', header: 'Reason', cell: (h) => <StatusChip status={h.status} kind="hold" label={words(h.reason)} /> },
     { id: 'stock', header: 'Stock', cell: (h) => (h.status === 'ACTIVE' ? `${h.units} in ${h.lots} lots` : '—') },
     { id: 'note', header: 'Note', cell: (h) => h.note ?? '' },
-    { id: 'placedAt', header: 'Placed', sortable: true, cell: (h) => <><DateTime value={h.placedAt} /><br />{h.placedByName}</> },
-    { id: 'releasedAt', header: 'Released', hide: status !== 'RELEASED', cell: (h) => <><DateTime value={h.releasedAt} /><br />{h.releasedByName}{h.releaseNote ? `: ${h.releaseNote}` : ''}</> },
+    { id: 'placedAt', header: 'Placed', sortable: true, cell: (h) => <><DateTime value={h.placedAt} warehouseId={h.warehouseId} /><br />{h.placedByName}</> },
+    { id: 'releasedAt', header: 'Released', hide: status !== 'RELEASED', cell: (h) => <><DateTime value={h.releasedAt} warehouseId={h.warehouseId} /><br />{h.releasedByName}{h.releaseNote ? `: ${h.releaseNote}` : ''}</> },
   ];
 
   return (
@@ -174,7 +174,7 @@ function QcQueueTab() {
         columns={[
           { id: 'waitingSince', header: 'Waiting since', sortable: true, cell: (p) => (
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-              <DateTime value={p.waitingSince} />{p.overdue && <StatusChip status="OVERDUE" tone="danger" label="overdue" />}
+              <DateTime value={p.waitingSince} warehouseId={p.warehouseId} />{p.overdue && <StatusChip status="OVERDUE" tone="danger" label="overdue" />}
             </Stack>
           ) },
           { id: 'sku', header: 'SKU', cell: (p) => `${p.sku} ${p.itemName ?? ''}`.trim() },
@@ -196,7 +196,7 @@ function InspectionsTab() {
     <DataTable label="Inspections" rows={history.data} rowKey={(i) => i.id} loading={history.isPending} error={history.error} onRetry={() => history.refetch()}
       empty="No inspections yet." pageSize={50}
       columns={[
-        { id: 'inspectedAt', header: 'When', sortable: true, cell: (i) => <DateTime value={i.inspectedAt} /> },
+        { id: 'inspectedAt', header: 'When', sortable: true, cell: (i) => <DateTime value={i.inspectedAt} warehouseId={i.warehouseId} /> },
         { id: 'sku', header: 'SKU', sortable: true },
         { id: 'lot', header: 'Lot', cell: (i) => i.lotScanCode ?? i.lotId },
         { id: 'result', header: 'Result', cell: (i) => <StatusChip status={i.result} /> },

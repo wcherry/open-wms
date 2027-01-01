@@ -289,8 +289,8 @@ pub struct Serial {
     pub order_number: Option<String>,
     pub customer: Option<String>,
     pub load_id: Option<i64>,
-    pub received_at: Option<chrono::NaiveDateTime>,
-    pub shipped_at: Option<chrono::NaiveDateTime>,
+    pub received_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub shipped_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
@@ -300,7 +300,7 @@ pub struct SerialEvent {
     pub lot_id: Option<i64>,
     pub ref_type: Option<String>,
     pub ref_id: Option<i64>,
-    pub created_at: Option<chrono::NaiveDateTime>,
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
     pub created_by: Option<i64>,
 }
 

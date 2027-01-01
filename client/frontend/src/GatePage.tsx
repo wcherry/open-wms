@@ -84,8 +84,8 @@ export default function GatePage() {
     { id: 'carrierName', header: 'Carrier', sortable: true, cell: (v) => v.carrierName ?? '' },
     { id: 'driver', header: 'Driver', cell: (v) => `${v.driverName}${v.driverPhone ? ` · ${v.driverPhone}` : ''}` },
     { id: 'loads', header: 'Loads', cell: (v) => v.loadIds.map((id) => <Chip key={id} size="small" variant="outlined" label={`#${id}`} sx={{ mr: 0.5 }} />) },
-    { id: 'checkedInAt', header: 'In', sortable: true, cell: (v) => <DateTime value={v.checkedInAt} /> },
-    { id: 'checkedOutAt', header: 'Out', cell: (v) => <DateTime value={v.checkedOutAt} /> },
+    { id: 'checkedInAt', header: 'In', sortable: true, cell: (v) => <DateTime value={v.checkedInAt} warehouseId={v.warehouseId} /> },
+    { id: 'checkedOutAt', header: 'Out', cell: (v) => <DateTime value={v.checkedOutAt} warehouseId={v.warehouseId} /> },
   ];
 
   return (

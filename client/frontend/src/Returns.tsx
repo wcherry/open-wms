@@ -171,7 +171,7 @@ export function RmaDetailDialog({ id, onClose }: { id: number | null; onClose: (
         <>
           <KeyValueList items={[
             { label: 'Order', value: r.orderNumber ?? '—' }, { label: 'Type', value: humanize(r.rmaType) },
-            { label: 'Customer reference', value: r.customerReference ?? '—' }, { label: 'Expires', value: r.expiresAt ? <DateTime value={r.expiresAt} /> : '—' },
+            { label: 'Customer reference', value: r.customerReference ?? '—' }, { label: 'Expires', value: r.expiresAt ? <DateTime value={r.expiresAt} warehouseId={r.warehouseId} /> : '—' },
             { label: 'Received', value: <Progress done={r.qtyReceived} total={r.qtyAuthorized} of="units" /> },
             { label: 'Decided', value: <Progress done={r.qtyDecided} total={r.qtyReceived} of="units" /> },
             { label: 'Load', value: r.loadId ? `#${r.loadId}` : '—' },
@@ -190,7 +190,7 @@ export function RmaDetailDialog({ id, onClose }: { id: number | null; onClose: (
               { id: 'lot', header: 'Lot', cell: (x) => `${x.lotCode ?? '—'}${x.originalLotId ? '' : ' (origin unknown)'}` },
               { id: 'where', header: 'Where', cell: (x) => x.storageName ?? x.palletScanCode ?? '—' },
               { id: 'pending', header: 'Waiting', numeric: true, cell: (x) => x.qtyPending },
-              { id: 'at', header: 'Received', cell: (x) => <DateTime value={x.receivedAt} /> },
+              { id: 'at', header: 'Received', cell: (x) => <DateTime value={x.receivedAt} warehouseId={r.warehouseId} /> },
             ]} />
           {manage && receivable && !r.loadId && (
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -330,7 +330,7 @@ function PendingTab() {
           { id: 'where', header: 'Where', cell: (p) => p.storageName ?? p.palletScanCode ?? '—' },
           { id: 'since', header: 'Received', cell: (p) => (
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-              <DateTime value={p.receivedAt} />{p.overdue && <StatusChip status="LATE" tone="danger" label="overdue" />}
+              <DateTime value={p.receivedAt} warehouseId={p.warehouseId} />{p.overdue && <StatusChip status="LATE" tone="danger" label="overdue" />}
             </Stack>
           ) },
         ]}
@@ -363,7 +363,7 @@ function ArrivalsTab() {
       <DataTable label="Returns without an RMA" rows={arrivals.data} rowKey={(a) => a.id} loading={arrivals.isPending} error={arrivals.error}
         empty="Every return so far came with an RMA."
         columns={[
-          { id: 'at', header: 'When', cell: (a) => <DateTime value={a.recordedAt} /> },
+          { id: 'at', header: 'When', cell: (a) => <DateTime value={a.recordedAt} warehouseId={a.warehouseId} /> },
           { id: 'customer', header: 'Customer', cell: (a) => a.customerName ?? a.orderNumber ?? '—' },
           { id: 'decision', header: 'Decision', cell: (a) => <StatusChip status={a.decision} /> },
           { id: 'rma', header: 'RMA', cell: (a) => a.rmaNumber ?? '—' },

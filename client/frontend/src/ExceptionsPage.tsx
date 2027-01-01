@@ -35,7 +35,7 @@ export default function ExceptionsPage() {
   const codeName = (code: number) => codes.data?.find((c) => c.code === code)?.name ?? (code ? `Code ${code}` : 'Other');
 
   const columns: Column<Exception>[] = [
-    { id: 'timestamp', header: 'Raised', cell: (e) => <DateTime value={e.timestamp as unknown as string} /> },
+    { id: 'timestamp', header: 'Raised', cell: (e) => <DateTime value={e.timestamp as unknown as string} warehouseId={e.warehouseId} /> },
     { id: 'level', header: 'Level', cell: (e) => (e.level === 0 ? 'Error' : 'Warning') },
     { id: 'code', header: 'Type', cell: (e) => codeName(e.code) },
     { id: 'status', header: 'Status', cell: (e) => <StatusChip status={e.status} kind="exception" /> },
