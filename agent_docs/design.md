@@ -891,7 +891,7 @@ The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay th
   - shipping within `cross_dock_window_hours` (default 24): the order's requested ship date, else the load's due time;
   - and allowed for the lot (a line's required lot code and minimum days to expiry are honoured);
   - most urgent first (ship time, then priority).
-- **The plan:** if some stock is needed and a lane has room, `nextStep` is CROSS_DOCK and `crossDock` gives the lane, the moves (lot, quantity, load line, order), the quantity, the remainder for putaway, and a summary for the handheld ("Cross-dock 10 to XD lane 1 for order SO-1 (load OUT-5, Door 4); put the other 30 away").
+- **The plan:** if some stock is needed and a lane has room and suits it (checked like putaway: temperature and shelf size, KI-77; the roomiest such lane is chosen, and a scanned lane that doesn't suit the stock is a 400 with the reason), `nextStep` is CROSS_DOCK and `crossDock` gives the lane, the moves (lot, quantity, load line, order), the quantity, the remainder for putaway, and a summary for the handheld ("Cross-dock 10 to XD lane 1 for order SO-1 (load OUT-5, Door 4); put the other 30 away").
 - **Confirm** (`PUT /pallets/{id}/cross-dock {storageScanCode?}`, floor work; 400 when nothing is needed now):
   - a lot needed whole is STORED in the lane; when the whole pallet is needed it moves as it is;
   - part of a lot is split onto a new pallet `XD-<pallet code>` in the lane; the rest stays RECEIVED on the pallet for normal putaway;

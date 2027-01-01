@@ -157,3 +157,34 @@ async fn stock_left_in_a_lane_raises_an_exception() {
     crate::rules::operations_rules::operations_rules(&state).await.unwrap();
     assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM exceptions WHERE code = 16 AND ref_id = {lot}")).await, 1);
 }
+
+#[actix_web::test]
+async fn a_cold_item_is_never_cross_docked_to_a_warm_or_small_lane() {
+    // KI-77: an ambient lane with more room, and a cold lane too small, are passed over for XD-1
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let pallet = setup(&state, &app, &admin, 10, 2, true).await;
+    sqlx::query("INSERT INTO storage_space (name, storage_region, space_type, scan_code, warehouse_id, capacity, shelf_width, shelf_height, shelf_depth, temperture)
+         VALUES ('XD warm', 'DOCK', 'CROSS_DOCK', 'XD-WARM', 1, 10, 48, 60, 48, 70), ('XD small', 'DOCK', 'CROSS_DOCK', 'XD-SMALL', 1, 10, 10, 10, 10, 36)")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let scanned = call(&app, scan(), &admin, StatusCode::OK).await;
+    assert_eq!(scanned["crossDock"]["lane"]["scanCode"], "XD-1", "{scanned}");
+
+    // Scanning an unsuitable lane says why
+    let to = |code: &str| test::TestRequest::put().uri(&format!("/api/pallets/{pallet}/cross-dock")).set_json(json!({ "storageScanCode": code }));
+    let warm = call(&app, to("XD-WARM"), &admin, StatusCode::BAD_REQUEST).await;
+    assert!(warm["message"].as_str().unwrap().contains("XD warm is 70°"), "{warm}");
+    let small = call(&app, to("XD-SMALL"), &admin, StatusCode::BAD_REQUEST).await;
+    assert!(small["message"].as_str().unwrap().contains("too big for XD small"), "{small}");
+    // With no suitable lane, the pallet is put away instead
+    let lane = |on: bool| sqlx::query(if on { "UPDATE storage_space SET active = true WHERE scan_code = 'XD-1'" } else { "UPDATE storage_space SET active = false WHERE scan_code = 'XD-1'" }).execute(&state.pool);
+    lane(false).await.unwrap();
+    let none = call(&app, scan(), &admin, StatusCode::OK).await;
+    assert_eq!((none["nextStep"].as_str(), none["crossDock"].is_null()), (Some("PUTAWAY"), true), "{none}");
+    lane(true).await.unwrap();
+    let done = call(&app, to("XD-1"), &admin, StatusCode::OK).await;
+    assert_eq!(done["plan"]["lane"]["scanCode"], "XD-1", "{done}");
+}
