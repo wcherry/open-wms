@@ -20,7 +20,7 @@ use crate::inventory::ledger;
 use crate::loads::lot_status;
 use crate::orders::service::OrderChange;
 
-use super::service::{StorageLocation, LOCATION_SELECT};
+use super::service::{item_needs, unfit_reason, StorageLocation, LOCATION_SELECT};
 
 pub const LANE: &str = "CROSS_DOCK";
 
@@ -99,8 +99,9 @@ async fn demand(conn: &mut SqliteConnection, warehouse_id: i64, sku: &str, windo
     .await?)
 }
 
-/// The lane with the most room, if one has any.
-async fn lane(conn: &mut SqliteConnection, warehouse_id: i64, scan_code: Option<&str>) -> FlowResult<Option<StorageLocation>> {
+/// The lane with the most room that suits the stock: cold enough, shelves big enough (KI-77),
+/// if one has any. A scanned lane that doesn't suit it is a 400 with the reason.
+async fn lane(conn: &mut SqliteConnection, warehouse_id: i64, scan_code: Option<&str>, skus: &[String]) -> FlowResult<Option<StorageLocation>> {
     let lanes: Vec<StorageLocation> = query_as(sqlx::AssertSqlSafe(format!(
         "{LOCATION_SELECT} WHERE ss.warehouse_id = ? AND ss.active AND ss.space_type = '{LANE}' AND (? IS NULL OR ss.scan_code = ?) ORDER BY ss.id"
     )))
@@ -110,7 +111,13 @@ async fn lane(conn: &mut SqliteConnection, warehouse_id: i64, scan_code: Option<
     .bind(scan_code)
     .fetch_all(&mut *conn)
     .await?;
-    Ok(lanes.into_iter().filter(|l| l.occupied < l.capacity).max_by_key(|l| (l.capacity - l.occupied, -l.id)))
+    let needs = item_needs(skus, &mut *conn).await?;
+    if let (Some(code), [only]) = (scan_code, lanes.as_slice()) {
+        if let Some(why) = unfit_reason(only, &needs) {
+            return Err(FlowError::Invalid(format!("Can't cross-dock to {code}: {why}")));
+        }
+    }
+    Ok(lanes.into_iter().filter(|l| unfit_reason(l, &needs).is_none()).max_by_key(|l| (l.capacity - l.occupied, -l.id)))
 }
 
 fn enabled(app: &AppState, warehouse_id: i64) -> bool {
@@ -173,7 +180,10 @@ pub async fn plan(conn: &mut SqliteConnection, app: &AppState, pallet_id: i64, l
     if moves.is_empty() {
         return Ok(None);
     }
-    let Some(lane) = lane(conn, warehouse_id, lane_scan).await? else { return Ok(None) };
+    let mut skus: Vec<String> = moves.iter().map(|m| m.sku.clone()).collect();
+    skus.sort();
+    skus.dedup();
+    let Some(lane) = lane(conn, warehouse_id, lane_scan, &skus).await? else { return Ok(None) };
     let qty: i64 = moves.iter().map(|m| m.qty).sum();
     let remainder = lots.iter().map(|l| l.item_qty).sum::<i64>() - qty;
     let mut orders: Vec<&str> = Vec::new();
