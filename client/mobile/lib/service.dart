@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:mobile/device_settings.dart';
 import 'package:mobile/api_models.dart' show Adjustment, AdjustmentReason, Cluster, ContainerView, ExtraResult, IndirectActivity, KitWorkOrder, MoveResult, MoveTask, MyDay, Recall, ReceiptResult, DispositionResult, ReturnPending, Rma, OpenLoad, PalletLabel, PickTask, QcInspection, QcPending, ServerVersion, ShortPickResult, Task, WorkTask;
+import 'package:mobile/api_models.dart' show Pick;
 import 'package:mobile/api_models.dart' show LoginResponseDto, MobileWorker, MobileShift, LotCountDto, StorageLocation, ScannedPallet, NotificationFeed, PushPreferences, PushSettings;
 import 'package:mobile/offline_queue.dart';
 import 'package:mobile/token_store.dart';
@@ -349,6 +350,20 @@ class Service {
     if (response.statusCode >= 200 && response.statusCode < 300) return body;
     final message = body is Map<String, dynamic> && body['message'] is String ? body['message'] as String : 'Request failed (${response.statusCode})';
     throw ApiException(response.statusCode, message);
+  }
+
+  /// A shipping load's picks, pending and picked.
+  Future<List<Pick>> loadPicks(int loadId) async {
+    final response = await _client.get(Uri.parse('$hostName/api/loads/$loadId/picks'), headers: _headers);
+    return [for (final p in _decode(response) as List<dynamic>) Pick.fromJson(p as Map<String, dynamic>)];
+  }
+
+  /// Puts a picked pick's stock back in the location [toStorageScanCode] (KI-67): stored
+  /// again, the pick cancelled. Online only; needs MANAGE_OPERATIONS.
+  Future<Pick> unpick(int loadId, int pickId, String toStorageScanCode) async {
+    final response = await _client.put(Uri.parse('$hostName/api/loads/$loadId/picks/$pickId/unpick'),
+        headers: _headers, body: jsonEncode({'toStorageScanCode': toStorageScanCode}));
+    return Pick.fromJson(_decode(response) as Map<String, dynamic>);
   }
 
   /// Finds a pallet by its scan code.
