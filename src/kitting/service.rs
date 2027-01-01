@@ -157,15 +157,22 @@ const WO_SELECT: &str = "SELECT w.id, w.warehouse_id, w.direction, w.kit_sku, w.
     FROM kit_work_orders w JOIN storage_space ss ON ss.id = w.assembly_storage_id";
 
 /// Stored, unheld units of `sku` at a location.
-async fn at_location(conn: &mut SqliteConnection, storage_id: i64, sku: &str) -> FlowResult<i64> {
-    Ok(query_scalar(
-        "SELECT COALESCE(SUM(l.item_qty), 0) FROM lots l WHERE l.storage_id = ? AND l.sku = ? AND l.status = 'STORED' AND l.active
+/// The unheld stock of `sku` at the location that is free for work order `wo_id`: what picks,
+/// moves and other kit work orders take isn't counted, its own reservation is (KI-86).
+async fn at_location(conn: &mut SqliteConnection, storage_id: i64, sku: &str, wo_id: i64) -> FlowResult<i64> {
+    let lots: Vec<(i64, i64)> = query_as(
+        "SELECT l.id, l.item_qty FROM lots l WHERE l.storage_id = ? AND l.sku = ? AND l.status = 'STORED' AND l.active
            AND NOT EXISTS (SELECT 1 FROM lot_holds_v h WHERE h.lot_id = l.id)",
     )
     .bind(storage_id)
     .bind(sku)
-    .fetch_one(&mut *conn)
-    .await?)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut free = 0;
+    for (id, qty) in lots {
+        free += (qty - moves::reserved_qty_except(&mut *conn, id, None, Some(wo_id)).await?).max(0);
+    }
+    Ok(free)
 }
 
 /// What the order consumes: the components (BUILD) or the kits (BREAK), with quantities.
@@ -184,7 +191,7 @@ pub async fn find(conn: &mut SqliteConnection, id: i64) -> FlowResult<KitWorkOrd
         .ok_or_else(|| FlowError::NotFound(format!("Kit work order {id}")))?;
     let mut lines = Vec::new();
     for (sku, needed) in needs(&mut *conn, &wo).await? {
-        let at_assembly = at_location(&mut *conn, wo.assembly_storage_id, &sku).await?;
+        let at_assembly = at_location(&mut *conn, wo.assembly_storage_id, &sku, wo.id).await?;
         lines.push(WorkOrderLine { sku, needed, at_assembly });
     }
     wo.lines = lines;
@@ -297,7 +304,7 @@ async fn release(conn: &mut SqliteConnection, wo: &KitWorkOrder, user_id: i64) -
     let mut tasks = 0;
     let mut short = Vec::new();
     for (sku, needed) in needs(&mut *conn, wo).await? {
-        let mut missing = needed - at_location(&mut *conn, wo.assembly_storage_id, &sku).await?;
+        let mut missing = needed - at_location(&mut *conn, wo.assembly_storage_id, &sku, wo.id).await?;
         if missing <= 0 {
             continue;
         }
@@ -373,7 +380,7 @@ async fn consume_from(conn: &mut SqliteConnection, wo: &KitWorkOrder, sku: &str,
     let mut left = needed;
     let mut takes = Vec::new();
     for (id, qty) in lots {
-        let free = qty - moves::reserved_qty(&mut *conn, id, None).await?;
+        let free = qty - moves::reserved_qty_except(&mut *conn, id, None, Some(wo.id)).await?;
         let take = free.min(left);
         if take > 0 {
             takes.push((id, take));

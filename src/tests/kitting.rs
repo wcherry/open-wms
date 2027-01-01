@@ -154,3 +154,56 @@ async fn breaking_kits_returns_the_components() {
     assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM inventory_transactions WHERE txn_type = 'KIT_BREAK' AND ref_id = {id}")).await, 3);
     ledger_ok(&state).await;
 }
+
+#[actix_web::test]
+async fn stock_at_the_assembly_location_is_kept_for_the_kit() {
+    // KI-86: 10 kits need 20 strawberries and 10 blueberries; once they are at ASM-1, an
+    // order's allocation, another work order and a move can't take them.
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let picker = login_user(&app).await;
+    let asm = setup(&state, &app, &admin, &picker).await;
+    let wo = call(&app, plan(json!({ "warehouseId": 1, "kitSku": KIT, "qty": 10, "assemblyStorageId": asm })), &admin, StatusCode::OK).await;
+    let id = wo["id"].as_i64().unwrap();
+    call(&app, status(id, "PICKING"), &admin, StatusCode::OK).await;
+    for _ in 0..2 {
+        let task = call(&app, test::TestRequest::get().uri("/api/mobile/tasks/next?warehouseId=1&kinds=MOVE,REPLENISH"), &picker, StatusCode::OK).await;
+        let confirm = test::TestRequest::put().uri(&format!("/api/tasks/{}/confirm", task["taskId"])).set_json(json!({ "toStorageScanCode": "ASM-1" }));
+        call(&app, confirm, &picker, StatusCode::OK).await;
+    }
+    let ready = call(&app, test::TestRequest::get().uri(&format!("/api/kit-work-orders/{id}")), &picker, StatusCode::OK).await;
+    assert_eq!(ready["status"], "BUILDING", "{ready}");
+    let at_asm = scalar(&state, &format!("SELECT id FROM lots WHERE storage_id = {asm} AND sku = '{BLUEBERRIES}' AND active")).await;
+    assert_eq!(scalar(&state, &format!("SELECT qty FROM kit_reserved_v WHERE lot_id = {at_asm} AND work_order_id = {id}")).await, 10);
+
+    // An order of all 30 blueberries: the 20 left in the cooler are allocated, not the kit's 10
+    let load = scalar(&state, "SELECT id FROM loads WHERE reference_number = 'DEMO-SHIP-1'").await;
+    sqlx::query("UPDATE load_lines SET active = false WHERE load_id = ?").bind(load).execute(&state.pool).await.unwrap();
+    let order = json!({ "warehouseId": 1, "orderNumber": "KIT-RACE", "shipToName": "Fresh Mart", "shipToCity": "Springfield", "lines": [{ "sku": BLUEBERRIES, "qty": 30 }] });
+    let order = call(&app, test::TestRequest::post().uri("/api/orders").set_json(order), &admin, StatusCode::OK).await;
+    let line = scalar(&state, &format!("SELECT id FROM order_lines WHERE order_id = {}", order["id"])).await;
+    call(&app, test::TestRequest::post().uri(&format!("/api/loads/{load}/orders")).set_json(json!({ "lines": [{ "orderLineId": line, "qty": 30 }] })), &admin, StatusCode::OK).await;
+    let allocation = call(&app, test::TestRequest::post().uri(&format!("/api/loads/{load}/picks")), &admin, StatusCode::OK).await;
+    let picks = allocation["picks"].as_array().unwrap();
+    assert!(picks.iter().all(|p| p["lotId"].as_i64() != Some(at_asm)), "{allocation}");
+    assert_eq!(picks.iter().map(|p| p["qty"].as_i64().unwrap()).sum::<i64>(), 20);
+    assert_eq!(allocation["shortages"][0]["qty"], 10, "{allocation}");
+
+    // Another work order at ASM-1 doesn't count them as there
+    let other = call(&app, plan(json!({ "warehouseId": 1, "kitSku": KIT, "qty": 5, "assemblyStorageId": asm })), &admin, StatusCode::OK).await;
+    assert_eq!(other["lines"][1]["atAssembly"], 0, "{other}");
+    assert_eq!(ready["lines"][1]["atAssembly"], 10, "its own still count: {ready}");
+
+    // Nor do they leave: moving them out is refused, whole or in part
+    let out = |qty: i64| test::TestRequest::post().uri("/api/inventory/moves").set_json(json!({ "lotId": at_asm, "qty": qty, "toStorageScanCode": "123-123-123" }));
+    let refused = call(&app, out(10), &admin, StatusCode::CONFLICT).await;
+    assert!(refused["message"].as_str().unwrap().contains("reserved for kit work order"), "{refused}");
+    call(&app, out(1), &admin, StatusCode::CONFLICT).await;
+
+    // The kit is built from them; then nothing is reserved
+    let done = test::TestRequest::put().uri(&format!("/api/kit-work-orders/{id}/status")).set_json(json!({ "status": "DONE", "assemblyScanCode": "ASM-1" }));
+    call(&app, done, &picker, StatusCode::OK).await;
+    assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM kit_reserved_v WHERE work_order_id = {id}")).await, 0);
+    ledger_ok(&state).await;
+}
