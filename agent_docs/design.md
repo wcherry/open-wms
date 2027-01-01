@@ -543,6 +543,7 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
   - be shipped: completing a shipping load with held stock on it is a 409;
   - be put away or moved anywhere but a `QUARANTINE` location, when the warehouse has one. Stock that isn't held is never suggested a quarantine location.
   - Adjustments (§16.3) and counts still work on held stock.
+- **A hold stays with the stock** (KI-80): a LOCATION or PALLET hold covers whatever is there now, including stock that arrives later. Stock that leaves (moved, put away again, split, unnested, picked for a vendor return or put back) gets a LOT hold of its own with the same reason, and a note naming the hold it came from (`quality::service::place_holds` before the change, `keep_holds` after). Releasing the location or pallet doesn't release those: each is released on its own. Any new code that changes a lot's location or pallet must do the same.
 - **Placing** (`POST /inventory/holds`, MANAGE_QUALITY) writes a HOLD ledger row per covered lot (quantity 0, the reason code), so the audit trail shows it.
   - Pending picks on newly held stock raise exception 19, `PICK_ON_HELD_STOCK` (entity PICK).
   - Its actions: 190 cancels the pick and allocates the load again from free stock; 191 releases the lot's holds (MANAGE_QUALITY, else 400).

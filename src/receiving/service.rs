@@ -342,6 +342,8 @@ pub async fn put_away_pallet(pallet_id: i64, storage_scan_code: &str, user: &Aut
     }
 
     let before = ledger::snapshot_pallet(&mut trans, pallet_id).await?;
+    let ids: Vec<i64> = lots.iter().filter_map(|l| l.id).collect();
+    let holds = crate::quality::service::place_holds(&mut trans, &ids).await?;
     let result = query("UPDATE lots SET storage_id = ?, status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP
         WHERE pallet_id IN (SELECT pallet_id FROM pallet_tree_v WHERE root_id = ?) AND status IN (?, ?)")
         .bind(location.id)
@@ -352,6 +354,9 @@ pub async fn put_away_pallet(pallet_id: i64, storage_scan_code: &str, user: &Aut
         .bind(lot_status::STORED)
         .execute(&mut *trans)
         .await?;
+    // Moved out of a held location, it stays held (design.md §16.4)
+    let stock: Vec<(i64, i64)> = ids.iter().map(|id| (*id, *id)).collect();
+    crate::quality::service::keep_holds(&mut trans, &holds, &stock, user.user_id).await?;
     let after = ledger::snapshot_pallet(&mut trans, pallet_id).await?;
     let cause = ledger::Cause::new(ledger::txn_type::PUTAWAY, ledger::ref_type::PALLET, pallet_id, user.user_id);
     ledger::record(&mut trans, &cause, &before, &after).await?;
@@ -392,12 +397,14 @@ pub async fn move_lot(lot_id: i64, storage_id: i64, exception_id: i64, user: &Au
     };
     let mut trans = crate::db::begin_write(&pool).await?;
     let before = ledger::snapshot(&mut trans, &[lot_id]).await?;
+    let holds = crate::quality::service::place_holds(&mut trans, &[lot_id]).await?;
     query("UPDATE lots SET storage_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(storage_id)
         .bind(user.user_id)
         .bind(lot_id)
         .execute(&mut *trans)
         .await?;
+    crate::quality::service::keep_holds(&mut trans, &holds, &[(lot_id, lot_id)], user.user_id).await?;
     let after = ledger::snapshot(&mut trans, &[lot_id]).await?;
     let cause = ledger::Cause::new(ledger::txn_type::MOVE, ledger::ref_type::EXCEPTION, exception_id, user.user_id);
     ledger::record(&mut trans, &cause, &before, &after).await?;

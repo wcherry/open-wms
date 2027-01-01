@@ -445,6 +445,51 @@ pub async fn refuse_held(conn: &mut SqliteConnection, lot_ids: &[i64], what: &st
     Ok(())
 }
 
+/// The LOT, PALLET and LOCATION holds on these lots, as (lot, hold). Read it before stock changes
+/// place, pallet or lot, and give it to [`keep_holds`] afterwards.
+pub async fn place_holds(conn: &mut SqliteConnection, lot_ids: &[i64]) -> FlowResult<Vec<(i64, i64)>> {
+    Ok(query_as(
+        "SELECT DISTINCT lot_id, hold_id FROM lot_holds_v WHERE scope_type IN ('LOT', 'PALLET', 'LOCATION') AND instr(?, ',' || lot_id || ',') > 0 ORDER BY lot_id, hold_id",
+    )
+    .bind(id_list(lot_ids))
+    .fetch_all(&mut *conn)
+    .await?)
+}
+
+/// Stock can't shed a hold by leaving the held location or pallet, or by being split off a held
+/// lot (KI-80): where a hold in `before` (from [`place_holds`]) no longer covers the stock, the
+/// lot gets a hold of its own with the same reason. `moved` maps each lot to the lot its stock
+/// is in now (itself, or the part split off).
+pub async fn keep_holds(conn: &mut SqliteConnection, before: &[(i64, i64)], moved: &[(i64, i64)], user_id: i64) -> FlowResult<()> {
+    for (from, to) in moved {
+        for (_, hold_id) in before.iter().filter(|(lot, _)| lot == from) {
+            let covered: bool = query_scalar("SELECT EXISTS(SELECT 1 FROM lot_holds_v WHERE lot_id = ? AND hold_id = ?)").bind(to).bind(hold_id).fetch_one(&mut *conn).await?;
+            if covered {
+                continue;
+            }
+            let origin = format!("from the hold on {}", find_hold(&mut *conn, *hold_id).await?.scope_label);
+            query(
+                "INSERT INTO inventory_holds (scope_type, scope_id, warehouse_id, reason, note, status, qc_rule_id, recall_id, placed_by, placed_at, created_by, updated_by)
+                 SELECT 'LOT', ?, h.warehouse_id, h.reason, CASE WHEN h.note IS NULL THEN ? ELSE h.note || ' (' || ? || ')' END, 'ACTIVE', h.qc_rule_id, h.recall_id,
+                     h.placed_by, h.placed_at, ?, ?
+                 FROM inventory_holds h WHERE h.id = ? AND h.status = 'ACTIVE' AND h.active
+                   AND NOT EXISTS (SELECT 1 FROM inventory_holds o WHERE o.scope_type = 'LOT' AND o.scope_id = ? AND o.status = 'ACTIVE' AND o.active
+                       AND o.reason = h.reason AND o.recall_id IS h.recall_id)",
+            )
+            .bind(to)
+            .bind(&origin)
+            .bind(&origin)
+            .bind(user_id)
+            .bind(user_id)
+            .bind(hold_id)
+            .bind(to)
+            .execute(&mut *conn)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
 /// Whether the warehouse has an active QUARANTINE location (held stock must go there if so).
 pub async fn has_quarantine(conn: &mut SqliteConnection, warehouse_id: i64) -> FlowResult<bool> {
     Ok(query_scalar("SELECT EXISTS(SELECT 1 FROM storage_space WHERE warehouse_id = ? AND active AND space_type = ?)")
