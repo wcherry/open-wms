@@ -223,6 +223,14 @@ async fn place(conn: &mut SqliteConnection, id: i64) -> FlowResult<Option<(Strin
     }
 }
 
+/// A container's lots and the holds on them, for `quality::service::keep_holds` once it has left
+/// its pallet: off a held pallet, its stock stays held (design.md §16.4).
+async fn lots_and_holds(conn: &mut SqliteConnection, id: i64) -> FlowResult<(Vec<(i64, i64)>, Vec<(i64, i64)>)> {
+    let ids: Vec<i64> = query_scalar("SELECT id FROM lots WHERE pallet_id = ? AND active AND item_qty > 0 ORDER BY id").bind(id).fetch_all(&mut *conn).await?;
+    let holds = crate::quality::service::place_holds(&mut *conn, &ids).await?;
+    Ok((ids.into_iter().map(|id| (id, id)).collect(), holds))
+}
+
 /// Puts a container in a pallet. Stored stock in another location is moved to the pallet's
 /// (MOVE rows, ref CONTAINER); otherwise both must be in the same place.
 pub async fn nest(conn: &mut SqliteConnection, id: i64, parent_lpn: &str, user: &AuthenticatedUser) -> FlowResult<()> {
@@ -272,6 +280,7 @@ pub async fn nest(conn: &mut SqliteConnection, id: i64, parent_lpn: &str, user: 
     if has_children > 0 {
         return Err(FlowError::Invalid(format!("Container {id} has containers in it (nesting is two levels deep)")));
     }
+    let (lots, holds) = lots_and_holds(&mut *conn, child.id).await?;
     query(
         "UPDATE pallets SET parent_id = ?, warehouse_id = COALESCE(warehouse_id, ?), load_id = COALESCE(?, load_id), updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
     )
@@ -282,6 +291,7 @@ pub async fn nest(conn: &mut SqliteConnection, id: i64, parent_lpn: &str, user: 
     .bind(child.id)
     .execute(&mut *conn)
     .await?;
+    crate::quality::service::keep_holds(&mut *conn, &holds, &lots, user.user_id).await?;
     // An empty pallet takes the load of what goes on it.
     query("UPDATE pallets SET load_id = COALESCE(load_id, ?), warehouse_id = COALESCE(warehouse_id, ?), updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(child.load_id)
@@ -299,7 +309,9 @@ pub async fn unnest(conn: &mut SqliteConnection, id: i64, user_id: i64) -> FlowR
     if child.parent_id.is_none() {
         return Err(FlowError::Invalid(format!("Container {id} isn't in another")));
     }
+    let (lots, holds) = lots_and_holds(&mut *conn, child.id).await?;
     query("UPDATE pallets SET parent_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(user_id).bind(id).execute(&mut *conn).await?;
+    crate::quality::service::keep_holds(&mut *conn, &holds, &lots, user_id).await?;
     Ok(())
 }
 

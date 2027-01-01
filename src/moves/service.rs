@@ -452,6 +452,7 @@ pub async fn move_in(conn: &mut SqliteConnection, source: Source, to_storage_id:
     }
 
     let before = ledger::snapshot(&mut *conn, &ids).await?;
+    let holds = crate::quality::service::place_holds(&mut *conn, &ids).await?;
     let user_id = opts.user.user_id;
     let mut moved_ids = ids.clone();
     match source {
@@ -524,6 +525,9 @@ pub async fn move_in(conn: &mut SqliteConnection, source: Source, to_storage_id:
             .execute(&mut *conn)
             .await?;
     }
+    // Held stock stays held when it leaves the held location or pallet (design.md §16.4).
+    let stock: Vec<(i64, i64)> = if split_qty.is_some() { vec![(ids[0], moved_ids[0])] } else { ids.iter().map(|id| (*id, *id)).collect() };
+    crate::quality::service::keep_holds(&mut *conn, &holds, &stock, user_id).await?;
 
     let mut lots_after = Vec::new();
     for id in &moved_ids {

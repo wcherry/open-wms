@@ -401,6 +401,7 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
 
     let pallet_id = outbound_pallet(&load, pallet_scan_code, user, &mut *conn).await?;
     let before = ledger::snapshot(&mut *conn, &[pick.lot_id]).await?;
+    let holds = crate::quality::service::place_holds(&mut *conn, &[pick.lot_id]).await?;
     let picked_lot_id = if lot_qty == pick.qty {
         query("UPDATE lots SET pallet_id = ?, storage_id = NULL, status = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
             .bind(pallet_id)
@@ -431,6 +432,8 @@ pub async fn confirm_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64,
             .await?
             
     };
+    // Held stock picked for a vendor return stays held until it ships (design.md §16.4)
+    crate::quality::service::keep_holds(&mut *conn, &holds, &[(pick.lot_id, picked_lot_id)], user.user_id).await?;
 
     let order_id: Option<i64> = query_scalar("SELECT ol.order_id FROM picks p JOIN order_lines ol ON ol.id = p.order_line_id WHERE p.id = ?")
         .bind(pick_id)
@@ -537,6 +540,7 @@ pub async fn unpick_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64, 
     }
 
     let before = ledger::snapshot(&mut *conn, &[lot_id]).await?;
+    let holds = crate::quality::service::place_holds(&mut *conn, &[lot_id]).await?;
     let (pallet_id, pallet_code) = crate::moves::service::new_pallet(&mut *conn, warehouse_id, "UP", user).await?;
     query("UPDATE lots SET status = ?, pallet_id = ?, storage_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
         .bind(lot_status::STORED)
@@ -546,6 +550,8 @@ pub async fn unpick_in(conn: &mut SqliteConnection, load_id: i64, pick_id: i64, 
         .bind(lot_id)
         .execute(&mut *conn)
         .await?;
+    // Off a held outbound pallet, it stays held (design.md §16.4)
+    crate::quality::service::keep_holds(&mut *conn, &holds, &[(lot_id, lot_id)], user.user_id).await?;
     // Its serials are in stock again, no longer the order's
     let serials: Vec<i64> = query_scalar("SELECT id FROM serials WHERE lot_id = ? AND status = 'PICKED'").bind(lot_id).fetch_all(&mut *conn).await?;
     for id in serials {

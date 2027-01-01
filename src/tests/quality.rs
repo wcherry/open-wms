@@ -296,3 +296,99 @@ async fn a_temperature_mismatch_can_put_the_lot_on_hold() {
     let reasons: Vec<String> = sqlx::query_scalar("SELECT reason FROM lot_holds_v WHERE lot_id = ?").bind(lot).fetch_all(&state.pool).await.unwrap();
     assert_eq!(reasons, vec!["TEMPERATURE".to_string()]);
 }
+
+/// The active holds a lot has: (reason, scope).
+async fn holds_on(state: &AppState, lot: i64) -> Vec<(String, String)> {
+    sqlx::query_as("SELECT reason, scope_type FROM lot_holds_v WHERE lot_id = ? ORDER BY reason, scope_type").bind(lot).fetch_all(&state.pool).await.unwrap()
+}
+
+fn own(reason: &str) -> Vec<(String, String)> {
+    vec![(reason.to_string(), "LOT".to_string())]
+}
+
+#[actix_web::test]
+async fn stock_keeps_its_hold_when_it_leaves_a_held_location_or_pallet() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let picker = login_user(&app).await;
+    sqlx::query("INSERT INTO storage_space (name, storage_region, space_type, scan_code, warehouse_id, capacity, shelf_width, shelf_height, shelf_depth, temperture)
+         VALUES ('QC cage', 'DOCK', 'QUARANTINE', 'QC-1', 1, 9, 48, 60, 48, 36), ('QC cage 2', 'DOCK', 'QUARANTINE', 'QC-2', 1, 9, 48, 60, 48, 36)")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let soon = lot_on(&state, "DEMO-S-0002").await;
+    let later = lot_on(&state, "DEMO-S-0001").await;
+    let veggies = scalar(&state, "SELECT id FROM storage_space WHERE warehouse_id = 1 AND name = 'Fresh Veggies'").await;
+    let load = scalar(&state, "SELECT id FROM loads WHERE reference_number = 'DEMO-SHIP-1'").await;
+    let mv = |body: Value| test::TestRequest::post().uri("/api/inventory/moves").set_json(body);
+
+    // The cooler failed: everything in it is held. Taken to quarantine, whole or in part, it still is.
+    let cooler = call(&app, hold(json!({ "scopeType": "LOCATION", "scopeId": veggies, "reason": "TEMPERATURE", "note": "cooler failed" })), &admin, StatusCode::OK).await;
+    call(&app, mv(json!({ "lotId": soon, "toStorageScanCode": "QC-1" })), &picker, StatusCode::OK).await;
+    let split = call(&app, mv(json!({ "lotId": later, "qty": 20, "toStorageScanCode": "QC-1" })), &picker, StatusCode::OK).await;
+    let part = split["lots"][0]["lotId"].as_i64().unwrap();
+    assert_eq!(holds_on(&state, soon).await, own("TEMPERATURE"));
+    assert_eq!(holds_on(&state, part).await, own("TEMPERATURE"));
+    assert_eq!(holds_on(&state, later).await, vec![("TEMPERATURE".to_string(), "LOCATION".to_string())], "the rest is still in the held location");
+    let note: String = sqlx::query_scalar("SELECT note FROM inventory_holds WHERE scope_type = 'LOT' AND scope_id = ?").bind(soon).fetch_one(&state.pool).await.unwrap();
+    assert!(note.contains("cooler failed") && note.contains("Location Fresh Veggies"), "{note}");
+
+    // Releasing the location frees what is still there, not what left: allocation uses only that.
+    call(&app, release(cooler["id"].as_i64().unwrap()), &admin, StatusCode::OK).await;
+    assert!(holds_on(&state, later).await.is_empty());
+    let allocation = call(&app, test::TestRequest::post().uri(&format!("/api/loads/{load}/picks")), &admin, StatusCode::OK).await;
+    assert!(allocation["picks"].as_array().unwrap().iter().all(|p| p["lotId"] != soon && p["lotId"] != part), "{allocation}");
+
+    // A lot taken off a held pallet keeps that hold; moving again doesn't repeat it.
+    let pallet = scalar(&state, &format!("SELECT pallet_id FROM lots WHERE id = {part}")).await;
+    call(&app, hold(json!({ "scopeType": "PALLET", "scopeId": pallet, "reason": "DAMAGE" })), &admin, StatusCode::OK).await;
+    let split = call(&app, mv(json!({ "lotId": part, "qty": 5, "toStorageScanCode": "QC-2" })), &picker, StatusCode::OK).await;
+    let off = split["lots"][0]["lotId"].as_i64().unwrap();
+    let both = [own("DAMAGE"), own("TEMPERATURE")].concat();
+    assert_eq!(holds_on(&state, off).await, both);
+    call(&app, mv(json!({ "lotId": off, "toStorageScanCode": "QC-1" })), &picker, StatusCode::OK).await;
+    assert_eq!(holds_on(&state, off).await, both);
+
+    // So does a pallet put away again from a held location.
+    let cage = scalar(&state, "SELECT id FROM storage_space WHERE scan_code = 'QC-1'").await;
+    call(&app, hold(json!({ "scopeType": "LOCATION", "scopeId": cage, "reason": "INVESTIGATION" })), &admin, StatusCode::OK).await;
+    let pallet = scalar(&state, &format!("SELECT pallet_id FROM lots WHERE id = {soon}")).await;
+    call(&app, test::TestRequest::put().uri(&format!("/api/pallets/{pallet}/putaway")).set_json(json!({ "storageScanCode": "QC-2" })), &picker, StatusCode::OK).await;
+    assert_eq!(holds_on(&state, soon).await, [own("INVESTIGATION"), own("TEMPERATURE")].concat());
+    ledger_balanced(&state).await;
+}
+
+#[actix_web::test]
+async fn a_case_or_a_pick_taken_off_a_held_pallet_stays_held() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let picker = login_user(&app).await;
+    let later = lot_on(&state, "DEMO-S-0001").await;
+    let pallet = scalar(&state, "SELECT id FROM pallets WHERE scan_code = 'DEMO-S-0001'").await;
+
+    // A case on a held pallet, taken off it.
+    sqlx::query("INSERT INTO pallets (scan_code, warehouse_id, container_type, parent_id) VALUES ('CASE-1', 1, 'CASE', ?)").bind(pallet).execute(&state.pool).await.unwrap();
+    let case = scalar(&state, "SELECT id FROM pallets WHERE scan_code = 'CASE-1'").await;
+    sqlx::query("UPDATE lots SET pallet_id = ? WHERE id = ?").bind(case).bind(later).execute(&state.pool).await.unwrap();
+    let h = call(&app, hold(json!({ "scopeType": "PALLET", "scopeId": pallet, "reason": "DAMAGE" })), &admin, StatusCode::OK).await;
+    call(&app, test::TestRequest::put().uri(&format!("/api/containers/{case}/unnest")), &picker, StatusCode::OK).await;
+    assert_eq!(holds_on(&state, later).await, own("DAMAGE"));
+    call(&app, release(h["id"].as_i64().unwrap()), &admin, StatusCode::OK).await;
+    let own_hold = scalar(&state, &format!("SELECT hold_id FROM lot_holds_v WHERE lot_id = {later}")).await;
+    call(&app, release(own_hold), &admin, StatusCode::OK).await;
+
+    // A pick put back from a held outbound pallet.
+    let load = scalar(&state, "SELECT id FROM loads WHERE reference_number = 'DEMO-SHIP-1'").await;
+    let allocation = call(&app, test::TestRequest::post().uri(&format!("/api/loads/{load}/picks")), &admin, StatusCode::OK).await;
+    let pick = allocation["picks"][0]["id"].as_i64().unwrap();
+    call(&app, test::TestRequest::put().uri(&format!("/api/loads/{load}/picks/{pick}")).set_json(json!({ "palletScanCode": "OUT-1" })), &picker, StatusCode::OK).await;
+    let out = scalar(&state, "SELECT id FROM pallets WHERE scan_code = 'OUT-1'").await;
+    call(&app, hold(json!({ "scopeType": "PALLET", "scopeId": out, "reason": "CUSTOMER" })), &admin, StatusCode::OK).await;
+    let picked = scalar(&state, &format!("SELECT picked_lot_id FROM picks WHERE id = {pick}")).await;
+    let veggies: String = sqlx::query_scalar("SELECT scan_code FROM storage_space WHERE warehouse_id = 1 AND name = 'Fresh Veggies'").fetch_one(&state.pool).await.unwrap();
+    call(&app, test::TestRequest::put().uri(&format!("/api/loads/{load}/picks/{pick}/unpick")).set_json(json!({ "toStorageScanCode": veggies })), &admin, StatusCode::OK).await;
+    assert_eq!(holds_on(&state, picked).await, own("CUSTOMER"));
+    ledger_balanced(&state).await;
+}
