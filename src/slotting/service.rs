@@ -112,6 +112,8 @@ pub struct Loc {
     pub units: i64,
     /// Live move, replenish or pick tasks from or to it
     pub busy: i64,
+    /// The location itself is on hold: it takes no new stock
+    pub on_hold: bool,
 }
 
 impl Loc {
@@ -141,6 +143,9 @@ pub struct Item {
 pub fn unfit(item: &Item, qty: i64, loc: &Loc, s: &SlotSettings) -> Option<String> {
     if !loc.slottable {
         return Some(format!("{} is not for slotting", loc.name));
+    }
+    if loc.on_hold {
+        return Some(format!("{} is on hold", loc.name));
     }
     if let Some(t) = loc.space_type.as_deref().filter(|t| ["QUARANTINE", "CROSS_DOCK"].contains(t)) {
         return Some(format!("{} is a {t} location", loc.name));
@@ -307,7 +312,8 @@ const LOCATIONS: &str = "SELECT ss.id, ss.name, ss.storage_region, ss.space_type
         (SELECT GROUP_CONCAT(DISTINCT l.sku) FROM lots l WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active AND l.item_qty > 0) AS skus,
         COALESCE((SELECT SUM(l.item_qty) FROM lots l WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active), 0) AS units,
         (SELECT COUNT(*) FROM work_tasks t WHERE t.active AND t.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS')
-            AND (t.from_storage_id = ss.id OR t.to_storage_id = ss.id)) AS busy
+            AND (t.from_storage_id = ss.id OR t.to_storage_id = ss.id)) AS busy,
+        EXISTS (SELECT 1 FROM inventory_holds h WHERE h.scope_type = 'LOCATION' AND h.scope_id = ss.id AND h.status = 'ACTIVE' AND h.active) AS on_hold
     FROM storage_space ss LEFT JOIN pick_faces f ON f.storage_id = ss.id AND f.active
     WHERE ss.warehouse_id = ? AND ss.active
     ORDER BY ss.id";
@@ -794,6 +800,9 @@ async fn stale(conn: &mut SqliteConnection, m: &MoveRow, partner: Option<&str>) 
             return Ok(Some(format!("{} stock there is allocated or has tasks", m.sku)));
         }
     }
+    if crate::quality::service::location_held(conn, m.to_storage_id).await? {
+        return Ok(Some("the destination is on hold".into()));
+    }
     let at_to: Vec<String> = query_scalar("SELECT DISTINCT sku FROM lots WHERE storage_id = ? AND status = 'STORED' AND active AND item_qty > 0")
         .bind(m.to_storage_id)
         .fetch_all(&mut *conn)
@@ -1116,6 +1125,7 @@ mod tests {
         assert!(unfit(&item, 11, &loc, &s()).unwrap().contains("weigh"));
         assert!(unfit(&Item { depth: Some(21.0), ..item.clone() }, 1, &loc, &s()).unwrap().contains("too big"));
         assert!(unfit(&item, 1, &Loc { slottable: false, ..loc.clone() }, &s()).unwrap().contains("not for slotting"));
+        assert!(unfit(&item, 1, &Loc { on_hold: true, ..loc.clone() }, &s()).unwrap().contains("on hold"));
         assert!(unfit(&item, 1, &Loc { space_type: Some("QUARANTINE".into()), ..loc.clone() }, &s()).unwrap().contains("QUARANTINE"));
         let cold = Item { temperture_min: Some(0.0), temperture_max: Some(4.0), ..item.clone() };
         assert!(unfit(&cold, 1, &loc, &s()).unwrap().contains("has none"));

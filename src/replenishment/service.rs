@@ -255,7 +255,8 @@ pub enum Check {
 /// Checks one face: below min (or `urgent`, when a pick is short), with no live REPLENISH task,
 /// creates one from the first reserve lot by FEFO. An urgent check makes a live task urgent.
 pub async fn check_face(conn: &mut SqliteConnection, face: &PickFace, urgent: bool, user_id: i64) -> FlowResult<Check> {
-    if !face.active {
+    // A face on hold isn't refilled until it is released (KI-80)
+    if !face.active || crate::quality::service::location_held(&mut *conn, face.storage_id).await? {
         return Ok(Check::Fine);
     }
     if let Some(task) = face.task_id {

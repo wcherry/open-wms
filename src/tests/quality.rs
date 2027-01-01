@@ -392,3 +392,68 @@ async fn a_case_or_a_pick_taken_off_a_held_pallet_stays_held() {
     assert_eq!(holds_on(&state, picked).await, own("CUSTOMER"));
     ledger_balanced(&state).await;
 }
+
+#[actix_web::test]
+async fn a_held_location_takes_no_new_stock() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let picker = login_user(&app).await;
+    let cool = super::moves::cooler(&state, "COOL-H", 4).await;
+    let soon = lot_on(&state, "DEMO-S-0002").await;
+    let recv = scalar(&state, "SELECT id FROM loads WHERE reference_number = 'DEMO-RECV-1'").await;
+    let r1 = scalar(&state, "SELECT id FROM pallets WHERE scan_code = 'DEMO-R-0001'").await;
+    let mv = |body: Value| test::TestRequest::post().uri("/api/inventory/moves").set_json(body);
+    let task = |body: Value| test::TestRequest::post().uri("/api/tasks/moves").set_json(body);
+    let next = |kinds: &str| test::TestRequest::get().uri(&format!("/api/mobile/tasks/next?warehouseId=1&kinds={kinds}"));
+    let suggest = || test::TestRequest::get().uri(&format!("/api/pallets/{r1}/putaway"));
+    let putaway = |code: &str| test::TestRequest::put().uri(&format!("/api/pallets/{r1}/putaway")).set_json(json!({ "storageScanCode": code }));
+
+    // A received pallet on its way to the location suggested, a face there, and a move to it.
+    call(&app, test::TestRequest::put().uri(&format!("/api/loads/{recv}/receive/{r1}")), &picker, StatusCode::OK).await;
+    let first = call(&app, suggest(), &picker, StatusCode::OK).await;
+    let (held_id, held_code) = (first["id"].as_i64().unwrap(), first["scanCode"].as_str().unwrap().to_string());
+    crate::tasks::floor::suggest_putaways(&state, Some(1), 50).await.unwrap();
+    let to = format!("SELECT COALESCE(to_storage_id, 0) FROM work_tasks WHERE kind = 'PUTAWAY' AND pallet_id = {r1}");
+    assert_eq!(scalar(&state, &to).await, held_id);
+    call(&app, task(json!({ "lotId": soon, "qty": 5, "toStorageId": cool })), &admin, StatusCode::OK).await;
+
+    let h1 = call(&app, hold(json!({ "scopeType": "LOCATION", "scopeId": held_id, "reason": "TEMPERATURE" })), &admin, StatusCode::OK).await;
+    // Never suggested, and refused with the reason; the task gets another location.
+    let other = call(&app, suggest(), &picker, StatusCode::OK).await;
+    assert_ne!(other["id"], held_id);
+    let refused = call(&app, putaway(&held_code), &picker, StatusCode::BAD_REQUEST).await;
+    assert!(refused["message"].as_str().unwrap().contains("on hold (TEMPERATURE)"), "{refused}");
+    crate::tasks::floor::suggest_putaways(&state, Some(1), 50).await.unwrap();
+    assert_eq!(scalar(&state, &to).await, other["id"].as_i64().unwrap());
+    call(&app, release(h1["id"].as_i64().unwrap()), &admin, StatusCode::OK).await;
+
+    // Moves there are refused, and those already asked for wait for the release.
+    let h2 = call(&app, hold(json!({ "scopeType": "LOCATION", "scopeId": cool, "reason": "DAMAGE" })), &admin, StatusCode::OK).await;
+    let refused = call(&app, mv(json!({ "lotId": soon, "toStorageScanCode": "COOL-H" })), &picker, StatusCode::BAD_REQUEST).await;
+    assert!(refused["message"].as_str().unwrap().contains("on hold (DAMAGE)"), "{refused}");
+    call(&app, task(json!({ "lotId": soon, "qty": 5, "toStorageId": cool })), &admin, StatusCode::BAD_REQUEST).await;
+    call(&app, next("MOVE"), &picker, StatusCode::NO_CONTENT).await;
+
+    // A face on hold isn't refilled.
+    call(&app, test::TestRequest::post().uri("/api/pick-faces").set_json(json!({ "storageId": cool, "sku": STRAWBERRIES, "minQty": 5, "maxQty": 10 })), &admin, StatusCode::OK).await;
+    let refill = || test::TestRequest::post().uri("/api/replenishment/run").set_json(json!({ "warehouseId": 1 }));
+    assert!(call(&app, refill(), &admin, StatusCode::OK).await["created"].as_array().unwrap().is_empty());
+
+    call(&app, release(h2["id"].as_i64().unwrap()), &admin, StatusCode::OK).await;
+    assert_eq!(call(&app, refill(), &admin, StatusCode::OK).await["created"].as_array().unwrap().len(), 1);
+    assert_eq!(call(&app, next("MOVE"), &picker, StatusCode::OK).await["kind"], "MOVE");
+
+    // Held stock can still go into a held quarantine location when it is the only one.
+    sqlx::query("INSERT INTO storage_space (name, storage_region, space_type, scan_code, warehouse_id, capacity, shelf_width, shelf_height, shelf_depth, temperture)
+         VALUES ('QC cage', 'DOCK', 'QUARANTINE', 'QC-1', 1, 9, 48, 60, 48, 36)")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let cage = scalar(&state, "SELECT id FROM storage_space WHERE scan_code = 'QC-1'").await;
+    call(&app, hold(json!({ "scopeType": "LOCATION", "scopeId": cage, "reason": "INVESTIGATION" })), &admin, StatusCode::OK).await;
+    call(&app, hold(json!({ "scopeType": "PALLET", "scopeId": r1, "reason": "DAMAGE" })), &admin, StatusCode::OK).await;
+    assert_eq!(call(&app, suggest(), &picker, StatusCode::OK).await["id"], cage);
+    call(&app, putaway("QC-1"), &picker, StatusCode::OK).await;
+    ledger_balanced(&state).await;
+}

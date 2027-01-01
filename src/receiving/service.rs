@@ -38,6 +38,9 @@ pub struct StorageLocation {
     pub temperature: Option<f64>,
     /// SHELF, RACK, FLOOR, CROSS_DOCK or QUARANTINE
     pub space_type: Option<String>,
+    /// Why the location itself is on hold (its first LOCATION hold's reason), if it is
+    #[serde(skip)]
+    pub on_hold: Option<String>,
     #[serde(skip)]
     pub width: Option<f64>,
     #[serde(skip)]
@@ -93,6 +96,8 @@ pub(crate) const LOCATION_SELECT: &str = "SELECT ss.id, ss.name, ss.storage_regi
           WHERE l.storage_id = ss.id AND l.status = 'STORED' AND l.active AND COALESCE(p.parent_id, l.pallet_id) IS NOT ?) AS occupied,
         CAST(ss.temperture AS FLOAT) AS temperature,
         ss.space_type,
+        (SELECT h.reason FROM inventory_holds h
+          WHERE h.scope_type = 'LOCATION' AND h.scope_id = ss.id AND h.status = 'ACTIVE' AND h.active ORDER BY h.id LIMIT 1) AS on_hold,
         CAST(ss.shelf_width AS FLOAT) AS width,
         CAST(ss.shelf_height AS FLOAT) AS height,
         CAST(ss.shelf_depth AS FLOAT) AS depth
@@ -143,6 +148,11 @@ pub(crate) async fn item_needs(skus: &[String], conn: &mut SqliteConnection) -> 
 
 /// Why `location` can't take a pallet of `items`, or `None` if it can.
 pub fn unfit_reason(location: &StorageLocation, items: &[ItemNeeds]) -> Option<String> {
+    // Nothing new goes into a held location (KI-80), except a quarantine one: what goes there is
+    // held already, and it may have nowhere else to go.
+    if let Some(why) = location.on_hold.as_deref().filter(|_| !is_quarantine(location)) {
+        return Some(format!("{} is on hold ({why})", location.name));
+    }
     if location.occupied >= location.capacity {
         return Some(format!("{} is full ({} of {} pallets)", location.name, location.occupied, location.capacity));
     }
@@ -275,7 +285,8 @@ pub async fn putaway_candidates(pallet_id: i64, app_state: &AppState) -> FlowRes
     let locations = find_locations(warehouse_id, Some(pallet_id), &mut conn).await?;
     let mut locations = quarantine_rule(&mut conn, warehouse_id, held, locations).await?;
     // Preferred region first; the sort is stable, so ids stay in order within each group.
-    locations.sort_by_key(|loc| region.is_none() || loc.storage_region != region);
+    // A held quarantine location only when no other fits.
+    locations.sort_by_key(|loc| (loc.on_hold.is_some(), region.is_none() || loc.storage_region != region));
 
     let mut fits = Vec::new();
     let mut reasons: HashMap<String, usize> = HashMap::new();
@@ -385,7 +396,7 @@ pub async fn locations_for_lot(lot_id: i64, pool: &SqlitePool) -> FlowResult<Vec
         .into_iter()
         .filter(|loc| Some(loc.id) != lot.storage_id && unfit_reason(loc, &needs).is_none())
         .collect();
-    fits.sort_by_key(|loc| std::cmp::Reverse(loc.capacity - loc.occupied));
+    fits.sort_by_key(|loc| (loc.on_hold.is_some(), std::cmp::Reverse(loc.capacity - loc.occupied)));
     Ok(fits)
 }
 
@@ -490,6 +501,7 @@ mod tests {
             occupied,
             temperature,
             space_type: None,
+            on_hold: None,
             width: Some(48.0),
             height: Some(48.0),
             depth: Some(48.0),
@@ -504,6 +516,9 @@ mod tests {
     fn a_full_location_is_rejected() {
         assert!(unfit_reason(&location(2, 2, None), &[]).unwrap().contains("full"));
         assert!(unfit_reason(&location(2, 1, None), &[]).is_none());
+        let held = StorageLocation { on_hold: Some("DAMAGE".into()), ..location(2, 1, None) };
+        assert!(unfit_reason(&held, &[]).unwrap().contains("on hold (DAMAGE)"));
+        assert!(unfit_reason(&StorageLocation { space_type: Some("QUARANTINE".into()), ..held }, &[]).is_none());
     }
 
     #[test]
