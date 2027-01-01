@@ -253,6 +253,8 @@ pub async fn allocate_in(
                     - CASE WHEN EXISTS (SELECT 1 FROM work_tasks t WHERE t.lot_id IS NULL AND t.pallet_id IS NOT NULL AND t.kind = 'MOVE'
                         AND t.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') AND t.active
                         AND l.pallet_id IN (SELECT pt.pallet_id FROM pallet_tree_v pt WHERE pt.root_id = t.pallet_id)) THEN l.item_qty ELSE 0 END
+                    -- Needed by a live kit work order at its assembly location (KI-86)
+                    - COALESCE((SELECT SUM(k.qty) FROM kit_reserved_v k WHERE k.lot_id = l.id), 0)
                     -- Reported missing by a short pick, until the location is counted (design.md §17.3)
                     - COALESCE((SELECT SUM(t.short_qty) FROM work_tasks t WHERE t.lot_id = l.id AND t.status = 'SHORT' AND t.active
                         AND NOT EXISTS (SELECT 1 FROM cycle_counts c WHERE c.storage_id = l.storage_id AND c.status = 'COUNTED'

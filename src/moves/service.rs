@@ -164,9 +164,36 @@ async fn source_lots(conn: &mut SqliteConnection, source: Source) -> FlowResult<
 }
 
 /// How much of a lot is taken: pending picks and live move or replenish tasks (except `task_id`),
-/// and all of it while a live move takes its pallet whole (KI-81).
+/// all of it while a live move takes its pallet whole (KI-81), and what live kit work orders at
+/// its location need (KI-86).
 pub async fn reserved_qty(conn: &mut SqliteConnection, lot_id: i64, task_id: Option<i64>) -> FlowResult<i64> {
-    Ok(query_scalar(sql(format!(
+    reserved_qty_except(conn, lot_id, task_id, None).await
+}
+
+/// What kit work orders reserve of a lot, leaving out `except_work_order`'s own reservation.
+pub async fn kit_reserved_qty(conn: &mut SqliteConnection, lot_id: i64, except_work_order: Option<i64>) -> FlowResult<(i64, Option<i64>)> {
+    Ok(query_as("SELECT COALESCE(SUM(qty), 0), MIN(work_order_id) FROM kit_reserved_v WHERE lot_id = ? AND work_order_id IS NOT ?")
+        .bind(lot_id)
+        .bind(except_work_order)
+        .fetch_one(conn)
+        .await?)
+}
+
+/// A pallet or location moved whole takes every lot on it: none may be reserved for a kit (KI-86).
+async fn refuse_kit_reserved(conn: &mut SqliteConnection, lots: &[LotRow]) -> FlowResult<()> {
+    for lot in lots {
+        let (kit, work_order) = kit_reserved_qty(&mut *conn, lot.id, None).await?;
+        if let Some(wo) = work_order.filter(|_| kit > 0) {
+            return Err(FlowError::Conflict(format!("{kit} of lot {} are reserved for kit work order {wo} at this location; move the rest lot by lot", lot.id)));
+        }
+    }
+    Ok(())
+}
+
+/// [reserved_qty], not counting what kit work order `except_work_order` reserves for itself.
+pub async fn reserved_qty_except(conn: &mut SqliteConnection, lot_id: i64, task_id: Option<i64>, except_work_order: Option<i64>) -> FlowResult<i64> {
+    let (kit, _) = kit_reserved_qty(&mut *conn, lot_id, except_work_order).await?;
+    let others: i64 = query_scalar(sql(format!(
         "SELECT COALESCE((SELECT SUM(qty) FROM picks WHERE lot_id = ? AND status = 'PENDING' AND active), 0)
               + COALESCE((SELECT SUM(COALESCE(t.qty, 0)) FROM work_tasks t WHERE t.lot_id = ? AND t.kind IN ('MOVE', 'REPLENISH')
                     AND t.status IN {LIVE} AND t.active AND t.id IS NOT ?), 0)
@@ -181,7 +208,8 @@ pub async fn reserved_qty(conn: &mut SqliteConnection, lot_id: i64, task_id: Opt
     .bind(lot_id)
     .bind(task_id)
     .fetch_one(conn)
-    .await?)
+    .await?;
+    Ok(others + kit)
 }
 
 /// A storage location by id, with its occupancy not counting `except_pallet`.
@@ -315,6 +343,14 @@ pub async fn move_in(conn: &mut SqliteConnection, source: Source, to_storage_id:
             }
             let reserved = reserved_qty(&mut *conn, id, opts.task_id).await?;
             let whole = qty == lot.item_qty;
+            // A kit's reservation stays at its assembly location (KI-86): the stock can't leave it
+            let (kit, work_order) = kit_reserved_qty(&mut *conn, id, None).await?;
+            if let Some(wo) = work_order.filter(|_| kit > 0 && qty > lot.item_qty - kit) {
+                return Err(FlowError::Conflict(format!(
+                    "{kit} of lot {id} are reserved for kit work order {wo} at this location; {} are free to move",
+                    (lot.item_qty - kit).max(0)
+                )));
+            }
             if !whole && qty > lot.item_qty - reserved {
                 return Err(FlowError::Conflict(format!(
                     "Only {} of lot {id} are free to move ({reserved} are allocated or being moved)",
@@ -358,10 +394,12 @@ pub async fn move_in(conn: &mut SqliteConnection, source: Source, to_storage_id:
             }
         }
         Source::Pallet(id) => {
+            refuse_kit_reserved(&mut *conn, &lots).await?;
             dest = location(&mut *conn, dest.id, Some(id)).await?;
             slots = 1;
         }
         Source::Location(from) => {
+            refuse_kit_reserved(&mut *conn, &lots).await?;
             // One slot per outermost container (design.md §16.7).
             slots = query_scalar(
                 "SELECT COUNT(DISTINCT COALESCE(p.parent_id, l.pallet_id)) FROM lots l LEFT JOIN pallets p ON p.id = l.pallet_id
