@@ -50,7 +50,7 @@ pub struct TenantRow {
     pub name: String,
     pub database_url: String,
     pub status: String,
-    pub created_at: Option<NaiveDateTime>,
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 fn internal(e: impl std::fmt::Display) -> Error {
@@ -274,8 +274,8 @@ pub struct TenantInfo {
     /// Active users
     pub users: Option<i64>,
     /// The latest sign-in or token refresh
-    pub last_activity: Option<NaiveDateTime>,
-    pub created_at: Option<NaiveDateTime>,
+    pub last_activity: Option<chrono::DateTime<chrono::Utc>>,
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 async fn info(row: &TenantRow, registry: &TenantRegistry) -> TenantInfo {
@@ -399,7 +399,7 @@ pub async fn post_tenant(req: HttpRequest, admin: PlatformAdmin, web::Json(dto):
     let emailed = email_invitation(&state, &email, name, &invite_path).await;
     control.audit(admin.id, "CREATE", Some(&code), name).await;
     log::info!("Tenant {code} created by platform admin {}", admin.id);
-    let row = TenantRow { code: code.clone(), name: name.to_string(), database_url: url, status: status::ACTIVE.to_string(), created_at: Some(Utc::now().naive_utc()) };
+    let row = TenantRow { code: code.clone(), name: name.to_string(), database_url: url, status: status::ACTIVE.to_string(), created_at: Some(Utc::now()) };
     Ok(HttpResponse::Created().json(CreatedTenant { tenant: info(&row, &registry).await, invite_path, emailed }))
 }
 

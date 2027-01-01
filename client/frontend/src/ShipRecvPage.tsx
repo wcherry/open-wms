@@ -12,7 +12,7 @@ const FINISHED = ['COMPLETED', 'CANCELLED'];
 
 const columns: Column<Load>[] = [
   { id: 'id', header: 'Load', sortable: true, cell: (l) => String(l.id).padStart(6, '0') },
-  { id: 'expectedDelivery', header: 'Expected', sortable: true, sortValue: (l) => String(l.expectedDelivery ?? ''), cell: (l) => <DateTime value={l.expectedDelivery as unknown as string} /> },
+  { id: 'expectedDelivery', header: 'Expected', sortable: true, sortValue: (l) => String(l.expectedDelivery ?? ''), cell: (l) => <DateTime value={l.expectedDelivery as unknown as string} warehouseId={l.warehouseId} /> },
   { id: 'status', header: 'Status', sortable: true, cell: (l) => <StatusChip status={l.status} kind="load" /> },
   { id: 'dockName', header: 'Dock', sortable: true },
   { id: 'numberOfPallets', header: 'Pallets', numeric: true, sortable: true },

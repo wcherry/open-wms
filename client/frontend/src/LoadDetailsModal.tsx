@@ -225,9 +225,9 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged }: Lo
           <KeyValueList columns={3} items={[
             { label: 'Reference', value: load.referenceNumber },
             { label: 'Dock', value: load.dockName ?? 'none' },
-            { label: 'Expected', value: <DateTime value={load.expectedDelivery as unknown as string} /> },
-            { label: 'Arrived', value: load.actualDelivery ? <DateTime value={load.actualDelivery as unknown as string} /> : null },
-            { label: 'Completed', value: load.completedAt ? <DateTime value={load.completedAt as unknown as string} /> : null },
+            { label: 'Expected', value: <DateTime value={load.expectedDelivery as unknown as string} warehouseId={load.warehouseId} /> },
+            { label: 'Arrived', value: load.actualDelivery ? <DateTime value={load.actualDelivery as unknown as string} warehouseId={load.warehouseId} /> : null },
+            { label: 'Completed', value: load.completedAt ? <DateTime value={load.completedAt as unknown as string} warehouseId={load.warehouseId} /> : null },
             ...(load.type === 'RECEIVING' ? [{ label: 'Vendor', value: open ? (
               <Select size="small" variant="standard" value={load.vendorCompanyId ?? ''} displayEmpty disabled={busy}
                 onChange={(e) => { const v = e.target.value as number | ''; setVendor(v === '' ? null : Number(v)); }} inputProps={{ 'aria-label': 'Vendor' }}>
@@ -348,7 +348,7 @@ export default function LoadDetailsModal({ value, show, onClose, onChanged }: Lo
           {history != null && (
             <DataTable label="Load history" rowKey={(h) => h.versionId} rows={history} empty="No changes recorded."
               columns={[
-                { id: 'versionAt', header: 'When', cell: (h) => <DateTime value={h.versionAt} /> },
+                { id: 'versionAt', header: 'When', cell: (h) => <DateTime value={h.versionAt} warehouseId={h.warehouseId} /> },
                 { id: 'who', header: 'Who', cell: (h) => h.changedByName ?? (h.changedBy ? `User ${h.changedBy}` : 'System') },
                 { id: 'operation', header: 'Change', cell: (h) => humanize(h.operation) },
                 { id: 'status', header: 'Status', cell: (h) => (h.status ? <StatusChip status={h.status} kind="load" /> : '') },

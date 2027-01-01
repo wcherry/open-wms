@@ -83,7 +83,7 @@ export default function NotificationsPage() {
                 <ButtonBase onClick={() => nav('/exceptions')} sx={{ flexGrow: 1, justifyContent: 'flex-start', textAlign: 'left', borderRadius: 1, display: 'block' }}>
                   <Typography variant="body2" sx={{ fontWeight: n.readAt ? 400 : 700 }}>{n.message}</Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {warehouseName(n.warehouseId)}{n.createdAt && <> · <DateTime value={n.createdAt} /></>}
+                    {warehouseName(n.warehouseId)}{n.createdAt && <> · <DateTime value={n.createdAt} warehouseId={n.warehouseId} /></>}
                   </Typography>
                 </ButtonBase>
                 {!n.readAt && <Button size="small" onClick={() => act(() => api('PUT', `/api/notifications/${n.id}/read`))}>Mark read</Button>}

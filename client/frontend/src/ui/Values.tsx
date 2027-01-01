@@ -1,6 +1,6 @@
 import React from 'react';
 import { Tooltip } from '@mui/material';
-import { localeSettings } from '../locale';
+import { timeZoneFor } from '../locale';
 import { formatDate, formatDateTime, formatDuration, formatLong, formatQty, formatTime } from './format';
 
 /**
@@ -13,14 +13,14 @@ export function Quantity({ qty, uom, base }: { qty: number | null | undefined; u
 
 /**
  * A date or time in the warehouse's time zone (never the browser's, KI-43), with the long form and
- * the zone in a tooltip.
+ * the zone in a tooltip. With `warehouseId`, in that warehouse's own zone where it has one (KI-52).
  */
-export function DateTime({ value, show = 'datetime' }: { value: string | Date | null | undefined; show?: 'date' | 'time' | 'datetime' }) {
+export function DateTime({ value, show = 'datetime', warehouseId }: { value: string | Date | null | undefined; show?: 'date' | 'time' | 'datetime'; warehouseId?: number | null }) {
   if (!value) return <span>—</span>;
-  const text = show === 'date' ? formatDate(value) : show === 'time' ? formatTime(value) : formatDateTime(value);
+  const text = show === 'date' ? formatDate(value, warehouseId) : show === 'time' ? formatTime(value, warehouseId) : formatDateTime(value, warehouseId);
   const iso = typeof value === 'string' ? value : value.toISOString();
   return (
-    <Tooltip title={`${formatLong(value)} (${localeSettings().timeZone})`}>
+    <Tooltip title={`${formatLong(value, warehouseId)} (${timeZoneFor(warehouseId)})`}>
       <time dateTime={iso} style={{ fontVariantNumeric: 'tabular-nums' }}>{text}</time>
     </Tooltip>
   );

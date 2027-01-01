@@ -329,7 +329,7 @@ export function ReportSchedules() {
     { id: 'when', header: 'When', cell: describe },
     { id: 'format', header: 'As' },
     { id: 'recipients', header: 'To', numeric: true, cell: (s) => s.recipients.length },
-    { id: 'nextRunAt', header: 'Next', cell: (s) => (s.active && s.nextRunAt ? formatDateTime(s.nextRunAt) : 'Stopped') },
+    { id: 'nextRunAt', header: 'Next', cell: (s) => (s.active && s.nextRunAt ? formatDateTime(s.nextRunAt, s.warehouseId) : 'Stopped') },
     { id: 'lastStatus', header: 'Last run', cell: (s) => (s.lastStatus ? <StatusChip status={s.lastStatus} /> : '—') },
   ];
   const editView = editing ? views.data?.find((v) => v.id === editing.viewId) : undefined;

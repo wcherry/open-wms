@@ -51,7 +51,7 @@ export default function InventoryMovements({ sku, warehouseId = 0 }: { sku: stri
       </Stack>
       <DataTable label={`Movements of ${sku}`} rows={data.transactions} rowKey={(t) => t.id} empty="No movements yet." pageSize={25}
         columns={[
-          { id: 'createdAt', header: 'When', cell: (t) => <DateTime value={t.createdAt} /> },
+          { id: 'createdAt', header: 'When', cell: (t) => <DateTime value={t.createdAt} warehouseId={t.warehouseId} /> },
           { id: 'txnType', header: 'What', cell: (t) => (
             <span title={t.note ?? t.reasonCode ?? ''}>{TYPE_LABELS[t.txnType] ?? t.txnType}{t.reasonCode === 'OPENING_BALANCE' ? ' (opening)' : ''}</span>
           ) },

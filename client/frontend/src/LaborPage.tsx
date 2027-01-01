@@ -76,7 +76,7 @@ function LiveView({ warehouseId }: { warehouseId: number }) {
         </Typography>
       );
     } },
-    { id: 'clockedInAt', header: 'Clocked in', cell: (w) => formatTime(w.clockedInAt) },
+    { id: 'clockedInAt', header: 'Clocked in', cell: (w) => formatTime(w.clockedInAt, warehouseId) },
     { id: 'tasks', header: 'Tasks today', numeric: true, sortable: true, sortValue: (w) => w.today.tasks, cell: (w) => w.today.tasks },
     { id: 'performance', header: 'Performance today', sortable: true, sortValue: (w) => w.today.performance ?? -1, cell: (w) => <PerformanceBar value={w.today.performance} /> },
     { id: 'utilization', header: 'Utilization', numeric: true, cell: (w) => pct(w.today.utilization) },

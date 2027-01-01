@@ -4,7 +4,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import dayjs from 'dayjs';
 import { api, errorMessage } from './service';
 import { parseLoadCsv, ReceiveRow, ShipRow } from './loadCsv';
-import { localeSettings } from './locale';
+import { timeZoneFor } from './locale';
 import { addDays, localToday, zonedToUtc } from './zonedTime';
 import { DateTimeField, ErrorAlert, FormDialog, SelectField, WarehouseSelect, useNotify } from './ui';
 
@@ -26,9 +26,12 @@ export default function CreateLoadModal({ show, onClose }: CreateLoadModalProps)
   const [type, setType] = useState<'RECEIVING' | 'SHIPPING'>('RECEIVING');
   const [warehouseId, setWarehouseId] = useState<number | null>(null);
   const [reference, setReference] = useState('');
-  // Tomorrow at 9:00 on the warehouse's clock.
-  const tomorrowAtNine = () => { const tz = localeSettings().timeZone; return zonedToUtc(addDays(localToday(tz), 1), '09:00', tz); };
-  const [expected, setExpected] = useState<string | null>(tomorrowAtNine);
+  // Tomorrow at 9:00 on the warehouse's clock (its own zone where it has one, KI-52).
+  const tomorrowAtNine = (warehouse?: number | null) => { const tz = timeZoneFor(warehouse); return zonedToUtc(addDays(localToday(tz), 1), '09:00', tz); };
+  const [expected, setExpected] = useState<string | null>(() => tomorrowAtNine());
+  // Until the user sets the time, it follows the warehouse chosen.
+  const [expectedTouched, setExpectedTouched] = useState(false);
+  useEffect(() => { if (!expectedTouched) setExpected(tomorrowAtNine(warehouseId)); }, [warehouseId, expectedTouched]);
   const [receiveRows, setReceiveRows] = useState<ReceiveRow[]>([emptyReceiveRow()]);
   const [shipRows, setShipRows] = useState<ShipRow[]>([emptyShipRow()]);
   const [error, setError] = useState('');
@@ -110,7 +113,8 @@ export default function CreateLoadModal({ show, onClose }: CreateLoadModalProps)
             options={[{ value: 'RECEIVING', label: 'Receiving' }, { value: 'SHIPPING', label: 'Shipping' }]} />
           <WarehouseSelect value={warehouseId} onChange={setWarehouseId} pickFirst required size="medium" />
           <TextField label="Reference #" value={reference} onChange={(e) => setReference(e.target.value)} />
-          <DateTimeField label={type === 'RECEIVING' ? 'Expected arrival' : 'Departs'} value={expected} onChange={setExpected} required size="medium" />
+          <DateTimeField label={type === 'RECEIVING' ? 'Expected arrival' : 'Departs'} value={expected} onChange={(v) => { setExpected(v); setExpectedTouched(true); }} required size="medium"
+            timeZone={timeZoneFor(warehouseId)} />
         </Stack>
 
         <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>

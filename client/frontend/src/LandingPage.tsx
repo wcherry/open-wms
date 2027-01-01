@@ -53,7 +53,7 @@ export default function LandingPage({ user }: { user: AuthUser | null }) {
     { id: 'loadType', header: 'Direction', cell: (l) => (l.loadType === 'SHIPPING' ? 'Out' : 'In') },
     { id: 'status', header: 'Status', cell: (l) => <StatusChip status={l.status} kind="load" /> },
     { id: 'dockName', header: 'Dock', cell: (l) => l.dockName ?? '—' },
-    { id: 'expectedDelivery', header: 'Expected', cell: (l) => <DateTime value={l.expectedDelivery as unknown as string} /> },
+    { id: 'expectedDelivery', header: 'Expected', cell: (l) => <DateTime value={l.expectedDelivery as unknown as string} warehouseId={warehouseId || null} /> },
   ];
 
   return (

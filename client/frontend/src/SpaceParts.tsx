@@ -91,7 +91,7 @@ export function AbcReportView({ warehouses }: { warehouses: Warehouse[] }) {
         <Button startIcon={<DownloadIcon />} onClick={() => download(`/api/velocity?${q}&format=csv`, `abc-${warehouseId}.csv`).catch((e) => setError(errorMessage(e)))}>Download CSV</Button>
         {r && <Typography variant="body2" color="text.secondary">
           By {humanize(r.settings.basis)} over {r.settings.windowDays} days · A to {r.settings.aPct}%, B to {r.settings.bPct}%
-          {r.computedAt ? ` · computed ${formatDateTime(r.computedAt)}` : ' · not computed yet'}
+          {r.computedAt ? ` · computed ${formatDateTime(r.computedAt, r.warehouseId)}` : ' · not computed yet'}
         </Typography>}
       </Stack>
       {message && <Alert severity="success" onClose={() => setMessage('')}>{message}</Alert>}

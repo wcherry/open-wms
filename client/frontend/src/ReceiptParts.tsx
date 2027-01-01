@@ -218,7 +218,7 @@ export function ReceiptReportView({ loadId, onChanged }: { loadId: number, onCha
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
         Vendor: {report.vendorName ?? 'none'} · {report.emailNote?.startsWith('Not emailed') ? report.emailNote : <>
           {emailLabel[report.emailStatus] ?? report.emailStatus}
-          {report.sentTo ? ` to ${report.sentTo}` : ''}{report.sentAt ? <> <DateTime value={report.sentAt} /></> : ''}
+          {report.sentTo ? ` to ${report.sentTo}` : ''}{report.sentAt ? <> <DateTime value={report.sentAt} warehouseId={report.warehouseId} /></> : ''}
           {report.emailNote ? ` (${report.emailNote})` : ''}
         </>}
       </Typography>

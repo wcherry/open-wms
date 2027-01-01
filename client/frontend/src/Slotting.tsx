@@ -147,7 +147,7 @@ export default function SlottingPage() {
         <Paper sx={{ p: 2 }}>
           <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 2, flexWrap: 'wrap' }}>
             <TextField select size="small" label="Run" value={runId || ''} onChange={(e) => setRunId(Number(e.target.value))} sx={{ minWidth: 260 }}>
-              {(runs.data ?? []).map((x) => <MenuItem key={x.id} value={x.id}>#{x.id} · {formatDateTime(x.createdAt)} · {humanize(x.status)}</MenuItem>)}
+              {(runs.data ?? []).map((x) => <MenuItem key={x.id} value={x.id}>#{x.id} · {formatDateTime(x.createdAt, x.warehouseId)} · {humanize(x.status)}</MenuItem>)}
             </TextField>
             {r && <Typography variant="body2">
               {r.scope === 'ALL' ? 'All locations' : 'Pick faces'} · {r.moves} moves · saving {r.expectedSaving} · travel per pick {r.costBefore ?? '–'} → {r.costAfter ?? '–'}

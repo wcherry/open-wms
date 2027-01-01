@@ -110,9 +110,9 @@ function IssueDialog({ issue, workers, warehouseName, onClose }: {
           <KeyValueList columns={3} items={[
             { label: 'Warehouse', value: warehouseName(issue.warehouseId) },
             { label: 'Priority', value: humanizeTitle(issue.priority) },
-            { label: 'Reported', value: <DateTime value={issue.createdAt as unknown as string} /> },
+            { label: 'Reported', value: <DateTime value={issue.createdAt as unknown as string} warehouseId={issue.warehouseId} /> },
             { label: 'Assigned to', value: workerName(issue.assignedTo) },
-            { label: 'Resolved', value: issue.resolvedAt ? <DateTime value={issue.resolvedAt as unknown as string} /> : null },
+            { label: 'Resolved', value: issue.resolvedAt ? <DateTime value={issue.resolvedAt as unknown as string} warehouseId={issue.warehouseId} /> : null },
             { label: 'Resolved by', value: workerName(issue.resolvedBy) },
           ]} />
           {issue.resolvedNotes && <Typography>Resolution: {issue.resolvedNotes}</Typography>}
@@ -167,7 +167,7 @@ export default function MaintenancePage() {
   };
   const columns: Column<MaintenanceIssue>[] = [
     { id: 'id', header: 'Issue', numeric: true, sortable: true },
-    { id: 'createdAt', header: 'Reported', sortable: true, sortValue: (i) => String(i.createdAt ?? ''), cell: (i) => <DateTime value={i.createdAt as unknown as string} /> },
+    { id: 'createdAt', header: 'Reported', sortable: true, sortValue: (i) => String(i.createdAt ?? ''), cell: (i) => <DateTime value={i.createdAt as unknown as string} warehouseId={i.warehouseId} /> },
     { id: 'warehouseId', header: 'Warehouse', cell: (i) => warehouseName(i.warehouseId) },
     { id: 'issueType', header: 'Type', sortable: true, cell: (i) => humanizeTitle(i.issueType) },
     { id: 'priority', header: 'Priority', sortable: true, sortValue: (i) => PRIORITIES.indexOf(i.priority as typeof PRIORITIES[number]), cell: (i) => humanizeTitle(i.priority) },

@@ -41,7 +41,7 @@ pub struct BomLine {
 pub struct Bom {
     pub id: i64,
     pub kit_sku: String,
-    pub effective_from: chrono::NaiveDateTime,
+    pub effective_from: chrono::DateTime<chrono::Utc>,
     pub lines: Vec<BomLine>,
 }
 
@@ -65,7 +65,7 @@ pub async fn current_bom(conn: &mut SqliteConnection, kit_sku: &str) -> FlowResu
     .fetch_optional(&mut *conn)
     .await?
     .ok_or_else(|| FlowError::NotFound(format!("A bill of materials for {}", kit_sku.trim())))?;
-    Ok(Bom { id, kit_sku: kit_sku.trim().to_string(), effective_from, lines: bom_lines(&mut *conn, id).await? })
+    Ok(Bom { id, kit_sku: kit_sku.trim().to_string(), effective_from: effective_from.and_utc(), lines: bom_lines(&mut *conn, id).await? })
 }
 
 async fn item_exists(conn: &mut SqliteConnection, sku: &str) -> FlowResult<bool> {
@@ -139,10 +139,10 @@ pub struct KitWorkOrder {
     pub assembly_scan_code: String,
     pub source_lot_id: Option<i64>,
     pub result_lot_id: Option<i64>,
-    pub due_at: Option<chrono::NaiveDateTime>,
+    pub due_at: Option<chrono::DateTime<chrono::Utc>>,
     pub note: Option<String>,
-    pub created_at: Option<chrono::NaiveDateTime>,
-    pub finished_at: Option<chrono::NaiveDateTime>,
+    pub created_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub finished_at: Option<chrono::DateTime<chrono::Utc>>,
     /// Its MOVE tasks not yet done
     pub tasks_open: i64,
     pub tasks_done: i64,

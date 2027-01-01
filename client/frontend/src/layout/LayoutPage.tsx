@@ -344,7 +344,7 @@ export default function LayoutPage() {
               setChosen(id);
             }}>
             {versions.data.map((v) => (
-              <MenuItem key={v.id} value={v.id}>Version {v.version} · {v.status.toLowerCase()}{v.publishedAt ? ` · ${formatDateTime(v.publishedAt)}` : ''}</MenuItem>
+              <MenuItem key={v.id} value={v.id}>Version {v.version} · {v.status.toLowerCase()}{v.publishedAt ? ` · ${formatDateTime(v.publishedAt, v.warehouseId)}` : ''}</MenuItem>
             ))}
           </TextField>
         )}

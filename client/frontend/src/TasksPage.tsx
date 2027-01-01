@@ -31,7 +31,7 @@ export function age(iso?: string | null, now = Date.now()): string {
   return `${Math.floor(minutes / (24 * 60))} d`;
 }
 
-const due = (t: Task) => (t.dueAt ? formatDateTime(t.dueAt) : '');
+const due = (t: Task) => (t.dueAt ? formatDateTime(t.dueAt, t.warehouseId) : '');
 
 type Change = { path: string; body?: object; done: string };
 

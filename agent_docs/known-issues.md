@@ -95,7 +95,7 @@ Severity: **P1** breaks a user-facing flow · **P2** wrong data or a security we
 
 | # | Sev | Problem |
 |---|---|---|
-| 52 | P3 | Times are stored as UTC without a zone marker, and the web formats them in the global `time_zone`, not a warehouse's override. The mobile app formats in the device's zone. |
+| 52 | P3 | Times are stored as UTC without a zone marker, and the web formats them in the global `time_zone`, not a warehouse's override. The mobile app formats in the device's zone. **Fixed (2027-01-01):** the web shows each warehouse's records in its own zone (global zone where a record has no warehouse) and reads typed times on that warehouse's clock; the last API times sent without a zone marker (kit work orders, serials, platform tenants) now carry `Z`. The handheld keeps the device's zone, which is the warehouse's on its floor. |
 | 53 | P3 | Single sign-on checks the ID token's issuer, audience, expiry and nonce but not its signature (it comes straight from the token endpoint over TLS, which OpenID Connect allows). There is no JWKS check, no single logout, and the provider's discovery document is fetched on every sign-in. **Fixed (J3, design.md §24.2).** |
 | 54 | P3 | Tenants are fixed at startup (`TENANTS`); adding one needs a restart and there is no tenant admin API. Each tenant has its own pool of up to `MAX_DB_CONNECTIONS`. **Fixed (J6, design.md §24.6).** |
 | 55 | P3 | A role change applies at the user's next login: the role is in the token, which lasts up to `JWT_EXPIRED_IN` (12 h). Revoking access now means deactivating the user. **Fixed (J2, design.md §24.1).** |
