@@ -688,6 +688,10 @@ pub async fn create_task(conn: &mut SqliteConnection, kind: &str, dto: &MoveTask
         if loc.warehouse_id != warehouse_id {
             return Err(FlowError::Invalid(format!("{} is in another warehouse", loc.name)));
         }
+        // One someone asks for; a face's refill or a slotting leg checks for itself (KI-80)
+        if reference.0.is_none() && crate::quality::service::location_held(&mut *conn, to).await? {
+            return Err(FlowError::Invalid(format!("{} is on hold: nothing new goes there", loc.name)));
+        }
     }
     Ok(sqlx::query_scalar::<_, i64>(
         "INSERT INTO work_tasks (warehouse_id, kind, status, lot_id, pallet_id, qty, from_storage_id, to_storage_id, priority, ref_type, ref_id, note, created_by, updated_by)

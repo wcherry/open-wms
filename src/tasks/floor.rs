@@ -486,7 +486,8 @@ async fn last_place(conn: &mut SqliteConnection, user_id: i64) -> Result<(Option
 /// The best: most urgent priority; then late work, the latest first; then the kind in the
 /// worker's order; then the soonest due; then near where they last finished a task (the same
 /// region, then the shortest distance on the floor); then walk order. Held tasks, tasks the user
-/// skipped in the last `skip_minutes`, those outside their zones (or `zone`), counts not yet due
+/// skipped in the last `skip_minutes`, those outside their zones (or `zone`), moves to a location
+/// on hold (they wait for its release), counts not yet due
 /// and the open picks of CLUSTER waves (handed out by starting a cluster) are passed over.
 pub async fn next_task(
     conn: &mut SqliteConnection,
@@ -547,6 +548,8 @@ pub async fn next_task(
            AND (? IS NULL OR s.storage_region = ?)
            AND NOT (t.kind = 'COUNT' AND date(t.due_at, '-1 day') > date('now'))
            AND NOT EXISTS (SELECT 1 FROM waves w WHERE w.id = t.wave_id AND w.strategy = 'CLUSTER')
+           AND NOT (t.kind IN ('MOVE', 'REPLENISH') AND EXISTS (SELECT 1 FROM inventory_holds h JOIN storage_space d ON d.id = h.scope_id
+                WHERE h.scope_type = 'LOCATION' AND h.scope_id = t.to_storage_id AND h.status = 'ACTIVE' AND h.active AND COALESCE(d.space_type, '') <> 'QUARANTINE'))
            AND NOT EXISTS (SELECT 1 FROM work_task_events e WHERE e.task_id = COALESCE(t.group_id, t.id) AND e.user_id = ? AND e.event = 'SKIPPED'
                 AND e.at > datetime('now', '-' || ? || ' minutes'))
          ORDER BY t.priority,

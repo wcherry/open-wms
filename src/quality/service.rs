@@ -315,6 +315,18 @@ pub async fn place_in(conn: &mut SqliteConnection, dto: &HoldDto, qc_rule_id: Op
     .fetch_one(&mut *conn)
     .await?
     ;
+    // Putaways on their way to a location now on hold get another suggestion (KI-80)
+    if scope_type == scope::LOCATION {
+        query(
+            "UPDATE work_tasks SET to_storage_id = NULL, zone = NULLIF(zone, (SELECT storage_region FROM storage_space WHERE id = ?)), updated_by = ?, updated_at = CURRENT_TIMESTAMP
+             WHERE kind = 'PUTAWAY' AND active AND status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') AND to_storage_id = ?",
+        )
+        .bind(scope_id)
+        .bind(user_id)
+        .bind(scope_id)
+        .execute(&mut *conn)
+        .await?;
+    }
     let lots = covered(conn, id).await?;
     let cause = ledger::Cause::new(ledger::txn_type::HOLD, ledger::ref_type::HOLD, id, user_id).reason(&reason);
     let cause = match &note {
@@ -443,6 +455,19 @@ pub async fn refuse_held(conn: &mut SqliteConnection, lot_ids: &[i64], what: &st
         return Err(FlowError::Conflict(format!("Lot {lot} is on hold ({}){more}; held stock can't be {what}", reasons.join(", "))));
     }
     Ok(())
+}
+
+/// Whether a location takes no new stock because it is on hold itself (a quarantine location
+/// still does). The same rule as `receiving::service::unfit_reason`.
+pub async fn location_held(conn: &mut SqliteConnection, storage_id: i64) -> FlowResult<bool> {
+    Ok(query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM inventory_holds h JOIN storage_space s ON s.id = h.scope_id
+           WHERE h.scope_type = 'LOCATION' AND h.scope_id = ? AND h.status = 'ACTIVE' AND h.active AND COALESCE(s.space_type, '') <> ?)",
+    )
+    .bind(storage_id)
+    .bind(QUARANTINE)
+    .fetch_one(&mut *conn)
+    .await?)
 }
 
 /// The LOT, PALLET and LOCATION holds on these lots, as (lot, hold). Read it before stock changes
