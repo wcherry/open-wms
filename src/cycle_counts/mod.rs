@@ -89,7 +89,7 @@ pub async fn post_cycle_counts(
     request_body = SubmitCountDto,
     responses(
         (status = 200, body = CycleCountDetail, description = "The count as recorded"),
-        (status = 400, description = "Not pending, a lot missing or extra, or a negative count"),
+        (status = 400, description = "Not pending, a lot missing or extra, a negative count, or a serial-tracked lot that is off without the serials found"),
         (status = 403, description = "The caller is neither an admin nor a worker"),
         (status = 404, description = "No such count"),
     ),

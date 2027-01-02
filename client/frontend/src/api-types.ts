@@ -915,6 +915,9 @@ export interface CountedLotDto {
   // In `uom`, or the item's base unit
   countedQty: number;
   lotId: number;
+  // For items tracked by serial from receipt (FULL), when the count is off: the serials of
+  // the units found. Ignored when the count matches.
+  serials?: string[] | null;
   // The unit counted in (e.g. CS); absent means the base unit
   uom?: string | null;
 }
@@ -1087,6 +1090,13 @@ export interface CycleCountLine {
   lotScanCode?: string | null;
   name?: string | null;
   palletScanCode?: string | null;
+  // The item's serial tracking: NONE, OUTBOUND or FULL
+  serialTracking: string;
+  // The serials found, when given
+  serials: string[];
+  // How many serials the lot has in stock now. A FULL lot needs the serials found in it when
+  // it is counted over, or below this.
+  serialsOnHand: number;
   sku: string;
 }
 

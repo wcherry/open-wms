@@ -3078,24 +3078,30 @@ class CountedLotDto {
   /// In `uom`, or the item's base unit
   final int countedQty;
   final int lotId;
+  /// For items tracked by serial from receipt (FULL), when the count is off: the serials of
+  /// the units found. Ignored when the count matches.
+  final List<String>? serials;
   /// The unit counted in (e.g. CS); absent means the base unit
   final String? uom;
 
   const CountedLotDto({
     required this.countedQty,
     required this.lotId,
+    this.serials,
     this.uom,
   });
 
   factory CountedLotDto.fromJson(Map<String, dynamic> json) => CountedLotDto(
         countedQty: (json['countedQty'] as num).toInt(),
         lotId: (json['lotId'] as num).toInt(),
+        serials: json['serials'] == null ? null : (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
         uom: json['uom'] == null ? null : json['uom'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'countedQty': countedQty,
         'lotId': lotId,
+        if (serials != null) 'serials': serials,
         if (uom != null) 'uom': uom,
       };
 }
@@ -3652,6 +3658,13 @@ class CycleCountLine {
   final String? lotScanCode;
   final String? name;
   final String? palletScanCode;
+  /// The item's serial tracking: NONE, OUTBOUND or FULL
+  final String serialTracking;
+  /// The serials found, when given
+  final List<String> serials;
+  /// How many serials the lot has in stock now. A FULL lot needs the serials found in it when
+  /// it is counted over, or below this.
+  final int serialsOnHand;
   final String sku;
 
   const CycleCountLine({
@@ -3661,6 +3674,9 @@ class CycleCountLine {
     this.lotScanCode,
     this.name,
     this.palletScanCode,
+    required this.serialTracking,
+    required this.serials,
+    required this.serialsOnHand,
     required this.sku,
   });
 
@@ -3671,6 +3687,9 @@ class CycleCountLine {
         lotScanCode: json['lotScanCode'] == null ? null : json['lotScanCode'] as String,
         name: json['name'] == null ? null : json['name'] as String,
         palletScanCode: json['palletScanCode'] == null ? null : json['palletScanCode'] as String,
+        serialTracking: json['serialTracking'] as String,
+        serials: (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
+        serialsOnHand: (json['serialsOnHand'] as num).toInt(),
         sku: json['sku'] as String,
       );
 
@@ -3681,6 +3700,9 @@ class CycleCountLine {
         if (lotScanCode != null) 'lotScanCode': lotScanCode,
         if (name != null) 'name': name,
         if (palletScanCode != null) 'palletScanCode': palletScanCode,
+        'serialTracking': serialTracking,
+        'serials': serials,
+        'serialsOnHand': serialsOnHand,
         'sku': sku,
       };
 }

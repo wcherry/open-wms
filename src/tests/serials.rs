@@ -231,3 +231,78 @@ async fn a_unit_a_count_missed_is_added_back_by_its_serial() {
     call(&app, add(), &admin, StatusCode::CONFLICT).await;
     assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM serials WHERE lot_id = {lot} AND status = 'IN_STOCK'")).await, 10);
 }
+
+/// KI-85: a count that is off says which units it found, so accepting it corrects their serials.
+#[actix_web::test]
+async fn a_count_that_is_off_names_the_serials_found() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    call(&app, track(STRAWBERRIES, "FULL"), &admin, StatusCode::NO_CONTENT).await;
+    let lot = lot_on(&state, "DEMO-S-0001").await;
+    let storage = scalar(&state, &format!("SELECT storage_id FROM lots WHERE id = {lot}")).await;
+    sqlx::query("UPDATE lots SET item_qty = 10 WHERE id = ?").bind(lot).execute(&state.pool).await.unwrap();
+    call(&app, register(lot, units("A", 1, 10)), &admin, StatusCode::OK).await;
+
+    // Counts the lot as `qty` with these serials, everything else there as expected.
+    let count = async |qty: i64, serials: Vec<String>, expect: StatusCode| {
+        sqlx::query("UPDATE cycle_counts SET status = 'CANCELLED' WHERE status = 'PENDING'").execute(&state.pool).await.unwrap();
+        let made = call(&app, test::TestRequest::post().uri("/api/cycle-counts").set_json(json!({ "warehouseId": 1, "storageIds": [storage] })), &admin, StatusCode::OK).await;
+        let id = made["created"][0].as_i64().unwrap();
+        let detail = call(&app, test::TestRequest::get().uri(&format!("/api/cycle-counts/{id}")), &admin, StatusCode::OK).await;
+        let lines: Vec<Value> = detail["lines"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| if l["lotId"] == lot { json!({ "lotId": lot, "countedQty": qty, "serials": serials }) } else { json!({ "lotId": l["lotId"], "countedQty": l["expectedQty"] }) })
+            .collect();
+        (id, call(&app, test::TestRequest::put().uri(&format!("/api/cycle-counts/{id}")).set_json(json!({ "lines": lines })), &admin, expect).await)
+    };
+    let accept = async |id: i64| {
+        let ex = scalar(&state, &format!("SELECT id FROM exceptions WHERE code = 12 AND ref_id = {id}")).await;
+        call(&app, test::TestRequest::put().uri(&format!("/api/exceptions/{ex}")).set_json(json!({ "actionId": 120, "refId": id })), &admin, StatusCode::OK).await;
+    };
+    let in_stock = || scalar(&state, "SELECT COUNT(*) FROM serials WHERE status = 'IN_STOCK'");
+    let status = |serial: &'static str| scalar(&state, Box::leak(format!("SELECT COUNT(*) FROM serials WHERE serial = '{serial}' AND status = 'IN_STOCK'").into_boxed_str()));
+
+    // A count that matches needs none; one that is off does.
+    count(10, vec![], StatusCode::OK).await;
+    let (_, refused) = count(8, vec![], StatusCode::BAD_REQUEST).await;
+    assert!(refused["message"].as_str().unwrap().contains("scan the serials of the 8 units found"), "{refused}");
+    count(8, units("A", 1, 7), StatusCode::BAD_REQUEST).await;
+    count(8, units("A", 1, 9), StatusCode::BAD_REQUEST).await;
+    count(8, [units("A", 1, 7), vec!["NOPE".into()]].concat(), StatusCode::BAD_REQUEST).await;
+
+    // Short: the two not found leave stock once the count is accepted.
+    let (id, counted) = count(8, units("A", 3, 10), StatusCode::OK).await;
+    let line = counted["lines"].as_array().unwrap().iter().find(|l| l["lotId"] == lot).unwrap().clone();
+    assert_eq!((line["serialTracking"].as_str(), line["serialsOnHand"].as_i64(), line["serials"].as_array().map(Vec::len)), (Some("FULL"), Some(10), Some(8)));
+    assert_eq!(in_stock().await, 10);
+    accept(id).await;
+    assert_eq!((in_stock().await, status("A-001").await, status("A-002").await), (8, 0, 0));
+    let listed = call(&app, test::TestRequest::get().uri(&format!("/api/inventory/adjustments?lotId={lot}")), &admin, StatusCode::OK).await;
+    assert_eq!((listed[0]["reasonCode"].as_str(), listed[0]["serials"].clone()), (Some("COUNT_VARIANCE"), json!(["A-001", "A-002"])));
+
+    // Over: one found again and a new one.
+    count(10, units("A", 3, 10), StatusCode::BAD_REQUEST).await;
+    let (id, _) = count(10, [units("A", 2, 10), vec!["A-050".into()]].concat(), StatusCode::OK).await;
+    accept(id).await;
+    assert_eq!((in_stock().await, status("A-002").await, status("A-050").await), (10, 1, 1));
+
+    // A lot left with stale serials by an older count sorts them all out.
+    sqlx::query("UPDATE lots SET item_qty = 9 WHERE id = ?").bind(lot).execute(&state.pool).await.unwrap();
+    let (id, _) = count(8, units("A", 3, 10), StatusCode::OK).await;
+    accept(id).await;
+    assert_eq!(in_stock().await, 8);
+
+    // Units that have no serial yet can be the missing ones.
+    sqlx::query("UPDATE lots SET item_qty = 12 WHERE id = ?").bind(lot).execute(&state.pool).await.unwrap();
+    let (id, _) = count(9, vec![], StatusCode::OK).await;
+    accept(id).await;
+    assert_eq!(in_stock().await, 8);
+
+    // None found: nothing to scan.
+    let (id, _) = count(0, vec![], StatusCode::OK).await;
+    accept(id).await;
+    assert_eq!(in_stock().await, 0);
+}
