@@ -148,12 +148,12 @@ impl Adjustment {
     }
 }
 
-fn parse_serials(json: &str) -> Vec<String> {
+pub fn parse_serials(json: &str) -> Vec<String> {
     serde_json::from_str(json).unwrap_or_default()
 }
 
 /// Keeps the serials an adjustment changed with it.
-async fn save_serials(conn: &mut SqliteConnection, id: i64, serials: &[String]) -> FlowResult<()> {
+pub async fn save_serials(conn: &mut SqliteConnection, id: i64, serials: &[String]) -> FlowResult<()> {
     if !serials.is_empty() {
         query("UPDATE adjustments SET serials = ? WHERE id = ?").bind(serde_json::json!(serials).to_string()).bind(id).execute(&mut *conn).await?;
     }
@@ -476,7 +476,7 @@ pub async fn decide(app: &AppState, id: i64, approve: bool, dto: &DecisionDto, u
 
 /// Records a change already made by a cycle count or a disposal as a POSTED adjustment (no
 /// approval: resolving the exception was the decision). Returns its id. The serials of a lot
-/// with nothing left go with it; a count that finds a lot short can't say which are gone.
+/// with nothing left go with it; those of a lot only counted short are the count's to name.
 #[allow(clippy::too_many_arguments)]
 pub async fn record_posted(
     conn: &mut SqliteConnection,

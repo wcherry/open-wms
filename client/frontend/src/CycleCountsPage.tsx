@@ -75,6 +75,7 @@ function CountDialog({ countId, onClose }: { countId: number | null, onClose: (c
   const [counted, setCounted] = useState<Record<number, string>>({});
   const [units, setUnits] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState('');
+  const [serials, setSerials] = useState<Record<number, string>>({});
   const [error, setError] = useState<unknown>(null);
   const detail = useQuery({
     queryKey: ['cycle-count', countId],
@@ -82,7 +83,7 @@ function CountDialog({ countId, onClose }: { countId: number | null, onClose: (c
     queryFn: () => api<CycleCountDetail>('GET', `/api/cycle-counts/${countId}`),
   });
 
-  useEffect(() => { setCounted({}); setUnits({}); setNotes(''); setError(null); }, [countId]);
+  useEffect(() => { setCounted({}); setUnits({}); setSerials({}); setNotes(''); setError(null); }, [countId]);
 
   if (!countId) return null;
   const d = detail.data;
@@ -92,7 +93,10 @@ function CountDialog({ countId, onClose }: { countId: number | null, onClose: (c
   const submit = async () => {
     if (!d) return;
     const result = await api<CycleCountDetail>('PUT', `/api/cycle-counts/${d.id}`, {
-      lines: d.lines.map((l) => ({ lotId: l.lotId, countedQty: Number(counted[l.lotId]), uom: units[l.lotId] || undefined })),
+      lines: d.lines.map((l) => {
+        const found = (serials[l.lotId] ?? '').split(/[\s,]+/).filter(Boolean);
+        return { lotId: l.lotId, countedQty: Number(counted[l.lotId]), uom: units[l.lotId] || undefined, serials: found.length ? found : undefined };
+      }),
       notes: notes.trim() || undefined,
     });
     notify(result.variances ? `Counted; ${result.variances} variances raised as an exception` : 'Counted; everything matched');
@@ -126,6 +130,12 @@ function CountDialog({ countId, onClose }: { countId: number | null, onClose: (c
     ) : (
       <Typography component="span" sx={{ fontWeight: l.countedQty != null && l.countedQty !== l.expectedQty ? 700 : 400 }}>{l.countedQty ?? '—'}</Typography>
     )) },
+    // Only when something here is tracked from receipt: what was found says which units are gone.
+    ...(d?.lines.some((l) => l.serialTracking === 'FULL') ? [{ id: 'serials', header: 'Serials found', cell: (l: Line) => (
+      l.serialTracking !== 'FULL' ? '' : !pending ? l.serials.join(', ') : (
+        <TextField size="small" multiline maxRows={4} placeholder="Needed if the count is off" value={serials[l.lotId] ?? ''}
+          slotProps={{ htmlInput: { 'aria-label': `Serials found in lot ${l.lotId}` } }} onChange={(e) => setSerials({ ...serials, [l.lotId]: e.target.value })} />
+      )) }] : []),
   ];
 
   const body = (

@@ -77,6 +77,47 @@ void main() {
     expect(sent.last, 'PUT /api/cycle-counts/3');
   });
 
+  testWidgets('A serial-tracked lot whose count is off asks for the serials found (KI-85)', (tester) async {
+    Object? body;
+    final client = MockClient((request) async {
+      if (request.method == 'GET') {
+        return json({...count, 'lines': [
+          {'lotId': 30, 'sku': 'S-1', 'expectedQty': 3, 'serialTracking': 'FULL', 'serialsOnHand': 3},
+          {'lotId': 31, 'sku': 'S-2', 'expectedQty': 5, 'serialTracking': 'NONE', 'serialsOnHand': 0},
+        ]});
+      }
+      body = jsonDecode(request.body);
+      return json({});
+    });
+    final service = Service(DeviceSettings.inMemory(), client: client, queue: OfflineQueue.inMemory());
+    await tester.pumpWidget(MaterialApp(home: CountScreen(service: service, countId: 3)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('scanCountLocation')), 'LOC-1');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('serials-31')), findsNothing);
+    await tester.enterText(find.byKey(const Key('counted-30')), '2');
+    await tester.enterText(find.byKey(const Key('counted-31')), '4');
+    Future<void> submit() async {
+      await tester.ensureVisible(find.byKey(const Key('submitCount')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('submitCount')));
+      await tester.pumpAndSettle();
+    }
+
+    await submit();
+    expect(find.textContaining('scan the serials you found'), findsOneWidget);
+    expect(body, isNull);
+    await tester.enterText(find.byKey(const Key('serials-30')), 'A-1\nA-3\n');
+    await submit();
+    expect(body, {
+      'lines': [
+        {'lotId': 30, 'countedQty': 2, 'serials': ['A-1', 'A-3']},
+        {'lotId': 31, 'countedQty': 4},
+      ],
+    });
+  });
+
   testWidgets('Get next task opens a move on the move screen', (tester) async {
     final client = MockClient((request) async {
       if (request.url.path == '/api/mobile/tasks/next') {

@@ -21,15 +21,27 @@ class CountScreen extends StatefulWidget {
 }
 
 class _CountLot {
-  _CountLot(this.lotId, this.sku, this.name, this.lotScanCode, this.palletScanCode);
+  _CountLot(this.lotId, this.sku, this.name, this.lotScanCode, this.palletScanCode,
+      {required this.tracked, required this.expected, required this.serialsOnHand});
 
   final int lotId;
   final String sku;
   final String? name;
   final String? lotScanCode;
   final String? palletScanCode;
+
+  /// Tracked by serial from receipt (FULL)
+  final bool tracked;
+
+  /// Never shown: only to ask for the serials found when the count is off, offline too
+  final int expected;
+  final int serialsOnHand;
+  final TextEditingController serials = TextEditingController();
   final TextEditingController qty = TextEditingController();
   final FocusNode focus = FocusNode();
+
+  List<String> get found => serials.text.split(RegExp(r'[\s,]+')).where((s) => s.isNotEmpty).toList();
+  bool needsSerials(int n) => tracked && n > 0 && (n > expected || (n < expected && serialsOnHand > n));
 }
 
 class _CountScreenState extends State<CountScreen> {
@@ -55,6 +67,7 @@ class _CountScreenState extends State<CountScreen> {
   void dispose() {
     for (final l in lots) {
       l.qty.dispose();
+      l.serials.dispose();
       l.focus.dispose();
     }
     notes.dispose();
@@ -73,7 +86,8 @@ class _CountScreenState extends State<CountScreen> {
         locationScanCode = count['storageScanCode'] as String?;
         lots = [
           for (final l in (count['lines'] as List<dynamic>).cast<Map<String, dynamic>>())
-            _CountLot(l['lotId'] as int, l['sku'] as String, l['name'] as String?, l['lotScanCode'] as String?, l['palletScanCode'] as String?),
+            _CountLot(l['lotId'] as int, l['sku'] as String, l['name'] as String?, l['lotScanCode'] as String?, l['palletScanCode'] as String?,
+                tracked: l['serialTracking'] == 'FULL', expected: (l['expectedQty'] as num).toInt(), serialsOnHand: (l['serialsOnHand'] as num? ?? 0).toInt()),
         ];
       });
       if (widget.taskId != null) await widget.service.startTask(widget.taskId!);
@@ -116,13 +130,18 @@ class _CountScreenState extends State<CountScreen> {
         return;
       }
       counted[l.lotId] = n;
+      if (l.needsSerials(n) && l.found.isEmpty) {
+        setState(() => error = 'The count of ${l.sku}${l.lotScanCode == null ? '' : ' (lot ${l.lotScanCode})'} is off: check it, and scan the serials you found');
+        return;
+      }
     }
     setState(() {
       busy = true;
       error = null;
     });
     try {
-      final sent = await widget.service.submitCount(widget.countId, counted, notes: notes.text);
+      final sent = await widget.service.submitCount(widget.countId, counted,
+          notes: notes.text, serials: {for (final l in lots) if (l.found.isNotEmpty) l.lotId: l.found});
       setState(() {
         done = true;
         message = sent ? 'Count of $location sent' : 'Count saved offline; it will be sent when the network is back';
@@ -154,7 +173,7 @@ class _CountScreenState extends State<CountScreen> {
                   if (lots.isEmpty) const Text('Nothing should be stored here. Submit to confirm the location is empty.'),
                   if (lots.isNotEmpty) ScanField(key: const Key('scanCountLot'), label: 'Scan a lot or pallet to jump to it', onSubmitted: _scanLot, enabled: !busy),
                   const SizedBox(height: 8),
-                  for (final l in lots)
+                  for (final l in lots) ...[
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: TextField(
@@ -170,6 +189,20 @@ class _CountScreenState extends State<CountScreen> {
                         ),
                       ),
                     ),
+                    if (l.tracked)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: TextField(
+                          key: Key('serials-${l.lotId}'),
+                          controller: l.serials,
+                          enabled: !busy,
+                          minLines: 1,
+                          maxLines: 6,
+                          keyboardType: TextInputType.multiline,
+                          decoration: const InputDecoration(labelText: 'Serials found', helperText: 'Needed if the count is off', border: OutlineInputBorder()),
+                        ),
+                      ),
+                  ],
                   TextField(key: const Key('countNotes'), controller: notes, enabled: !busy, decoration: const InputDecoration(labelText: 'Notes (optional)')),
                   const SizedBox(height: 16),
                   FilledButton(key: const Key('submitCount'), onPressed: busy ? null : _submit, child: const Text('Submit count')),

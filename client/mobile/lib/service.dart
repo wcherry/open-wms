@@ -574,11 +574,12 @@ class Service {
   }
 
   /// Submits a count: every lot in the location with the quantity found. Returns false when it
-  /// was queued offline; the server checks it again when it arrives.
-  Future<bool> submitCount(int id, Map<int, int> counted, {String? notes}) async {
+  /// was queued offline; the server checks it again when it arrives. [serials]: those found in a
+  /// serial-tracked lot, by lot (design.md §16.8).
+  Future<bool> submitCount(int id, Map<int, int> counted, {String? notes, Map<int, List<String>> serials = const {}}) async {
     final answer = await sendOrQueue('PUT', '/api/cycle-counts/$id',
         body: {
-          'lines': [for (final e in counted.entries) {'lotId': e.key, 'countedQty': e.value}],
+          'lines': [for (final e in counted.entries) {'lotId': e.key, 'countedQty': e.value, 'serials': ?serials[e.key]}],
           if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
         },
         description: 'Count $id (${counted.length} lots)');

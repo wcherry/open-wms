@@ -55,6 +55,17 @@ pub struct CycleCountLine {
     pub expected_qty: i64,
     /// `None` until the count is submitted
     pub counted_qty: Option<i64>,
+    /// The item's serial tracking: NONE, OUTBOUND or FULL
+    pub serial_tracking: String,
+    /// How many serials the lot has in stock now. A FULL lot needs the serials found in it when
+    /// it is counted over, or below this.
+    pub serials_on_hand: i64,
+    /// The serials found, when given
+    #[sqlx(skip)]
+    pub serials: Vec<String>,
+    #[serde(skip)]
+    #[schema(ignore)]
+    pub serials_json: Option<String>,
 }
 
 /// A count with its lines.
@@ -95,6 +106,10 @@ pub struct CountedLotDto {
     /// The unit counted in (e.g. CS); absent means the base unit
     #[serde(default)]
     pub uom: Option<String>,
+    /// For items tracked by serial from receipt (FULL), when the count is off: the serials of
+    /// the units found. Ignored when the count matches.
+    #[serde(default)]
+    pub serials: Option<Vec<String>>,
 }
 
 /// A submitted count: every lot in the location, counted.
@@ -104,6 +119,10 @@ pub struct SubmitCountDto {
     pub lines: Vec<CountedLotDto>,
     pub notes: Option<String>,
 }
+
+/// A count line's serial columns, of lot `l` and item `i`.
+const LINE_SERIALS: &str = "COALESCE(i.serial_tracking, 'NONE') AS serial_tracking,
+            (SELECT COUNT(*) FROM serials s WHERE s.lot_id = l.id AND s.status IN ('IN_STOCK', 'RETURNED')) AS serials_on_hand";
 
 const COUNT_SELECT: &str = "SELECT cc.id, cc.warehouse_id, cc.storage_id, ss.name AS storage_name, ss.scan_code AS storage_scan_code,
         cc.scheduled_for, cc.status, cc.counted_by,
@@ -138,30 +157,34 @@ async fn find_count(id: i64, conn: &mut SqliteConnection) -> FlowResult<CycleCou
 
 /// The lots stored in a location now, as count lines.
 async fn current_lines(storage_id: i64, conn: &mut SqliteConnection) -> Result<Vec<CycleCountLine>, sqlx::Error> {
-    query_as("SELECT l.id AS lot_id, l.sku, i.name, p.scan_code AS pallet_scan_code, l.scan_code AS lot_scan_code,
-            l.item_qty AS expected_qty, NULL AS counted_qty
+    query_as(sqlx::AssertSqlSafe(format!("SELECT l.id AS lot_id, l.sku, i.name, p.scan_code AS pallet_scan_code, l.scan_code AS lot_scan_code,
+            l.item_qty AS expected_qty, NULL AS counted_qty, NULL AS serials_json, {LINE_SERIALS}
         FROM lots l
         LEFT JOIN items i ON i.sku = l.sku
         LEFT JOIN pallets p ON p.id = l.pallet_id
         WHERE l.storage_id = ? AND l.status = 'STORED' AND l.active
-        ORDER BY l.sku, l.id")
+        ORDER BY l.sku, l.id")))
         .bind(storage_id)
         .fetch_all(conn)
         .await
 }
 
 async fn saved_lines(count_id: i64, conn: &mut SqliteConnection) -> Result<Vec<CycleCountLine>, sqlx::Error> {
-    query_as("SELECT c.lot_id, c.sku, i.name, p.scan_code AS pallet_scan_code, l.scan_code AS lot_scan_code,
-            c.expected_qty, c.counted_qty
+    let mut lines: Vec<CycleCountLine> = query_as(sqlx::AssertSqlSafe(format!("SELECT c.lot_id, c.sku, i.name, p.scan_code AS pallet_scan_code, l.scan_code AS lot_scan_code,
+            c.expected_qty, c.counted_qty, c.serials AS serials_json, {LINE_SERIALS}
         FROM cycle_count_lines c
         LEFT JOIN lots l ON l.id = c.lot_id
         LEFT JOIN items i ON i.sku = c.sku
         LEFT JOIN pallets p ON p.id = l.pallet_id
         WHERE c.cycle_count_id = ?
-        ORDER BY c.sku, c.lot_id")
+        ORDER BY c.sku, c.lot_id")))
         .bind(count_id)
         .fetch_all(conn)
-        .await
+        .await?;
+    for l in &mut lines {
+        l.serials = l.serials_json.as_deref().map(crate::adjustments::service::parse_serials).unwrap_or_default();
+    }
+    Ok(lines)
 }
 
 /// A count with its lines: the lots there now while pending, else what was counted.
@@ -262,12 +285,16 @@ pub async fn submit_count(id: i64, dto: &SubmitCountDto, user: &AuthenticatedUse
             Some(l) => crate::inventory::uom::to_base(&mut trans, &line.sku, None, l.uom.as_deref(), l.counted_qty).await?.1,
             None => 0,
         };
-        query("INSERT INTO cycle_count_lines (cycle_count_id, lot_id, sku, expected_qty, counted_qty) VALUES (?, ?, ?, ?, ?)")
+        // Serials are only looked at when the count is off (design.md §16.8).
+        let found = sent.and_then(|l| l.serials.as_deref()).unwrap_or_default();
+        crate::serials::service::counted(&mut trans, line.lot_id, line.expected_qty, counted, found).await?;
+        query("INSERT INTO cycle_count_lines (cycle_count_id, lot_id, sku, expected_qty, counted_qty, serials) VALUES (?, ?, ?, ?, ?, ?)")
             .bind(id)
             .bind(line.lot_id)
             .bind(&line.sku)
             .bind(line.expected_qty)
             .bind(counted)
+            .bind((!found.is_empty()).then(|| serde_json::json!(found).to_string()))
             .execute(&mut *trans)
             .await?;
         if counted != line.expected_qty {
@@ -286,8 +313,9 @@ pub async fn submit_count(id: i64, dto: &SubmitCountDto, user: &AuthenticatedUse
     trans.commit().await?;
 
     if !variances.is_empty() {
-        let mut message = format!("Cycle count {id} of {} found differences: {}", count.storage_name, variances.join("; "));
-        message.truncate(250);
+        let message = format!("Cycle count {id} of {} found differences: {}", count.storage_name, variances.join("; "));
+        // By characters: it has arrows in it, which a byte limit could split.
+        let message: String = message.chars().take(250).collect();
         let ex = ExceptionDto::new(message, count.warehouse_id, ExceptionLevel::Warning, ExceptionCode::CycleCountVariance, id).created_by(user.user_id);
         add_unique_exception(ex, app_state).await?;
     }
@@ -344,7 +372,7 @@ pub async fn accept_count(id: i64, user: &AuthenticatedUser, pool: &SqlitePool) 
             .await?;
         if result.rows_affected() == 1 {
             // Every accepted variance is also an adjustment, so all variances are in one report.
-            crate::adjustments::service::record_posted(
+            let adjustment = crate::adjustments::service::record_posted(
                 &mut trans,
                 line.lot_id,
                 Some(count.storage_id),
@@ -356,6 +384,15 @@ pub async fn accept_count(id: i64, user: &AuthenticatedUser, pool: &SqlitePool) 
                 user.user_id,
             )
             .await?;
+            // The units gone take their serials out, and the extra ones bring theirs in.
+            if let Some(a) = adjustment.filter(|_| !line.serials.is_empty()) {
+                let (gone, extra) = crate::serials::service::counted(&mut trans, line.lot_id, line.expected_qty, counted, &line.serials).await?;
+                let reference = (ledger::ref_type::ADJUSTMENT, a);
+                crate::serials::service::take_out(&mut trans, &gone, "REMOVED", line.lot_id, reference, user.user_id).await?;
+                crate::serials::service::put_in(&mut trans, &extra, line.lot_id, reference, user.user_id).await?;
+                let changed: Vec<String> = gone.into_iter().map(|s| s.1).chain(extra).collect();
+                crate::adjustments::service::save_serials(&mut trans, a, &changed).await?;
+            }
         }
         corrected += result.rows_affected();
     }

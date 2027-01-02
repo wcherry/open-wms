@@ -225,6 +225,50 @@ pub async fn arriving(conn: &mut SqliteConnection, lot_id: i64, added: i64, befo
     Ok(named)
 }
 
+/// What a count of a lot changes: the serials gone from it and those extra in it, from the ones
+/// `found` there. A FULL lot counted short must account for every serial over the count, and one
+/// counted over for every extra unit. Nothing when the count matches.
+pub async fn counted(conn: &mut SqliteConnection, lot_id: i64, expected: i64, counted: i64, found: &[String]) -> FlowResult<(Vec<(i64, String)>, Vec<String>)> {
+    let sku: String = query_scalar("SELECT sku FROM lots WHERE id = ?").bind(lot_id).fetch_one(&mut *conn).await?;
+    if counted == expected || counted == 0 || tracking_of(&mut *conn, &sku).await? != tracking::FULL {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let found = clean(found)?;
+    let n = found.len() as i64;
+    let scan = || FlowError::Invalid(format!("The count of lot {lot_id} ({sku}) is off: scan the serials of the {counted} units found ({n} scanned)"));
+    let here: Vec<(i64, String)> = query_as("SELECT id, serial FROM serials WHERE lot_id = ? AND status IN ('IN_STOCK', 'RETURNED') ORDER BY serial")
+        .bind(lot_id)
+        .fetch_all(&mut *conn)
+        .await?;
+    let have = here.len() as i64;
+    if n > counted {
+        return Err(scan());
+    }
+    if counted < expected {
+        if n == 0 && have <= counted {
+            return Ok((Vec::new(), Vec::new()));
+        }
+        if let Some(s) = found.iter().find(|s| !here.iter().any(|h| h.1 == **s)) {
+            return Err(FlowError::Invalid(format!("Serial {s} isn't in stock in lot {lot_id}")));
+        }
+        let gone: Vec<(i64, String)> = here.into_iter().filter(|h| !found.contains(&h.1)).collect();
+        // Units without a serial may be the ones missing, or still there and not scannable.
+        if gone.len() as i64 > (expected - counted).max(have - counted) {
+            return Err(scan());
+        }
+        return Ok((gone, Vec::new()));
+    }
+    let added = counted - expected;
+    let (kept, mut extra): (Vec<String>, Vec<String>) = found.into_iter().partition(|s| here.iter().any(|h| h.1 == *s));
+    // Serials the lot kept when an earlier count found it short are some of the extra units.
+    let short = (added - extra.len() as i64).clamp(0, (have - expected).max(0));
+    extra.extend(kept.into_iter().take(short as usize));
+    if extra.len() as i64 != added {
+        return Err(scan());
+    }
+    Ok((Vec::new(), arriving(&mut *conn, lot_id, added, expected, &extra).await?))
+}
+
 /// Serials checked by [`arriving`] are IN_STOCK in the lot.
 pub async fn put_in(conn: &mut SqliteConnection, serials: &[String], lot_id: i64, reference: (&str, i64), user_id: i64) -> FlowResult<()> {
     for s in serials {
