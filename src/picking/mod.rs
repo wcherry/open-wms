@@ -11,7 +11,7 @@ use crate::auth::jwt_auth::AuthenticatedUser;
 use crate::common::{AppState, ServiceError};
 use crate::dto::CreateResponseDto;
 
-pub use service::{allocate_in, confirm_in, find_lines, Allocation, LoadLine, Pick, Shortage};
+pub use service::{allocate_in, confirm_in, find_lines, held_in, Allocation, LoadLine, Pick, Shortage};
 use service::*;
 
 /// Where a picked pick's stock goes back (KI-67).

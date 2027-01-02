@@ -330,7 +330,48 @@ pub async fn allocate_in(
     Ok(Allocation { picks, shortages })
 }
 
-/// The outbound pallet with this scan code on the load, created if it doesn't exist yet.
+/// What is physically in the pallet or tote with this scan code (any case), in any use of the
+/// code: "10 SKU for order N, ...", or None when it is empty. Stock packed in a carton has left it,
+/// though its lot stays on it until the load ships; shipped stock has too (KI-75).
+pub async fn held_in(conn: &mut SqliteConnection, scan_code: &str) -> FlowResult<Option<String>> {
+    let stock: Vec<(i64, String, Option<String>)> = query_as(
+        "SELECT SUM(s.qty), s.sku, s.order_number FROM (
+            SELECT l.sku,
+                l.item_qty - COALESCE((SELECT SUM(cc.qty) FROM carton_contents cc JOIN cartons c ON c.id = cc.carton_id
+                    WHERE cc.lot_id = l.id AND c.active AND c.status <> 'CANCELLED'), 0) AS qty,
+                (SELECT MIN(o.order_number) FROM picks p JOIN order_lines ol ON ol.id = p.order_line_id JOIN orders o ON o.id = ol.order_id
+                    WHERE p.picked_lot_id = l.id AND p.status = 'PICKED' AND p.active) AS order_number
+            FROM pallets pa JOIN pallet_tree_v t ON t.root_id = pa.id JOIN lots l ON l.pallet_id = t.pallet_id
+            WHERE UPPER(pa.scan_code) = UPPER(?) AND pa.active AND l.active AND l.item_qty > 0
+              AND l.status IN ('INCOMING', 'RECEIVED', 'STORED', 'PICKED', 'IN_TRANSIT')) s
+         WHERE s.qty > 0 GROUP BY s.sku, s.order_number ORDER BY s.sku, s.order_number",
+    )
+    .bind(scan_code.trim())
+    .fetch_all(&mut *conn)
+    .await?;
+    if stock.is_empty() {
+        return Ok(None);
+    }
+    let more = if stock.len() > 3 { format!(" and {} more", stock.len() - 3) } else { String::new() };
+    let what: Vec<String> = stock
+        .iter()
+        .take(3)
+        .map(|(qty, sku, order)| format!("{qty} {sku}{}", order.as_deref().map(|o| format!(" for order {o}")).unwrap_or_default()))
+        .collect();
+    Ok(Some(format!("{}{more}", what.join(", "))))
+}
+
+/// Whether a pick still to make goes into this tote of a picker's cluster.
+async fn is_cluster_tote(conn: &mut SqliteConnection, scan_code: &str) -> FlowResult<bool> {
+    Ok(query_scalar("SELECT EXISTS(SELECT 1 FROM work_tasks t JOIN picks p ON p.id = t.pick_id WHERE t.tote_scan_code = ? AND t.active AND p.status = 'PENDING' AND p.active)")
+        .bind(scan_code)
+        .fetch_one(&mut *conn)
+        .await?)
+}
+
+/// The outbound pallet with this scan code on the load, created if it doesn't exist yet. An empty
+/// cluster tote goes round again (KI-75): one never used joins the load, and one used before gets
+/// a new record, so what it carried stays with its earlier load.
 async fn outbound_pallet(load: &Load, scan_code: &str, user: &AuthenticatedUser, conn: &mut SqliteConnection) -> FlowResult<i64> {
     let scan_code = scan_code.trim();
     if scan_code.is_empty() {
@@ -342,8 +383,19 @@ async fn outbound_pallet(load: &Load, scan_code: &str, user: &AuthenticatedUser,
         .await?;
     match existing {
         Some(pallet) if pallet.load_id == load.id => Ok(pallet.id.unwrap_or_default()),
-        Some(_) => Err(FlowError::Conflict(format!("Pallet {scan_code} belongs to another load"))),
-        None => {
+        Some(pallet) if !is_cluster_tote(&mut *conn, scan_code).await? || held_in(&mut *conn, scan_code).await?.is_some() => {
+            Err(FlowError::Conflict(format!("Pallet {} belongs to another load", pallet.scan_code)))
+        }
+        Some(pallet) if pallet.load_id.is_none() && pallet.warehouse_id == Some(load.warehouse_id) && never_used(&mut *conn, pallet.id).await? => {
+            query("UPDATE pallets SET load_id = ?, parent_id = NULL, updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+                .bind(load.id)
+                .bind(user.user_id)
+                .bind(pallet.id)
+                .execute(&mut *conn)
+                .await?;
+            Ok(pallet.id.unwrap_or_default())
+        }
+        _ => {
             let pallet = Pallet {
                 id: None,
                 scan_code: scan_code.to_string(),
@@ -358,6 +410,11 @@ async fn outbound_pallet(load: &Load, scan_code: &str, user: &AuthenticatedUser,
             Ok(insert_pallet(user, &pallet, conn).await?)
         }
     }
+}
+
+/// Whether no lot was ever on a pallet.
+async fn never_used(conn: &mut SqliteConnection, pallet_id: Option<i64>) -> FlowResult<bool> {
+    Ok(query_scalar("SELECT NOT EXISTS(SELECT 1 FROM lots WHERE pallet_id = ?)").bind(pallet_id).fetch_one(&mut *conn).await?)
 }
 
 /// Confirms a pending pick onto the outbound pallet with `pallet_scan_code` (created on the

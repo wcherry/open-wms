@@ -711,7 +711,7 @@ pub struct Cluster {
 /// per tote: their tasks become the picker's, each with its tote. A tote already in use is a
 /// 409.
 pub async fn start_cluster(conn: &mut SqliteConnection, dto: &StartClusterDto, user_id: i64) -> FlowResult<Cluster> {
-    let totes: Vec<String> = dto.totes.iter().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect();
+    let totes: Vec<String> = dto.totes.iter().map(|t| crate::labels::service::lpn_from_scan(t)).filter(|t| !t.is_empty()).collect();
     if totes.is_empty() {
         return Err(FlowError::Invalid("Scan the totes on your cart".to_string()));
     }
@@ -722,13 +722,17 @@ pub async fn start_cluster(conn: &mut SqliteConnection, dto: &StartClusterDto, u
         }
         let in_use: Option<String> = query_scalar(
             "SELECT o.order_number FROM work_tasks wt JOIN orders o ON o.id = wt.order_id
-             WHERE wt.tote_scan_code = ? AND wt.active AND wt.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') LIMIT 1",
+             WHERE UPPER(wt.tote_scan_code) = UPPER(?) AND wt.active AND wt.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') LIMIT 1",
         )
         .bind(t)
         .fetch_optional(&mut *conn)
         .await?;
         if let Some(order) = in_use {
             return Err(FlowError::Conflict(format!("Tote {t} already holds order {order}")));
+        }
+        // Anything left in it would be packed with the order (KI-75).
+        if let Some(what) = crate::picking::held_in(&mut *conn, t).await? {
+            return Err(FlowError::Conflict(format!("Tote {t} isn't empty: it holds {what}. Empty it or take another")));
         }
     }
     let wave: Option<(i64, String, i64)> = query_as(

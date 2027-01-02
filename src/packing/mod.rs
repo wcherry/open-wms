@@ -82,7 +82,8 @@ pub async fn get_find_packable(web::Query(q): web::Query<HashMap<String, String>
         "SELECT DISTINCT o.id AS order_id, o.order_number, o.status, o.warehouse_id FROM orders o
          WHERE o.active AND o.status NOT IN ('SHIPPED', 'CANCELLED') AND (o.order_number = ?1 OR o.id IN (
             SELECT ol.order_id FROM picks p JOIN order_lines ol ON ol.id = p.order_line_id JOIN pallets pa ON pa.id = p.pallet_id
-            WHERE p.status = 'PICKED' AND p.active AND pa.scan_code = ?1))
+            -- A tote goes round again: only its latest use (KI-75)
+            WHERE p.status = 'PICKED' AND p.active AND pa.id = (SELECT MAX(id) FROM pallets WHERE scan_code = ?1 AND active)))
          ORDER BY o.priority, o.requested_ship_date, o.id LIMIT 50",
     )
     .bind(&scan)

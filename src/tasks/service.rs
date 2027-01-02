@@ -257,6 +257,20 @@ fn same(a: &str, b: &str) -> bool {
     a.trim().eq_ignore_ascii_case(b.trim())
 }
 
+/// Where a pick goes: the scanned pallet, or for a CLUSTER task its order's tote, which must be
+/// the one scanned.
+fn destination(task: &PickTask, scan: &str) -> FlowResult<String> {
+    let scan = crate::labels::service::lpn_from_scan(scan);
+    match &task.tote_scan_code {
+        Some(tote) if !same(tote, &scan) => Err(FlowError::Invalid(format!(
+            "Wrong tote: you scanned {scan}; put order {}'s pick in tote {tote}",
+            task.order_number.clone().unwrap_or_default()
+        ))),
+        Some(tote) => Ok(tote.clone()),
+        None => Ok(scan),
+    }
+}
+
 /// Checks the location and item scans against the task.
 async fn check_scans(conn: &mut SqliteConnection, task: &PickTask, location_scan: &str, item_scan: &str) -> FlowResult<()> {
     let expected = task.storage_scan_code.as_deref().or(task.pallet_scan_code.as_deref()).unwrap_or_default();
@@ -299,13 +313,7 @@ async fn check_scans(conn: &mut SqliteConnection, task: &PickTask, location_scan
 pub async fn confirm(conn: &mut SqliteConnection, id: i64, dto: &ConfirmTaskDto, user: &AuthenticatedUser) -> FlowResult<(PickTask, Vec<Pick>)> {
     let task = live_task(conn, id, user).await?;
     check_scans(conn, &task, &dto.location_scan, &dto.item_scan).await?;
-    if let Some(tote) = task.tote_scan_code.as_deref().filter(|tote| !same(tote, &dto.to_scan_code)) {
-        return Err(FlowError::Invalid(format!(
-            "Wrong tote: you scanned {}; put order {}'s pick in tote {tote}",
-            dto.to_scan_code.trim(),
-            task.order_number.clone().unwrap_or_default()
-        )));
-    }
+    let to = destination(&task, &dto.to_scan_code)?;
     let members: Vec<i64> = match task.group_id {
         Some(group) => query_scalar("SELECT id FROM work_tasks WHERE group_id = ? AND active AND status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') ORDER BY id")
             .bind(group)
@@ -327,7 +335,7 @@ pub async fn confirm(conn: &mut SqliteConnection, id: i64, dto: &ConfirmTaskDto,
             .bind(member)
             .execute(&mut *conn)
             .await?;
-        picks.push(crate::picking::confirm_in(conn, t.load_id, t.pick_id, &dto.to_scan_code, &mut serials, user).await?);
+        picks.push(crate::picking::confirm_in(conn, t.load_id, t.pick_id, &to, &mut serials, user).await?);
     }
     crate::serials::service::refuse_leftovers(&serials)?;
     Ok((find_task(conn, id).await?, picks))
@@ -388,6 +396,10 @@ pub async fn short(conn: &mut SqliteConnection, id: i64, dto: &ShortTaskDto, use
     if dto.qty > 0 && to_scan.is_none() {
         return Err(FlowError::Invalid("Scan the pallet or tote the found quantity goes onto".to_string()));
     }
+    let to = match to_scan.filter(|_| dto.qty > 0) {
+        Some(scan) => destination(&task, scan)?,
+        None => String::new(),
+    };
     // The item isn't checked: there may be nothing there to scan.
     let expected = task.storage_scan_code.as_deref().or(task.pallet_scan_code.as_deref()).unwrap_or_default();
     if !same(&dto.location_scan, expected) {
@@ -413,7 +425,7 @@ pub async fn short(conn: &mut SqliteConnection, id: i64, dto: &ShortTaskDto, use
             .execute(&mut *conn)
             .await?;
         let mut serials = dto.serials.clone();
-        crate::picking::confirm_in(conn, task.load_id, task.pick_id, to_scan.unwrap_or_default(), &mut serials, user).await?;
+        crate::picking::confirm_in(conn, task.load_id, task.pick_id, &to, &mut serials, user).await?;
         crate::serials::service::refuse_leftovers(&serials)?;
     } else {
         query("UPDATE picks SET status = 'CANCELLED', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
