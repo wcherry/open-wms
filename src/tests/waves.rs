@@ -249,6 +249,69 @@ async fn a_cluster_picker_takes_orders_into_totes() {
 }
 
 #[actix_web::test]
+async fn a_cluster_tote_must_be_empty_and_can_be_used_again() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let picker = login_user(&app).await;
+    let s = planned(&state, &app, &admin, &[("C-1", 10), ("C-2", 15), ("C-3", 5)]).await;
+    let cluster = |totes: Value| test::TestRequest::post().uri("/api/tasks/cluster").set_json(json!({ "warehouseId": 1, "totes": totes }));
+    released(&app, &admin, "CLUSTER", &s.orders[..1]).await;
+
+    // Stored stock in it: the code is a pallet's, or a tote's put away with leftovers.
+    let refused = call(&app, cluster(json!(["DEMO-S-0001"])), &picker, StatusCode::CONFLICT).await;
+    assert!(refused["message"].as_str().unwrap().contains("isn't empty: it holds 50 1000-1000-01"), "{refused}");
+
+    // Picked, its tasks done: the order's stock is still in the tote until it is packed.
+    call(&app, cluster(json!(["T-1"])), &picker, StatusCode::OK).await;
+    let t = call(&app, next(""), &picker, StatusCode::OK).await["taskId"].as_i64().unwrap();
+    call(&app, confirm(t, &s.location, "LOT-SOON", "T-1", None), &picker, StatusCode::OK).await;
+    released(&app, &admin, "CLUSTER", &s.orders[1..2]).await;
+    for code in ["T-1", "t-1"] {
+        let refused = call(&app, cluster(json!([code])), &picker, StatusCode::CONFLICT).await;
+        assert!(refused["message"].as_str().unwrap().contains("10 1000-1000-01 for order C-1"), "{refused}");
+    }
+
+    // Packed into a carton, the tote is empty.
+    let order = s.orders[0];
+    let carton = call(&app, test::TestRequest::post().uri("/api/cartons").set_json(json!({ "orderId": order })), &picker, StatusCode::OK).await["id"].as_i64().unwrap();
+    let pack = |qty: i64| test::TestRequest::put().uri(&format!("/api/cartons/{carton}/items")).set_json(json!({ "scan": STRAWBERRIES, "qty": qty }));
+    call(&app, pack(4), &picker, StatusCode::OK).await;
+    let refused = call(&app, cluster(json!(["T-1"])), &picker, StatusCode::CONFLICT).await;
+    assert!(refused["message"].as_str().unwrap().contains("holds 6 1000-1000-01"), "{refused}");
+    call(&app, pack(6), &picker, StatusCode::OK).await;
+
+    // It goes round again, for another load: its first trip's record stays with the first load.
+    let second = scalar(&state, "INSERT INTO loads (load_type, status, warehouse_id, reference_number, expected_delivery)
+         SELECT load_type, status, warehouse_id, 'SECOND', expected_delivery FROM loads WHERE reference_number = 'DEMO-SHIP-1' RETURNING id").await;
+    sqlx::query("UPDATE load_lines SET load_id = ?1 WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = ?2)").bind(second).bind(s.orders[1]).execute(&state.pool).await.unwrap();
+    sqlx::query("UPDATE work_tasks SET load_id = ?1 WHERE order_id = ?2").bind(second).bind(s.orders[1]).execute(&state.pool).await.unwrap();
+    sqlx::query("UPDATE picks SET load_id = ?1 WHERE order_line_id IN (SELECT id FROM order_lines WHERE order_id = ?2)").bind(second).bind(s.orders[1]).execute(&state.pool).await.unwrap();
+    call(&app, cluster(json!(["T-1"])), &picker, StatusCode::OK).await;
+    let t = call(&app, next(""), &picker, StatusCode::OK).await["taskId"].as_i64().unwrap();
+    call(&app, confirm(t, &s.location, "LOT-SOON", "T-1", None), &picker, StatusCode::OK).await;
+    let uses: Vec<i64> = sqlx::query_scalar("SELECT load_id FROM pallets WHERE scan_code = 'T-1' ORDER BY id").fetch_all(&state.pool).await.unwrap();
+    assert_eq!(uses, vec![s.load, second]);
+    // At the packing station its scan finds what is in it now.
+    let found = call(&app, test::TestRequest::get().uri("/api/packing/find?scan=T-1"), &picker, StatusCode::OK).await;
+    let found: Vec<&str> = found.as_array().unwrap().iter().map(|o| o["orderNumber"].as_str().unwrap()).collect();
+    assert_eq!(found, vec!["C-2"]);
+
+    // A new tote registered in Containers is taken as it is.
+    let made = call(&app, test::TestRequest::post().uri("/api/containers").set_json(json!({ "warehouseId": 1, "containerType": "TOTE" })), &picker, StatusCode::OK).await;
+    let (id, lpn) = (made[0]["id"].as_i64().unwrap(), made[0]["lpn"].as_str().unwrap().to_string());
+    released(&app, &admin, "CLUSTER", &s.orders[2..]).await;
+    call(&app, cluster(json!([lpn])), &picker, StatusCode::OK).await;
+    let t = call(&app, next(""), &picker, StatusCode::OK).await["taskId"].as_i64().unwrap();
+    // A short pick's found stock goes into the order's tote too, not another.
+    let short = |to: &str| test::TestRequest::put().uri(&format!("/api/tasks/{t}/short")).set_json(json!({ "qty": 3, "reason": "Damaged", "locationScan": s.location, "toScanCode": to }));
+    let refused = call(&app, short("T-1"), &picker, StatusCode::BAD_REQUEST).await;
+    assert!(refused["message"].as_str().unwrap().contains("Wrong tote"), "{refused}");
+    call(&app, short(&lpn), &picker, StatusCode::OK).await;
+    assert_eq!(scalar(&state, &format!("SELECT load_id FROM pallets WHERE id = {id}")).await, s.load);
+}
+
+#[actix_web::test]
 async fn a_zone_picker_only_claims_tasks_in_their_zone() {
     let state = test_state().await;
     let app = test_app(&state).await;
