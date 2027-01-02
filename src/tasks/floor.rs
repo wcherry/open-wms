@@ -281,7 +281,7 @@ pub struct Task {
     pub group_id: Option<i64>,
     /// CLUSTER: the tote this pick goes into
     pub tote_scan_code: Option<String>,
-    /// PICK_FACE (replenishment) or KIT_WORK_ORDER
+    /// PICK_FACE (replenishment), KIT_WORK_ORDER or CROSS_DOCK (clearing a lane)
     pub ref_type: Option<String>,
     pub ref_id: Option<i64>,
     pub note: Option<String>,

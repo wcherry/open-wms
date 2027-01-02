@@ -248,7 +248,9 @@ pub async fn allocate_in(
                 l.item_qty - COALESCE((SELECT SUM(p.qty) FROM picks p WHERE p.lot_id = l.id AND p.status = 'PENDING'), 0)
                     -- Being moved by a live move, replenish or kit task (design.md §16.5)
                     - COALESCE((SELECT SUM(COALESCE(t.qty, l.item_qty)) FROM work_tasks t WHERE t.lot_id = l.id AND t.kind IN ('MOVE', 'REPLENISH')
-                        AND t.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') AND t.active), 0)
+                        AND t.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') AND t.active
+                        -- Clearing a cross-dock lane yields until someone starts on it (§17.8)
+                        AND NOT (t.status = 'OPEN' AND COALESCE(t.ref_type, '') = 'CROSS_DOCK')), 0)
                     -- On a pallet a live move takes whole: all of it (KI-81)
                     - CASE WHEN EXISTS (SELECT 1 FROM work_tasks t WHERE t.lot_id IS NULL AND t.pallet_id IS NOT NULL AND t.kind = 'MOVE'
                         AND t.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS') AND t.active

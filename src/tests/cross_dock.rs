@@ -188,3 +188,75 @@ async fn a_cold_item_is_never_cross_docked_to_a_warm_or_small_lane() {
     let done = call(&app, to("XD-1"), &admin, StatusCode::OK).await;
     assert_eq!(done["plan"]["lane"]["scanCode"], "XD-1", "{done}");
 }
+
+/// KI-77: a cancelled cross-dock pick's stock is sent to storage, unless an order takes it first.
+#[actix_web::test]
+async fn stock_a_cancelled_pick_leaves_in_the_lane_is_put_away() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let pallet = setup(&state, &app, &admin, 10, 2, true).await;
+    let done = call(&app, cross_dock(pallet), &admin, StatusCode::OK).await;
+    let pick = done["pickIds"][0].as_i64().unwrap();
+    let load = scalar(&state, "SELECT id FROM loads WHERE reference_number = 'DEMO-SHIP-1'").await;
+    let lot = scalar(&state, &format!("SELECT lot_id FROM picks WHERE id = {pick}")).await;
+    // Make the lane lot the only stock, so allocation must use it.
+    sqlx::query("UPDATE lots SET active = false WHERE sku = ? AND id <> ? AND status <> 'INCOMING'").bind(STRAWBERRIES).bind(lot).execute(&state.pool).await.unwrap();
+    let live = || text(&state, "SELECT COALESCE(GROUP_CONCAT(status || ' ' || qty), 'none') FROM work_tasks WHERE ref_type = 'CROSS_DOCK' AND status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS')");
+    let cancel = |pick: i64| test::TestRequest::delete().uri(&format!("/api/loads/{load}/picks/{pick}"));
+    assert_eq!(live().await, "none");
+
+    call(&app, cancel(pick), &admin, StatusCode::OK).await;
+    assert_eq!(live().await, "OPEN 10");
+
+    // Still open, it yields: allocating takes the stock back, and the task closes.
+    let allocate = || test::TestRequest::post().uri(&format!("/api/loads/{load}/picks"));
+    let again = call(&app, allocate(), &admin, StatusCode::OK).await;
+    assert_eq!((again["picks"][0]["lotId"].as_i64(), again["picks"][0]["qty"].as_i64()), (Some(lot), Some(10)), "{again}");
+    assert_eq!(live().await, "none");
+
+    // Cancelled again: a new task. One a person cancels isn't made again.
+    call(&app, cancel(again["picks"][0]["id"].as_i64().unwrap()), &admin, StatusCode::OK).await;
+    let task = scalar(&state, "SELECT id FROM work_tasks WHERE ref_type = 'CROSS_DOCK' AND status = 'OPEN'").await;
+    call(&app, test::TestRequest::put().uri(&format!("/api/tasks/{task}/cancel")), &admin, StatusCode::OK).await;
+    let list = || test::TestRequest::get().uri("/api/tasks?warehouseId=1");
+    call(&app, list(), &admin, StatusCode::OK).await;
+    assert_eq!(live().await, "none");
+
+    // Part taken by an order: the task is for the rest.
+    let third = call(&app, allocate(), &admin, StatusCode::OK).await["picks"][0]["id"].as_i64().unwrap();
+    call(&app, cancel(third), &admin, StatusCode::OK).await;
+    sqlx::query("UPDATE load_lines SET qty = 4 WHERE load_id = ? AND active").bind(load).execute(&state.pool).await.unwrap();
+    call(&app, allocate(), &admin, StatusCode::OK).await;
+    assert_eq!(live().await, "OPEN 6");
+
+    // Part moved by hand, without the task: it shrinks at once.
+    let by_hand = json!({ "lotId": lot, "qty": 2, "toStorageScanCode": "123-123-123" });
+    call(&app, test::TestRequest::post().uri("/api/inventory/moves").set_json(by_hand), &admin, StatusCode::OK).await;
+    assert_eq!(live().await, "OPEN 4");
+
+    // The worker takes the rest where it fits.
+    let task = scalar(&state, "SELECT id FROM work_tasks WHERE ref_type = 'CROSS_DOCK' AND status = 'OPEN'").await;
+    call(&app, test::TestRequest::put().uri(&format!("/api/tasks/{task}/confirm")).set_json(json!({ "toStorageScanCode": "123-123-123" })), &admin, StatusCode::OK).await;
+    assert_eq!(live().await, "none");
+    assert_eq!(text(&state, &format!("SELECT (SELECT item_qty FROM lots WHERE id = {lot}) || ' ' || (SELECT COUNT(*) FROM lots l JOIN storage_space s ON s.id = l.storage_id WHERE s.scan_code = '123-123-123' AND l.item_qty = 4 AND l.active)")).await, "4 1");
+}
+
+/// Cancelling the load clears the lane too; a short pick's missing units aren't sent anywhere.
+#[actix_web::test]
+async fn a_cancelled_load_clears_its_lane_but_missing_units_are_not_moved() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let pallet = setup(&state, &app, &admin, 10, 2, true).await;
+    let pick = call(&app, cross_dock(pallet), &admin, StatusCode::OK).await["pickIds"][0].as_i64().unwrap();
+    let load = scalar(&state, "SELECT id FROM loads WHERE reference_number = 'DEMO-SHIP-1'").await;
+    let task = scalar(&state, &format!("SELECT id FROM work_tasks WHERE pick_id = {pick}")).await;
+    let lane_tasks = || scalar(&state, "SELECT COUNT(*) FROM work_tasks WHERE ref_type = 'CROSS_DOCK' AND status = 'OPEN'");
+    call(&app, test::TestRequest::put().uri(&format!("/api/tasks/{task}/short")).set_json(json!({ "qty": 0, "reason": "Gone", "locationScan": "XD-1" })), &admin, StatusCode::OK).await;
+    assert_eq!(lane_tasks().await, 0);
+    // Counted since, and all there.
+    sqlx::query("INSERT INTO cycle_counts (warehouse_id, storage_id, scheduled_for, status, counted_at) SELECT 1, id, '2027-01-02', 'COUNTED', CURRENT_TIMESTAMP FROM storage_space WHERE scan_code = 'XD-1'").execute(&state.pool).await.unwrap();
+    call(&app, test::TestRequest::put().uri(&format!("/api/loads/{load}/status")).set_json(json!({ "status": "CANCELLED" })), &admin, StatusCode::OK).await;
+    assert_eq!(lane_tasks().await, 1);
+}

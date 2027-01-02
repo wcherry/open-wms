@@ -69,6 +69,8 @@ pub async fn sync_pick_tasks(conn: &mut SqliteConnection, user_id: i64) -> Resul
     )
     .execute(&mut *conn)
     .await?;
+    // Cross-docked stock a cancelled pick left in its lane (design.md §17.8)
+    crate::receiving::cross_dock::clear_lanes(conn, user_id).await?;
     crate::waves::service::refresh_waves(conn).await?;
     Ok(())
 }

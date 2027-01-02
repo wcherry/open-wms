@@ -165,7 +165,7 @@ async fn source_lots(conn: &mut SqliteConnection, source: Source) -> FlowResult<
 
 /// How much of a lot is taken: pending picks and live move or replenish tasks (except `task_id`),
 /// all of it while a live move takes its pallet whole (KI-81), and what live kit work orders at
-/// its location need (KI-86).
+/// its location need (KI-86). An open task clearing a cross-dock lane takes nothing: it yields.
 pub async fn reserved_qty(conn: &mut SqliteConnection, lot_id: i64, task_id: Option<i64>) -> FlowResult<i64> {
     reserved_qty_except(conn, lot_id, task_id, None).await
 }
@@ -196,7 +196,8 @@ pub async fn reserved_qty_except(conn: &mut SqliteConnection, lot_id: i64, task_
     let others: i64 = query_scalar(sql(format!(
         "SELECT COALESCE((SELECT SUM(qty) FROM picks WHERE lot_id = ? AND status = 'PENDING' AND active), 0)
               + COALESCE((SELECT SUM(COALESCE(t.qty, 0)) FROM work_tasks t WHERE t.lot_id = ? AND t.kind IN ('MOVE', 'REPLENISH')
-                    AND t.status IN {LIVE} AND t.active AND t.id IS NOT ?), 0)
+                    AND t.status IN {LIVE} AND t.active AND t.id IS NOT ?
+                    AND NOT (t.status = 'OPEN' AND COALESCE(t.ref_type, '') = 'CROSS_DOCK')), 0)
               + COALESCE((SELECT l.item_qty FROM lots l WHERE l.id = ? AND EXISTS (
                     SELECT 1 FROM work_tasks t WHERE t.lot_id IS NULL AND t.pallet_id IS NOT NULL AND t.kind = 'MOVE'
                       AND t.status IN {LIVE} AND t.active AND t.id IS NOT ?
@@ -540,6 +541,10 @@ pub async fn move_in(conn: &mut SqliteConnection, source: Source, to_storage_id:
         lots_after.extend(lot);
     }
     let to = location(&mut *conn, dest.id, None).await?;
+    if opts.task_id.is_none() {
+        // Moved by hand, so a task to clear its cross-dock lane may have less to do (§17.8)
+        crate::receiving::cross_dock::clear_lanes(&mut *conn, user_id).await?;
+    }
     Ok(MoveResult { lots: lots_after, to })
 }
 
@@ -575,7 +580,7 @@ pub struct MoveTask {
     pub priority: i64,
     pub assigned_to: Option<i64>,
     pub assigned_to_name: Option<String>,
-    /// PICK_FACE (replenishment) or KIT_WORK_ORDER
+    /// PICK_FACE (replenishment), KIT_WORK_ORDER or CROSS_DOCK (clearing a lane)
     pub ref_type: Option<String>,
     pub ref_id: Option<i64>,
     pub note: Option<String>,
