@@ -120,15 +120,19 @@ export function InspectDialog({ lot, onClose, onDone }: { lot: QcPending | null;
   const [results, setResults] = useState<Record<string, boolean>>({});
   const [note, setNote] = useState('');
   const [rejectQty, setRejectQty] = useState<number | null>(null);
+  const [rejectSerials, setRejectSerials] = useState('');
   const [photo, setPhoto] = useState<File | undefined>();
-  useEffect(() => { setResults({}); setNote(''); setRejectQty(null); setPhoto(undefined); }, [lot?.lotId]);
+  useEffect(() => { setResults({}); setNote(''); setRejectQty(null); setRejectSerials(''); setPhoto(undefined); }, [lot?.lotId]);
   const answered = !!lot && lot.checklist.every((c) => results[c] !== undefined);
   const failed = !!lot && lot.checklist.some((c) => results[c] === false);
 
   const save = async () => {
     if (!lot) return;
+    const part = failed && lot.onFail === 'REJECT' && !!rejectQty && rejectQty < lot.qty;
+    const serials = rejectSerials.split(/[\s,]+/).filter(Boolean);
     const body = { lotId: lot.lotId, results: lot.checklist.map((item) => ({ item, passed: results[item] })), note: note.trim() || undefined,
-      rejectQty: failed && lot.onFail === 'REJECT' && rejectQty ? rejectQty : undefined };
+      rejectQty: failed && lot.onFail === 'REJECT' && rejectQty ? rejectQty : undefined,
+      rejectSerials: part && serials.length ? serials : undefined };
     let inspection = await api<QcInspection>('POST', '/api/qc/inspections', body);
     if (photo) inspection = await api<QcInspection>('PUT', `/api/qc/inspections/${inspection.id}/photo`, photo);
     queryClient.invalidateQueries({ queryKey: ['qc'] });
@@ -153,6 +157,9 @@ export function InspectDialog({ lot, onClose, onDone }: { lot: QcPending | null;
       ))}
       {failed && lot?.onFail === 'REJECT' && (
         <NumberField label={`Units to reject (empty: all ${lot.qty})`} value={rejectQty} onChange={setRejectQty} integer min={1} max={lot.qty} size="medium" />
+      )}
+      {failed && lot?.onFail === 'REJECT' && !!rejectQty && rejectQty < lot.qty && (
+        <TextField label="Serials rejected, if tracked" value={rejectSerials} onChange={(e) => setRejectSerials(e.target.value)} multiline />
       )}
       <TextField label="Note" value={note} onChange={(e) => setNote(e.target.value)} multiline />
       <Button component="label" variant="outlined" startIcon={<PhotoCameraIcon />} sx={{ alignSelf: 'flex-start' }}>

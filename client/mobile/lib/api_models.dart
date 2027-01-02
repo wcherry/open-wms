@@ -343,6 +343,8 @@ class Adjustment {
   final String? refType;
   final int requestedBy;
   final String? requestedByName;
+  /// The serials named for it; once posted, those it added or removed (design.md §16.8)
+  final List<String> serials;
   final String sku;
   /// PENDING_APPROVAL, POSTED or REJECTED
   final String status;
@@ -373,6 +375,7 @@ class Adjustment {
     this.refType,
     required this.requestedBy,
     this.requestedByName,
+    required this.serials,
     required this.sku,
     required this.status,
     this.storageId,
@@ -402,6 +405,7 @@ class Adjustment {
         refType: json['refType'] == null ? null : json['refType'] as String,
         requestedBy: (json['requestedBy'] as num).toInt(),
         requestedByName: json['requestedByName'] == null ? null : json['requestedByName'] as String,
+        serials: (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
         sku: json['sku'] as String,
         status: json['status'] as String,
         storageId: json['storageId'] == null ? null : (json['storageId'] as num).toInt(),
@@ -431,6 +435,7 @@ class Adjustment {
         if (refType != null) 'refType': refType,
         'requestedBy': requestedBy,
         if (requestedByName != null) 'requestedByName': requestedByName,
+        'serials': serials,
         'sku': sku,
         'status': status,
         if (storageId != null) 'storageId': storageId,
@@ -447,12 +452,16 @@ class AdjustmentDto {
   /// Base units: positive adds stock, negative removes it
   final int qtyDelta;
   final String reasonCode;
+  /// For items tracked by serial from receipt (FULL): the units added or removed. Not needed
+  /// when the whole lot is removed.
+  final List<String>? serials;
 
   const AdjustmentDto({
     required this.lotId,
     this.note,
     required this.qtyDelta,
     required this.reasonCode,
+    this.serials,
   });
 
   factory AdjustmentDto.fromJson(Map<String, dynamic> json) => AdjustmentDto(
@@ -460,6 +469,7 @@ class AdjustmentDto {
         note: json['note'] == null ? null : json['note'] as String,
         qtyDelta: (json['qtyDelta'] as num).toInt(),
         reasonCode: json['reasonCode'] as String,
+        serials: json['serials'] == null ? null : (json['serials'] as List<dynamic>).map((e) => e as String).toList(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -467,6 +477,7 @@ class AdjustmentDto {
         if (note != null) 'note': note,
         'qtyDelta': qtyDelta,
         'reasonCode': reasonCode,
+        if (serials != null) 'serials': serials,
       };
 }
 
@@ -5408,6 +5419,8 @@ class InspectionDto {
   final String? note;
   /// For a failed REJECT rule: how many units to remove (default: the whole lot)
   final int? rejectQty;
+  /// For a FULL serial-tracked item, when part of the lot is rejected: the units to remove
+  final List<String>? rejectSerials;
   /// One per checklist item
   final List<CheckResult> results;
 
@@ -5415,6 +5428,7 @@ class InspectionDto {
     required this.lotId,
     this.note,
     this.rejectQty,
+    this.rejectSerials,
     required this.results,
   });
 
@@ -5422,6 +5436,7 @@ class InspectionDto {
         lotId: (json['lotId'] as num).toInt(),
         note: json['note'] == null ? null : json['note'] as String,
         rejectQty: json['rejectQty'] == null ? null : (json['rejectQty'] as num).toInt(),
+        rejectSerials: json['rejectSerials'] == null ? null : (json['rejectSerials'] as List<dynamic>).map((e) => e as String).toList(),
         results: (json['results'] as List<dynamic>).map((e) => CheckResult.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
@@ -5429,6 +5444,7 @@ class InspectionDto {
         'lotId': lotId,
         if (note != null) 'note': note,
         if (rejectQty != null) 'rejectQty': rejectQty,
+        if (rejectSerials != null) 'rejectSerials': rejectSerials,
         'results': results.map((e) => e.toJson()).toList(),
       };
 }

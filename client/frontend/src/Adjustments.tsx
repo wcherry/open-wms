@@ -29,12 +29,15 @@ export function AdjustLotDialog({ lot, onClose, onDone }: { lot: AdjustableLot |
   const [qty, setQty] = useState<number | null>(null);
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
-  useEffect(() => { setQty(null); setReason(null); setNote(''); setDirection('OUT'); }, [lot?.id]);
+  const [serials, setSerials] = useState('');
+  useEffect(() => { setQty(null); setReason(null); setNote(''); setSerials(''); setDirection('OUT'); }, [lot?.id]);
   const choices = (reasons.data ?? []).filter((r) => r.direction === 'BOTH' || r.direction === direction);
 
   const save = async () => {
     if (!lot || !qty || !reason) return;
-    const a = await api<Adjustment>('POST', '/api/inventory/adjustments', { lotId: lot.id, qtyDelta: direction === 'IN' ? qty : -qty, reasonCode: reason, note: note.trim() || undefined });
+    const named = serials.split(/[\s,]+/).filter(Boolean);
+    const a = await api<Adjustment>('POST', '/api/inventory/adjustments', { lotId: lot.id, qtyDelta: direction === 'IN' ? qty : -qty, reasonCode: reason, note: note.trim() || undefined,
+      serials: named.length ? named : undefined });
     queryClient.invalidateQueries({ queryKey: ['adjustments'] });
     onDone?.(a);
   };
@@ -50,6 +53,8 @@ export function AdjustLotDialog({ lot, onClose, onDone }: { lot: AdjustableLot |
       <NumberField label="Quantity (base units)" value={qty} onChange={setQty} integer min={1} required size="medium" />
       <SelectField label="Reason" value={reason} onChange={setReason} required size="medium"
         options={choices.map((r) => ({ value: r.code, label: `${r.code}: ${r.description}` }))} />
+      <TextField label="Serials, if tracked" value={serials} onChange={(e) => setSerials(e.target.value)} multiline
+        helperText="One for each unit added or removed. Not needed to remove the whole lot." />
       <TextField label="Note" value={note} onChange={(e) => setNote(e.target.value)} multiline />
     </FormDialog>
   );
@@ -63,6 +68,7 @@ const adjustmentColumns: Column<Adjustment>[] = [
   { id: 'change', header: 'Change', cell: (a) => <><b>{signed(a.qtyDelta)}</b> ({a.qtyBefore} → {a.qtyAfter ?? a.qtyBefore + a.qtyDelta})</> },
   { id: 'value', header: 'Value', numeric: true, cell: (a) => money(a.value) },
   { id: 'reason', header: 'Reason', cell: (a) => `${a.reasonCode}${a.note ? `: ${a.note}` : ''}` },
+  { id: 'serials', header: 'Serials', cell: (a) => (a.serials.length > 5 ? `${a.serials.slice(0, 5).join(', ')} and ${a.serials.length - 5} more` : a.serials.join(', ')) },
   { id: 'by', header: 'By', cell: (a) => `${a.requestedByName ?? ''}${a.decidedByName ? ` / ${a.decidedByName}` : ''}` },
   { id: 'status', header: 'Status', cell: (a) => <StatusChip status={a.status} kind="adjustment" /> },
 ];

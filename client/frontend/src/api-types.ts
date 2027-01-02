@@ -112,6 +112,8 @@ export interface Adjustment {
   refType?: string | null;
   requestedBy: number;
   requestedByName?: string | null;
+  // The serials named for it; once posted, those it added or removed (design.md §16.8)
+  serials: string[];
   sku: string;
   // PENDING_APPROVAL, POSTED or REJECTED
   status: string;
@@ -129,6 +131,9 @@ export interface AdjustmentDto {
   // Base units: positive adds stock, negative removes it
   qtyDelta: number;
   reasonCode: string;
+  // For items tracked by serial from receipt (FULL): the units added or removed. Not needed
+  // when the whole lot is removed.
+  serials?: string[] | null;
 }
 
 export interface AdjustmentReason {
@@ -1607,6 +1612,8 @@ export interface InspectionDto {
   note?: string | null;
   // For a failed REJECT rule: how many units to remove (default: the whole lot)
   rejectQty?: number | null;
+  // For a FULL serial-tracked item, when part of the lot is rejected: the units to remove
+  rejectSerials?: string[] | null;
   // One per checklist item
   results: CheckResult[];
 }

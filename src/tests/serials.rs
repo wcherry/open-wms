@@ -128,3 +128,106 @@ async fn outbound_serials_are_captured_when_picked_and_untracked_items_need_none
     assert_eq!(listed[0]["orderNumber"], "SER-1");
     ledger_ok(&state).await;
 }
+
+/// KI-85: a unit adjusted out takes its serial with it.
+#[actix_web::test]
+async fn adjusted_units_take_their_serials_out_of_stock_and_back() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    let picker = login_user(&app).await;
+    sqlx::query("UPDATE users SET role = 'supervisor' WHERE id = 6").execute(&state.pool).await.unwrap();
+    let supervisor = login(&app, "hware").await;
+    let lot = lot_on(&state, "DEMO-S-0001").await;
+    sqlx::query("UPDATE lots SET item_qty = 10 WHERE id = ?").bind(lot).execute(&state.pool).await.unwrap();
+    sqlx::query("UPDATE items SET unit_cost = 1 WHERE sku = ?").bind(STRAWBERRIES).execute(&state.pool).await.unwrap();
+    let adjust = |delta: i64, reason: &str, serials: &[&str]| {
+        test::TestRequest::post().uri("/api/inventory/adjustments").set_json(json!({ "lotId": lot, "qtyDelta": delta, "reasonCode": reason, "serials": serials }))
+    };
+    let in_stock = || scalar(&state, "SELECT COUNT(*) FROM serials WHERE status = 'IN_STOCK'");
+    let status = |serial: &str| {
+        let (sql, pool) = (format!("SELECT status FROM serials WHERE serial = '{serial}'"), state.pool.clone());
+        async move { sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql)).fetch_one(&pool).await.unwrap() }
+    };
+
+    // Not tracked: adding units takes no serials.
+    call(&app, adjust(1, "FOUND", &["A-1"]), &picker, StatusCode::BAD_REQUEST).await;
+    call(&app, track(STRAWBERRIES, "FULL"), &admin, StatusCode::NO_CONTENT).await;
+
+    // Units without a serial yet can go without naming any.
+    call(&app, register(lot, units("A", 1, 8)), &picker, StatusCode::OK).await;
+    call(&app, adjust(-1, "LOST", &[]), &picker, StatusCode::OK).await;
+    call(&app, register(lot, vec!["A-009".into()]), &picker, StatusCode::OK).await;
+    assert_eq!(in_stock().await, 9);
+
+    // Part of the lot: one serial per unit, in this lot.
+    let unnamed = call(&app, adjust(-2, "LOST", &[]), &picker, StatusCode::BAD_REQUEST).await;
+    assert!(unnamed["message"].as_str().unwrap().contains("Scan the 2 serials"), "{unnamed}");
+    call(&app, adjust(-2, "LOST", &["A-001"]), &picker, StatusCode::BAD_REQUEST).await;
+    call(&app, adjust(-2, "LOST", &["A-001", "NOPE"]), &picker, StatusCode::BAD_REQUEST).await;
+    call(&app, adjust(-2, "LOST", &["A-001", "A-002", "A-003"]), &picker, StatusCode::BAD_REQUEST).await;
+    assert_eq!(scalar(&state, &format!("SELECT item_qty FROM lots WHERE id = {lot}")).await, 9, "a refused adjustment changes nothing");
+    let lost = call(&app, adjust(-2, "LOST", &["A-001", "A-002"]), &picker, StatusCode::OK).await;
+    assert_eq!(lost["serials"], json!(["A-001", "A-002"]));
+    assert_eq!((status("A-001").await.as_str(), in_stock().await), ("SCRAPPED", 7));
+    let found = call(&app, test::TestRequest::get().uri(&format!("/api/serials/{STRAWBERRIES}/A-001")), &picker, StatusCode::OK).await;
+    let last = found["events"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!((last["event"].as_str(), last["refType"].as_str(), last["refId"].as_i64()), (Some("REMOVED"), Some("ADJUSTMENT"), lost["id"].as_i64()));
+
+    // Found again, with a new one. One in stock already can't be added.
+    call(&app, adjust(1, "FOUND", &[]), &picker, StatusCode::BAD_REQUEST).await;
+    call(&app, adjust(1, "FOUND", &["A-005"]), &picker, StatusCode::CONFLICT).await;
+    call(&app, adjust(2, "FOUND", &["A-001", "A-100"]), &picker, StatusCode::OK).await;
+    assert_eq!((status("A-001").await.as_str(), status("A-100").await.as_str(), in_stock().await), ("IN_STOCK", "IN_STOCK", 9));
+
+    // Waiting for approval, the serials are checked but stay in stock until it is approved.
+    sqlx::query("UPDATE adjustment_reasons SET requires_approval = true WHERE code = 'DAMAGED'").execute(&state.pool).await.unwrap();
+    call(&app, adjust(-1, "DAMAGED", &[]), &picker, StatusCode::BAD_REQUEST).await;
+    let waiting = call(&app, adjust(-1, "DAMAGED", &["A-100"]), &picker, StatusCode::OK).await;
+    assert_eq!((waiting["status"].as_str(), waiting["serials"].clone(), in_stock().await), (Some("PENDING_APPROVAL"), json!(["A-100"]), 9));
+    call(&app, test::TestRequest::put().uri(&format!("/api/inventory/adjustments/{}/approve", waiting["id"])).set_json(json!({})), &supervisor, StatusCode::OK).await;
+    assert_eq!((status("A-100").await.as_str(), in_stock().await), ("SCRAPPED", 8));
+
+    // The whole lot takes all its serials without naming them.
+    let all = call(&app, adjust(-8, "LOST", &[]), &picker, StatusCode::OK).await;
+    assert_eq!((all["serials"].as_array().unwrap().len(), in_stock().await), (8, 0));
+}
+
+/// KI-85: a lot counted at none or disposed of leaves no serials in stock.
+#[actix_web::test]
+async fn a_lot_written_off_by_a_count_takes_its_serials() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    call(&app, track(STRAWBERRIES, "FULL"), &admin, StatusCode::NO_CONTENT).await;
+    let lot = lot_on(&state, "DEMO-S-0001").await;
+    call(&app, register(lot, units("A", 1, 50)), &admin, StatusCode::OK).await;
+    let mut conn = state.pool.acquire().await.unwrap();
+    let posted = |delta: i64| (lot, None, 50, delta, "COUNT_VARIANCE", "CYCLE_COUNT", 1);
+    for (delta, left) in [(-5, 50), (-50, 0)] {
+        let (l, s, b, d, r, t, i) = posted(delta);
+        crate::adjustments::service::record_posted(&mut conn, l, s, b, d, r, t, i, 1).await.unwrap();
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM serials WHERE lot_id = ? AND status = 'IN_STOCK'").bind(lot).fetch_one(&mut *conn).await.unwrap();
+        assert_eq!(n, left);
+    }
+    let gone: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM serials WHERE lot_id = ? AND status = 'SCRAPPED'").bind(lot).fetch_one(&mut *conn).await.unwrap();
+    assert_eq!(gone, 50);
+}
+
+/// After a count finds a FULL lot short, adjusting names the units that stay in question.
+#[actix_web::test]
+async fn a_unit_a_count_missed_is_added_back_by_its_serial() {
+    let state = test_state().await;
+    let app = test_app(&state).await;
+    let admin = login_admin(&app).await;
+    call(&app, track(STRAWBERRIES, "FULL"), &admin, StatusCode::NO_CONTENT).await;
+    let lot = lot_on(&state, "DEMO-S-0001").await;
+    sqlx::query("UPDATE lots SET item_qty = 10 WHERE id = ?").bind(lot).execute(&state.pool).await.unwrap();
+    call(&app, register(lot, units("A", 1, 10)), &admin, StatusCode::OK).await;
+    sqlx::query("UPDATE lots SET item_qty = 9 WHERE id = ?").bind(lot).execute(&state.pool).await.unwrap();
+    let found = json!({ "lotId": lot, "qtyDelta": 1, "reasonCode": "FOUND", "serials": ["A-004"] });
+    let add = || test::TestRequest::post().uri("/api/inventory/adjustments").set_json(found.clone());
+    call(&app, add(), &admin, StatusCode::OK).await;
+    call(&app, add(), &admin, StatusCode::CONFLICT).await;
+    assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM serials WHERE lot_id = {lot} AND status = 'IN_STOCK'")).await, 10);
+}

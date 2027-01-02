@@ -446,10 +446,12 @@ class Service {
   }
 
   /// Adjusts a lot by [qtyDelta] base units with a reason. Returns the adjustment (POSTED, or
-  /// PENDING_APPROVAL when it is large), or null when queued offline.
-  Future<Adjustment?> adjustLot({required int lotId, required int qtyDelta, required String reasonCode, String? note}) async {
+  /// PENDING_APPROVAL when it is large), or null when queued offline. [serials]: the units added or
+  /// removed, for an item tracked by serial (design.md §16.8).
+  Future<Adjustment?> adjustLot({required int lotId, required int qtyDelta, required String reasonCode, String? note, List<String> serials = const []}) async {
     final answer = await sendOrQueue('POST', '/api/inventory/adjustments',
-        body: {'lotId': lotId, 'qtyDelta': qtyDelta, 'reasonCode': reasonCode, if (note != null && note.isNotEmpty) 'note': note},
+        body: {'lotId': lotId, 'qtyDelta': qtyDelta, 'reasonCode': reasonCode, if (note != null && note.isNotEmpty) 'note': note,
+          if (serials.isNotEmpty) 'serials': serials},
         description: 'Adjust lot $lotId by $qtyDelta ($reasonCode)');
     return answer == null ? null : Adjustment.fromJson(answer as Map<String, dynamic>);
   }

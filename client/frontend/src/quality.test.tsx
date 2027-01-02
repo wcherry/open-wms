@@ -59,9 +59,10 @@ test('an inspection answers every checklist item and can reject part of the lot'
   expect(record()).toBeDisabled();
   await userEvent.click(screen.getAllByRole('button', { name: 'Fail' })[1]);
   await userEvent.type(screen.getByLabelText(/Units to reject/), '10');
+  await userEvent.type(screen.getByLabelText('Serials rejected, if tracked'), 'A-1 A-2');
   await userEvent.click(screen.getByRole('button', { name: 'Record a fail' }));
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({
-    lotId: 7, results: [{ item: 'Seal intact', passed: true }, { item: 'No mould', passed: false }], rejectQty: 10,
+    lotId: 7, results: [{ item: 'Seal intact', passed: true }, { item: 'No mould', passed: false }], rejectQty: 10, rejectSerials: ['A-1', 'A-2'],
   });
 });

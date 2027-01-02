@@ -500,7 +500,7 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
   - Seeded: DAMAGED, LOST, FOUND, EXPIRED, QUALITY_REJECT, SAMPLE, CORRECTION, COUNT_VARIANCE.
   - `PUT /adjustment-reasons/{code}` (MANAGE_SETTINGS) adds or updates one. Reasons are retired, never deleted. COUNT_VARIANCE and EXPIRED are used by the system: they can't be retired or change direction.
 - **Adjustments** (`adjustments`): the lot, SKU, location, quantity before, the delta (never 0), the quantity after, the unit cost, the reason, a note, the status (PENDING_APPROVAL, POSTED or REJECTED), who asked, who decided and when, a decision note, the source (`ref_type`/`ref_id` for counts and disposals) and an optional photo.
-- **Requesting** (`POST /inventory/adjustments`, FLOOR_WORK): `{lotId, qtyDelta, reasonCode, note?}`.
+- **Requesting** (`POST /inventory/adjustments`, FLOOR_WORK): `{lotId, qtyDelta, reasonCode, note?, serials?}` (serials: §16.8).
   - The reason must be active and its direction must fit the sign of the delta (400 otherwise).
   - Only RECEIVED and STORED lots can be adjusted (400).
   - It **waits for approval** when the reason requires it, when |delta| is over `adjustment_approval_units` (default 100), or when |delta| × unit cost is over `adjustment_approval_value` (default 1000). The settings are warehouse-overridable numbers. It then raises exception code 18, `ADJUSTMENT_APPROVAL` (entity ADJUSTMENT).
@@ -639,12 +639,18 @@ Group B of `features-proposed.md`, built in the order of `roadmaps/group-b-inven
 ### 16.8 Serial number tracking (B8)
 - Migration `0023_serials.sql`; code `src/serials/`; tests `src/tests/serials.rs`, `client/frontend/src/serials.test.tsx`, the serialized pick test in `client/mobile/test/platform_test.dart`.
 - **`items.serial_tracking`:** NONE (default), OUTBOUND (serials captured when picked) or FULL (every unit from receipt). Set with `PUT /items/{sku}/serial-tracking` (MANAGE_OPERATIONS); it applies from then on.
-- **`serials`** (one row per unit, unique per SKU): status EXPECTED (registered on a lot not yet received), IN_STOCK, PICKED, SHIPPED (RETURNED and SCRAPPED are reserved); the lot says where it is; `order_id` and `load_id` once picked. **`serial_events`** keeps each serial's history (REGISTERED, RECEIVED, MOVED, PICKED, UNPICKED, SHIPPED) with what did it (lot, pallet, pick or load).
+- **`serials`** (one row per unit, unique per SKU): status EXPECTED (registered on a lot not yet received), IN_STOCK, PICKED, SHIPPED, RETURNED and RETURNED_TO_VENDOR (§18), or SCRAPPED (adjusted out of stock, whatever the reason); the lot says where it is; `order_id` and `load_id` once picked. **`serial_events`** keeps each serial's history (REGISTERED, RECEIVED, MOVED, PICKED, UNPICKED, SHIPPED, REMOVED, ADDED, SCRAPPED) with what did it (lot, pallet, pick, load or adjustment).
 - **FULL items:**
   - Serials are registered on the lot (`POST /serials {lotId, serials}`, floor work): EXPECTED on an incoming lot, IN_STOCK on stock already on hand; never more than the lot's units; a serial already known is a 409.
   - Receiving a pallet needs one EXPECTED serial per unit of each FULL lot on it (400 "needs N serials"); they become IN_STOCK.
   - Moving part of a lot names the serials moved (`POST /inventory/moves {serials}`), one per unit, in stock in that lot; a whole lot keeps its serials.
   - A pick names one serial per unit, in stock in the lot picked from.
+  - **Adjustments** (§16.3; migration `0050_adjustment_serials.sql` keeps the serials on the adjustment):
+    - Removing part of a lot names the serials removed (400 otherwise); they become SCRAPPED, with a REMOVED event pointing at the adjustment, which has the reason. Fewer may be named when the lot has units without serials: what stays never has more serials than units. Removing the whole lot takes all its serials unnamed, whatever the item's tracking.
+    - Adding units names one serial each: new, adjusted out before, or still in the lot after a count found it short. One in stock elsewhere, picked or shipped is a 409.
+    - An adjustment waiting for approval keeps its serials; they are checked when it is asked for and again when it is approved, and change only then.
+    - A failed QC inspection that rejects part of a lot takes `rejectSerials`, checked before the inspection is saved.
+    - A lot counted at 0, disposed of or scrapped takes its serials with it. A count that finds a lot short leaves them all: it can't tell which are gone.
 - **OUTBOUND items:** a pick names one serial per unit; each is created then (a serial already known is a 409).
 - **Picks** (`PUT /loads/{id}/picks/{pick}`, `PUT /pick-tasks/{id}/confirm`, and a short pick's found units) take `serials`; a batch task's list covers its group. Serials not used by the pick are a 400 ("not part of this pick"), so untracked items take none. Picked serials are PICKED in the picked lot, with the order and load.
 - **Ship:** completing a shipping load makes its picked serials SHIPPED.
