@@ -321,7 +321,7 @@ void main() {
         body = jsonDecode(request.body);
         return json({
           'id': 7, 'warehouseId': 1, 'lotId': 1, 'sku': 'S', 'qtyBefore': 40, 'qtyDelta': -3, 'qtyAfter': 37, 'reasonCode': 'DAMAGED',
-          'status': 'POSTED', 'requestedBy': 2, 'hasPhoto': false,
+          'status': 'POSTED', 'requestedBy': 2, 'serials': [], 'hasPhoto': false,
         });
       }
       return json({
@@ -338,14 +338,18 @@ void main() {
     await tester.tap(find.text('Find'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('qty')), '3');
+    await tester.enterText(find.byKey(const Key('serials')), 'A-1\nA-2, A-3\n');
     await tester.tap(find.text('Reason'));
     await tester.pumpAndSettle();
     expect(find.text('Found stock'), findsNothing, reason: 'removing offers only reasons that remove');
     await tester.tap(find.text('Damaged').last);
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Adjust'), 100, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Adjust'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Adjust'));
     await tester.pumpAndSettle();
-    expect(body, {'lotId': 1, 'qtyDelta': -3, 'reasonCode': 'DAMAGED'});
+    expect(body, {'lotId': 1, 'qtyDelta': -3, 'reasonCode': 'DAMAGED', 'serials': ['A-1', 'A-2', 'A-3']});
     expect(find.text('Adjusted S by -3: 37 now'), findsOneWidget);
   });
 
@@ -358,11 +362,11 @@ void main() {
       if (request.url.path.endsWith('/photo')) {
         photos.add('${request.method} ${request.url.path} ${request.headers['Content-Type']} ${request.bodyBytes.length}');
         return json({'id': 7, 'warehouseId': 1, 'lotId': 1, 'sku': 'S', 'qtyBefore': 40, 'qtyDelta': -3, 'qtyAfter': 37, 'reasonCode': 'DAMAGED',
-          'status': 'POSTED', 'requestedBy': 2, 'hasPhoto': true});
+          'status': 'POSTED', 'requestedBy': 2, 'serials': [], 'hasPhoto': true});
       }
       if (request.method == 'POST') {
         return json({'id': 7, 'warehouseId': 1, 'lotId': 1, 'sku': 'S', 'qtyBefore': 40, 'qtyDelta': -3, 'qtyAfter': 37, 'reasonCode': 'DAMAGED',
-          'status': 'POSTED', 'requestedBy': 2, 'hasPhoto': false});
+          'status': 'POSTED', 'requestedBy': 2, 'serials': [], 'hasPhoto': false});
       }
       return json({
         'id': 4, 'scanCode': 'P-1', 'loadId': 2, 'loadType': 'RECEIVING', 'loadStatus': 'COMPLETED',
@@ -383,9 +387,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Damaged').last);
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const Key('adjustPhoto')), 100, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.byKey(const Key('adjustPhoto')));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Adjust'), 100, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.text('Adjust'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Adjust'));
     await tester.pumpAndSettle();
     expect(photos, ['PUT /api/inventory/adjustments/7/photo image/jpeg 4']);

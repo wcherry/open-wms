@@ -26,6 +26,7 @@ class _AdjustScreenState extends State<AdjustScreen> {
   final scan = TextEditingController();
   final qty = TextEditingController();
   final note = TextEditingController();
+  final serials = TextEditingController();
   ScannedPallet? pallet;
   LotDto? lot;
   List<AdjustmentReason> reasons = [];
@@ -51,6 +52,7 @@ class _AdjustScreenState extends State<AdjustScreen> {
     scan.dispose();
     qty.dispose();
     note.dispose();
+    serials.dispose();
     super.dispose();
   }
 
@@ -93,7 +95,8 @@ class _AdjustScreenState extends State<AdjustScreen> {
       error = null;
     });
     try {
-      final a = await widget.service.adjustLot(lotId: lot!.id, qtyDelta: remove ? -n : n, reasonCode: reason!, note: note.text.trim());
+      final a = await widget.service.adjustLot(lotId: lot!.id, qtyDelta: remove ? -n : n, reasonCode: reason!, note: note.text.trim(),
+          serials: serials.text.split(RegExp(r'[\s,]+')).where((s) => s.isNotEmpty).toList());
       // The photo goes with an adjustment made online; a queued one has no id yet (KI-79)
       var photoNote = '';
       if (photo != null) {
@@ -170,6 +173,16 @@ class _AdjustScreenState extends State<AdjustScreen> {
               decoration: const InputDecoration(labelText: 'Reason', border: OutlineInputBorder()),
               items: [for (final r in _choices) DropdownMenuItem(value: r.code, child: Text(r.description))],
               onChanged: (v) => setState(() => reason = v),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('serials'),
+              controller: serials,
+              minLines: 1,
+              maxLines: 6,
+              keyboardType: TextInputType.multiline,
+              decoration: const InputDecoration(
+                  labelText: 'Serials, if tracked', helperText: 'One for each unit; not needed to remove the whole lot', border: OutlineInputBorder()),
             ),
             const SizedBox(height: 12),
             TextField(controller: note, decoration: const InputDecoration(labelText: 'Note', border: OutlineInputBorder())),

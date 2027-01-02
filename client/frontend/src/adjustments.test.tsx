@@ -15,7 +15,7 @@ const reasons = [
 ];
 const pending = {
   id: 9, warehouseId: 1, lotId: 3, lotScanCode: 'LOT-3', sku: 'S-1', qtyBefore: 50, qtyDelta: -20, unitCost: 2, value: 40, reasonCode: 'LOST',
-  status: 'PENDING_APPROVAL', requestedBy: 2, requestedByName: 'Jo Black', hasPhoto: false,
+  status: 'PENDING_APPROVAL', requestedBy: 2, requestedByName: 'Jo Black', hasPhoto: false, serials: ['A-1', 'A-2'],
 };
 
 function mockApi() {
@@ -52,6 +52,19 @@ test('a lot is adjusted down with a reason that fits', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Adjust' }));
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ lotId: 3, qtyDelta: -3, reasonCode: 'DAMAGED' });
+});
+
+test('the serials of the units removed are sent', async () => {
+  const calls = mockApi();
+  const done = vi.fn();
+  wrap(<AdjustLotDialog lot={{ id: 3, sku: 'S-1', qty: 50 }} onClose={() => {}} onDone={done} />);
+  await userEvent.type(await screen.findByLabelText(/^Quantity \(base units\)/), '2');
+  await userEvent.click(screen.getByRole('combobox', { name: /^Reason/ }));
+  await userEvent.click(await screen.findByRole('option', { name: /DAMAGED/ }));
+  await userEvent.type(screen.getByLabelText('Serials, if tracked'), 'A-1{enter}A-2, ');
+  await userEvent.click(screen.getByRole('button', { name: 'Adjust' }));
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(calls.find((c) => c.method === 'POST')!.body.serials).toEqual(['A-1', 'A-2']);
 });
 
 test('an approver approves a pending adjustment', async () => {

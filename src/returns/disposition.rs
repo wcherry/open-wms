@@ -576,6 +576,7 @@ async fn apply(
                 qty_delta: -qty,
                 reason_code: RETURN_SCRAP.to_string(),
                 note: Some(format!("Return scrapped ({rma_number})")),
+                serials: None,
             };
             let a = crate::adjustments::service::request_in(app, &mut *conn, &dto, Some((ledger::ref_type::RMA, 0)), user_id).await?;
             Ok((Some(DAMAGE.to_string()), None, None, Some(a), None))
@@ -730,14 +731,9 @@ pub async fn refurbish_done(app: &AppState, lot_id: i64, dto: &RefurbishDoneDto,
     after_decided(app, &decided, user.user_id).await
 }
 
-/// A RETURN_SCRAP adjustment posted: the lot's returned serials are SCRAPPED and, once nothing is
-/// left, the lot's own holds close (called from the adjustment's post).
+/// A RETURN_SCRAP adjustment posted: once nothing is left, the lot's own holds close (called from
+/// the adjustment's post, which also takes its serials out).
 pub async fn on_scrapped(conn: &mut SqliteConnection, lot_id: i64, adjustment_id: i64, qty_after: i64, user_id: i64) -> FlowResult<()> {
-    let serials: Vec<i64> = query_scalar("SELECT id FROM serials WHERE lot_id = ? AND status = 'RETURNED' ORDER BY serial").bind(lot_id).fetch_all(&mut *conn).await?;
-    for s in serials {
-        query("UPDATE serials SET status = 'SCRAPPED', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(user_id).bind(s).execute(&mut *conn).await?;
-        crate::serials::service::record_event(&mut *conn, s, "SCRAPPED", Some(lot_id), (ledger::ref_type::ADJUSTMENT, adjustment_id), user_id).await?;
-    }
     if qty_after == 0 {
         let holds: Vec<i64> = query_scalar("SELECT id FROM inventory_holds WHERE scope_type = 'LOT' AND scope_id = ? AND status = 'ACTIVE' AND active")
             .bind(lot_id)

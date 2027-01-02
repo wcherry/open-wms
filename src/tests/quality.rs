@@ -252,6 +252,14 @@ async fn qc_on_receipt_routes_to_quarantine_and_inspection_releases_or_rejects()
     assert!(blue_holds.as_array().unwrap().is_empty());
     call(&app, inspect(json!({ "lotId": blue_lot, "results": [{ "item": "Count matches", "passed": true }] })), &picker, StatusCode::BAD_REQUEST).await;
 
+    // Rejecting part of a lot tracked by serial names the units; refused, nothing is recorded.
+    sqlx::query("UPDATE items SET serial_tracking = 'FULL' WHERE sku = ?").bind(STRAWBERRIES).execute(&state.pool).await.unwrap();
+    let serials: Vec<String> = (1..=40).map(|i| format!("Q-{i}")).collect();
+    call(&app, test::TestRequest::post().uri("/api/serials").set_json(json!({ "lotId": berry_lot, "serials": serials })), &picker, StatusCode::OK).await;
+    let part = json!({ "lotId": berry_lot, "rejectQty": 5, "results": [{ "item": "Seal intact", "passed": true }, { "item": "No mould", "passed": false }] });
+    call(&app, inspect(part), &picker, StatusCode::BAD_REQUEST).await;
+    assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM qc_inspections WHERE lot_id = {berry_lot}")).await, 0);
+
     // Fail under a REJECT rule: the stock goes out with a QUALITY_REJECT adjustment, the lot
     // stays held as QC_FAILED, and the overdue exception closes.
     let failed = call(
@@ -265,6 +273,7 @@ async fn qc_on_receipt_routes_to_quarantine_and_inspection_releases_or_rejects()
     let adjustment = failed["adjustmentId"].as_i64().expect("an adjustment");
     let (reason, delta, status): (String, i64, String) = sqlx::query_as("SELECT reason_code, qty_delta, status FROM adjustments WHERE id = ?").bind(adjustment).fetch_one(&state.pool).await.unwrap();
     assert_eq!((reason.as_str(), delta, status.as_str()), ("QUALITY_REJECT", -40, "POSTED"));
+    assert_eq!(scalar(&state, &format!("SELECT COUNT(*) FROM serials WHERE lot_id = {berry_lot} AND status = 'SCRAPPED'")).await, 40);
     let (hold_reason, hold_status): (String, String) = sqlx::query_as("SELECT reason, status FROM inventory_holds WHERE id = ?").bind(berry_hold).fetch_one(&state.pool).await.unwrap();
     assert_eq!((hold_reason.as_str(), hold_status.as_str()), ("QC_FAILED", "ACTIVE"));
     assert_eq!(exception(&state, 20, berry_hold).await.map(|e| e.1).as_deref(), Some("RESOLVED"));

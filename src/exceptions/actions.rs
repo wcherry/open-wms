@@ -628,6 +628,7 @@ async fn apply(ex: &Exception, chosen: &ResolveAction, user: &AuthenticatedUser,
                         qty_delta: -qty,
                         reason_code: crate::quality::service::QUALITY_REJECT.to_string(),
                         note: Some(format!("Arrived damaged (exception {})", ex.id.unwrap_or_default())),
+                        serials: None,
                     },
                     user.user_id,
                 )

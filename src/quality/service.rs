@@ -934,6 +934,9 @@ pub struct InspectionDto {
     /// For a failed REJECT rule: how many units to remove (default: the whole lot)
     #[serde(default)]
     pub reject_qty: Option<i64>,
+    /// For a FULL serial-tracked item, when part of the lot is rejected: the units to remove
+    #[serde(default)]
+    pub reject_serials: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -1050,6 +1053,18 @@ pub async fn inspect(app: &AppState, dto: &InspectionDto, user_id: i64) -> FlowR
     if reject && !(1..=p.qty).contains(&reject_qty) {
         return Err(FlowError::Invalid(format!("rejectQty is 1 to {}", p.qty)));
     }
+    let removal = crate::adjustments::service::AdjustmentDto {
+        lot_id: p.lot_id,
+        qty_delta: -reject_qty,
+        reason_code: QUALITY_REJECT.to_string(),
+        note: None,
+        serials: dto.reject_serials.clone(),
+    };
+    if reject {
+        // Checked first: the inspection is saved before its adjustment is asked for.
+        let mut conn = app.pool.acquire().await?;
+        crate::adjustments::service::check_serials(&mut conn, &removal, p.qty).await?;
+    }
 
     let mut trans = crate::db::begin_write(&app.pool).await?;
     let results: Vec<CheckResult> = dto.results.iter().map(|r| CheckResult { item: r.item.trim().to_string(), passed: r.passed, note: r.note.clone() }).collect();
@@ -1107,12 +1122,7 @@ pub async fn inspect(app: &AppState, dto: &InspectionDto, user_id: i64) -> FlowR
     if reject {
         let adjustment = crate::adjustments::service::request(
             app,
-            &crate::adjustments::service::AdjustmentDto {
-                lot_id: p.lot_id,
-                qty_delta: -reject_qty,
-                reason_code: QUALITY_REJECT.to_string(),
-                note: Some(format!("Failed QC inspection {id}")),
-            },
+            &crate::adjustments::service::AdjustmentDto { note: Some(format!("Failed QC inspection {id}")), ..removal },
             user_id,
         )
         .await?;

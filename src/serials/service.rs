@@ -167,6 +167,84 @@ pub async fn follow_split(conn: &mut SqliteConnection, from_lot: i64, to_lot: i6
     Ok(())
 }
 
+/// The serials leaving stock when `removed` units of a lot are adjusted out, leaving `after`:
+/// all of them with the whole lot, else those named. Part of a FULL lot must name enough that
+/// no more serials than units stay.
+pub async fn leaving(conn: &mut SqliteConnection, lot_id: i64, removed: i64, after: i64, named: &[String]) -> FlowResult<Vec<(i64, String)>> {
+    let named = clean(named)?;
+    let here: Vec<(i64, String)> = query_as("SELECT id, serial FROM serials WHERE lot_id = ? AND status IN ('IN_STOCK', 'RETURNED') ORDER BY serial")
+        .bind(lot_id)
+        .fetch_all(&mut *conn)
+        .await?;
+    if let Some(s) = named.iter().find(|s| !here.iter().any(|h| h.1 == **s)) {
+        return Err(FlowError::Invalid(format!("Serial {s} isn't in stock in lot {lot_id}")));
+    }
+    if after == 0 {
+        return Ok(here);
+    }
+    let sku: String = query_scalar("SELECT sku FROM lots WHERE id = ?").bind(lot_id).fetch_one(&mut *conn).await?;
+    let n = named.len() as i64;
+    let needed = if tracking_of(&mut *conn, &sku).await? == tracking::FULL { (here.len() as i64 - after).clamp(0, removed) } else { 0 };
+    if n < needed || n > removed {
+        return Err(FlowError::Invalid(format!("Scan the {removed} serials of {sku} being removed ({n} scanned)")));
+    }
+    Ok(here.into_iter().filter(|h| named.contains(&h.1)).collect())
+}
+
+/// Serials whose units were adjusted out of a lot: SCRAPPED, with `event` in their history.
+pub async fn take_out(conn: &mut SqliteConnection, serials: &[(i64, String)], event: &str, lot_id: i64, reference: (&str, i64), user_id: i64) -> FlowResult<()> {
+    for (id, _) in serials {
+        query("UPDATE serials SET status = 'SCRAPPED', updated_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(user_id).bind(id).execute(&mut *conn).await?;
+        record_event(&mut *conn, *id, event, Some(lot_id), reference, user_id).await?;
+    }
+    Ok(())
+}
+
+/// Checks the serials of `added` units being adjusted into a lot that had `before`: one per unit
+/// of a FULL item, none otherwise. Each is new, was adjusted out before, or is one the lot kept
+/// when a count found it short.
+pub async fn arriving(conn: &mut SqliteConnection, lot_id: i64, added: i64, before: i64, named: &[String]) -> FlowResult<Vec<String>> {
+    let named = clean(named)?;
+    let sku: String = query_scalar("SELECT sku FROM lots WHERE id = ?").bind(lot_id).fetch_one(&mut *conn).await?;
+    if tracking_of(&mut *conn, &sku).await? != tracking::FULL {
+        return if named.is_empty() { Ok(named) } else { Err(FlowError::Invalid(format!("{sku} isn't tracked by serial in stock: leave the serials out"))) };
+    }
+    if named.len() as i64 != added {
+        return Err(FlowError::Invalid(format!("Scan the {added} serials of {sku} being added ({} scanned)", named.len())));
+    }
+    let have: i64 = query_scalar("SELECT COUNT(*) FROM serials WHERE lot_id = ? AND status = 'IN_STOCK'").bind(lot_id).fetch_one(&mut *conn).await?;
+    for s in &named {
+        let known: Option<(Option<i64>, String)> = query_as("SELECT lot_id, status FROM serials WHERE sku = ? AND serial = ?").bind(&sku).bind(s).fetch_optional(&mut *conn).await?;
+        if let Some((lot, st)) = known {
+            let kept = st == status::IN_STOCK && lot == Some(lot_id) && have > before;
+            if st != "SCRAPPED" && !kept {
+                return Err(FlowError::Conflict(format!("Serial {s} of {sku} already exists ({})", st.to_lowercase())));
+            }
+        }
+    }
+    Ok(named)
+}
+
+/// Serials checked by [`arriving`] are IN_STOCK in the lot.
+pub async fn put_in(conn: &mut SqliteConnection, serials: &[String], lot_id: i64, reference: (&str, i64), user_id: i64) -> FlowResult<()> {
+    for s in serials {
+        let id: i64 = query_scalar(
+            "INSERT INTO serials (sku, serial, lot_id, status, received_at, created_by, updated_by)
+             SELECT sku, ?, id, 'IN_STOCK', CURRENT_TIMESTAMP, ?, ? FROM lots WHERE id = ?
+             ON CONFLICT (sku, serial) DO UPDATE SET lot_id = excluded.lot_id, status = excluded.status, updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP
+             RETURNING id",
+        )
+        .bind(s)
+        .bind(user_id)
+        .bind(user_id)
+        .bind(lot_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        record_event(&mut *conn, id, "ADDED", Some(lot_id), reference, user_id).await?;
+    }
+    Ok(())
+}
+
 /// A pick of a serialized item: takes its serials from `scanned` (one per unit). FULL serials
 /// must be in stock in the lot picked from; OUTBOUND serials are created here. They become
 /// PICKED in `picked_lot`, for the order and load.

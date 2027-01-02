@@ -67,7 +67,7 @@ pub async fn get_adjustment(path: web::Path<i64>, _user: AuthenticatedUser, app:
 /// then it waits (PENDING_APPROVAL) and exception 18 ADJUSTMENT_APPROVAL asks a second person.
 /// A lot can't go below 0 or below what is allocated to pending picks. Floor work.
 #[utoipa::path(tag = "Adjustments", path = "/api/inventory/adjustments", request_body = AdjustmentDto,
-    responses((status = 200, body = Adjustment), (status = 400, description = "No change, unknown reason or the wrong direction"),
+    responses((status = 200, body = Adjustment), (status = 400, description = "No change, unknown reason, the wrong direction, or serials missing or not in the lot"),
         (status = 404, description = "No such lot"), (status = 409, description = "Below the allocated quantity, or not received or stored stock")))]
 #[post("/inventory/adjustments")]
 pub async fn post_adjustment(web::Json(body): web::Json<AdjustmentDto>, user: AuthenticatedUser, app: web::Data<AppState>) -> Result<HttpResponse, Error> {

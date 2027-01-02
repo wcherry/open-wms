@@ -118,6 +118,12 @@ pub struct Adjustment {
     pub decision_note: Option<String>,
     pub posted_at: Option<DateTime<Utc>>,
     pub has_photo: bool,
+    /// The serials named for it; once posted, those it added or removed (design.md §16.8)
+    #[sqlx(skip)]
+    pub serials: Vec<String>,
+    #[serde(skip)]
+    #[schema(ignore)]
+    pub serials_json: Option<String>,
     pub created_at: Option<DateTime<Utc>>,
 }
 
@@ -125,14 +131,33 @@ const ADJUSTMENT_SELECT: &str = "SELECT a.id, a.warehouse_id, a.lot_id, l.scan_c
         ss.name AS storage_name, a.qty_before, a.qty_delta, a.qty_after, CAST(a.unit_cost AS REAL) AS unit_cost,
         CAST(ABS(a.qty_delta) * a.unit_cost AS REAL) AS value, a.reason_code, a.note, a.status, a.ref_type, a.ref_id, a.requested_by,
         ru.first_name || ' ' || ru.last_name AS requested_by_name, du.first_name || ' ' || du.last_name AS decided_by_name,
-        a.decided_at, a.decision_note, a.posted_at, a.photo_data IS NOT NULL AS has_photo, a.created_at
+        a.decided_at, a.decision_note, a.posted_at, a.photo_data IS NOT NULL AS has_photo, a.serials AS serials_json, a.created_at
     FROM adjustments a JOIN lots l ON l.id = a.lot_id LEFT JOIN items i ON i.sku = a.sku AND i.active
     LEFT JOIN storage_space ss ON ss.id = a.storage_id LEFT JOIN users ru ON ru.id = a.requested_by LEFT JOIN users du ON du.id = a.decided_by
     WHERE a.active";
 
 pub async fn find_adjustment(conn: &mut SqliteConnection, id: i64) -> FlowResult<Adjustment> {
     let a: Option<Adjustment> = query_as(sqlx::AssertSqlSafe(format!("{ADJUSTMENT_SELECT} AND a.id = ?"))).bind(id).fetch_optional(&mut *conn).await?;
-    a.ok_or_else(|| FlowError::NotFound(format!("Adjustment {id}")))
+    a.map(Adjustment::with_serials).ok_or_else(|| FlowError::NotFound(format!("Adjustment {id}")))
+}
+
+impl Adjustment {
+    fn with_serials(mut self) -> Self {
+        self.serials = self.serials_json.as_deref().map(parse_serials).unwrap_or_default();
+        self
+    }
+}
+
+fn parse_serials(json: &str) -> Vec<String> {
+    serde_json::from_str(json).unwrap_or_default()
+}
+
+/// Keeps the serials an adjustment changed with it.
+async fn save_serials(conn: &mut SqliteConnection, id: i64, serials: &[String]) -> FlowResult<()> {
+    if !serials.is_empty() {
+        query("UPDATE adjustments SET serials = ? WHERE id = ?").bind(serde_json::json!(serials).to_string()).bind(id).execute(&mut *conn).await?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Default)]
@@ -145,7 +170,7 @@ pub struct AdjustmentFilter {
 
 /// Newest first, at most 500.
 pub async fn find_adjustments(conn: &mut SqliteConnection, f: &AdjustmentFilter) -> FlowResult<Vec<Adjustment>> {
-    Ok(query_as(sqlx::AssertSqlSafe(format!(
+    let rows: Vec<Adjustment> = query_as(sqlx::AssertSqlSafe(format!(
         "{ADJUSTMENT_SELECT} AND (? IS NULL OR a.warehouse_id = ?) AND (? IS NULL OR a.status = ?) AND (? IS NULL OR a.lot_id = ?)
            AND (? IS NULL OR a.sku = ?) ORDER BY a.id DESC LIMIT 500"
     )))
@@ -158,7 +183,8 @@ pub async fn find_adjustments(conn: &mut SqliteConnection, f: &AdjustmentFilter)
     .bind(&f.sku)
     .bind(&f.sku)
     .fetch_all(&mut *conn)
-    .await?)
+    .await?;
+    Ok(rows.into_iter().map(Adjustment::with_serials).collect())
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -170,6 +196,10 @@ pub struct AdjustmentDto {
     pub reason_code: String,
     #[serde(default)]
     pub note: Option<String>,
+    /// For items tracked by serial from receipt (FULL): the units added or removed. Not needed
+    /// when the whole lot is removed.
+    #[serde(default)]
+    pub serials: Option<Vec<String>>,
 }
 
 #[derive(FromRow)]
@@ -205,8 +235,8 @@ pub fn needs_approval(reason_requires: bool, qty_delta: i64, unit_cost: Option<f
 /// Changes the lot by the adjustment, if the stock allows: never below 0 or below what is
 /// allocated to pending picks. A lot brought to 0 is REMOVED. Writes the ADJUST ledger row.
 async fn post(conn: &mut SqliteConnection, id: i64, user_id: i64) -> FlowResult<()> {
-    let (lot_id, delta, reason, note): (i64, i64, String, Option<String>) =
-        query_as("SELECT lot_id, qty_delta, reason_code, note FROM adjustments WHERE id = ?").bind(id).fetch_one(&mut *conn).await?;
+    let (lot_id, delta, reason, note, named): (i64, i64, String, Option<String>, Option<String>) =
+        query_as("SELECT lot_id, qty_delta, reason_code, note, serials FROM adjustments WHERE id = ?").bind(id).fetch_one(&mut *conn).await?;
     let lot = lot_row(conn, lot_id).await?;
     if !["RECEIVED", "STORED"].contains(&lot.status.as_str()) {
         return Err(FlowError::Conflict(format!("Lot {lot_id} is {}: only received or stored stock is adjusted", lot.status)));
@@ -250,7 +280,19 @@ async fn post(conn: &mut SqliteConnection, id: i64, user_id: i64) -> FlowResult<
         .bind(id)
         .execute(&mut *conn)
         .await?;
-    // A scrapped return: its serials are SCRAPPED and its holds close (design.md §18.2).
+    // Its serials follow (design.md §16.8), checked against the stock as it is now.
+    let named = named.as_deref().map(parse_serials).unwrap_or_default();
+    let cause = (ledger::ref_type::ADJUSTMENT, id);
+    if delta < 0 {
+        let out = crate::serials::service::leaving(&mut *conn, lot_id, -delta, after, &named).await?;
+        let what = if reason == crate::returns::disposition::RETURN_SCRAP { "SCRAPPED" } else { "REMOVED" };
+        crate::serials::service::take_out(&mut *conn, &out, what, lot_id, cause, user_id).await?;
+        save_serials(&mut *conn, id, &out.into_iter().map(|s| s.1).collect::<Vec<_>>()).await?;
+    } else {
+        let added = crate::serials::service::arriving(&mut *conn, lot_id, delta, lot.item_qty, &named).await?;
+        crate::serials::service::put_in(&mut *conn, &added, lot_id, cause, user_id).await?;
+    }
+    // A scrapped return: its holds close (design.md §18.2).
     if reason == crate::returns::disposition::RETURN_SCRAP {
         crate::returns::disposition::on_scrapped(&mut *conn, lot_id, id, after, user_id).await?;
     }
@@ -264,7 +306,7 @@ pub fn emit_adjusted(app: &AppState, a: &Adjustment) {
         event::INVENTORY_ADJUSTED,
         serde_json::json!({
             "adjustmentId": a.id, "warehouseId": a.warehouse_id, "lotId": a.lot_id, "lotScanCode": a.lot_scan_code, "sku": a.sku,
-            "qtyDelta": a.qty_delta, "qtyAfter": a.qty_after, "reasonCode": a.reason_code, "note": a.note, "refType": a.ref_type, "refId": a.ref_id,
+            "qtyDelta": a.qty_delta, "qtyAfter": a.qty_after, "reasonCode": a.reason_code, "note": a.note, "refType": a.ref_type, "refId": a.ref_id, "serials": a.serials,
             "postedAt": a.posted_at, "requestedBy": a.requested_by_name, "approvedBy": a.decided_by_name,
         }),
     );
@@ -327,15 +369,28 @@ pub async fn request_in(app: &AppState, conn: &mut SqliteConnection, dto: &Adjus
     .fetch_one(&mut *conn)
     .await?
     ;
+    save_serials(&mut *conn, id, dto.serials.as_deref().unwrap_or_default()).await?;
     if pending {
         // The stock must allow it now too; it is checked again when approved.
         if lot.item_qty + dto.qty_delta < lot.allocated || !["RECEIVED", "STORED"].contains(&lot.status.as_str()) {
             return Err(FlowError::Conflict(format!("Lot {} can't go to {} ({} allocated, {})", dto.lot_id, lot.item_qty + dto.qty_delta, lot.allocated, lot.status)));
         }
+        check_serials(&mut *conn, dto, lot.item_qty).await?;
     } else {
         post(&mut *conn, id, user_id).await?;
     }
     Ok((id, pending))
+}
+
+/// Whether the serials an adjustment names fit the lot, which has `qty` units now.
+pub async fn check_serials(conn: &mut SqliteConnection, dto: &AdjustmentDto, qty: i64) -> FlowResult<()> {
+    let named = dto.serials.as_deref().unwrap_or_default();
+    if dto.qty_delta < 0 {
+        crate::serials::service::leaving(conn, dto.lot_id, -dto.qty_delta, qty + dto.qty_delta, named).await?;
+    } else {
+        crate::serials::service::arriving(conn, dto.lot_id, dto.qty_delta, qty, named).await?;
+    }
+    Ok(())
 }
 
 /// After a requested adjustment commits: exception 18 when it waits for approval, else
@@ -420,7 +475,8 @@ pub async fn decide(app: &AppState, id: i64, approve: bool, dto: &DecisionDto, u
 }
 
 /// Records a change already made by a cycle count or a disposal as a POSTED adjustment (no
-/// approval: resolving the exception was the decision). Returns its id.
+/// approval: resolving the exception was the decision). Returns its id. The serials of a lot
+/// with nothing left go with it; a count that finds a lot short can't say which are gone.
 #[allow(clippy::too_many_arguments)]
 pub async fn record_posted(
     conn: &mut SqliteConnection,
@@ -458,6 +514,11 @@ pub async fn record_posted(
     .fetch_one(&mut *conn)
     .await?
     ;
+    if qty_before + qty_delta == 0 {
+        let out = crate::serials::service::leaving(&mut *conn, lot_id, qty_before, 0, &[]).await?;
+        crate::serials::service::take_out(&mut *conn, &out, "REMOVED", lot_id, (ledger::ref_type::ADJUSTMENT, id), user_id).await?;
+        save_serials(&mut *conn, id, &out.into_iter().map(|s| s.1).collect::<Vec<_>>()).await?;
+    }
     Ok(Some(id))
 }
 
