@@ -8971,7 +8971,7 @@ class MoveTask {
   /// Base units, for a lot (the whole lot when it was created without one)
   final int? qty;
   final int? refId;
-  /// PICK_FACE (replenishment) or KIT_WORK_ORDER
+  /// PICK_FACE (replenishment), KIT_WORK_ORDER or CROSS_DOCK (clearing a lane)
   final String? refType;
   final String? sku;
   /// OPEN, ASSIGNED, IN_PROGRESS, DONE or CANCELLED
@@ -17114,7 +17114,7 @@ class Task {
   /// Base units
   final int? qty;
   final int? refId;
-  /// PICK_FACE (replenishment) or KIT_WORK_ORDER
+  /// PICK_FACE (replenishment), KIT_WORK_ORDER or CROSS_DOCK (clearing a lane)
   final String? refType;
   final int? shortQty;
   final String? shortReason;

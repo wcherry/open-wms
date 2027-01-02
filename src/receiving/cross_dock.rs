@@ -23,6 +23,64 @@ use crate::orders::service::OrderChange;
 use super::service::{item_needs, unfit_reason, StorageLocation, LOCATION_SELECT};
 
 pub const LANE: &str = "CROSS_DOCK";
+/// The `ref_type` of a MOVE task that takes stock no longer needed out of a lane (`ref_id` = the
+/// cancelled pick). While OPEN it yields: the stock can still be allocated or moved by hand.
+pub const TASK_REF: &str = "CROSS_DOCK";
+
+/// Keeps one MOVE task for each cross-docked lot left in a lane without a pick (KI-77), sized to
+/// what no pick or other move needs, and closes it once nothing is left to move. Nobody has to
+/// wait for it: a task a person cancelled isn't made again until another pick of the lot is
+/// cancelled. Called whenever picks change.
+pub async fn clear_lanes(conn: &mut SqliteConnection, user_id: i64) -> Result<(), sqlx::Error> {
+    const LIVE: &str = "('OPEN', 'ASSIGNED', 'IN_PROGRESS')";
+    // Of lot `l`: not picked, not in another move, and not reported missing by a short pick
+    let free = format!(
+        "(CASE WHEN EXISTS (SELECT 1 FROM work_tasks w WHERE w.lot_id IS NULL AND w.pallet_id IS NOT NULL AND w.kind = 'MOVE' AND w.status IN {LIVE} AND w.active
+                AND l.pallet_id IN (SELECT pt.pallet_id FROM pallet_tree_v pt WHERE pt.root_id = w.pallet_id)) THEN 0
+          ELSE l.item_qty
+            - COALESCE((SELECT SUM(p.qty) FROM picks p WHERE p.lot_id = l.id AND p.status = 'PENDING' AND p.active), 0)
+            - COALESCE((SELECT SUM(w.qty) FROM work_tasks w WHERE w.lot_id = l.id AND w.kind IN ('MOVE', 'REPLENISH') AND w.status IN {LIVE} AND w.active
+                AND NOT (w.status = 'OPEN' AND COALESCE(w.ref_type, '') = '{TASK_REF}')), 0)
+            - COALESCE((SELECT SUM(w.short_qty) FROM work_tasks w WHERE w.lot_id = l.id AND w.status = 'SHORT' AND w.active
+                AND NOT EXISTS (SELECT 1 FROM cycle_counts c WHERE c.storage_id = l.storage_id AND c.status = 'COUNTED' AND c.counted_at >= w.finished_at)), 0) END)"
+    );
+    let left = format!(
+        "SELECT l.id AS lot_id, l.warehouse_id, l.storage_id, {free} AS qty,
+            (SELECT MAX(p.id) FROM picks p WHERE p.lot_id = l.id AND p.status = 'CANCELLED') AS pick_id
+         FROM lots l JOIN storage_space ss ON ss.id = l.storage_id
+         WHERE ss.space_type = '{LANE}' AND l.status = 'STORED' AND l.active AND l.item_qty > 0
+           AND EXISTS (SELECT 1 FROM cross_docks cd WHERE cd.lot_id = l.id)"
+    );
+    query(sqlx::AssertSqlSafe(format!(
+        "UPDATE work_tasks SET qty = (SELECT x.qty FROM ({left}) x WHERE x.lot_id = work_tasks.lot_id), updated_by = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE kind = 'MOVE' AND ref_type = '{TASK_REF}' AND status = 'OPEN' AND active
+           AND EXISTS (SELECT 1 FROM ({left}) x WHERE x.lot_id = work_tasks.lot_id AND x.qty > 0 AND x.qty <> work_tasks.qty)"
+    )))
+    .bind(user_id)
+    .execute(&mut *conn)
+    .await?;
+    query(sqlx::AssertSqlSafe(format!(
+        "UPDATE work_tasks SET status = 'CANCELLED', finished_at = CURRENT_TIMESTAMP, updated_by = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE kind = 'MOVE' AND ref_type = '{TASK_REF}' AND status = 'OPEN' AND active
+           AND NOT EXISTS (SELECT 1 FROM ({left}) x WHERE x.lot_id = work_tasks.lot_id AND x.qty > 0)"
+    )))
+    .bind(user_id)
+    .execute(&mut *conn)
+    .await?;
+    query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO work_tasks (warehouse_id, kind, status, lot_id, qty, from_storage_id, priority, ref_type, ref_id, note, created_by, updated_by)
+         SELECT x.warehouse_id, 'MOVE', 'OPEN', x.lot_id, x.qty, x.storage_id, 2, '{TASK_REF}', x.pick_id, 'Put away from the cross-dock lane: its pick was cancelled', ?, ?
+         FROM ({left}) x
+         WHERE x.qty > 0 AND x.pick_id IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM work_tasks t WHERE t.lot_id = x.lot_id AND t.ref_type = '{TASK_REF}' AND t.active
+                AND (t.status IN {LIVE} OR (t.status = 'CANCELLED' AND t.ref_id = x.pick_id)))"
+    )))
+    .bind(user_id)
+    .bind(user_id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
 
 /// A part of a received lot that goes to a load line.
 #[derive(Debug, Clone, Serialize, ToSchema)]

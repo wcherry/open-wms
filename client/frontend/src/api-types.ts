@@ -2704,7 +2704,7 @@ export interface MoveTask {
   // Base units, for a lot (the whole lot when it was created without one)
   qty?: number | null;
   refId?: number | null;
-  // PICK_FACE (replenishment) or KIT_WORK_ORDER
+  // PICK_FACE (replenishment), KIT_WORK_ORDER or CROSS_DOCK (clearing a lane)
   refType?: string | null;
   sku?: string | null;
   // OPEN, ASSIGNED, IN_PROGRESS, DONE or CANCELLED
@@ -5137,7 +5137,7 @@ export interface Task {
   // Base units
   qty?: number | null;
   refId?: number | null;
-  // PICK_FACE (replenishment) or KIT_WORK_ORDER
+  // PICK_FACE (replenishment), KIT_WORK_ORDER or CROSS_DOCK (clearing a lane)
   refType?: string | null;
   shortQty?: number | null;
   shortReason?: string | null;

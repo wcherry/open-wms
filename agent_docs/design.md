@@ -907,6 +907,10 @@ The steps and their order are in `roadmaps/group-a-outbound.md`. **Loads stay th
   - the ledger records it as a PUTAWAY with a cross-dock note;
   - a pick is made for each move straight from the lane lot (FEFO is bypassed), marked `crossDocked`, and its task sends the picker to the lane; the orders are refreshed (ALLOCATED);
   - each move is kept in `cross_docks`.
+- **Cancelled picks** (KI-77, `cross_dock::clear_lanes`): cross-docked stock left in its lane without a pick gets a MOVE task (priority 2, ref CROSS_DOCK with the cancelled pick) to put it away, whatever cancelled the pick; the worker chooses where it fits. It is reconciled with every change to picks:
+  - One task per lot, for what no pick or other move needs; units reported missing by a short pick are left out until the lane is counted.
+  - While it is OPEN it yields: the stock can still be allocated (the task shrinks, or closes) or moved by hand. Once claimed, its stock is taken.
+  - Cancelling the task leaves the stock in the lane; another is made only when another pick of that lot is cancelled.
 - **Exception 16, CROSS_DOCK_STALE** (a warning, `ref_id` = the lot): stock in a cross-dock lane for longer than `cross_dock_stale_hours` (default 4) since it was cross-docked. Manual resolution.
 - **Mobile:** the receive screen shows the summary and asks to scan the lane; with a remainder it then shows the putaway suggestion for the rest.
 
